@@ -46,11 +46,26 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, isLoadin
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between gap-4">
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-1">
+            <div className="flex items-center gap-2 mb-1 flex-wrap">
               <Building2 className="h-4 w-4 text-muted-foreground flex-shrink-0" />
               <h3 className="font-semibold text-base truncate" data-testid="text-vendor-name">
                 {email.vendorName || "Unknown Vendor"}
               </h3>
+              {email.status === "approved" && (
+                <Badge className="bg-green-500/10 text-green-700 dark:text-green-400 text-xs">
+                  Approved
+                </Badge>
+              )}
+              {email.status === "rejected" && (
+                <Badge className="bg-red-500/10 text-red-700 dark:text-red-400 text-xs">
+                  Rejected
+                </Badge>
+              )}
+              {email.status === "draft" && (
+                <Badge className="bg-blue-500/10 text-blue-700 dark:text-blue-400 text-xs">
+                  Draft
+                </Badge>
+              )}
             </div>
             <p className="text-sm text-muted-foreground truncate">{email.vendorEmail || email.fromEmail}</p>
           </div>
@@ -146,27 +161,31 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, isLoadin
           <Eye className="h-4 w-4 mr-1.5" />
           View
         </Button>
-        <Button
-          variant="destructive"
-          size="sm"
-          className="flex-1"
-          onClick={() => onReject?.(email.id)}
-          disabled={isLoading}
-          data-testid={`button-reject-${email.id}`}
-        >
-          <X className="h-4 w-4 mr-1.5" />
-          Reject
-        </Button>
-        <Button
-          size="sm"
-          className="flex-1"
-          onClick={() => onApprove?.(email.id)}
-          disabled={isLoading}
-          data-testid={`button-approve-${email.id}`}
-        >
-          <Check className="h-4 w-4 mr-1.5" />
-          Approve
-        </Button>
+        {(email.status === "pending" || email.status === "draft") && (
+          <>
+            <Button
+              variant="destructive"
+              size="sm"
+              className="flex-1"
+              onClick={() => onReject?.(email.id)}
+              disabled={isLoading}
+              data-testid={`button-reject-${email.id}`}
+            >
+              <X className="h-4 w-4 mr-1.5" />
+              Reject
+            </Button>
+            <Button
+              size="sm"
+              className="flex-1"
+              onClick={() => onApprove?.(email.id)}
+              disabled={isLoading}
+              data-testid={`button-approve-${email.id}`}
+            >
+              <Check className="h-4 w-4 mr-1.5" />
+              Approve
+            </Button>
+          </>
+        )}
       </CardFooter>
     </Card>
   );

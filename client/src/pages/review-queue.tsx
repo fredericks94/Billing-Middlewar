@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { InvoiceReviewCard } from "@/components/invoice-review-card";
+import { InvoiceDetailDialog } from "@/components/invoice-detail-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -19,6 +20,8 @@ import type { ProcessedEmail } from "@shared/schema";
 export default function ReviewQueue() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [selectedEmail, setSelectedEmail] = useState<ProcessedEmail | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
   const { toast } = useToast();
 
   const { data: emails, isLoading, refetch } = useQuery<ProcessedEmail[]>({
@@ -90,10 +93,11 @@ export default function ReviewQueue() {
   };
 
   const handleView = (id: number) => {
-    toast({
-      title: "View Details",
-      description: `Opening details for invoice #${id}`,
-    });
+    const email = emails?.find((e) => e.id === id);
+    if (email) {
+      setSelectedEmail(email);
+      setDetailOpen(true);
+    }
   };
 
   return (
@@ -199,6 +203,15 @@ export default function ReviewQueue() {
           )}
         </div>
       )}
+
+      <InvoiceDetailDialog
+        email={selectedEmail}
+        open={detailOpen}
+        onOpenChange={setDetailOpen}
+        onApprove={handleApprove}
+        onReject={handleReject}
+        isLoading={approveMutation.isPending || rejectMutation.isPending}
+      />
     </div>
   );
 }
