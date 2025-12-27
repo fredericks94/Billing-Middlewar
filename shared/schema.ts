@@ -1,8 +1,139 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, serial, integer, real, timestamp, jsonb, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+// Audit Log table for traceability
+export const auditLogs = pgTable("audit_logs", {
+  id: serial("id").primaryKey(),
+  eventType: text("event_type").notNull(),
+  payload: jsonb("payload").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+// Vendor schema for extracted vendor info
+export const vendorSchema = z.object({
+  name: z.string().nullable(),
+  email: z.string().nullable(),
+  confidence: z.number(),
+});
+
+// Job schema for matched job info
+export const jobSchema = z.object({
+  jobId: z.string().nullable(),
+  jobName: z.string().nullable(),
+  matchReason: z.string(),
+  confidence: z.number(),
+});
+
+// Invoice schema for extracted invoice details
+export const invoiceSchema = z.object({
+  invoiceNumber: z.string().nullable(),
+  invoiceDate: z.string().nullable(),
+  dueDate: z.string().nullable(),
+  subtotal: z.number().nullable(),
+  gst: z.number().nullable(),
+  total: z.number().nullable(),
+  currency: z.string().default("AUD"),
+});
+
+// Line item schema
+export const lineItemSchema = z.object({
+  description: z.string(),
+  amount: z.number(),
+  category: z.string(),
+});
+
+// Complete AI result schema
+export const aiResultSchema = z.object({
+  documentType: z.string(),
+  vendor: vendorSchema,
+  job: jobSchema,
+  invoice: invoiceSchema,
+  lineItems: z.array(lineItemSchema),
+  riskFlags: z.array(z.string()),
+  overallConfidence: z.number(),
+  summary: z.string(),
+});
+
+// Processed emails table
+export const processedEmails = pgTable("processed_emails", {
+  id: serial("id").primaryKey(),
+  fromEmail: text("from_email").notNull(),
+  subject: text("subject").notNull(),
+  receivedAt: timestamp("received_at").notNull(),
+  body: text("body"),
+  attachmentsText: text("attachments_text"),
+  
+  // AI extracted data
+  documentType: text("document_type"),
+  vendorName: text("vendor_name"),
+  vendorEmail: text("vendor_email"),
+  vendorConfidence: real("vendor_confidence"),
+  
+  jobId: text("job_id"),
+  jobName: text("job_name"),
+  jobMatchReason: text("job_match_reason"),
+  jobConfidence: real("job_confidence"),
+  
+  invoiceNumber: text("invoice_number"),
+  invoiceDate: text("invoice_date"),
+  dueDate: text("due_date"),
+  subtotal: real("subtotal"),
+  gst: real("gst"),
+  total: real("total"),
+  currency: text("currency").default("AUD"),
+  
+  lineItems: jsonb("line_items").$type<z.infer<typeof lineItemSchema>[]>(),
+  riskFlags: jsonb("risk_flags").$type<string[]>(),
+  overallConfidence: real("overall_confidence"),
+  aiSummary: text("ai_summary"),
+  
+  // Processing status
+  status: text("status").notNull().default("pending"), // pending, draft, approved, rejected
+  isDraft: boolean("is_draft").default(true),
+  jobtreadResponse: jsonb("jobtread_response"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+// Email ingest payload schema
+export const emailIngestSchema = z.object({
+  from: z.string(),
+  subject: z.string(),
+  date: z.string(),
+  body: z.string(),
+  attachments: z.string().optional(),
+});
+
+// Insert schemas
+export const insertAuditLogSchema = createInsertSchema(auditLogs).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertProcessedEmailSchema = createInsertSchema(processedEmails).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+// Types
+export type AuditLog = typeof auditLogs.$inferSelect;
+export type InsertAuditLog = z.infer<typeof insertAuditLogSchema>;
+
+export type ProcessedEmail = typeof processedEmails.$inferSelect;
+export type InsertProcessedEmail = z.infer<typeof insertProcessedEmailSchema>;
+
+export type Vendor = z.infer<typeof vendorSchema>;
+export type Job = z.infer<typeof jobSchema>;
+export type Invoice = z.infer<typeof invoiceSchema>;
+export type LineItem = z.infer<typeof lineItemSchema>;
+export type AIResult = z.infer<typeof aiResultSchema>;
+export type EmailIngestPayload = z.infer<typeof emailIngestSchema>;
+
+// Users table (keeping existing)
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   username: text("username").notNull().unique(),

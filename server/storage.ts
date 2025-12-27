@@ -1,37 +1,306 @@
-import { type User, type InsertUser } from "@shared/schema";
+import { 
+  type ProcessedEmail, 
+  type InsertProcessedEmail, 
+  type AuditLog, 
+  type InsertAuditLog 
+} from "@shared/schema";
 import { randomUUID } from "crypto";
 
-// modify the interface with any CRUD methods
-// you might need
-
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  // Audit Logs
+  createAuditLog(log: InsertAuditLog): Promise<AuditLog>;
+  getAuditLogs(limit?: number): Promise<AuditLog[]>;
+  
+  // Processed Emails
+  createProcessedEmail(email: InsertProcessedEmail): Promise<ProcessedEmail>;
+  getProcessedEmails(status?: string): Promise<ProcessedEmail[]>;
+  getProcessedEmailById(id: number): Promise<ProcessedEmail | undefined>;
+  updateProcessedEmailStatus(id: number, status: string, isDraft: boolean): Promise<ProcessedEmail | undefined>;
+  
+  // Stats
+  getStats(): Promise<{
+    totalProcessed: number;
+    pendingReview: number;
+    autoApproved: number;
+    flagged: number;
+  }>;
 }
 
 export class MemStorage implements IStorage {
-  private users: Map<string, User>;
+  private auditLogs: Map<number, AuditLog>;
+  private processedEmails: Map<number, ProcessedEmail>;
+  private auditLogIdCounter: number;
+  private emailIdCounter: number;
 
   constructor() {
-    this.users = new Map();
+    this.auditLogs = new Map();
+    this.processedEmails = new Map();
+    this.auditLogIdCounter = 1;
+    this.emailIdCounter = 1;
+    
+    // Add some sample data for demo
+    this.seedSampleData();
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+  private seedSampleData() {
+    const now = new Date();
+    
+    // Sample processed emails
+    const sampleEmails: Omit<ProcessedEmail, "id">[] = [
+      {
+        fromEmail: "invoices@buildersupply.com.au",
+        subject: "Invoice #INV-2024-1234 - Building Materials",
+        receivedAt: new Date(now.getTime() - 2 * 60 * 60 * 1000),
+        body: "Please find attached invoice for recent building materials order.",
+        attachmentsText: "Invoice for concrete, steel, and lumber supplies.",
+        documentType: "vendor_invoice",
+        vendorName: "Builder's Supply Co",
+        vendorEmail: "invoices@buildersupply.com.au",
+        vendorConfidence: 0.95,
+        jobId: "JOB-2024-456",
+        jobName: "Melbourne Office Renovation",
+        jobMatchReason: "PO reference matches job purchase order",
+        jobConfidence: 0.88,
+        invoiceNumber: "INV-2024-1234",
+        invoiceDate: "2024-12-20",
+        dueDate: "2025-01-19",
+        subtotal: 12500.00,
+        gst: 1250.00,
+        total: 13750.00,
+        currency: "AUD",
+        lineItems: [
+          { description: "Concrete (10 cubic meters)", amount: 5000, category: "Materials" },
+          { description: "Steel beams (20 units)", amount: 4500, category: "Materials" },
+          { description: "Lumber supplies", amount: 3000, category: "Materials" },
+        ],
+        riskFlags: [],
+        overallConfidence: 0.91,
+        aiSummary: "High confidence vendor invoice for building materials. All fields extracted successfully with strong job match.",
+        status: "pending",
+        isDraft: false,
+        jobtreadResponse: null,
+        createdAt: new Date(now.getTime() - 2 * 60 * 60 * 1000),
+        updatedAt: new Date(now.getTime() - 2 * 60 * 60 * 1000),
+      },
+      {
+        fromEmail: "accounts@electricpro.net.au",
+        subject: "Invoice for Electrical Work - Project XYZ",
+        receivedAt: new Date(now.getTime() - 5 * 60 * 60 * 1000),
+        body: "Invoice for electrical installation services.",
+        attachmentsText: "Electrical work invoice details.",
+        documentType: "vendor_invoice",
+        vendorName: "Electric Pro Services",
+        vendorEmail: "accounts@electricpro.net.au",
+        vendorConfidence: 0.82,
+        jobId: null,
+        jobName: null,
+        jobMatchReason: "No matching job found based on email content",
+        jobConfidence: 0.35,
+        invoiceNumber: "EP-2024-789",
+        invoiceDate: "2024-12-18",
+        dueDate: "2025-01-17",
+        subtotal: 8200.00,
+        gst: 820.00,
+        total: 9020.00,
+        currency: "AUD",
+        lineItems: [
+          { description: "Electrical installation labor", amount: 5200, category: "Labor" },
+          { description: "Electrical components", amount: 3000, category: "Materials" },
+        ],
+        riskFlags: ["job_unmatched", "low_confidence"],
+        overallConfidence: 0.58,
+        aiSummary: "Vendor invoice requires manual job matching. Unable to determine project from email content.",
+        status: "draft",
+        isDraft: true,
+        jobtreadResponse: null,
+        createdAt: new Date(now.getTime() - 5 * 60 * 60 * 1000),
+        updatedAt: new Date(now.getTime() - 5 * 60 * 60 * 1000),
+      },
+      {
+        fromEmail: "billing@plumbingplus.com.au",
+        subject: "Tax Invoice - Plumbing Services",
+        receivedAt: new Date(now.getTime() - 8 * 60 * 60 * 1000),
+        body: "Attached is our tax invoice for recent plumbing work.",
+        attachmentsText: "Plumbing services invoice.",
+        documentType: "vendor_invoice",
+        vendorName: "Plumbing Plus",
+        vendorEmail: "billing@plumbingplus.com.au",
+        vendorConfidence: 0.91,
+        jobId: "JOB-2024-789",
+        jobName: "Sydney Warehouse Fit-out",
+        jobMatchReason: "Job reference found in email subject line",
+        jobConfidence: 0.92,
+        invoiceNumber: "PP-INV-5678",
+        invoiceDate: "2024-12-15",
+        dueDate: "2025-01-14",
+        subtotal: 4500.00,
+        gst: 450.00,
+        total: 4950.00,
+        currency: "AUD",
+        lineItems: [
+          { description: "Plumbing labor", amount: 2800, category: "Labor" },
+          { description: "Pipes and fittings", amount: 1700, category: "Materials" },
+        ],
+        riskFlags: [],
+        overallConfidence: 0.92,
+        aiSummary: "Clean vendor invoice with high confidence extraction and job matching.",
+        status: "pending",
+        isDraft: false,
+        jobtreadResponse: null,
+        createdAt: new Date(now.getTime() - 8 * 60 * 60 * 1000),
+        updatedAt: new Date(now.getTime() - 8 * 60 * 60 * 1000),
+      },
+      {
+        fromEmail: "finance@steelworks.com.au",
+        subject: "Invoice Missing - Steel Fabrication",
+        receivedAt: new Date(now.getTime() - 24 * 60 * 60 * 1000),
+        body: "Please process payment for steel fabrication work.",
+        attachmentsText: "",
+        documentType: "vendor_invoice",
+        vendorName: "Steel Works Australia",
+        vendorEmail: "finance@steelworks.com.au",
+        vendorConfidence: 0.78,
+        jobId: "JOB-2024-321",
+        jobName: "Brisbane Industrial Project",
+        jobMatchReason: "Partial match from vendor history",
+        jobConfidence: 0.65,
+        invoiceNumber: null,
+        invoiceDate: null,
+        dueDate: null,
+        subtotal: null,
+        gst: null,
+        total: null,
+        currency: "AUD",
+        lineItems: [],
+        riskFlags: ["missing_total", "low_confidence"],
+        overallConfidence: 0.45,
+        aiSummary: "Email mentions invoice but no attachment found. Missing critical financial data.",
+        status: "draft",
+        isDraft: true,
+        jobtreadResponse: null,
+        createdAt: new Date(now.getTime() - 24 * 60 * 60 * 1000),
+        updatedAt: new Date(now.getTime() - 24 * 60 * 60 * 1000),
+      },
+    ];
+
+    sampleEmails.forEach((email) => {
+      const id = this.emailIdCounter++;
+      this.processedEmails.set(id, { ...email, id });
+    });
+
+    // Sample audit logs
+    const sampleLogs: Omit<AuditLog, "id">[] = [
+      {
+        eventType: "email_received",
+        payload: { from: "invoices@buildersupply.com.au", subject: "Invoice #INV-2024-1234 - Building Materials" },
+        createdAt: new Date(now.getTime() - 2 * 60 * 60 * 1000),
+      },
+      {
+        eventType: "email_processed",
+        payload: { emailId: 1, confidence: 0.91, flags: [] },
+        createdAt: new Date(now.getTime() - 2 * 60 * 60 * 1000 + 30000),
+      },
+      {
+        eventType: "email_received",
+        payload: { from: "accounts@electricpro.net.au", subject: "Invoice for Electrical Work - Project XYZ" },
+        createdAt: new Date(now.getTime() - 5 * 60 * 60 * 1000),
+      },
+      {
+        eventType: "email_processed",
+        payload: { emailId: 2, confidence: 0.58, flags: ["job_unmatched", "low_confidence"] },
+        createdAt: new Date(now.getTime() - 5 * 60 * 60 * 1000 + 30000),
+      },
+      {
+        eventType: "email_received",
+        payload: { from: "billing@plumbingplus.com.au", subject: "Tax Invoice - Plumbing Services" },
+        createdAt: new Date(now.getTime() - 8 * 60 * 60 * 1000),
+      },
+      {
+        eventType: "email_processed",
+        payload: { emailId: 3, confidence: 0.92, flags: [] },
+        createdAt: new Date(now.getTime() - 8 * 60 * 60 * 1000 + 30000),
+      },
+    ];
+
+    sampleLogs.forEach((log) => {
+      const id = this.auditLogIdCounter++;
+      this.auditLogs.set(id, { ...log, id });
+    });
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+  // Audit Logs
+  async createAuditLog(log: InsertAuditLog): Promise<AuditLog> {
+    const id = this.auditLogIdCounter++;
+    const auditLog: AuditLog = {
+      ...log,
+      id,
+      createdAt: new Date(),
+    };
+    this.auditLogs.set(id, auditLog);
+    return auditLog;
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+  async getAuditLogs(limit?: number): Promise<AuditLog[]> {
+    const logs = Array.from(this.auditLogs.values())
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    return limit ? logs.slice(0, limit) : logs;
+  }
+
+  // Processed Emails
+  async createProcessedEmail(email: InsertProcessedEmail): Promise<ProcessedEmail> {
+    const id = this.emailIdCounter++;
+    const processedEmail: ProcessedEmail = {
+      ...email,
+      id,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    this.processedEmails.set(id, processedEmail);
+    return processedEmail;
+  }
+
+  async getProcessedEmails(status?: string): Promise<ProcessedEmail[]> {
+    const emails = Array.from(this.processedEmails.values())
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    
+    if (status && status !== "all") {
+      return emails.filter(email => email.status === status);
+    }
+    return emails;
+  }
+
+  async getProcessedEmailById(id: number): Promise<ProcessedEmail | undefined> {
+    return this.processedEmails.get(id);
+  }
+
+  async updateProcessedEmailStatus(id: number, status: string, isDraft: boolean): Promise<ProcessedEmail | undefined> {
+    const email = this.processedEmails.get(id);
+    if (!email) return undefined;
+    
+    const updated: ProcessedEmail = {
+      ...email,
+      status,
+      isDraft,
+      updatedAt: new Date(),
+    };
+    this.processedEmails.set(id, updated);
+    return updated;
+  }
+
+  // Stats
+  async getStats(): Promise<{
+    totalProcessed: number;
+    pendingReview: number;
+    autoApproved: number;
+    flagged: number;
+  }> {
+    const emails = Array.from(this.processedEmails.values());
+    return {
+      totalProcessed: emails.length,
+      pendingReview: emails.filter(e => e.status === "pending" || e.status === "draft").length,
+      autoApproved: emails.filter(e => e.status === "approved" && !e.isDraft).length,
+      flagged: emails.filter(e => e.riskFlags && e.riskFlags.length > 0).length,
+    };
   }
 }
 

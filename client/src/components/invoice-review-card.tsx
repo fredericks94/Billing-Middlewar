@@ -1,0 +1,173 @@
+import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { ConfidenceBadge } from "./confidence-badge";
+import { RiskFlags } from "./risk-flags";
+import { Check, X, Eye, Building2, Briefcase, FileText, Calendar, DollarSign } from "lucide-react";
+import type { ProcessedEmail } from "@shared/schema";
+import { cn } from "@/lib/utils";
+
+interface InvoiceReviewCardProps {
+  email: ProcessedEmail;
+  onApprove?: (id: number) => void;
+  onReject?: (id: number) => void;
+  onView?: (id: number) => void;
+  isLoading?: boolean;
+}
+
+export function InvoiceReviewCard({ email, onApprove, onReject, onView, isLoading }: InvoiceReviewCardProps) {
+  const formatCurrency = (amount: number | null, currency: string = "AUD") => {
+    if (amount === null) return "N/A";
+    return new Intl.NumberFormat("en-AU", {
+      style: "currency",
+      currency,
+    }).format(amount);
+  };
+
+  const formatDate = (dateStr: string | null) => {
+    if (!dateStr) return "N/A";
+    try {
+      return new Date(dateStr).toLocaleDateString("en-AU", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      });
+    } catch {
+      return dateStr;
+    }
+  };
+
+  return (
+    <Card 
+      className="hover-elevate transition-shadow duration-200"
+      data-testid={`invoice-card-${email.id}`}
+    >
+      <CardHeader className="pb-3">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 mb-1">
+              <Building2 className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+              <h3 className="font-semibold text-base truncate" data-testid="text-vendor-name">
+                {email.vendorName || "Unknown Vendor"}
+              </h3>
+            </div>
+            <p className="text-sm text-muted-foreground truncate">{email.vendorEmail || email.fromEmail}</p>
+          </div>
+          <ConfidenceBadge confidence={email.overallConfidence || 0} />
+        </div>
+      </CardHeader>
+      
+      <CardContent className="space-y-4">
+        <div className="grid grid-cols-3 gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              <FileText className="h-3 w-3" />
+              Invoice #
+            </div>
+            <p className="font-mono text-sm font-medium" data-testid="text-invoice-number">
+              {email.invoiceNumber || "N/A"}
+            </p>
+          </div>
+          <div className="space-y-1">
+            <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              <Calendar className="h-3 w-3" />
+              Date
+            </div>
+            <p className="font-mono text-sm" data-testid="text-invoice-date">
+              {formatDate(email.invoiceDate)}
+            </p>
+          </div>
+          <div className="space-y-1">
+            <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              <DollarSign className="h-3 w-3" />
+              Total
+            </div>
+            <p className="font-mono text-lg font-semibold" data-testid="text-invoice-total">
+              {formatCurrency(email.total, email.currency || "AUD")}
+            </p>
+          </div>
+        </div>
+
+        <Separator />
+
+        <div className="space-y-2">
+          <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            <Briefcase className="h-3 w-3" />
+            Job Match
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium truncate" data-testid="text-job-name">
+                {email.jobName || "No job matched"}
+              </p>
+              {email.jobMatchReason && (
+                <p className="text-xs text-muted-foreground truncate">{email.jobMatchReason}</p>
+              )}
+            </div>
+            {email.jobConfidence !== null && (
+              <ConfidenceBadge confidence={email.jobConfidence} showLabel={false} size="sm" />
+            )}
+          </div>
+        </div>
+
+        {email.riskFlags && email.riskFlags.length > 0 && (
+          <>
+            <Separator />
+            <div className="space-y-2">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Risk Flags</p>
+              <RiskFlags flags={email.riskFlags} />
+            </div>
+          </>
+        )}
+
+        {email.aiSummary && (
+          <>
+            <Separator />
+            <div className="space-y-1">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">AI Summary</p>
+              <p className="text-sm text-muted-foreground italic" data-testid="text-ai-summary">
+                {email.aiSummary}
+              </p>
+            </div>
+          </>
+        )}
+      </CardContent>
+
+      <CardFooter className="flex gap-3 pt-4">
+        <Button
+          variant="outline"
+          size="sm"
+          className="flex-1"
+          onClick={() => onView?.(email.id)}
+          disabled={isLoading}
+          data-testid={`button-view-${email.id}`}
+        >
+          <Eye className="h-4 w-4 mr-1.5" />
+          View
+        </Button>
+        <Button
+          variant="destructive"
+          size="sm"
+          className="flex-1"
+          onClick={() => onReject?.(email.id)}
+          disabled={isLoading}
+          data-testid={`button-reject-${email.id}`}
+        >
+          <X className="h-4 w-4 mr-1.5" />
+          Reject
+        </Button>
+        <Button
+          size="sm"
+          className="flex-1"
+          onClick={() => onApprove?.(email.id)}
+          disabled={isLoading}
+          data-testid={`button-approve-${email.id}`}
+        >
+          <Check className="h-4 w-4 mr-1.5" />
+          Approve
+        </Button>
+      </CardFooter>
+    </Card>
+  );
+}
