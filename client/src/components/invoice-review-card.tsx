@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ConfidenceBadge } from "./confidence-badge";
 import { RiskFlags } from "./risk-flags";
-import { Check, X, Eye, Building2, Briefcase, FileText, Calendar, DollarSign } from "lucide-react";
+import { Check, X, Eye, Building2, Briefcase, FileText, Calendar, DollarSign, Pencil } from "lucide-react";
 import type { ProcessedEmail } from "@shared/schema";
 import { cn } from "@/lib/utils";
 
@@ -13,10 +13,11 @@ interface InvoiceReviewCardProps {
   onApprove?: (id: number) => void;
   onReject?: (id: number) => void;
   onView?: (id: number) => void;
+  onEdit?: (id: number) => void;
   isLoading?: boolean;
 }
 
-export function InvoiceReviewCard({ email, onApprove, onReject, onView, isLoading }: InvoiceReviewCardProps) {
+export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, isLoading }: InvoiceReviewCardProps) {
   const formatCurrency = (amount: number | null, currency: string = "AUD") => {
     if (amount === null) return "N/A";
     return new Intl.NumberFormat("en-AU", {
@@ -196,6 +197,17 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, isLoadin
         </Button>
         {(email.status === "pending" || email.status === "draft") && (
           <>
+            <Button
+              variant="outline"
+              size="sm"
+              className="flex-1"
+              onClick={() => onEdit?.(email.id)}
+              disabled={isLoading}
+              data-testid={`button-edit-${email.id}`}
+            >
+              <Pencil className="h-4 w-4 mr-1.5" />
+              Edit
+            </Button>
             <Button
               variant="destructive"
               size="sm"

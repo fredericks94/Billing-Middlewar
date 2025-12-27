@@ -2,7 +2,8 @@ import {
   type ProcessedEmail, 
   type InsertProcessedEmail, 
   type AuditLog, 
-  type InsertAuditLog 
+  type InsertAuditLog,
+  type InvoiceEditInput 
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 
@@ -12,6 +13,8 @@ export interface SyncStatusUpdate {
   xeroResponse?: unknown;
   xeroSynced?: boolean;
 }
+
+export type InvoiceEditData = InvoiceEditInput;
 
 export interface IStorage {
   // Audit Logs
@@ -24,6 +27,7 @@ export interface IStorage {
   getProcessedEmailById(id: number): Promise<ProcessedEmail | undefined>;
   updateProcessedEmailStatus(id: number, status: string, isDraft: boolean): Promise<ProcessedEmail | undefined>;
   updateProcessedEmailSyncStatus(id: number, syncStatus: SyncStatusUpdate): Promise<ProcessedEmail | undefined>;
+  updateProcessedEmailData(id: number, data: InvoiceEditData): Promise<ProcessedEmail | undefined>;
   
   // Stats
   getStats(): Promise<{
@@ -269,12 +273,12 @@ export class MemStorage implements IStorage {
   // Processed Emails
   async createProcessedEmail(email: InsertProcessedEmail): Promise<ProcessedEmail> {
     const id = this.emailIdCounter++;
-    const processedEmail: ProcessedEmail = {
+    const processedEmail = {
       ...email,
       id,
       createdAt: new Date(),
       updatedAt: new Date(),
-    };
+    } as ProcessedEmail;
     this.processedEmails.set(id, processedEmail);
     return processedEmail;
   }
@@ -314,6 +318,34 @@ export class MemStorage implements IStorage {
     const updated: ProcessedEmail = {
       ...email,
       ...syncStatus,
+      updatedAt: new Date(),
+    };
+    this.processedEmails.set(id, updated);
+    return updated;
+  }
+
+  async updateProcessedEmailData(id: number, data: InvoiceEditData): Promise<ProcessedEmail | undefined> {
+    const email = this.processedEmails.get(id);
+    if (!email) return undefined;
+    
+    const processedLineItems = data.lineItems?.map(item => ({
+      description: item.description,
+      amount: item.amount,
+      category: item.category ?? "",
+    }));
+    
+    const updated: ProcessedEmail = {
+      ...email,
+      vendorName: data.vendorName !== undefined ? data.vendorName : email.vendorName,
+      jobId: data.jobId !== undefined ? data.jobId : email.jobId,
+      jobName: data.jobName !== undefined ? data.jobName : email.jobName,
+      invoiceNumber: data.invoiceNumber !== undefined ? data.invoiceNumber : email.invoiceNumber,
+      invoiceDate: data.invoiceDate !== undefined ? data.invoiceDate : email.invoiceDate,
+      dueDate: data.dueDate !== undefined ? data.dueDate : email.dueDate,
+      subtotal: data.subtotal !== undefined ? data.subtotal : email.subtotal,
+      gst: data.gst !== undefined ? data.gst : email.gst,
+      total: data.total !== undefined ? data.total : email.total,
+      lineItems: processedLineItems !== undefined ? processedLineItems : email.lineItems,
       updatedAt: new Date(),
     };
     this.processedEmails.set(id, updated);

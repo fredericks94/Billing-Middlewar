@@ -112,6 +112,26 @@ export const emailIngestSchema = z.object({
   attachments: z.string().optional(),
 });
 
+// Invoice edit schema - for PATCH /api/emails/:id
+export const invoiceEditSchema = z.object({
+  vendorName: z.string().nullable().optional(),
+  jobId: z.string().nullable().optional(),
+  jobName: z.string().nullable().optional(),
+  invoiceNumber: z.string().nullable().optional(),
+  invoiceDate: z.string().nullable().optional(),
+  dueDate: z.string().nullable().optional(),
+  subtotal: z.number().nullable().optional(),
+  gst: z.number().nullable().optional(),
+  total: z.number().nullable().optional(),
+  lineItems: z.array(z.object({
+    description: z.string(),
+    amount: z.number(),
+    category: z.string().optional(),
+  })).optional(),
+});
+
+export type InvoiceEditInput = z.infer<typeof invoiceEditSchema>;
+
 // Insert schemas
 export const insertAuditLogSchema = createInsertSchema(auditLogs).omit({
   id: true,

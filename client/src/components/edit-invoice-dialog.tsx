@@ -1,0 +1,346 @@
+import { useState, useEffect } from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
+import { Pencil, Plus, Trash2, Save } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import type { ProcessedEmail } from "@shared/schema";
+
+interface EditInvoiceDialogProps {
+  email: ProcessedEmail | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+interface LineItem {
+  description: string;
+  amount: number;
+  category?: string;
+}
+
+export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDialogProps) {
+  const { toast } = useToast();
+  
+  const [vendorName, setVendorName] = useState("");
+  const [jobId, setJobId] = useState("");
+  const [jobName, setJobName] = useState("");
+  const [invoiceNumber, setInvoiceNumber] = useState("");
+  const [invoiceDate, setInvoiceDate] = useState("");
+  const [dueDate, setDueDate] = useState("");
+  const [subtotal, setSubtotal] = useState("");
+  const [gst, setGst] = useState("");
+  const [total, setTotal] = useState("");
+  const [lineItems, setLineItems] = useState<LineItem[]>([]);
+
+  useEffect(() => {
+    if (email) {
+      setVendorName(email.vendorName || "");
+      setJobId(email.jobId || "");
+      setJobName(email.jobName || "");
+      setInvoiceNumber(email.invoiceNumber || "");
+      setInvoiceDate(email.invoiceDate || "");
+      setDueDate(email.dueDate || "");
+      setSubtotal(email.subtotal?.toString() || "");
+      setGst(email.gst?.toString() || "");
+      setTotal(email.total?.toString() || "");
+      setLineItems(email.lineItems ? [...(email.lineItems as LineItem[])] : []);
+    }
+  }, [email]);
+
+  const editMutation = useMutation({
+    mutationFn: async (data: Record<string, unknown>) => {
+      const response = await apiRequest("PATCH", `/api/emails/${email?.id}`, data);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/emails"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/audit-logs"] });
+      toast({
+        title: "Invoice updated",
+        description: "The invoice has been updated successfully.",
+      });
+      onOpenChange(false);
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update invoice. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleSave = () => {
+    const parseNumber = (val: string): number | null => {
+      if (!val || val.trim() === "") return null;
+      const num = parseFloat(val);
+      return isNaN(num) ? null : num;
+    };
+
+    const validLineItems = lineItems
+      .filter(item => item.description.trim() !== "")
+      .map(item => ({
+        description: item.description,
+        amount: isNaN(item.amount) ? 0 : item.amount,
+        category: item.category || undefined,
+      }));
+
+    const data = {
+      vendorName: vendorName || null,
+      jobId: jobId || null,
+      jobName: jobName || null,
+      invoiceNumber: invoiceNumber || null,
+      invoiceDate: invoiceDate || null,
+      dueDate: dueDate || null,
+      subtotal: parseNumber(subtotal),
+      gst: parseNumber(gst),
+      total: parseNumber(total),
+      lineItems: validLineItems,
+    };
+    editMutation.mutate(data);
+  };
+
+  const addLineItem = () => {
+    setLineItems([...lineItems, { description: "", amount: 0, category: "" }]);
+  };
+
+  const removeLineItem = (index: number) => {
+    setLineItems(lineItems.filter((_, i) => i !== index));
+  };
+
+  const updateLineItem = (index: number, field: keyof LineItem, value: string | number) => {
+    const updated = [...lineItems];
+    if (field === "amount") {
+      updated[index] = { ...updated[index], [field]: parseFloat(value as string) || 0 };
+    } else {
+      updated[index] = { ...updated[index], [field]: value };
+    }
+    setLineItems(updated);
+  };
+
+  if (!email) return null;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl max-h-[90vh]">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Pencil className="h-5 w-5" />
+            Edit Invoice
+          </DialogTitle>
+          <DialogDescription>
+            Update the extracted invoice data before approval
+          </DialogDescription>
+        </DialogHeader>
+
+        <ScrollArea className="max-h-[60vh] pr-4">
+          <div className="space-y-6">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="vendorName">Vendor Name</Label>
+                <Input
+                  id="vendorName"
+                  data-testid="input-vendor-name"
+                  value={vendorName}
+                  onChange={(e) => setVendorName(e.target.value)}
+                  placeholder="Enter vendor name"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="invoiceNumber">Invoice Number</Label>
+                <Input
+                  id="invoiceNumber"
+                  data-testid="input-invoice-number"
+                  value={invoiceNumber}
+                  onChange={(e) => setInvoiceNumber(e.target.value)}
+                  placeholder="Enter invoice number"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="jobId">Job ID</Label>
+                <Input
+                  id="jobId"
+                  data-testid="input-job-id"
+                  value={jobId}
+                  onChange={(e) => setJobId(e.target.value)}
+                  placeholder="Enter job ID"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="jobName">Job Name</Label>
+                <Input
+                  id="jobName"
+                  data-testid="input-job-name"
+                  value={jobName}
+                  onChange={(e) => setJobName(e.target.value)}
+                  placeholder="Enter job name"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="invoiceDate">Invoice Date</Label>
+                <Input
+                  id="invoiceDate"
+                  data-testid="input-invoice-date"
+                  type="date"
+                  value={invoiceDate}
+                  onChange={(e) => setInvoiceDate(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="dueDate">Due Date</Label>
+                <Input
+                  id="dueDate"
+                  data-testid="input-due-date"
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <Separator />
+
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <Label className="text-base font-medium">Line Items</Label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={addLineItem}
+                  data-testid="button-add-line-item"
+                >
+                  <Plus className="h-4 w-4 mr-1" />
+                  Add Item
+                </Button>
+              </div>
+
+              {lineItems.map((item, index) => (
+                <div key={index} className="flex gap-3 items-start">
+                  <div className="flex-1 space-y-2">
+                    <Input
+                      placeholder="Description"
+                      data-testid={`input-line-item-description-${index}`}
+                      value={item.description}
+                      onChange={(e) => updateLineItem(index, "description", e.target.value)}
+                    />
+                  </div>
+                  <div className="w-32 space-y-2">
+                    <Input
+                      type="number"
+                      placeholder="Amount"
+                      data-testid={`input-line-item-amount-${index}`}
+                      value={item.amount || ""}
+                      onChange={(e) => updateLineItem(index, "amount", e.target.value)}
+                    />
+                  </div>
+                  <div className="w-28 space-y-2">
+                    <Input
+                      placeholder="Category"
+                      data-testid={`input-line-item-category-${index}`}
+                      value={item.category || ""}
+                      onChange={(e) => updateLineItem(index, "category", e.target.value)}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => removeLineItem(index)}
+                    data-testid={`button-remove-line-item-${index}`}
+                  >
+                    <Trash2 className="h-4 w-4 text-destructive" />
+                  </Button>
+                </div>
+              ))}
+
+              {lineItems.length === 0 && (
+                <p className="text-sm text-muted-foreground text-center py-4">
+                  No line items. Click "Add Item" to add one.
+                </p>
+              )}
+            </div>
+
+            <Separator />
+
+            <div className="grid grid-cols-3 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="subtotal">Subtotal</Label>
+                <Input
+                  id="subtotal"
+                  data-testid="input-subtotal"
+                  type="number"
+                  step="0.01"
+                  value={subtotal}
+                  onChange={(e) => setSubtotal(e.target.value)}
+                  placeholder="0.00"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="gst">GST</Label>
+                <Input
+                  id="gst"
+                  data-testid="input-gst"
+                  type="number"
+                  step="0.01"
+                  value={gst}
+                  onChange={(e) => setGst(e.target.value)}
+                  placeholder="0.00"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="total">Total</Label>
+                <Input
+                  id="total"
+                  data-testid="input-total"
+                  type="number"
+                  step="0.01"
+                  value={total}
+                  onChange={(e) => setTotal(e.target.value)}
+                  placeholder="0.00"
+                />
+              </div>
+            </div>
+          </div>
+        </ScrollArea>
+
+        <DialogFooter className="gap-3 pt-4 border-t">
+          <Button
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            data-testid="button-cancel-edit"
+          >
+            Cancel
+          </Button>
+          <Button
+            onClick={handleSave}
+            disabled={editMutation.isPending}
+            data-testid="button-save-invoice"
+          >
+            <Save className="h-4 w-4 mr-2" />
+            {editMutation.isPending ? "Saving..." : "Save Changes"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

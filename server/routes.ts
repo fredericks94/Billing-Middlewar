@@ -285,6 +285,45 @@ export async function registerRoutes(
     }
   });
 
+  // Edit email/bill data
+  app.patch("/api/emails/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const email = await storage.getProcessedEmailById(id);
+      
+      if (!email) {
+        return res.status(404).json({ error: "Email not found" });
+      }
+
+      if (email.status === "approved" || email.status === "rejected") {
+        return res.status(400).json({ error: "Cannot edit processed invoices" });
+      }
+
+      // Validate the edit payload using schema
+      const { invoiceEditSchema } = await import("@shared/schema");
+      const validationResult = invoiceEditSchema.safeParse(req.body);
+      
+      if (!validationResult.success) {
+        return res.status(400).json({ 
+          error: "Invalid payload", 
+          details: validationResult.error.errors 
+        });
+      }
+
+      const updated = await storage.updateProcessedEmailData(id, validationResult.data);
+
+      await storage.createAuditLog({
+        eventType: "bill_edited",
+        payload: { emailId: id, changes: validationResult.data },
+      });
+
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating email:", error);
+      res.status(500).json({ error: "Failed to update email" });
+    }
+  });
+
   // Reject email/bill
   app.post("/api/emails/:id/reject", async (req, res) => {
     try {
