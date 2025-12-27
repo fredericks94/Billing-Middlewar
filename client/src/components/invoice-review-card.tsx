@@ -126,6 +126,39 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, isLoadin
           </div>
         </div>
 
+        {email.lineItems && (email.lineItems as Array<{ description: string; amount: number; category?: string }>).length > 0 && (
+          <>
+            <Separator />
+            <div className="space-y-2">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                Line Items ({(email.lineItems as Array<{ description: string; amount: number; category?: string }>).length})
+              </p>
+              <div className="space-y-1.5">
+                {(email.lineItems as Array<{ description: string; amount: number; category?: string }>).slice(0, 3).map((item, index) => (
+                  <div key={index} className="flex items-center justify-between gap-2 text-sm" data-testid={`card-line-item-${index}`}>
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <span className="truncate">{item.description}</span>
+                      {item.category && (
+                        <Badge variant="secondary" className="text-xs flex-shrink-0">
+                          {item.category}
+                        </Badge>
+                      )}
+                    </div>
+                    <span className="font-mono text-sm flex-shrink-0">
+                      {formatCurrency(item.amount, email.currency || "AUD")}
+                    </span>
+                  </div>
+                ))}
+                {(email.lineItems as Array<{ description: string; amount: number; category?: string }>).length > 3 && (
+                  <p className="text-xs text-muted-foreground">
+                    +{(email.lineItems as Array<{ description: string; amount: number; category?: string }>).length - 3} more items
+                  </p>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+
         {email.riskFlags && email.riskFlags.length > 0 && (
           <>
             <Separator />
