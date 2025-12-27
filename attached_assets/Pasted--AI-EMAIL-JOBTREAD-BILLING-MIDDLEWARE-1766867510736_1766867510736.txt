@@ -1,0 +1,261 @@
+# =========================================================
+# AI EMAIL → JOBTREAD BILLING MIDDLEWARE
+# Single-file Replit deployment
+# =========================================================
+
+import os
+import json
+import sqlite3
+import requests
+import openai
+from typing import Optional, List
+from fastapi import FastAPI, Request
+from pydantic import BaseModel, ValidationError
+from datetime import datetime
+
+# =========================================================
+# CONFIGURATION
+# =========================================================
+
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+JOBTREAD_API_KEY = os.getenv("JOBTREAD_API_KEY")
+
+JOBTREAD_BASE_URL = "https://api.jobtread.com"
+CONFIDENCE_THRESHOLD = 0.80
+DATABASE_PATH = "app.db"
+
+openai.api_key = OPENAI_API_KEY
+
+# =========================================================
+# DATABASE (AUDIT + TRACEABILITY)
+# =========================================================
+
+def get_db():
+    conn = sqlite3.connect(DATABASE_PATH)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS audit_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_type TEXT,
+            payload TEXT,
+            created_at TEXT
+        )
+    """)
+    return conn
+
+def log_event(event_type: str, payload: dict):
+    db = get_db()
+    db.execute(
+        "INSERT INTO audit_log (event_type, payload, created_at) VALUES (?, ?, ?)",
+        (event_type, json.dumps(payload), datetime.utcnow().isoformat())
+    )
+    db.commit()
+    db.close()
+
+# =========================================================
+# DATA SCHEMAS (STRICT CONTRACT)
+# =========================================================
+
+class Vendor(BaseModel):
+    name: Optional[str]
+    email: Optional[str]
+    confidence: float
+
+class Job(BaseModel):
+    job_id: Optional[str]
+    job_name: Optional[str]
+    match_reason: str
+    confidence: float
+
+class Invoice(BaseModel):
+    invoice_number: Optional[str]
+    invoice_date: Optional[str]
+    due_date: Optional[str]
+    subtotal: Optional[float]
+    gst: Optional[float]
+    total: Optional[float]
+    currency: str = "AUD"
+
+class LineItem(BaseModel):
+    description: str
+    amount: float
+    category: str
+
+class AIResult(BaseModel):
+    document_type: str
+    vendor: Vendor
+    job: Job
+    invoice: Invoice
+    line_items: List[LineItem]
+    risk_flags: List[str]
+    overall_confidence: float
+    summary: str
+
+# =========================================================
+# AI PROMPTS
+# =========================================================
+
+SYSTEM_PROMPT = """
+You are a financial intake AI for a construction company.
+
+Rules:
+- Return VALID JSON ONLY
+- Never guess missing values
+- Use null if unknown
+- Be conservative with confidence scores
+- Do not hallucinate job or vendor IDs
+"""
+
+USER_PROMPT_TEMPLATE = """
+EMAIL METADATA:
+From: {from_email}
+Subject: {subject}
+Date: {date}
+
+EMAIL BODY:
+{body}
+
+ATTACHMENTS (OCR TEXT):
+{attachments}
+
+KNOWN VENDORS:
+{vendors}
+
+KNOWN JOBS:
+{jobs}
+
+Return structured JSON only using the agreed schema.
+"""
+
+# =========================================================
+# AI ENGINE
+# =========================================================
+
+def run_ai(email_payload: dict) -> AIResult:
+    prompt = USER_PROMPT_TEMPLATE.format(
+        from_email=email_payload.get("from"),
+        subject=email_payload.get("subject"),
+        date=email_payload.get("date"),
+        body=email_payload.get("body"),
+        attachments=email_payload.get("attachments", ""),
+        vendors="",
+        jobs=""
+    )
+
+    response = openai.ChatCompletion.create(
+        model="gpt-4o-mini",
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": prompt}
+        ],
+        temperature=0
+    )
+
+    raw_output = response.choices[0].message.content
+
+    try:
+        return AIResult.parse_raw(raw_output)
+    except ValidationError as e:
+        log_event("ai_validation_error", {
+            "error": str(e),
+            "raw_output": raw_output
+        })
+        raise
+
+# =========================================================
+# BUSINESS RULES
+# =========================================================
+
+def apply_rules(ai: AIResult) -> List[str]:
+    flags = list(ai.risk_flags)
+
+    if ai.overall_confidence < CONFIDENCE_THRESHOLD:
+        flags.append("low_confidence")
+
+    if ai.invoice.total is None:
+        flags.append("missing_total")
+
+    if ai.job.job_id is None:
+        flags.append("job_unmatched")
+
+    if ai.vendor.name is None:
+        flags.append("vendor_unmatched")
+
+    return list(set(flags))
+
+# =========================================================
+# JOBTREAD INTEGRATION
+# =========================================================
+
+HEADERS = {
+    "Authorization": f"Bearer {JOBTREAD_API_KEY}",
+    "Content-Type": "application/json"
+}
+
+def create_vendor_bill(ai: AIResult, draft: bool):
+    payload = {
+        "vendor": ai.vendor.name,
+        "job_id": ai.job.job_id,
+        "bill_number": ai.invoice.invoice_number,
+        "bill_date": ai.invoice.invoice_date,
+        "due_date": ai.invoice.due_date,
+        "subtotal": ai.invoice.subtotal,
+        "tax": ai.invoice.gst,
+        "total": ai.invoice.total,
+        "notes": f"AI Intake | Confidence: {ai.overall_confidence*100:.1f}%\n{ai.summary}",
+        "status": "draft" if draft else "approved"
+    }
+
+    response = requests.post(
+        f"{JOBTREAD_BASE_URL}/vendor-bills",
+        headers=HEADERS,
+        json=payload,
+        timeout=15
+    )
+
+    try:
+        return response.json()
+    except Exception:
+        return {"error": response.text}
+
+# =========================================================
+# FASTAPI APP
+# =========================================================
+
+app = FastAPI(title="AI Email → JobTread Middleware")
+
+@app.post("/email-ingest")
+async def email_ingest(request: Request):
+    payload = await request.json()
+
+    log_event("email_received", payload)
+
+    try:
+        ai_result = run_ai(payload)
+        flags = apply_rules(ai_result)
+
+        bill = create_vendor_bill(
+            ai_result,
+            draft=len(flags) > 0
+        )
+
+        log_event("email_processed", {
+            "ai_result": ai_result.dict(),
+            "flags": flags,
+            "jobtread_response": bill
+        })
+
+        return {
+            "status": "processed",
+            "draft": len(flags) > 0,
+            "flags": flags,
+            "jobtread": bill
+        }
+
+    except Exception as e:
+        log_event("fatal_error", {"error": str(e)})
+        return {"status": "error", "message": str(e)}
+
+# =========================================================
+# RUN IN REPLIT WITH:
+# uvicorn app:app --host 0.0.0.0 --port 3000
+# =========================================================
