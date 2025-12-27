@@ -1,9 +1,16 @@
-# Design Guidelines: AI Email → JobTread Billing Middleware
+# Design Guidelines: DPS Plastering - Invoice Processing System
 
 ## Design Approach
 
-**Selected System:** Material Design with Carbon Design influences
-**Rationale:** Enterprise data processing application requiring efficient review workflows, clear information hierarchy, and confident decision-making interfaces.
+**Brand:** DPS Plastering (www.dpsplastering.com.au)
+**Selected System:** Material Design with DPS Plastering brand colors
+**Rationale:** Enterprise invoice processing application requiring efficient review workflows, clear information hierarchy, and confident decision-making interfaces.
+
+## Brand Colors
+
+**Primary Color:** Teal/Cyan (#0078A8) - HSL: 197 100% 33%
+**Accent Color:** Bright Blue (#3388FF) - HSL: 215 100% 60%
+**Theme:** Supports both light (white) and dark (black) mode toggle
 
 ## Core Principles
 
@@ -11,13 +18,14 @@
 2. **Actionable Clarity:** Every element guides toward approve/reject decisions
 3. **Audit Trail Visibility:** Complete traceability at a glance
 4. **Density Control:** Dense data tables with breathing room for critical review cards
+5. **Brand Consistency:** Teal primary color throughout, matching DPS Plastering website
 
 ---
 
 ## Typography System
 
 **Font Family:** 
-- Primary: Inter (via Google Fonts CDN)
+- Primary: Inter (matching DPS Plastering website)
 - Monospace: JetBrains Mono (for IDs, amounts, dates)
 
 **Hierarchy:**
