@@ -92,7 +92,12 @@ export const processedEmails = pgTable("processed_emails", {
   // Processing status
   status: text("status").notNull().default("pending"), // pending, draft, approved, rejected
   isDraft: boolean("is_draft").default(true),
+  
+  // Integration responses
   jobtreadResponse: jsonb("jobtread_response"),
+  jobtreadSynced: boolean("jobtread_synced").default(false),
+  xeroResponse: jsonb("xero_response"),
+  xeroSynced: boolean("xero_synced").default(false),
   
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),

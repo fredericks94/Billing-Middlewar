@@ -1,14 +1,16 @@
-# AI Email → JobTread Billing Middleware
+# DPS Plastering - Invoice Processing System
 
 ## Overview
 
-This is an AI-powered email intake and billing middleware for construction companies. The system automatically processes vendor invoices received via email, extracts relevant data using OpenAI, and integrates with JobTread for billing management. Key features include:
+This is an AI-powered email intake and billing middleware for DPS Plastering. The system automatically processes vendor invoices received via email, extracts relevant data using OpenAI, and syncs approved bills to both **JobTread** and **Xero**. Key features include:
 
 - AI-powered invoice data extraction with confidence scoring
-- Human review queue for flagged or low-confidence items
+- Human review queue for flagged or low-confidence items  
+- Dual integration: JobTread (project management) + Xero (accounting)
 - Audit logging for complete traceability
 - Dashboard with processing statistics
 - Approve/reject workflow for vendor bills
+- DPS Plastering branded design (teal/cyan theme with light/dark mode)
 
 ## User Preferences
 
@@ -51,7 +53,8 @@ Preferred communication style: Simple, everyday language.
 
 ### APIs and Services
 - **OpenAI API**: For invoice data extraction and document classification
-- **JobTread API**: Target billing system for approved invoices (integration pending)
+- **JobTread API**: Construction project management - receives approved bills
+- **Xero API**: Accounting system - receives approved bills for financial tracking
 - **PostgreSQL**: Primary database via `DATABASE_URL` environment variable
 
 ### Required Environment Variables

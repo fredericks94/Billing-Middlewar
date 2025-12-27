@@ -11,6 +11,7 @@ import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ConfidenceBadge } from "./confidence-badge";
 import { RiskFlags } from "./risk-flags";
+import { SiXero } from "react-icons/si";
 import {
   Building2,
   Mail,
@@ -21,6 +22,8 @@ import {
   Clock,
   Check,
   X,
+  CheckCircle2,
+  Circle,
 } from "lucide-react";
 import type { ProcessedEmail } from "@shared/schema";
 
@@ -269,6 +272,45 @@ export function InvoiceDetailDialog({
                   <p className="text-sm text-muted-foreground bg-muted/30 rounded-md p-3 italic">
                     {email.aiSummary}
                   </p>
+                </div>
+              </>
+            )}
+
+            {email.status === "approved" && (
+              <>
+                <Separator />
+                <div>
+                  <div className="text-sm font-medium text-muted-foreground mb-3">Sync Status</div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="flex items-center gap-3 p-3 bg-muted/30 rounded-md">
+                      <Briefcase className="h-5 w-5 text-primary" />
+                      <div className="flex-1">
+                        <p className="text-sm font-medium">JobTread</p>
+                        <p className="text-xs text-muted-foreground">
+                          {(email as Record<string, unknown>).jobtreadSynced ? "Synced" : "Pending"}
+                        </p>
+                      </div>
+                      {(email as Record<string, unknown>).jobtreadSynced ? (
+                        <CheckCircle2 className="h-5 w-5 text-green-600" />
+                      ) : (
+                        <Circle className="h-5 w-5 text-muted-foreground" />
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3 p-3 bg-muted/30 rounded-md">
+                      <SiXero className="h-5 w-5 text-[#13B5EA]" />
+                      <div className="flex-1">
+                        <p className="text-sm font-medium">Xero</p>
+                        <p className="text-xs text-muted-foreground">
+                          {(email as Record<string, unknown>).xeroSynced ? "Synced" : "Pending"}
+                        </p>
+                      </div>
+                      {(email as Record<string, unknown>).xeroSynced ? (
+                        <CheckCircle2 className="h-5 w-5 text-green-600" />
+                      ) : (
+                        <Circle className="h-5 w-5 text-muted-foreground" />
+                      )}
+                    </div>
+                  </div>
                 </div>
               </>
             )}

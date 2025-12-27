@@ -5,14 +5,15 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
+import { SiXero } from "react-icons/si";
 import { 
-  Settings as SettingsIcon, 
   Zap, 
   Bell, 
   Shield, 
   Server,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Briefcase
 } from "lucide-react";
 
 export default function Settings() {
@@ -36,20 +37,46 @@ export default function Settings() {
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="flex items-center justify-between">
-              <div className="space-y-1">
-                <Label className="text-sm font-medium">JobTread API</Label>
-                <p className="text-xs text-muted-foreground">Connection to JobTread billing system</p>
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-md bg-primary/10 flex items-center justify-center">
+                  <Briefcase className="h-5 w-5 text-primary" />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-sm font-medium">JobTread API</Label>
+                  <p className="text-xs text-muted-foreground">Construction project management</p>
+                </div>
               </div>
-              <Badge variant="outline" className="gap-1.5 bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20">
-                <CheckCircle2 className="h-3 w-3" />
-                Connected
+              <Badge variant="outline" className="gap-1.5 bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20">
+                <AlertCircle className="h-3 w-3" />
+                Needs Setup
               </Badge>
             </div>
             <Separator />
             <div className="flex items-center justify-between">
-              <div className="space-y-1">
-                <Label className="text-sm font-medium">OpenAI API</Label>
-                <p className="text-xs text-muted-foreground">AI processing for email extraction</p>
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-md bg-[#13B5EA]/10 flex items-center justify-center">
+                  <SiXero className="h-5 w-5 text-[#13B5EA]" />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-sm font-medium">Xero Accounting</Label>
+                  <p className="text-xs text-muted-foreground">Send approved bills to Xero</p>
+                </div>
+              </div>
+              <Badge variant="outline" className="gap-1.5 bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20">
+                <AlertCircle className="h-3 w-3" />
+                Needs Setup
+              </Badge>
+            </div>
+            <Separator />
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-md bg-green-500/10 flex items-center justify-center">
+                  <Zap className="h-5 w-5 text-green-600" />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-sm font-medium">OpenAI API</Label>
+                  <p className="text-xs text-muted-foreground">AI processing for email extraction</p>
+                </div>
               </div>
               <Badge variant="outline" className="gap-1.5 bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20">
                 <CheckCircle2 className="h-3 w-3" />

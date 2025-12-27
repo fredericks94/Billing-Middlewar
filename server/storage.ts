@@ -6,6 +6,13 @@ import {
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 
+export interface SyncStatusUpdate {
+  jobtreadResponse?: unknown;
+  jobtreadSynced?: boolean;
+  xeroResponse?: unknown;
+  xeroSynced?: boolean;
+}
+
 export interface IStorage {
   // Audit Logs
   createAuditLog(log: InsertAuditLog): Promise<AuditLog>;
@@ -16,6 +23,7 @@ export interface IStorage {
   getProcessedEmails(status?: string): Promise<ProcessedEmail[]>;
   getProcessedEmailById(id: number): Promise<ProcessedEmail | undefined>;
   updateProcessedEmailStatus(id: number, status: string, isDraft: boolean): Promise<ProcessedEmail | undefined>;
+  updateProcessedEmailSyncStatus(id: number, syncStatus: SyncStatusUpdate): Promise<ProcessedEmail | undefined>;
   
   // Stats
   getStats(): Promise<{
@@ -79,6 +87,9 @@ export class MemStorage implements IStorage {
         status: "pending",
         isDraft: false,
         jobtreadResponse: null,
+        jobtreadSynced: false,
+        xeroResponse: null,
+        xeroSynced: false,
         createdAt: new Date(now.getTime() - 2 * 60 * 60 * 1000),
         updatedAt: new Date(now.getTime() - 2 * 60 * 60 * 1000),
       },
@@ -113,6 +124,9 @@ export class MemStorage implements IStorage {
         status: "draft",
         isDraft: true,
         jobtreadResponse: null,
+        jobtreadSynced: false,
+        xeroResponse: null,
+        xeroSynced: false,
         createdAt: new Date(now.getTime() - 5 * 60 * 60 * 1000),
         updatedAt: new Date(now.getTime() - 5 * 60 * 60 * 1000),
       },
@@ -147,6 +161,9 @@ export class MemStorage implements IStorage {
         status: "pending",
         isDraft: false,
         jobtreadResponse: null,
+        jobtreadSynced: false,
+        xeroResponse: null,
+        xeroSynced: false,
         createdAt: new Date(now.getTime() - 8 * 60 * 60 * 1000),
         updatedAt: new Date(now.getTime() - 8 * 60 * 60 * 1000),
       },
@@ -178,6 +195,9 @@ export class MemStorage implements IStorage {
         status: "draft",
         isDraft: true,
         jobtreadResponse: null,
+        jobtreadSynced: false,
+        xeroResponse: null,
+        xeroSynced: false,
         createdAt: new Date(now.getTime() - 24 * 60 * 60 * 1000),
         updatedAt: new Date(now.getTime() - 24 * 60 * 60 * 1000),
       },
@@ -281,6 +301,19 @@ export class MemStorage implements IStorage {
       ...email,
       status,
       isDraft,
+      updatedAt: new Date(),
+    };
+    this.processedEmails.set(id, updated);
+    return updated;
+  }
+
+  async updateProcessedEmailSyncStatus(id: number, syncStatus: SyncStatusUpdate): Promise<ProcessedEmail | undefined> {
+    const email = this.processedEmails.get(id);
+    if (!email) return undefined;
+    
+    const updated: ProcessedEmail = {
+      ...email,
+      ...syncStatus,
       updatedAt: new Date(),
     };
     this.processedEmails.set(id, updated);
