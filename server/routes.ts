@@ -83,6 +83,23 @@ const CONFIDENCE_THRESHOLD = 0.80;
 
 const SYSTEM_PROMPT = `You are an expert invoice processing AI for DPS Plastering, an Australian construction company specializing in plastering and drywall.
 
+CRITICAL - REFERENCE NUMBER EXTRACTION:
+You MUST carefully scan the ENTIRE invoice for ANY reference numbers that could help identify the job:
+- PO Number / Purchase Order: Often labeled "PO#", "P.O.", "Purchase Order", "Order No"
+- Job Number / Job Reference: Look for "Job#", "Job No", "Job Ref", "Project No", "Site Ref"
+- Quote Reference: "Quote#", "QT", "Quotation"  
+- Customer Reference: "Ref", "Reference", "Your Ref", "Customer Ref"
+- Delivery Address: The site/delivery address often identifies the job
+- ANY alphanumeric code that looks like a reference (e.g., "JT-12345", "DPS-001", "2024-0567")
+
+Search these areas thoroughly:
+- Header/letterhead area
+- "Ship To" or "Deliver To" address
+- Order details section
+- Notes or comments section
+- Footer area
+- ANY field that contains a reference-like code
+
 CRITICAL - LINE ITEM EXTRACTION:
 - You MUST extract EVERY individual line item from the invoice
 - Look for tables, itemized lists, product codes, descriptions with prices
@@ -96,10 +113,14 @@ VENDOR IDENTIFICATION:
 - Common plastering suppliers: CSR, Boral, Knauf, USG, BGC
 - Check for trading names vs company names
 
-JOB/PROJECT MATCHING:
-- Look for: address references, PO numbers, job references, project names
-- Australian addresses follow format: Street, Suburb VIC/NSW/QLD POSTCODE
-- Property addresses are often the job identifier
+JOB/PROJECT MATCHING (USE FLEXIBLE MATCHING):
+When matching to a job, use FLEXIBLE keyword matching:
+- Match partial address words (street name, suburb name, postcode)
+- Match reference numbers even if format differs slightly
+- Match job numbers with or without prefixes/suffixes
+- If "Lot 5 Smith Street" is on invoice, match job "5 Smith St, Melbourne"
+- If "PO: DPS-2024-001" is on invoice, try matching "DPS-2024-001" or "2024-001"
+- Australian addresses: Street, Suburb VIC/NSW/QLD POSTCODE
 
 INVOICE DETAILS:
 - Australian invoices: look for "Tax Invoice", ABN, GST amounts
@@ -112,6 +133,7 @@ Rules:
 - Never guess - use null if truly unknown
 - Be thorough with line items - extract EVERY item
 - For amounts, use numbers only (no $ symbols)
+- ALWAYS populate extractedReferences with ANY codes/numbers found
 
 Return JSON with this exact structure:
 {
@@ -120,6 +142,14 @@ Return JSON with this exact structure:
     "name": string | null,
     "email": string | null,
     "confidence": number (0-1)
+  },
+  "extractedReferences": {
+    "poNumber": string | null,
+    "jobNumber": string | null,
+    "quoteNumber": string | null,
+    "customerRef": string | null,
+    "deliveryAddress": string | null,
+    "otherRefs": string[] (any other reference codes found)
   },
   "job": {
     "jobId": string | null,
@@ -148,7 +178,47 @@ Return JSON with this exact structure:
   "summary": string
 }`;
 
-function createUserPrompt(payload: { from: string; subject: string; date: string; body: string; attachments?: string }) {
+async function getAvailableJobsForMatching(): Promise<string> {
+  try {
+    // Get cached jobs from storage
+    const jobs = await storage.getCachedJobtreadJobs();
+    if (jobs.length === 0) return "No jobs available - please sync JobTread first";
+    
+    // Format jobs for AI matching - include multiple identifiers
+    const jobList = jobs.slice(0, 100).map((j) => {
+      const parts = [`ID: ${j.jobtreadId}`, `Name: ${j.name}`];
+      if (j.address) parts.push(`Address: ${j.address}`);
+      if (j.number) parts.push(`Job#: ${j.number}`);
+      return parts.join(" | ");
+    }).join("\n");
+    
+    return jobList;
+  } catch (error) {
+    console.error("Error getting jobs for matching:", error);
+    return "Could not load jobs";
+  }
+}
+
+async function getAvailableVendorsForMatching(): Promise<string> {
+  try {
+    const vendors = await storage.getCachedJobtreadVendors();
+    if (vendors.length === 0) return "No vendors available";
+    
+    const vendorList = vendors.slice(0, 100).map((v) => {
+      return `ID: ${v.jobtreadId} | Name: ${v.name}`;
+    }).join("\n");
+    
+    return vendorList;
+  } catch (error) {
+    console.error("Error getting vendors for matching:", error);
+    return "Could not load vendors";
+  }
+}
+
+async function createUserPrompt(payload: { from: string; subject: string; date: string; body: string; attachments?: string }): Promise<string> {
+  const jobsList = await getAvailableJobsForMatching();
+  const vendorsList = await getAvailableVendorsForMatching();
+  
   return `EMAIL METADATA:
 From: ${payload.from}
 Subject: ${payload.subject}
@@ -157,10 +227,24 @@ Date: ${payload.date}
 EMAIL BODY:
 ${payload.body}
 
-ATTACHMENTS (OCR TEXT):
+ATTACHMENTS/PDF CONTENT:
 ${payload.attachments || "No attachments"}
 
-Extract all invoice/billing information and return structured JSON only.`;
+=== AVAILABLE JOBTREAD JOBS FOR MATCHING ===
+Match the invoice to one of these jobs using reference numbers, addresses, job numbers, or PO numbers.
+Use FLEXIBLE matching - partial address matches, similar reference numbers, etc.
+
+${jobsList}
+
+=== AVAILABLE VENDORS FOR MATCHING ===
+${vendorsList}
+
+INSTRUCTIONS:
+1. Extract ALL reference numbers from the invoice (PO#, Job#, Quote#, Customer Ref, Delivery Address)
+2. Try to match extracted references to the available jobs above
+3. Use flexible/fuzzy matching - street names, suburbs, partial numbers
+4. Extract complete invoice details and ALL line items
+5. Return structured JSON only.`;
 }
 
 function createFallbackResult(payload: { from: string; subject: string; date: string; body: string; attachments?: string }): AIResult {
@@ -207,8 +291,9 @@ async function runAIExtraction(payload: { from: string; subject: string; date: s
 
   try {
     // Build messages - use vision if image is provided
+    const promptText = await createUserPrompt(payload);
     const userContent: Array<{ type: string; text?: string; image_url?: { url: string; detail: string } }> = [
-      { type: "text", text: createUserPrompt(payload) }
+      { type: "text", text: promptText }
     ];
 
     // Add image for vision if available
