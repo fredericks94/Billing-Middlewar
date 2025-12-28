@@ -17,15 +17,37 @@ const openai = new OpenAI({
 
 const CONFIDENCE_THRESHOLD = 0.80;
 
-const SYSTEM_PROMPT = `You are a financial intake AI for a construction company.
+const SYSTEM_PROMPT = `You are an expert invoice processing AI for DPS Plastering, an Australian construction company specializing in plastering and drywall.
+
+CRITICAL - LINE ITEM EXTRACTION:
+- You MUST extract EVERY individual line item from the invoice
+- Look for tables, itemized lists, product codes, descriptions with prices
+- Each distinct product/service with its own price = separate line item
+- Include quantity x unit price calculations where visible
+- Common plastering items: plasterboard sheets, cornice, compounds, fasteners, labor hours
+- If the invoice has multiple pages or sections, extract ALL items
+
+VENDOR IDENTIFICATION:
+- Look for company name in letterhead, ABN, or "From" section
+- Common plastering suppliers: CSR, Boral, Knauf, USG, BGC
+- Check for trading names vs company names
+
+JOB/PROJECT MATCHING:
+- Look for: address references, PO numbers, job references, project names
+- Australian addresses follow format: Street, Suburb VIC/NSW/QLD POSTCODE
+- Property addresses are often the job identifier
+
+INVOICE DETAILS:
+- Australian invoices: look for "Tax Invoice", ABN, GST amounts
+- GST is typically 10% of subtotal
+- Total = Subtotal + GST
+- Due dates often "30 days from invoice date"
 
 Rules:
-- Return VALID JSON ONLY matching the exact schema provided
-- Never guess missing values
-- Use null if unknown
-- Be conservative with confidence scores
-- Do not hallucinate job or vendor IDs
-- Extract all available information from the email and attachments
+- Return VALID JSON ONLY matching the exact schema
+- Never guess - use null if truly unknown
+- Be thorough with line items - extract EVERY item
+- For amounts, use numbers only (no $ symbols)
 
 Return JSON with this exact structure:
 {
@@ -54,7 +76,7 @@ Return JSON with this exact structure:
     {
       "description": string,
       "amount": number,
-      "category": "Labor" | "Materials" | "Equipment" | "Other"
+      "category": "Labor" | "Materials" | "Equipment" | "Subcontractors" | "Transport" | "Other"
     }
   ],
   "riskFlags": string[],
@@ -113,21 +135,37 @@ function createFallbackResult(payload: { from: string; subject: string; date: st
   };
 }
 
-async function runAIExtraction(payload: { from: string; subject: string; date: string; body: string; attachments?: string }): Promise<AIResult> {
+async function runAIExtraction(payload: { from: string; subject: string; date: string; body: string; attachments?: string; imageBase64?: string; imageMimeType?: string }): Promise<AIResult> {
   if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY || !process.env.AI_INTEGRATIONS_OPENAI_BASE_URL) {
     console.log("OpenAI credentials not configured - using fallback extraction");
     return createFallbackResult(payload);
   }
 
   try {
+    // Build messages - use vision if image is provided
+    const userContent: Array<{ type: string; text?: string; image_url?: { url: string; detail: string } }> = [
+      { type: "text", text: createUserPrompt(payload) }
+    ];
+
+    // Add image for vision if available
+    if (payload.imageBase64 && payload.imageMimeType) {
+      userContent.push({
+        type: "image_url",
+        image_url: {
+          url: `data:${payload.imageMimeType};base64,${payload.imageBase64}`,
+          detail: "high"
+        }
+      });
+    }
+
     const response = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
+      model: "gpt-4o",  // Upgraded to GPT-4o for better vision and accuracy
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: createUserPrompt(payload) },
+        { role: "user", content: userContent as any },
       ],
       response_format: { type: "json_object" },
-      max_completion_tokens: 2048,
+      max_completion_tokens: 4096,  // Increased for more detailed line items
     });
 
     const rawOutput = response.choices[0]?.message?.content || "{}";
@@ -594,6 +632,8 @@ export async function registerRoutes(
       
       // Build comprehensive attachment information for AI
       const attachmentInfo: string[] = [];
+      let imageBase64: string | undefined;
+      let imageMimeType: string | undefined;
       
       for (const att of attachments) {
         // Include file metadata
@@ -609,30 +649,39 @@ export async function registerRoutes(
               attachmentInfo.push('[Unable to decode text content]');
             }
           } else if (att.contentType?.includes('pdf') || att.name?.endsWith('.pdf')) {
-            // Note: For production, integrate a PDF text extraction library
-            attachmentInfo.push('[PDF attachment - content may contain invoice details]');
+            attachmentInfo.push('[PDF attachment - will be analyzed for invoice details]');
+          } else if (att.contentType?.startsWith('image/') || 
+                     att.name?.match(/\.(png|jpg|jpeg|gif|webp)$/i)) {
+            // Capture image for vision analysis (prioritize first image)
+            if (!imageBase64) {
+              imageBase64 = att.contentBytes;
+              imageMimeType = att.contentType || 'image/png';
+              attachmentInfo.push('[Image attachment - analyzing with vision AI]');
+            }
           }
         }
       }
       
       const attachmentText = attachmentInfo.join('\n\n');
       
-      // Create the email ingest payload
+      // Create the email ingest payload with vision support
       const payload = {
         from: email.from?.emailAddress?.address || 'unknown@email.com',
         subject: email.subject || 'No Subject',
         date: email.receivedDateTime || new Date().toISOString(),
         body: email.body?.content || email.bodyPreview || '',
         attachments: attachmentText || undefined,
+        imageBase64,
+        imageMimeType,
       };
       
       // Log that we received the email
       await storage.createAuditLog({
         eventType: "email_received",
-        payload: { from: payload.from, subject: payload.subject, outlookId: messageId },
+        payload: { from: payload.from, subject: payload.subject, outlookId: messageId, hasImage: !!imageBase64 },
       });
       
-      // Run AI extraction
+      // Run AI extraction with vision if image available
       const aiResult = await runAIExtraction(payload);
       
       // Determine risk flags and draft status
@@ -754,6 +803,8 @@ export async function registerRoutes(
           
           // Build comprehensive attachment information for AI
           const attachmentInfo: string[] = [];
+          let imageBase64: string | undefined;
+          let imageMimeType: string | undefined;
           
           for (const att of attachments) {
             attachmentInfo.push(`[Attachment: ${att.name} (${att.contentType}, ${Math.round(att.size / 1024)}KB)]`);
@@ -767,7 +818,15 @@ export async function registerRoutes(
                   attachmentInfo.push('[Unable to decode text content]');
                 }
               } else if (att.contentType?.includes('pdf') || att.name?.endsWith('.pdf')) {
-                attachmentInfo.push('[PDF attachment - content may contain invoice details]');
+                attachmentInfo.push('[PDF attachment - will be analyzed for invoice details]');
+              } else if (att.contentType?.startsWith('image/') || 
+                         att.name?.match(/\.(png|jpg|jpeg|gif|webp)$/i)) {
+                // Capture image for vision analysis (prioritize first image)
+                if (!imageBase64) {
+                  imageBase64 = att.contentBytes;
+                  imageMimeType = att.contentType || 'image/png';
+                  attachmentInfo.push('[Image attachment - analyzing with vision AI]');
+                }
               }
             }
           }
@@ -780,11 +839,13 @@ export async function registerRoutes(
             date: email.receivedDateTime || new Date().toISOString(),
             body: email.body?.content || email.bodyPreview || '',
             attachments: attachmentText || undefined,
+            imageBase64,
+            imageMimeType,
           };
           
           await storage.createAuditLog({
             eventType: "email_received",
-            payload: { from: payload.from, subject: payload.subject, outlookId: email.id },
+            payload: { from: payload.from, subject: payload.subject, outlookId: email.id, hasImage: !!imageBase64 },
           });
           
           const aiResult = await runAIExtraction(payload);

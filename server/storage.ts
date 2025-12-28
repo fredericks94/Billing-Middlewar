@@ -112,8 +112,7 @@ export class MemStorage implements IStorage {
     this.jobtreadJobIdCounter = 1;
     this.jobtreadVendorIdCounter = 1;
     
-    // Add some sample data for demo
-    this.seedSampleData();
+    // Seed default expense categories only (no test data)
     this.seedExpenseCategories();
   }
 
