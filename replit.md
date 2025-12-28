@@ -77,6 +77,17 @@ Preferred communication style: Simple, everyday language.
   - `POST /api/xero/disconnect`: Revoke Xero connection
   - `POST /api/xero/sync/:id`: Sync approved bill to Xero
 
+### PDF Attachment Storage
+- **Provider**: Replit Object Storage (Google Cloud Storage backend)
+- **Location**: `server/attachmentStorage.ts` - attachment save/download service
+- **Storage Path**: Private object directory for invoice PDFs
+- **Features**: Save PDF from email, generate signed download URLs (1-hour expiry)
+- **Attachment endpoints**:
+  - `GET /api/emails/:id/attachment-url`: Get signed download URL for PDF attachment
+  - `POST /api/uploads/request-url`: Request presigned URL for file upload
+- **Security Note**: Currently uses audit logging for access tracking. User authentication should be added when implementing login functionality.
+- **Database Fields**: `attachmentPath`, `attachmentName`, `attachmentContentType` on processed_emails table
+
 ## External Dependencies
 
 ### APIs and Services

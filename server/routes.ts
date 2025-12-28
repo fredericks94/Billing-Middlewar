@@ -737,6 +737,29 @@ export async function registerRoutes(
           if (!aiResult.invoice?.total) flags.push("missing_total");
           const isDraft = flags.length > 0;
           
+          // Save PDF attachment to object storage
+          let attachmentPath: string | null = null;
+          let attachmentName: string | null = null;
+          let attachmentContentType: string | null = null;
+          
+          for (const att of attachments) {
+            if ((att.contentType?.includes('pdf') || att.name?.toLowerCase().endsWith('.pdf')) && att.contentBytes) {
+              try {
+                const result = await saveEmailAttachment({
+                  name: att.name,
+                  contentType: att.contentType || 'application/pdf',
+                  contentBytes: att.contentBytes,
+                });
+                attachmentPath = result.objectPath;
+                attachmentName = result.fileName;
+                attachmentContentType = result.contentType;
+                break;
+              } catch (attachmentError) {
+                console.error("Error saving PDF attachment:", attachmentError);
+              }
+            }
+          }
+          
           const processedEmail = await storage.createProcessedEmail({
             fromEmail: payload.from,
             subject: payload.subject,
@@ -765,6 +788,9 @@ export async function registerRoutes(
             status: isDraft ? "draft" : "pending",
             isDraft,
             jobtreadResponse: null,
+            attachmentPath,
+            attachmentName,
+            attachmentContentType,
           });
           
           await outlook.markEmailAsRead(email.id);
@@ -1026,9 +1052,17 @@ ${lineItemsText}`;
   });
 
   // Get attachment download URL
+  // NOTE: When user authentication is implemented, add auth middleware here
+  // to ensure only authorized users can access invoice attachments
   app.get("/api/emails/:id/attachment-url", async (req, res) => {
     try {
       const id = parseInt(req.params.id);
+      
+      // Validate ID is a valid number
+      if (isNaN(id) || id <= 0) {
+        return res.status(400).json({ error: "Invalid email ID" });
+      }
+      
       const email = await storage.getProcessedEmailById(id);
       
       if (!email) {
@@ -1039,7 +1073,14 @@ ${lineItemsText}`;
         return res.status(404).json({ error: "No attachment available" });
       }
       
-      const downloadUrl = await getAttachmentDownloadUrl(email.attachmentPath);
+      // Generate short-lived signed URL (1 hour expiry)
+      const downloadUrl = await getAttachmentDownloadUrl(email.attachmentPath, 3600);
+      
+      // Log access for audit trail
+      await storage.createAuditLog({
+        eventType: "attachment_accessed",
+        payload: { emailId: id, fileName: email.attachmentName },
+      });
       
       res.json({
         downloadUrl,

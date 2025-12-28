@@ -24,7 +24,10 @@ import {
   X,
   CheckCircle2,
   Circle,
+  Download,
+  Loader2,
 } from "lucide-react";
+import { useState } from "react";
 import type { ProcessedEmail } from "@shared/schema";
 
 interface InvoiceDetailDialogProps {
@@ -44,7 +47,34 @@ export function InvoiceDetailDialog({
   onReject,
   isLoading,
 }: InvoiceDetailDialogProps) {
+  const [isDownloading, setIsDownloading] = useState(false);
+  
   if (!email) return null;
+  
+  const handleDownloadAttachment = async () => {
+    if (!email.attachmentPath) return;
+    
+    setIsDownloading(true);
+    try {
+      const response = await fetch(`/api/emails/${email.id}/attachment-url`);
+      if (!response.ok) throw new Error("Failed to get download URL");
+      
+      const { downloadUrl, fileName } = await response.json();
+      
+      // Open download in new tab
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = fileName || "attachment.pdf";
+      link.target = "_blank";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch (error) {
+      console.error("Download failed:", error);
+    } finally {
+      setIsDownloading(false);
+    }
+  };
 
   const formatCurrency = (amount: number | null, currency: string = "AUD") => {
     if (amount === null) return "N/A";
@@ -272,6 +302,32 @@ export function InvoiceDetailDialog({
                   <p className="text-sm text-muted-foreground bg-muted/30 rounded-md p-3 italic">
                     {email.aiSummary}
                   </p>
+                </div>
+              </>
+            )}
+
+            {email.attachmentPath && (
+              <>
+                <Separator />
+                <div>
+                  <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground mb-2">
+                    <FileText className="h-4 w-4" />
+                    Original Invoice
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleDownloadAttachment}
+                    disabled={isDownloading}
+                    data-testid="button-download-attachment"
+                  >
+                    {isDownloading ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <Download className="h-4 w-4 mr-2" />
+                    )}
+                    {email.attachmentName || "Download PDF"}
+                  </Button>
                 </div>
               </>
             )}
