@@ -93,6 +93,10 @@ export const processedEmails = pgTable("processed_emails", {
   status: text("status").notNull().default("pending"), // pending, draft, approved, rejected
   isDraft: boolean("is_draft").default(true),
   
+  // JobTread matching - links to cached data
+  jobtreadJobId: text("jobtread_job_id"), // ID from JobTread API
+  jobtreadVendorId: text("jobtread_vendor_id"), // ID from JobTread API
+  
   // Integration responses
   jobtreadResponse: jsonb("jobtread_response"),
   jobtreadSynced: boolean("jobtread_synced").default(false),
@@ -133,6 +137,9 @@ export const invoiceEditSchema = z.object({
     amount: z.number(),
     category: z.string().optional(),
   })).optional(),
+  // JobTread matching
+  jobtreadJobId: z.string().nullable().optional(),
+  jobtreadVendorId: z.string().nullable().optional(),
 });
 
 export type InvoiceEditInput = z.infer<typeof invoiceEditSchema>;
@@ -261,3 +268,43 @@ export const insertExpenseCategorySchema = createInsertSchema(expenseCategories)
 
 export type ExpenseCategory = typeof expenseCategories.$inferSelect;
 export type InsertExpenseCategory = z.infer<typeof insertExpenseCategorySchema>;
+
+// Cached JobTread Jobs - synced from JobTread for matching
+export const jobtreadJobs = pgTable("jobtread_jobs", {
+  id: serial("id").primaryKey(),
+  jobtreadId: text("jobtread_id").notNull().unique(),
+  name: text("name").notNull(),
+  number: text("number"),
+  status: text("status"),
+  customerName: text("customer_name"),
+  address: text("address"),
+  lastFetchedAt: timestamp("last_fetched_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobtreadJobSchema = createInsertSchema(jobtreadJobs).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type JobtreadJob = typeof jobtreadJobs.$inferSelect;
+export type InsertJobtreadJob = z.infer<typeof insertJobtreadJobSchema>;
+
+// Cached JobTread Vendors - synced from JobTread for matching
+export const jobtreadVendors = pgTable("jobtread_vendors", {
+  id: serial("id").primaryKey(),
+  jobtreadId: text("jobtread_id").notNull().unique(),
+  name: text("name").notNull(),
+  email: text("email"),
+  phone: text("phone"),
+  lastFetchedAt: timestamp("last_fetched_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobtreadVendorSchema = createInsertSchema(jobtreadVendors).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type JobtreadVendorCached = typeof jobtreadVendors.$inferSelect;
+export type InsertJobtreadVendor = z.infer<typeof insertJobtreadVendorSchema>;

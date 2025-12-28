@@ -19,11 +19,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Pencil, Plus, Trash2, Save } from "lucide-react";
+import { Pencil, Plus, Trash2, Save, RefreshCw } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import type { ProcessedEmail, ExpenseCategory } from "@shared/schema";
+import type { ProcessedEmail, ExpenseCategory, JobtreadJob, JobtreadVendorCached } from "@shared/schema";
 
 interface EditInvoiceDialogProps {
   email: ProcessedEmail | null;
@@ -50,9 +50,45 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
   const [gst, setGst] = useState("");
   const [total, setTotal] = useState("");
   const [lineItems, setLineItems] = useState<LineItem[]>([]);
+  const [jobtreadJobId, setJobtreadJobId] = useState("");
+  const [jobtreadVendorId, setJobtreadVendorId] = useState("");
 
   const { data: expenseCategories } = useQuery<ExpenseCategory[]>({
     queryKey: ["/api/settings/expense-categories"],
+  });
+
+  const { data: cachedJobs, refetch: refetchJobs, isLoading: isLoadingJobs } = useQuery<JobtreadJob[]>({
+    queryKey: ["/api/jobtread/cached-jobs"],
+  });
+
+  const { data: cachedVendors, refetch: refetchVendors, isLoading: isLoadingVendors } = useQuery<JobtreadVendorCached[]>({
+    queryKey: ["/api/jobtread/cached-vendors"],
+  });
+
+  const syncJobsMutation = useMutation({
+    mutationFn: async () => {
+      await apiRequest("POST", "/api/jobtread/sync-jobs");
+    },
+    onSuccess: () => {
+      refetchJobs();
+      toast({ title: "Jobs synced from JobTread" });
+    },
+    onError: () => {
+      toast({ title: "Failed to sync jobs", variant: "destructive" });
+    },
+  });
+
+  const syncVendorsMutation = useMutation({
+    mutationFn: async () => {
+      await apiRequest("POST", "/api/jobtread/sync-vendors");
+    },
+    onSuccess: () => {
+      refetchVendors();
+      toast({ title: "Vendors synced from JobTread" });
+    },
+    onError: () => {
+      toast({ title: "Failed to sync vendors", variant: "destructive" });
+    },
   });
 
   useEffect(() => {
@@ -67,8 +103,27 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
       setGst(email.gst?.toString() || "");
       setTotal(email.total?.toString() || "");
       setLineItems(email.lineItems ? [...(email.lineItems as LineItem[])] : []);
+      setJobtreadJobId((email as ProcessedEmail & { jobtreadJobId?: string }).jobtreadJobId || "");
+      setJobtreadVendorId((email as ProcessedEmail & { jobtreadVendorId?: string }).jobtreadVendorId || "");
     }
   }, [email]);
+
+  const handleJobSelect = (jobtreadId: string) => {
+    setJobtreadJobId(jobtreadId);
+    const selectedJob = cachedJobs?.find(j => j.jobtreadId === jobtreadId);
+    if (selectedJob) {
+      setJobId(selectedJob.jobtreadId);
+      setJobName(selectedJob.name);
+    }
+  };
+
+  const handleVendorSelect = (jobtreadId: string) => {
+    setJobtreadVendorId(jobtreadId);
+    const selectedVendor = cachedVendors?.find(v => v.jobtreadId === jobtreadId);
+    if (selectedVendor) {
+      setVendorName(selectedVendor.name);
+    }
+  };
 
   const editMutation = useMutation({
     mutationFn: async (data: Record<string, unknown>) => {
@@ -120,6 +175,8 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
       gst: parseNumber(gst),
       total: parseNumber(total),
       lineItems: validLineItems,
+      jobtreadJobId: jobtreadJobId || null,
+      jobtreadVendorId: jobtreadVendorId || null,
     };
     editMutation.mutate(data);
   };
@@ -159,17 +216,83 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
 
         <ScrollArea className="max-h-[60vh] pr-4">
           <div className="space-y-6">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="vendorName">Vendor Name</Label>
-                <Input
-                  id="vendorName"
-                  data-testid="input-vendor-name"
-                  value={vendorName}
-                  onChange={(e) => setVendorName(e.target.value)}
-                  placeholder="Enter vendor name"
-                />
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label>JobTread Vendor</Label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => syncVendorsMutation.mutate()}
+                  disabled={syncVendorsMutation.isPending}
+                  data-testid="button-sync-vendors"
+                >
+                  <RefreshCw className={`h-3 w-3 mr-1 ${syncVendorsMutation.isPending ? "animate-spin" : ""}`} />
+                  Sync
+                </Button>
               </div>
+              <Select value={jobtreadVendorId} onValueChange={handleVendorSelect}>
+                <SelectTrigger data-testid="select-jobtread-vendor">
+                  <SelectValue placeholder={isLoadingVendors ? "Loading..." : "Select vendor from JobTread"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {cachedVendors?.map((vendor) => (
+                    <SelectItem key={vendor.jobtreadId} value={vendor.jobtreadId}>
+                      {vendor.name}
+                    </SelectItem>
+                  ))}
+                  {(!cachedVendors || cachedVendors.length === 0) && (
+                    <div className="px-2 py-4 text-center text-sm text-muted-foreground">
+                      No vendors cached. Click Sync to fetch from JobTread.
+                    </div>
+                  )}
+                </SelectContent>
+              </Select>
+              <Input
+                id="vendorName"
+                data-testid="input-vendor-name"
+                value={vendorName}
+                onChange={(e) => setVendorName(e.target.value)}
+                placeholder="Or enter vendor name manually"
+                className="mt-2"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label>JobTread Job</Label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => syncJobsMutation.mutate()}
+                  disabled={syncJobsMutation.isPending}
+                  data-testid="button-sync-jobs"
+                >
+                  <RefreshCw className={`h-3 w-3 mr-1 ${syncJobsMutation.isPending ? "animate-spin" : ""}`} />
+                  Sync
+                </Button>
+              </div>
+              <Select value={jobtreadJobId} onValueChange={handleJobSelect}>
+                <SelectTrigger data-testid="select-jobtread-job">
+                  <SelectValue placeholder={isLoadingJobs ? "Loading..." : "Select job from JobTread"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {cachedJobs?.map((job) => (
+                    <SelectItem key={job.jobtreadId} value={job.jobtreadId}>
+                      {job.number ? `${job.number} - ${job.name}` : job.name}
+                    </SelectItem>
+                  ))}
+                  {(!cachedJobs || cachedJobs.length === 0) && (
+                    <div className="px-2 py-4 text-center text-sm text-muted-foreground">
+                      No jobs cached. Click Sync to fetch from JobTread.
+                    </div>
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="invoiceNumber">Invoice Number</Label>
                 <Input
@@ -180,27 +303,15 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
                   placeholder="Enter invoice number"
                 />
               </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="jobId">Job ID</Label>
-                <Input
-                  id="jobId"
-                  data-testid="input-job-id"
-                  value={jobId}
-                  onChange={(e) => setJobId(e.target.value)}
-                  placeholder="Enter job ID"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="jobName">Job Name</Label>
+                <Label htmlFor="jobName">Job Name (Display)</Label>
                 <Input
                   id="jobName"
                   data-testid="input-job-name"
                   value={jobName}
                   onChange={(e) => setJobName(e.target.value)}
-                  placeholder="Enter job name"
+                  placeholder="Job name for display"
+                  disabled
                 />
               </div>
             </div>

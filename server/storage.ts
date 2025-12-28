@@ -7,7 +7,11 @@ import {
   type ExpenseCategory,
   type InsertExpenseCategory,
   type JobtreadSettings,
-  type InsertJobtreadSettings
+  type InsertJobtreadSettings,
+  type JobtreadJob,
+  type InsertJobtreadJob,
+  type JobtreadVendorCached,
+  type InsertJobtreadVendor
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 
@@ -63,6 +67,16 @@ export interface IStorage {
   saveJobtreadSettings(settings: InsertJobtreadSettings): Promise<JobtreadSettings>;
   updateJobtreadSettings(settings: Partial<InsertJobtreadSettings>): Promise<JobtreadSettings | undefined>;
   disconnectJobtread(): Promise<void>;
+  
+  // Cached JobTread Jobs
+  getCachedJobtreadJobs(): Promise<JobtreadJob[]>;
+  upsertJobtreadJob(job: InsertJobtreadJob): Promise<JobtreadJob>;
+  clearCachedJobtreadJobs(): Promise<void>;
+  
+  // Cached JobTread Vendors
+  getCachedJobtreadVendors(): Promise<JobtreadVendorCached[]>;
+  upsertJobtreadVendor(vendor: InsertJobtreadVendor): Promise<JobtreadVendorCached>;
+  clearCachedJobtreadVendors(): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
@@ -70,20 +84,28 @@ export class MemStorage implements IStorage {
   private processedEmails: Map<number, ProcessedEmail>;
   private expenseCategories: Map<number, ExpenseCategory>;
   private jobtreadSettings: JobtreadSettings | null;
+  private cachedJobtreadJobs: Map<string, JobtreadJob>;
+  private cachedJobtreadVendors: Map<string, JobtreadVendorCached>;
   private auditLogIdCounter: number;
   private emailIdCounter: number;
   private expenseCategoryIdCounter: number;
   private jobtreadSettingsIdCounter: number;
+  private jobtreadJobIdCounter: number;
+  private jobtreadVendorIdCounter: number;
 
   constructor() {
     this.auditLogs = new Map();
     this.processedEmails = new Map();
     this.expenseCategories = new Map();
     this.jobtreadSettings = null;
+    this.cachedJobtreadJobs = new Map();
+    this.cachedJobtreadVendors = new Map();
     this.auditLogIdCounter = 1;
     this.emailIdCounter = 1;
     this.expenseCategoryIdCounter = 1;
     this.jobtreadSettingsIdCounter = 1;
+    this.jobtreadJobIdCounter = 1;
+    this.jobtreadVendorIdCounter = 1;
     
     // Add some sample data for demo
     this.seedSampleData();
@@ -141,6 +163,8 @@ export class MemStorage implements IStorage {
         aiSummary: "High confidence vendor invoice for building materials. All fields extracted successfully with strong job match.",
         status: "pending",
         isDraft: false,
+        jobtreadJobId: null,
+        jobtreadVendorId: null,
         jobtreadResponse: null,
         jobtreadSynced: false,
         xeroResponse: null,
@@ -181,6 +205,8 @@ export class MemStorage implements IStorage {
         aiSummary: "Vendor invoice requires manual job matching. Unable to determine project from email content.",
         status: "draft",
         isDraft: true,
+        jobtreadJobId: null,
+        jobtreadVendorId: null,
         jobtreadResponse: null,
         jobtreadSynced: false,
         xeroResponse: null,
@@ -221,6 +247,8 @@ export class MemStorage implements IStorage {
         aiSummary: "Clean vendor invoice with high confidence extraction and job matching.",
         status: "pending",
         isDraft: false,
+        jobtreadJobId: null,
+        jobtreadVendorId: null,
         jobtreadResponse: null,
         jobtreadSynced: false,
         xeroResponse: null,
@@ -258,6 +286,8 @@ export class MemStorage implements IStorage {
         aiSummary: "Email mentions invoice but no attachment found. Missing critical financial data.",
         status: "draft",
         isDraft: true,
+        jobtreadJobId: null,
+        jobtreadVendorId: null,
         jobtreadResponse: null,
         jobtreadSynced: false,
         xeroResponse: null,
@@ -299,6 +329,8 @@ export class MemStorage implements IStorage {
         aiSummary: "High confidence invoice from CSR Building Products for plasterboard supplies to Anglesea Beach House project.",
         status: "pending",
         isDraft: false,
+        jobtreadJobId: null,
+        jobtreadVendorId: null,
         jobtreadResponse: null,
         jobtreadSynced: false,
         xeroResponse: null,
@@ -339,6 +371,8 @@ export class MemStorage implements IStorage {
         aiSummary: "Additional materials invoice from CSR for Anglesea Beach House project.",
         status: "approved",
         isDraft: false,
+        jobtreadJobId: null,
+        jobtreadVendorId: null,
         jobtreadResponse: { success: true, billId: "JT-2024-8821" },
         jobtreadSynced: true,
         xeroResponse: { success: true, invoiceId: "XERO-INV-9982" },
@@ -490,6 +524,8 @@ export class MemStorage implements IStorage {
       gst: data.gst !== undefined ? data.gst : email.gst,
       total: data.total !== undefined ? data.total : email.total,
       lineItems: processedLineItems !== undefined ? processedLineItems : email.lineItems,
+      jobtreadJobId: data.jobtreadJobId !== undefined ? data.jobtreadJobId : (email as ProcessedEmail & { jobtreadJobId?: string }).jobtreadJobId ?? null,
+      jobtreadVendorId: data.jobtreadVendorId !== undefined ? data.jobtreadVendorId : (email as ProcessedEmail & { jobtreadVendorId?: string }).jobtreadVendorId ?? null,
       updatedAt: new Date(),
     };
     this.processedEmails.set(id, updated);
@@ -631,6 +667,82 @@ export class MemStorage implements IStorage {
 
   async disconnectJobtread(): Promise<void> {
     this.jobtreadSettings = null;
+  }
+
+  // Cached JobTread Jobs
+  async getCachedJobtreadJobs(): Promise<JobtreadJob[]> {
+    return Array.from(this.cachedJobtreadJobs.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async upsertJobtreadJob(job: InsertJobtreadJob): Promise<JobtreadJob> {
+    const existing = this.cachedJobtreadJobs.get(job.jobtreadId);
+    if (existing) {
+      const updated: JobtreadJob = {
+        ...existing,
+        name: job.name,
+        number: job.number ?? existing.number,
+        status: job.status ?? existing.status,
+        customerName: job.customerName ?? existing.customerName,
+        address: job.address ?? existing.address,
+        lastFetchedAt: new Date(),
+      };
+      this.cachedJobtreadJobs.set(job.jobtreadId, updated);
+      return updated;
+    }
+    
+    const newJob: JobtreadJob = {
+      id: this.jobtreadJobIdCounter++,
+      jobtreadId: job.jobtreadId,
+      name: job.name,
+      number: job.number ?? null,
+      status: job.status ?? null,
+      customerName: job.customerName ?? null,
+      address: job.address ?? null,
+      lastFetchedAt: new Date(),
+      createdAt: new Date(),
+    };
+    this.cachedJobtreadJobs.set(job.jobtreadId, newJob);
+    return newJob;
+  }
+
+  async clearCachedJobtreadJobs(): Promise<void> {
+    this.cachedJobtreadJobs.clear();
+  }
+
+  // Cached JobTread Vendors
+  async getCachedJobtreadVendors(): Promise<JobtreadVendorCached[]> {
+    return Array.from(this.cachedJobtreadVendors.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async upsertJobtreadVendor(vendor: InsertJobtreadVendor): Promise<JobtreadVendorCached> {
+    const existing = this.cachedJobtreadVendors.get(vendor.jobtreadId);
+    if (existing) {
+      const updated: JobtreadVendorCached = {
+        ...existing,
+        name: vendor.name,
+        email: vendor.email ?? existing.email,
+        phone: vendor.phone ?? existing.phone,
+        lastFetchedAt: new Date(),
+      };
+      this.cachedJobtreadVendors.set(vendor.jobtreadId, updated);
+      return updated;
+    }
+    
+    const newVendor: JobtreadVendorCached = {
+      id: this.jobtreadVendorIdCounter++,
+      jobtreadId: vendor.jobtreadId,
+      name: vendor.name,
+      email: vendor.email ?? null,
+      phone: vendor.phone ?? null,
+      lastFetchedAt: new Date(),
+      createdAt: new Date(),
+    };
+    this.cachedJobtreadVendors.set(vendor.jobtreadId, newVendor);
+    return newVendor;
+  }
+
+  async clearCachedJobtreadVendors(): Promise<void> {
+    this.cachedJobtreadVendors.clear();
   }
 }
 

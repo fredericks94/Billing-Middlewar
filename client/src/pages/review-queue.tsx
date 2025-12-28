@@ -38,12 +38,21 @@ export default function ReviewQueue() {
   };
 
   const approveMutation = useMutation({
-    mutationFn: (id: number) => apiRequest("POST", `/api/emails/${id}/approve`),
-    onSuccess: () => {
+    mutationFn: async (id: number) => {
+      const response = await apiRequest("POST", `/api/emails/${id}/approve`);
+      return response.json();
+    },
+    onSuccess: (data) => {
       invalidateAllEmailQueries();
+      const syncDetails: string[] = [];
+      if (data.jobtreadResult?.success) syncDetails.push("JobTread");
+      if (data.xeroResult?.success) syncDetails.push("Xero");
+      
       toast({
         title: "Bill Approved",
-        description: "The vendor bill has been approved and sent to JobTread.",
+        description: syncDetails.length > 0 
+          ? `Synced to ${syncDetails.join(" and ")}.`
+          : "Bill approved. No integrations connected.",
       });
     },
     onError: () => {

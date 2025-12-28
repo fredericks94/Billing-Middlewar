@@ -242,52 +242,101 @@ export async function registerRoutes(
         return res.status(404).json({ error: "Email not found" });
       }
 
-      // Simulate sending to JobTread
-      const jobtreadResult = {
-        success: true,
-        billId: `JT-BILL-${Date.now()}`,
-        syncedAt: new Date().toISOString(),
-        message: "Bill created successfully in JobTread"
-      };
+      let jobtreadResult: { success: boolean; billId?: string; error?: string } = { success: false };
+      let xeroResult: { success: boolean; invoiceId?: string; error?: string } = { success: false };
 
-      // Simulate sending to Xero
-      const xeroResult = {
-        success: true,
-        invoiceId: `XERO-INV-${Date.now()}`,
-        syncedAt: new Date().toISOString(),
-        message: "Bill created successfully in Xero"
-      };
+      // Sync to JobTread if configured
+      const jobtreadGrantKey = process.env.JOBTREAD_GRANT_KEY;
+      if (jobtreadGrantKey) {
+        try {
+          const jobtreadSettings = await storage.getJobtreadSettings();
+          const jobtreadService = new JobTreadService(jobtreadGrantKey, jobtreadSettings?.organizationId ?? undefined);
+          
+          // Use jobtreadJobId from email if available
+          const emailWithJobtread = email as typeof email & { jobtreadJobId?: string };
+          const jobId = emailWithJobtread.jobtreadJobId || email.jobId;
+          
+          jobtreadResult = await jobtreadService.createVendorBill(email, jobId || undefined);
+          
+          if (jobtreadResult.success) {
+            await storage.updateJobtreadSettings({ lastSyncAt: new Date() });
+          }
+        } catch (jtError) {
+          console.error("JobTread sync error:", jtError);
+          jobtreadResult = { success: false, error: jtError instanceof Error ? jtError.message : "Unknown error" };
+        }
+      }
 
-      // Update with sync responses
+      // Sync to Xero if connected
+      try {
+        const xeroAuth = await xero.getValidAccessToken();
+        
+        if (xeroAuth) {
+          // Build Xero bill payload from email
+          const xeroBillPayload: xero.XeroBillPayload = {
+            vendorName: email.vendorName || "Unknown Vendor",
+            invoiceNumber: email.invoiceNumber || `INV-${id}`,
+            invoiceDate: email.invoiceDate || new Date().toISOString().split("T")[0],
+            dueDate: email.dueDate || undefined,
+            total: email.total || 0,
+            lineItems: (email.lineItems as Array<{ description: string; amount: number; category?: string }> || []).map(item => ({
+              description: item.description,
+              amount: parseFloat(String(item.amount)),
+              accountCode: undefined,
+            })),
+            currency: email.currency || "AUD",
+          };
+          
+          const xeroInvoiceId = await xero.createBill(xeroBillPayload);
+          xeroResult = { success: true, invoiceId: xeroInvoiceId };
+        }
+      } catch (xeroError) {
+        console.error("Xero sync error:", xeroError);
+        xeroResult = { success: false, error: xeroError instanceof Error ? xeroError.message : "Unknown error" };
+      }
+
+      // Update sync status in one call to prevent overwrites
       await storage.updateProcessedEmailSyncStatus(id, {
         jobtreadResponse: jobtreadResult,
-        jobtreadSynced: true,
+        jobtreadSynced: jobtreadResult.success,
         xeroResponse: xeroResult,
-        xeroSynced: true,
+        xeroSynced: xeroResult.success,
       });
 
+      // Log the approval
       await storage.createAuditLog({
         eventType: "bill_approved",
         payload: { 
           emailId: id, 
           vendorName: email.vendorName, 
           total: email.total,
-          jobtreadBillId: jobtreadResult.billId,
-          xeroInvoiceId: xeroResult.invoiceId,
+          jobtreadSynced: jobtreadResult.success,
+          xeroSynced: xeroResult.success,
         },
       });
 
-      await storage.createAuditLog({
-        eventType: "sync_jobtread",
-        payload: { emailId: id, ...jobtreadResult },
-      });
+      if (jobtreadResult.success) {
+        await storage.createAuditLog({
+          eventType: "sync_jobtread",
+          payload: { emailId: id, billId: jobtreadResult.billId },
+        });
+      }
 
-      await storage.createAuditLog({
-        eventType: "sync_xero",
-        payload: { emailId: id, ...xeroResult },
-      });
+      if (xeroResult.success) {
+        await storage.createAuditLog({
+          eventType: "sync_xero",
+          payload: { emailId: id, invoiceId: xeroResult.invoiceId },
+        });
+      }
 
-      res.json({ ...email, jobtreadResponse: jobtreadResult, xeroResponse: xeroResult });
+      // Return the updated email with sync results
+      const updatedEmail = await storage.getProcessedEmailById(id);
+      res.json({ 
+        ...updatedEmail, 
+        jobtreadResult, 
+        xeroResult,
+        message: `Bill approved. JobTread: ${jobtreadResult.success ? "synced" : "not synced"}. Xero: ${xeroResult.success ? "synced" : "not synced"}.`
+      });
     } catch (error) {
       console.error("Error approving email:", error);
       res.status(500).json({ error: "Failed to approve email" });
@@ -1417,6 +1466,108 @@ ${lineItemsText}`;
     } catch (error) {
       console.error("JobTread bills fetch error:", error);
       res.status(500).json({ error: "Failed to fetch JobTread bills" });
+    }
+  });
+
+  // Sync jobs from JobTread and cache locally
+  app.post("/api/jobtread/sync-jobs", async (req, res) => {
+    try {
+      const grantKey = process.env.JOBTREAD_GRANT_KEY;
+      if (!grantKey) {
+        return res.status(400).json({ error: "JobTread is not configured" });
+      }
+
+      const settings = await storage.getJobtreadSettings();
+      const service = new JobTreadService(grantKey, settings?.organizationId ?? undefined);
+      
+      // Fetch jobs from JobTread (get more for caching)
+      const jobs = await service.searchJobs(undefined, 100);
+      
+      // Cache each job
+      let count = 0;
+      for (const job of jobs) {
+        await storage.upsertJobtreadJob({
+          jobtreadId: job.id,
+          name: job.name,
+          number: job.number || null,
+          status: null,
+          customerName: null,
+          address: null,
+          lastFetchedAt: new Date(),
+        });
+        count++;
+      }
+
+      await storage.createAuditLog({
+        eventType: "jobtread_jobs_synced",
+        payload: { count },
+      });
+
+      res.json({ success: true, count });
+    } catch (error) {
+      console.error("JobTread jobs sync error:", error);
+      res.status(500).json({ error: "Failed to sync jobs from JobTread" });
+    }
+  });
+
+  // Sync vendors from JobTread and cache locally
+  app.post("/api/jobtread/sync-vendors", async (req, res) => {
+    try {
+      const grantKey = process.env.JOBTREAD_GRANT_KEY;
+      if (!grantKey) {
+        return res.status(400).json({ error: "JobTread is not configured" });
+      }
+
+      const settings = await storage.getJobtreadSettings();
+      const service = new JobTreadService(grantKey, settings?.organizationId ?? undefined);
+      
+      // Fetch vendors from JobTread (get more for caching)
+      const vendors = await service.searchVendors(undefined, 100);
+      
+      // Cache each vendor
+      let count = 0;
+      for (const vendor of vendors) {
+        await storage.upsertJobtreadVendor({
+          jobtreadId: vendor.id,
+          name: vendor.name,
+          email: null,
+          phone: null,
+          lastFetchedAt: new Date(),
+        });
+        count++;
+      }
+
+      await storage.createAuditLog({
+        eventType: "jobtread_vendors_synced",
+        payload: { count },
+      });
+
+      res.json({ success: true, count });
+    } catch (error) {
+      console.error("JobTread vendors sync error:", error);
+      res.status(500).json({ error: "Failed to sync vendors from JobTread" });
+    }
+  });
+
+  // Get cached JobTread jobs
+  app.get("/api/jobtread/cached-jobs", async (_req, res) => {
+    try {
+      const jobs = await storage.getCachedJobtreadJobs();
+      res.json(jobs);
+    } catch (error) {
+      console.error("Error fetching cached jobs:", error);
+      res.status(500).json({ error: "Failed to fetch cached jobs" });
+    }
+  });
+
+  // Get cached JobTread vendors
+  app.get("/api/jobtread/cached-vendors", async (_req, res) => {
+    try {
+      const vendors = await storage.getCachedJobtreadVendors();
+      res.json(vendors);
+    } catch (error) {
+      console.error("Error fetching cached vendors:", error);
+      res.status(500).json({ error: "Failed to fetch cached vendors" });
     }
   });
 
