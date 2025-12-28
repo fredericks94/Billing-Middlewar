@@ -13,14 +13,20 @@ import AuditLogPage from "@/pages/audit-log";
 import Settings from "@/pages/settings";
 import ChatPage from "@/pages/chat";
 import EmailInbox from "@/pages/email-inbox";
+import JobsPage from "@/pages/jobs";
+import XeroPage from "@/pages/xero";
+import SafetyPage from "@/pages/safety";
 import NotFound from "@/pages/not-found";
 
 function Router() {
   return (
     <Switch>
       <Route path="/" component={Dashboard} />
+      <Route path="/jobs" component={JobsPage} />
       <Route path="/inbox" component={EmailInbox} />
       <Route path="/review" component={ReviewQueue} />
+      <Route path="/xero" component={XeroPage} />
+      <Route path="/safety" component={SafetyPage} />
       <Route path="/chat" component={ChatPage} />
       <Route path="/audit" component={AuditLogPage} />
       <Route path="/settings" component={Settings} />

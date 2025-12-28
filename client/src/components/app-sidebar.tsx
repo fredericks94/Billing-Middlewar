@@ -1,5 +1,16 @@
-import { LayoutDashboard, FileText, ScrollText, Settings, MessageSquare, Building2, Mail } from "lucide-react";
+import { 
+  LayoutDashboard, 
+  ScrollText, 
+  Settings, 
+  MessageSquare, 
+  Building2, 
+  Mail,
+  Briefcase,
+  Shield,
+  Receipt
+} from "lucide-react";
 import { Link, useLocation } from "wouter";
+import { SiXero } from "react-icons/si";
 import {
   Sidebar,
   SidebarContent,
@@ -12,12 +23,36 @@ import {
   SidebarMenuItem,
   SidebarFooter,
 } from "@/components/ui/sidebar";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
+import type { ComponentType } from "react";
 
-const navItems = [
+interface NavItem {
+  title: string;
+  url: string;
+  icon: ComponentType<{ className?: string }>;
+  badge?: string;
+}
+
+const mainNavItems: NavItem[] = [
   {
     title: "Dashboard",
     url: "/",
     icon: LayoutDashboard,
+  },
+  {
+    title: "Jobs",
+    url: "/jobs",
+    icon: Briefcase,
+    badge: "Soon",
+  },
+];
+
+const financeNavItems: NavItem[] = [
+  {
+    title: "Bills & Invoices",
+    url: "/review",
+    icon: Receipt,
   },
   {
     title: "Email Inbox",
@@ -25,10 +60,23 @@ const navItems = [
     icon: Mail,
   },
   {
-    title: "Review Queue",
-    url: "/review",
-    icon: FileText,
+    title: "Xero Sync",
+    url: "/xero",
+    icon: SiXero,
+    badge: "New",
   },
+];
+
+const safetyNavItems: NavItem[] = [
+  {
+    title: "Safety Documents",
+    url: "/safety",
+    icon: Shield,
+    badge: "Soon",
+  },
+];
+
+const toolsNavItems: NavItem[] = [
   {
     title: "AI Assistant",
     url: "/chat",
@@ -49,46 +97,105 @@ const navItems = [
 export function AppSidebar() {
   const [location] = useLocation();
 
+  const renderNavItem = (item: NavItem) => {
+    const isActive = location === item.url;
+    const IconComponent = item.icon;
+    
+    return (
+      <SidebarMenuItem key={item.title}>
+        <SidebarMenuButton
+          asChild
+          isActive={isActive}
+          data-testid={`nav-${item.title.toLowerCase().replace(/\s+/g, "-")}`}
+        >
+          <Link href={item.url}>
+            <IconComponent className="h-4 w-4" />
+            <span className="flex-1">{item.title}</span>
+            {item.badge && (
+              <Badge 
+                variant="secondary" 
+                className={cn(
+                  "text-[10px] px-1.5 py-0",
+                  item.badge === "New" && "bg-primary/10 text-primary border-primary/20",
+                  item.badge === "Soon" && "bg-muted text-muted-foreground"
+                )}
+              >
+                {item.badge}
+              </Badge>
+            )}
+          </Link>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    );
+  };
+
   return (
     <Sidebar>
-      <SidebarHeader className="p-4">
+      <SidebarHeader className="p-4 border-b">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-md bg-primary">
             <Building2 className="h-5 w-5 text-primary-foreground" />
           </div>
           <div className="flex flex-col">
             <span className="text-sm font-semibold">DPS Plastering</span>
-            <span className="text-xs text-muted-foreground">Invoice Manager</span>
+            <span className="text-xs text-muted-foreground">JobTread Extension</span>
           </div>
         </div>
       </SidebarHeader>
-      <SidebarContent>
+      
+      <SidebarContent className="px-2">
         <SidebarGroup>
-          <SidebarGroupLabel>Navigation</SidebarGroupLabel>
+          <SidebarGroupLabel className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+            Overview
+          </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {navItems.map((item) => (
-                <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton
-                    asChild
-                    isActive={location === item.url}
-                    data-testid={`nav-${item.title.toLowerCase().replace(" ", "-")}`}
-                  >
-                    <Link href={item.url}>
-                      <item.icon className="h-4 w-4" />
-                      <span>{item.title}</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
+              {mainNavItems.map(renderNavItem)}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        <SidebarGroup>
+          <SidebarGroupLabel className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+            Finance
+          </SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {financeNavItems.map(renderNavItem)}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        <SidebarGroup>
+          <SidebarGroupLabel className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+            Compliance
+          </SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {safetyNavItems.map(renderNavItem)}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        <SidebarGroup>
+          <SidebarGroupLabel className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+            Tools
+          </SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {toolsNavItems.map(renderNavItem)}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarFooter className="p-4">
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <div className="h-2 w-2 rounded-full bg-green-500" />
-          <span>System Online</span>
+
+      <SidebarFooter className="p-4 border-t">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <div className="h-2 w-2 rounded-full bg-green-500" />
+            <span>Connected</span>
+          </div>
+          <Badge variant="outline" className="text-[10px]">v1.0</Badge>
         </div>
       </SidebarFooter>
     </Sidebar>
