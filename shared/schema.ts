@@ -99,6 +99,11 @@ export const processedEmails = pgTable("processed_emails", {
   xeroResponse: jsonb("xero_response"),
   xeroSynced: boolean("xero_synced").default(false),
   
+  // Attachment storage
+  attachmentPath: text("attachment_path"),
+  attachmentName: text("attachment_name"),
+  attachmentContentType: text("attachment_content_type"),
+  
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
