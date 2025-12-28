@@ -186,10 +186,11 @@ export type XeroToken = typeof xeroTokens.$inferSelect;
 export type InsertXeroToken = z.infer<typeof insertXeroTokenSchema>;
 
 // JobTread integration settings
+// Note: Grant key is stored as JOBTREAD_GRANT_KEY environment secret, not in database
 export const jobtreadSettings = pgTable("jobtread_settings", {
   id: serial("id").primaryKey(),
-  clientId: text("client_id"),
-  apiKey: text("api_key"),
+  organizationId: text("organization_id"),
+  organizationName: text("organization_name"),
   isConnected: boolean("is_connected").default(false),
   lastSyncAt: timestamp("last_sync_at"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),

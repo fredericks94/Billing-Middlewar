@@ -60,10 +60,15 @@ const financeNavItems: NavItem[] = [
     icon: Mail,
   },
   {
+    title: "JobTread Sync",
+    url: "/jobtread",
+    icon: Briefcase,
+    badge: "New",
+  },
+  {
     title: "Xero Sync",
     url: "/xero",
     icon: SiXero,
-    badge: "New",
   },
 ];
 

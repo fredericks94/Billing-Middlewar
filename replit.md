@@ -64,6 +64,20 @@ Preferred communication style: Simple, everyday language.
   - `POST /api/email/:messageId/process`: Process single email through AI
   - `POST /api/email/sync`: Bulk sync unread emails
 
+### JobTread Integration
+- **Provider**: JobTread via Pave API (GraphQL-like query language)
+- **Location**: `server/jobtread.ts` contains the JobTread API service
+- **Auth**: Grant key stored as `JOBTREAD_GRANT_KEY` environment secret
+- **Features**: Search jobs/vendors, create vendor bills, find or create vendors automatically
+- **JobTread endpoints**:
+  - `GET /api/jobtread/status`: Check JobTread connection status
+  - `POST /api/jobtread/connect`: Test connection and save organization settings
+  - `POST /api/jobtread/disconnect`: Disconnect JobTread
+  - `GET /api/jobtread/jobs`: Search jobs in JobTread
+  - `GET /api/jobtread/vendors`: Search vendors in JobTread
+  - `POST /api/jobtread/sync/:id`: Sync approved bill to JobTread
+  - `GET /api/jobtread/bills`: Get recent vendor bills from JobTread
+
 ### Xero Integration
 - **Provider**: Xero Accounting via OAuth 2.0
 - **Location**: `server/xero.ts` contains Xero API service
@@ -102,6 +116,7 @@ Preferred communication style: Simple, everyday language.
 - `AI_INTEGRATIONS_OPENAI_API_KEY`: OpenAI API key
 - `AI_INTEGRATIONS_OPENAI_BASE_URL`: OpenAI API base URL
 - `REPLIT_CONNECTORS_HOSTNAME`: Replit connectors hostname (auto-configured)
+- `JOBTREAD_GRANT_KEY`: JobTread API grant key (optional, for JobTread integration)
 - `XERO_CLIENT_ID`: Xero OAuth app client ID (optional, for Xero integration)
 - `XERO_CLIENT_SECRET`: Xero OAuth app client secret (optional, for Xero integration)
 

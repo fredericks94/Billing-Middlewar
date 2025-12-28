@@ -34,6 +34,17 @@ interface DashboardStats {
   flagged: number;
 }
 
+interface JobTreadStatus {
+  configured: boolean;
+  connected: boolean;
+  organizationName: string | null;
+}
+
+interface XeroStatus {
+  connected: boolean;
+  tenantName: string | null;
+}
+
 export default function Dashboard() {
   const { data: stats, isLoading: statsLoading } = useQuery<DashboardStats>({
     queryKey: ["/api/stats"],
@@ -53,6 +64,14 @@ export default function Dashboard() {
 
   const { data: recentLogs, isLoading: logsLoading } = useQuery<AuditLog[]>({
     queryKey: ["/api/audit-logs?limit=10"],
+  });
+
+  const { data: jobtreadStatus } = useQuery<JobTreadStatus>({
+    queryKey: ["/api/jobtread/status"],
+  });
+
+  const { data: xeroStatus } = useQuery<XeroStatus>({
+    queryKey: ["/api/xero/status"],
   });
 
   const formatTimeAgo = (date: Date | string) => {
@@ -474,12 +493,32 @@ export default function Dashboard() {
                 </div>
                 <div>
                   <p className="font-medium">Xero</p>
-                  <p className="text-xs text-muted-foreground">Accounting sync</p>
+                  <p className="text-xs text-muted-foreground">
+                    {xeroStatus?.connected ? xeroStatus.tenantName || "Connected" : "Accounting sync"}
+                  </p>
                 </div>
               </div>
-              <Badge variant="outline" className="gap-1 bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20" data-testid="badge-xero-status">
-                <Clock className="h-3 w-3" />
-                Setup Required
+              <Badge 
+                variant="outline" 
+                className={cn(
+                  "gap-1",
+                  xeroStatus?.connected 
+                    ? "bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20"
+                    : "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20"
+                )}
+                data-testid="badge-xero-status"
+              >
+                {xeroStatus?.connected ? (
+                  <>
+                    <CheckCircle2 className="h-3 w-3" />
+                    Connected
+                  </>
+                ) : (
+                  <>
+                    <Clock className="h-3 w-3" />
+                    Setup Required
+                  </>
+                )}
               </Badge>
             </div>
 
@@ -490,12 +529,39 @@ export default function Dashboard() {
                 </div>
                 <div>
                   <p className="font-medium">JobTread</p>
-                  <p className="text-xs text-muted-foreground">Project management</p>
+                  <p className="text-xs text-muted-foreground">
+                    {jobtreadStatus?.connected ? jobtreadStatus.organizationName || "Connected" : "Project management"}
+                  </p>
                 </div>
               </div>
-              <Badge variant="outline" className="gap-1 bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20" data-testid="badge-jobtread-status">
-                <Clock className="h-3 w-3" />
-                Coming Soon
+              <Badge 
+                variant="outline" 
+                className={cn(
+                  "gap-1",
+                  jobtreadStatus?.connected 
+                    ? "bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20"
+                    : jobtreadStatus?.configured
+                    ? "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20"
+                    : "bg-muted text-muted-foreground"
+                )}
+                data-testid="badge-jobtread-status"
+              >
+                {jobtreadStatus?.connected ? (
+                  <>
+                    <CheckCircle2 className="h-3 w-3" />
+                    Connected
+                  </>
+                ) : jobtreadStatus?.configured ? (
+                  <>
+                    <Clock className="h-3 w-3" />
+                    Setup Required
+                  </>
+                ) : (
+                  <>
+                    <Clock className="h-3 w-3" />
+                    Not Configured
+                  </>
+                )}
               </Badge>
             </div>
 

@@ -1,0 +1,351 @@
+import { ProcessedEmail } from "@shared/schema";
+
+const JOBTREAD_API_URL = "https://api.jobtread.com/pave";
+
+interface JobTreadQuery {
+  $?: {
+    grantKey?: string;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}
+
+interface JobTreadResponse {
+  data?: Record<string, unknown>;
+  errors?: Array<{ message: string; path?: string[] }>;
+}
+
+interface JobTreadOrganization {
+  id: string;
+  name: string;
+}
+
+interface JobTreadJob {
+  id: string;
+  name: string;
+  number?: string;
+}
+
+interface JobTreadVendor {
+  id: string;
+  name: string;
+  type: string;
+}
+
+interface JobTreadDocument {
+  id: string;
+  name: string;
+  number?: string;
+  type: string;
+  status: string;
+}
+
+export class JobTreadService {
+  private grantKey: string;
+  private organizationId: string | null = null;
+
+  constructor(grantKey: string, organizationId?: string) {
+    this.grantKey = grantKey;
+    if (organizationId) {
+      this.organizationId = organizationId;
+    }
+  }
+
+  private async executeQuery(query: JobTreadQuery): Promise<JobTreadResponse> {
+    const queryWithAuth = {
+      query: {
+        $: { grantKey: this.grantKey },
+        ...query,
+      },
+    };
+
+    const response = await fetch(JOBTREAD_API_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(queryWithAuth),
+    });
+
+    if (!response.ok) {
+      throw new Error(`JobTread API error: ${response.status} ${response.statusText}`);
+    }
+
+    const result = await response.json();
+    
+    if (result.errors && result.errors.length > 0) {
+      throw new Error(`JobTread query error: ${result.errors.map((e: { message: string }) => e.message).join(", ")}`);
+    }
+
+    return result;
+  }
+
+  async testConnection(): Promise<{ success: boolean; organization?: JobTreadOrganization; error?: string }> {
+    try {
+      const response = await this.executeQuery({
+        currentGrant: {
+          user: {
+            id: {},
+            name: {},
+            memberships: {
+              nodes: {
+                id: {},
+                organization: {
+                  id: {},
+                  name: {},
+                },
+              },
+            },
+          },
+        },
+      });
+
+      const memberships = (response as any)?.currentGrant?.user?.memberships?.nodes;
+      if (memberships && memberships.length > 0) {
+        const org = memberships[0].organization;
+        this.organizationId = org.id;
+        return {
+          success: true,
+          organization: {
+            id: org.id,
+            name: org.name,
+          },
+        };
+      }
+
+      return { success: false, error: "No organization found for this grant" };
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error",
+      };
+    }
+  }
+
+  async getOrganizationId(): Promise<string | null> {
+    if (this.organizationId) return this.organizationId;
+
+    const result = await this.testConnection();
+    return result.success && result.organization ? result.organization.id : null;
+  }
+
+  async searchJobs(searchTerm?: string, limit = 20): Promise<JobTreadJob[]> {
+    const orgId = await this.getOrganizationId();
+    if (!orgId) throw new Error("Organization ID not available");
+
+    const whereClause = searchTerm
+      ? {
+          or: [
+            ["name", "~*", searchTerm],
+            ["number", "~*", searchTerm],
+          ],
+        }
+      : undefined;
+
+    const response = await this.executeQuery({
+      organization: {
+        $: { id: orgId },
+        id: {},
+        jobs: {
+          $: {
+            size: limit,
+            ...(whereClause && { where: whereClause }),
+            sortBy: [{ field: "createdAt", order: "desc" }],
+          },
+          nodes: {
+            id: {},
+            name: {},
+            number: {},
+          },
+        },
+      },
+    });
+
+    return ((response as any)?.organization?.jobs?.nodes || []) as JobTreadJob[];
+  }
+
+  async searchVendors(searchTerm?: string, limit = 20): Promise<JobTreadVendor[]> {
+    const orgId = await this.getOrganizationId();
+    if (!orgId) throw new Error("Organization ID not available");
+
+    const whereClause: Record<string, unknown> = { and: [["type", "=", "vendor"]] };
+    if (searchTerm) {
+      (whereClause.and as unknown[]).push(["name", "~*", searchTerm]);
+    }
+
+    const response = await this.executeQuery({
+      organization: {
+        $: { id: orgId },
+        id: {},
+        accounts: {
+          $: {
+            size: limit,
+            where: whereClause,
+            sortBy: [{ field: "name" }],
+          },
+          nodes: {
+            id: {},
+            name: {},
+            type: {},
+          },
+        },
+      },
+    });
+
+    return ((response as any)?.organization?.accounts?.nodes || []) as JobTreadVendor[];
+  }
+
+  async findOrCreateVendor(vendorName: string): Promise<JobTreadVendor> {
+    const existing = await this.searchVendors(vendorName, 1);
+    if (existing.length > 0 && existing[0].name.toLowerCase() === vendorName.toLowerCase()) {
+      return existing[0];
+    }
+
+    const orgId = await this.getOrganizationId();
+    if (!orgId) throw new Error("Organization ID not available");
+
+    const response = await this.executeQuery({
+      createAccount: {
+        $: {
+          organizationId: orgId,
+          name: vendorName,
+          type: "vendor",
+        },
+        createdAccount: {
+          id: {},
+          name: {},
+          type: {},
+        },
+      },
+    });
+
+    const created = (response as any)?.createAccount?.createdAccount;
+    if (!created) throw new Error("Failed to create vendor");
+
+    return created as JobTreadVendor;
+  }
+
+  async createVendorBill(invoice: ProcessedEmail, jobId?: string): Promise<{ success: boolean; billId?: string; billNumber?: string; error?: string }> {
+    try {
+      const orgId = await this.getOrganizationId();
+      if (!orgId) throw new Error("Organization ID not available");
+
+      const vendor = await this.findOrCreateVendor(invoice.vendorName || "Unknown Vendor");
+
+      const lineItems = (invoice.lineItems as Array<{ description: string; amount: number | string; category?: string }>) || [];
+
+      const costItems = lineItems.map((item) => ({
+        name: item.description || "Line item",
+        unitCost: typeof item.amount === "string" ? parseFloat(item.amount) || 0 : (item.amount || 0),
+        quantity: 1,
+      }));
+
+      const documentInput: Record<string, unknown> = {
+        organizationId: orgId,
+        accountId: vendor.id,
+        type: "vendorBill",
+        name: `Bill - ${invoice.invoiceNumber || "No Number"}`,
+        number: invoice.invoiceNumber || undefined,
+        date: invoice.invoiceDate || new Date().toISOString().split("T")[0],
+        dueDate: invoice.dueDate || undefined,
+        status: "pending",
+      };
+
+      if (jobId) {
+        documentInput.jobId = jobId;
+      }
+
+      const response = await this.executeQuery({
+        createDocument: {
+          $: documentInput,
+          createdDocument: {
+            id: {},
+            name: {},
+            number: {},
+            type: {},
+            status: {},
+          },
+        },
+      });
+
+      const createdDoc = (response as any)?.createDocument?.createdDocument;
+      if (!createdDoc) throw new Error("Failed to create vendor bill document");
+
+      for (const costItem of costItems) {
+        await this.executeQuery({
+          createCostItem: {
+            $: {
+              documentId: createdDoc.id,
+              name: costItem.name,
+              unitCost: costItem.unitCost,
+              quantity: costItem.quantity,
+            },
+            createdCostItem: {
+              id: {},
+            },
+          },
+        });
+      }
+
+      return {
+        success: true,
+        billId: createdDoc.id,
+        billNumber: createdDoc.number || createdDoc.name,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error creating vendor bill",
+      };
+    }
+  }
+
+  async getJob(jobId: string): Promise<JobTreadJob | null> {
+    try {
+      const response = await this.executeQuery({
+        job: {
+          $: { id: jobId },
+          id: {},
+          name: {},
+          number: {},
+        },
+      });
+
+      return (response as any)?.job as JobTreadJob || null;
+    } catch {
+      return null;
+    }
+  }
+
+  async getRecentBills(limit = 10): Promise<JobTreadDocument[]> {
+    const orgId = await this.getOrganizationId();
+    if (!orgId) throw new Error("Organization ID not available");
+
+    const response = await this.executeQuery({
+      organization: {
+        $: { id: orgId },
+        id: {},
+        documents: {
+          $: {
+            size: limit,
+            where: { and: [["type", "=", "vendorBill"]] },
+            sortBy: [{ field: "createdAt", order: "desc" }],
+          },
+          nodes: {
+            id: {},
+            name: {},
+            number: {},
+            type: {},
+            status: {},
+          },
+        },
+      },
+    });
+
+    return ((response as any)?.organization?.documents?.nodes || []) as JobTreadDocument[];
+  }
+}
+
+export async function getJobTreadService(grantKey: string, organizationId?: string): Promise<JobTreadService> {
+  return new JobTreadService(grantKey, organizationId);
+}

@@ -2,10 +2,11 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, type AIResult, type ProcessedEmail } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, type AIResult, type ProcessedEmail } from "@shared/schema";
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
+import { JobTreadService } from "./jobtread";
 import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 import { saveEmailAttachment, getAttachmentDownloadUrl } from "./attachmentStorage";
 
@@ -1204,6 +1205,218 @@ ${lineItemsText}`;
     } catch (error) {
       console.error("Error deleting expense category:", error);
       res.status(500).json({ error: "Failed to delete expense category" });
+    }
+  });
+
+  // ==================== JOBTREAD INTEGRATION ROUTES ====================
+
+  // Helper to check if JobTread is configured
+  function isJobTreadConfigured(): boolean {
+    return !!process.env.JOBTREAD_GRANT_KEY;
+  }
+
+  // Get JobTread connection status
+  app.get("/api/jobtread/status", async (req, res) => {
+    try {
+      const settings = await storage.getJobtreadSettings();
+      const grantKeyConfigured = isJobTreadConfigured();
+      
+      res.json({
+        configured: grantKeyConfigured,
+        connected: settings?.isConnected ?? false,
+        organizationId: settings?.organizationId ?? null,
+        organizationName: settings?.organizationName ?? null,
+        lastSyncAt: settings?.lastSyncAt ?? null,
+      });
+    } catch (error) {
+      console.error("JobTread status error:", error);
+      res.status(500).json({ error: "Failed to get JobTread status" });
+    }
+  });
+
+  // Test JobTread connection and save settings
+  app.post("/api/jobtread/connect", async (req, res) => {
+    try {
+      const grantKey = process.env.JOBTREAD_GRANT_KEY;
+      
+      if (!grantKey) {
+        return res.status(400).json({ 
+          error: "JobTread is not configured. Please set JOBTREAD_GRANT_KEY secret." 
+        });
+      }
+
+      const service = new JobTreadService(grantKey);
+      const result = await service.testConnection();
+
+      if (!result.success || !result.organization) {
+        return res.status(400).json({ 
+          error: result.error || "Failed to connect to JobTread" 
+        });
+      }
+
+      // Save or update settings
+      const existingSettings = await storage.getJobtreadSettings();
+      if (existingSettings) {
+        await storage.updateJobtreadSettings({
+          organizationId: result.organization.id,
+          organizationName: result.organization.name,
+          isConnected: true,
+        });
+      } else {
+        await storage.saveJobtreadSettings({
+          organizationId: result.organization.id,
+          organizationName: result.organization.name,
+          isConnected: true,
+        });
+      }
+
+      await storage.createAuditLog({
+        eventType: "jobtread_connected",
+        payload: { organizationName: result.organization.name, organizationId: result.organization.id },
+      });
+
+      res.json({ 
+        success: true, 
+        organization: result.organization 
+      });
+    } catch (error) {
+      console.error("JobTread connect error:", error);
+      res.status(500).json({ error: "Failed to connect to JobTread" });
+    }
+  });
+
+  // Disconnect JobTread
+  app.post("/api/jobtread/disconnect", async (req, res) => {
+    try {
+      await storage.disconnectJobtread();
+      
+      await storage.createAuditLog({
+        eventType: "jobtread_disconnected",
+        payload: {},
+      });
+      
+      res.json({ success: true });
+    } catch (error) {
+      console.error("JobTread disconnect error:", error);
+      res.status(500).json({ error: "Failed to disconnect JobTread" });
+    }
+  });
+
+  // Search jobs in JobTread
+  app.get("/api/jobtread/jobs", async (req, res) => {
+    try {
+      const grantKey = process.env.JOBTREAD_GRANT_KEY;
+      if (!grantKey) {
+        return res.status(400).json({ error: "JobTread is not configured" });
+      }
+
+      const settings = await storage.getJobtreadSettings();
+      const service = new JobTreadService(grantKey, settings?.organizationId ?? undefined);
+      
+      const search = req.query.search as string | undefined;
+      const limit = parseInt(req.query.limit as string) || 20;
+      
+      const jobs = await service.searchJobs(search, limit);
+      res.json(jobs);
+    } catch (error) {
+      console.error("JobTread jobs search error:", error);
+      res.status(500).json({ error: "Failed to search JobTread jobs" });
+    }
+  });
+
+  // Search vendors in JobTread
+  app.get("/api/jobtread/vendors", async (req, res) => {
+    try {
+      const grantKey = process.env.JOBTREAD_GRANT_KEY;
+      if (!grantKey) {
+        return res.status(400).json({ error: "JobTread is not configured" });
+      }
+
+      const settings = await storage.getJobtreadSettings();
+      const service = new JobTreadService(grantKey, settings?.organizationId ?? undefined);
+      
+      const search = req.query.search as string | undefined;
+      const limit = parseInt(req.query.limit as string) || 20;
+      
+      const vendors = await service.searchVendors(search, limit);
+      res.json(vendors);
+    } catch (error) {
+      console.error("JobTread vendors search error:", error);
+      res.status(500).json({ error: "Failed to search JobTread vendors" });
+    }
+  });
+
+  // Sync a single approved bill to JobTread
+  app.post("/api/jobtread/sync/:id", async (req, res) => {
+    try {
+      const grantKey = process.env.JOBTREAD_GRANT_KEY;
+      if (!grantKey) {
+        return res.status(400).json({ error: "JobTread is not configured" });
+      }
+
+      const id = parseInt(req.params.id);
+      const email = await storage.getProcessedEmailById(id);
+      
+      if (!email) {
+        return res.status(404).json({ error: "Bill not found" });
+      }
+      
+      if (email.status !== "approved") {
+        return res.status(400).json({ error: "Bill must be approved before syncing to JobTread" });
+      }
+
+      const settings = await storage.getJobtreadSettings();
+      const service = new JobTreadService(grantKey, settings?.organizationId ?? undefined);
+      
+      // Use jobId from the invoice if available, or from request body
+      const jobId = req.body.jobId || email.jobId;
+      
+      const result = await service.createVendorBill(email, jobId || undefined);
+
+      if (!result.success) {
+        return res.status(400).json({ error: result.error || "Failed to create vendor bill in JobTread" });
+      }
+
+      await storage.updateProcessedEmailSyncStatus(id, {
+        jobtreadResponse: result,
+        jobtreadSynced: true,
+      });
+
+      // Update last sync time
+      await storage.updateJobtreadSettings({
+        lastSyncAt: new Date(),
+      });
+
+      await storage.createAuditLog({
+        eventType: "jobtread_bill_synced",
+        payload: { emailId: id, jobtreadBillId: result.billId, billNumber: result.billNumber },
+      });
+
+      res.json({ success: true, result });
+    } catch (error) {
+      console.error("JobTread sync error:", error);
+      res.status(500).json({ error: "Failed to sync bill to JobTread" });
+    }
+  });
+
+  // Get recent bills from JobTread (for verification)
+  app.get("/api/jobtread/bills", async (req, res) => {
+    try {
+      const grantKey = process.env.JOBTREAD_GRANT_KEY;
+      if (!grantKey) {
+        return res.status(400).json({ error: "JobTread is not configured" });
+      }
+
+      const settings = await storage.getJobtreadSettings();
+      const service = new JobTreadService(grantKey, settings?.organizationId ?? undefined);
+      
+      const limit = parseInt(req.query.limit as string) || 10;
+      const bills = await service.getRecentBills(limit);
+      
+      res.json(bills);
+    } catch (error) {
+      console.error("JobTread bills fetch error:", error);
+      res.status(500).json({ error: "Failed to fetch JobTread bills" });
     }
   });
 

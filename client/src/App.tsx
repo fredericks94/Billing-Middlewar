@@ -15,6 +15,7 @@ import ChatPage from "@/pages/chat";
 import EmailInbox from "@/pages/email-inbox";
 import JobsPage from "@/pages/jobs";
 import XeroPage from "@/pages/xero";
+import JobTreadPage from "@/pages/jobtread";
 import SafetyPage from "@/pages/safety";
 import NotFound from "@/pages/not-found";
 
@@ -26,6 +27,7 @@ function Router() {
       <Route path="/inbox" component={EmailInbox} />
       <Route path="/review" component={ReviewQueue} />
       <Route path="/xero" component={XeroPage} />
+      <Route path="/jobtread" component={JobTreadPage} />
       <Route path="/safety" component={SafetyPage} />
       <Route path="/chat" component={ChatPage} />
       <Route path="/audit" component={AuditLogPage} />

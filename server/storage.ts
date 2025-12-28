@@ -5,7 +5,9 @@ import {
   type InsertAuditLog,
   type InvoiceEditInput,
   type ExpenseCategory,
-  type InsertExpenseCategory
+  type InsertExpenseCategory,
+  type JobtreadSettings,
+  type InsertJobtreadSettings
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 
@@ -55,23 +57,33 @@ export interface IStorage {
   createExpenseCategory(category: InsertExpenseCategory): Promise<ExpenseCategory>;
   updateExpenseCategory(id: number, category: Partial<InsertExpenseCategory>): Promise<ExpenseCategory | undefined>;
   deleteExpenseCategory(id: number): Promise<boolean>;
+  
+  // JobTread Settings
+  getJobtreadSettings(): Promise<JobtreadSettings | undefined>;
+  saveJobtreadSettings(settings: InsertJobtreadSettings): Promise<JobtreadSettings>;
+  updateJobtreadSettings(settings: Partial<InsertJobtreadSettings>): Promise<JobtreadSettings | undefined>;
+  disconnectJobtread(): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
   private auditLogs: Map<number, AuditLog>;
   private processedEmails: Map<number, ProcessedEmail>;
   private expenseCategories: Map<number, ExpenseCategory>;
+  private jobtreadSettings: JobtreadSettings | null;
   private auditLogIdCounter: number;
   private emailIdCounter: number;
   private expenseCategoryIdCounter: number;
+  private jobtreadSettingsIdCounter: number;
 
   constructor() {
     this.auditLogs = new Map();
     this.processedEmails = new Map();
     this.expenseCategories = new Map();
+    this.jobtreadSettings = null;
     this.auditLogIdCounter = 1;
     this.emailIdCounter = 1;
     this.expenseCategoryIdCounter = 1;
+    this.jobtreadSettingsIdCounter = 1;
     
     // Add some sample data for demo
     this.seedSampleData();
@@ -581,6 +593,44 @@ export class MemStorage implements IStorage {
 
   async deleteExpenseCategory(id: number): Promise<boolean> {
     return this.expenseCategories.delete(id);
+  }
+
+  // JobTread Settings
+  async getJobtreadSettings(): Promise<JobtreadSettings | undefined> {
+    return this.jobtreadSettings ?? undefined;
+  }
+
+  async saveJobtreadSettings(settings: InsertJobtreadSettings): Promise<JobtreadSettings> {
+    const now = new Date();
+    const newSettings: JobtreadSettings = {
+      id: this.jobtreadSettingsIdCounter++,
+      organizationId: settings.organizationId ?? null,
+      organizationName: settings.organizationName ?? null,
+      isConnected: settings.isConnected ?? false,
+      lastSyncAt: settings.lastSyncAt ?? null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.jobtreadSettings = newSettings;
+    return newSettings;
+  }
+
+  async updateJobtreadSettings(settings: Partial<InsertJobtreadSettings>): Promise<JobtreadSettings | undefined> {
+    if (!this.jobtreadSettings) return undefined;
+    
+    this.jobtreadSettings = {
+      ...this.jobtreadSettings,
+      organizationId: settings.organizationId !== undefined ? settings.organizationId : this.jobtreadSettings.organizationId,
+      organizationName: settings.organizationName !== undefined ? settings.organizationName : this.jobtreadSettings.organizationName,
+      isConnected: settings.isConnected !== undefined ? settings.isConnected : this.jobtreadSettings.isConnected,
+      lastSyncAt: settings.lastSyncAt !== undefined ? settings.lastSyncAt : this.jobtreadSettings.lastSyncAt,
+      updatedAt: new Date(),
+    };
+    return this.jobtreadSettings;
+  }
+
+  async disconnectJobtread(): Promise<void> {
+    this.jobtreadSettings = null;
   }
 }
 
