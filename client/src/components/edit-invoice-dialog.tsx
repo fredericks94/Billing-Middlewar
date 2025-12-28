@@ -35,6 +35,14 @@ interface LineItem {
   description: string;
   amount: number;
   category?: string;
+  accountCode?: string;
+}
+
+interface XeroAccount {
+  accountId: string;
+  code: string;
+  name: string;
+  type: string;
 }
 
 export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDialogProps) {
@@ -63,6 +71,11 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
 
   const { data: cachedVendors, refetch: refetchVendors, isLoading: isLoadingVendors } = useQuery<JobtreadVendorCached[]>({
     queryKey: ["/api/jobtread/cached-vendors"],
+  });
+
+  const { data: xeroAccounts, refetch: refetchXeroAccounts, isLoading: isLoadingXeroAccounts } = useQuery<XeroAccount[]>({
+    queryKey: ["/api/xero/accounts"],
+    enabled: open,
   });
 
   const syncJobsMutation = useMutation({
@@ -162,6 +175,7 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
         description: item.description,
         amount: isNaN(item.amount) ? 0 : item.amount,
         category: item.category || undefined,
+        accountCode: item.accountCode || undefined,
       }));
 
     const data = {
@@ -182,7 +196,7 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
   };
 
   const addLineItem = () => {
-    setLineItems([...lineItems, { description: "", amount: 0, category: "" }]);
+    setLineItems([...lineItems, { description: "", amount: 0, category: "", accountCode: "" }]);
   };
 
   const removeLineItem = (index: number) => {
@@ -194,7 +208,7 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
     if (field === "amount") {
       updated[index] = { ...updated[index], [field]: parseFloat(value as string) || 0 };
     } else {
-      updated[index] = { ...updated[index], [field]: value };
+      updated[index] = { ...updated[index], [field]: value as string };
     }
     setLineItems(updated);
   };
@@ -357,53 +371,79 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
               </div>
 
               {lineItems.map((item, index) => (
-                <div key={index} className="flex gap-3 items-start">
-                  <div className="flex-1 space-y-2">
-                    <Input
-                      placeholder="Description"
-                      data-testid={`input-line-item-description-${index}`}
-                      value={item.description}
-                      onChange={(e) => updateLineItem(index, "description", e.target.value)}
-                    />
-                  </div>
-                  <div className="w-32 space-y-2">
-                    <Input
-                      type="number"
-                      placeholder="Amount"
-                      data-testid={`input-line-item-amount-${index}`}
-                      value={item.amount || ""}
-                      onChange={(e) => updateLineItem(index, "amount", e.target.value)}
-                    />
-                  </div>
-                  <div className="w-36 space-y-2">
-                    <Select
-                      value={item.category || ""}
-                      onValueChange={(value) => updateLineItem(index, "category", value)}
+                <div key={index} className="space-y-2 p-3 border rounded-md">
+                  <div className="flex gap-3 items-start">
+                    <div className="flex-1">
+                      <Input
+                        placeholder="Description"
+                        data-testid={`input-line-item-description-${index}`}
+                        value={item.description}
+                        onChange={(e) => updateLineItem(index, "description", e.target.value)}
+                      />
+                    </div>
+                    <div className="w-28">
+                      <Input
+                        type="number"
+                        placeholder="Amount"
+                        data-testid={`input-line-item-amount-${index}`}
+                        value={item.amount || ""}
+                        onChange={(e) => updateLineItem(index, "amount", e.target.value)}
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => removeLineItem(index)}
+                      data-testid={`button-remove-line-item-${index}`}
                     >
-                      <SelectTrigger data-testid={`select-line-item-category-${index}`}>
-                        <SelectValue placeholder="Category" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {expenseCategories?.map((cat) => (
-                          <SelectItem key={cat.id} value={cat.name}>
-                            {cat.name} ({cat.xeroAccountCode})
-                          </SelectItem>
-                        ))}
-                        {(!expenseCategories || expenseCategories.length === 0) && (
-                          <SelectItem value="Materials">Materials</SelectItem>
-                        )}
-                      </SelectContent>
-                    </Select>
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
                   </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => removeLineItem(index)}
-                    data-testid={`button-remove-line-item-${index}`}
-                  >
-                    <Trash2 className="h-4 w-4 text-destructive" />
-                  </Button>
+                  <div className="flex gap-3">
+                    <div className="flex-1">
+                      <Select
+                        value={item.accountCode || ""}
+                        onValueChange={(value) => updateLineItem(index, "accountCode", value)}
+                      >
+                        <SelectTrigger data-testid={`select-line-item-account-${index}`}>
+                          <SelectValue placeholder={isLoadingXeroAccounts ? "Loading Xero accounts..." : "Select Xero Account"} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {xeroAccounts?.map((acc) => (
+                            <SelectItem key={acc.accountId} value={acc.code}>
+                              {acc.code} - {acc.name}
+                            </SelectItem>
+                          ))}
+                          {(!xeroAccounts || xeroAccounts.length === 0) && (
+                            <div className="px-2 py-4 text-center text-sm text-muted-foreground">
+                              Connect to Xero to load accounts
+                            </div>
+                          )}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="w-36">
+                      <Select
+                        value={item.category || ""}
+                        onValueChange={(value) => updateLineItem(index, "category", value)}
+                      >
+                        <SelectTrigger data-testid={`select-line-item-category-${index}`}>
+                          <SelectValue placeholder="Category" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {expenseCategories?.map((cat) => (
+                            <SelectItem key={cat.id} value={cat.name}>
+                              {cat.name}
+                            </SelectItem>
+                          ))}
+                          {(!expenseCategories || expenseCategories.length === 0) && (
+                            <SelectItem value="Materials">Materials</SelectItem>
+                          )}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
                 </div>
               ))}
 

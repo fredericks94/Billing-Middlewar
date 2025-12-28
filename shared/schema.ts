@@ -41,7 +41,8 @@ export const invoiceSchema = z.object({
 export const lineItemSchema = z.object({
   description: z.string(),
   amount: z.number(),
-  category: z.string(),
+  category: z.string().optional(),
+  accountCode: z.string().optional(),
 });
 
 // Complete AI result schema
@@ -136,6 +137,7 @@ export const invoiceEditSchema = z.object({
     description: z.string(),
     amount: z.number(),
     category: z.string().optional(),
+    accountCode: z.string().optional(),
   })).optional(),
   // JobTread matching
   jobtreadJobId: z.string().nullable().optional(),

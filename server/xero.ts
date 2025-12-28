@@ -347,6 +347,132 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
   return response.json();
 }
 
+// Fetch Chart of Accounts (cost codes) from Xero
+export interface XeroAccount {
+  accountId: string;
+  code: string;
+  name: string;
+  type: string;
+  taxType?: string;
+  description?: string;
+}
+
+export async function getChartOfAccounts(): Promise<XeroAccount[]> {
+  const auth = await getValidAccessToken();
+  if (!auth) {
+    throw new Error("Not connected to Xero");
+  }
+
+  // Fetch expense accounts (EXPENSE, DIRECTCOSTS, OVERHEADS)
+  const response = await fetch(
+    `${XERO_API_URL}/Accounts?where=Type=="EXPENSE"||Type=="DIRECTCOSTS"||Type=="OVERHEADS"`,
+    {
+      headers: {
+        Authorization: `Bearer ${auth.accessToken}`,
+        "Xero-tenant-id": auth.tenantId,
+        "Content-Type": "application/json",
+      },
+    }
+  );
+
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(`Failed to fetch accounts: ${error}`);
+  }
+
+  const data = await response.json();
+  return (data.Accounts || []).map((acc: any) => ({
+    accountId: acc.AccountID,
+    code: acc.Code,
+    name: acc.Name,
+    type: acc.Type,
+    taxType: acc.TaxType,
+    description: acc.Description,
+  }));
+}
+
+// Fetch existing bills (ACCPAY invoices) from Xero
+export interface XeroBillSummary {
+  invoiceId: string;
+  invoiceNumber: string;
+  vendorName: string;
+  date: string;
+  dueDate: string;
+  total: number;
+  status: string;
+  currencyCode: string;
+}
+
+export async function getBills(modifiedSince?: Date): Promise<XeroBillSummary[]> {
+  const auth = await getValidAccessToken();
+  if (!auth) {
+    throw new Error("Not connected to Xero");
+  }
+
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${auth.accessToken}`,
+    "Xero-tenant-id": auth.tenantId,
+    "Content-Type": "application/json",
+  };
+
+  // Add If-Modified-Since header for incremental sync
+  if (modifiedSince) {
+    headers["If-Modified-Since"] = modifiedSince.toISOString();
+  }
+
+  const response = await fetch(
+    `${XERO_API_URL}/Invoices?where=Type=="ACCPAY"&order=UpdatedDateUTC DESC`,
+    { headers }
+  );
+
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(`Failed to fetch bills: ${error}`);
+  }
+
+  const data = await response.json();
+  return (data.Invoices || []).map((inv: any) => ({
+    invoiceId: inv.InvoiceID,
+    invoiceNumber: inv.InvoiceNumber || "",
+    vendorName: inv.Contact?.Name || "",
+    date: inv.Date,
+    dueDate: inv.DueDate,
+    total: inv.Total,
+    status: inv.Status,
+    currencyCode: inv.CurrencyCode,
+  }));
+}
+
+// Check if a bill already exists in Xero by invoice number
+export async function checkBillExists(invoiceNumber: string): Promise<boolean> {
+  const auth = await getValidAccessToken();
+  if (!auth) {
+    return false;
+  }
+
+  try {
+    const response = await fetch(
+      `${XERO_API_URL}/Invoices?where=Type=="ACCPAY"&&InvoiceNumber=="${encodeURIComponent(invoiceNumber)}"`,
+      {
+        headers: {
+          Authorization: `Bearer ${auth.accessToken}`,
+          "Xero-tenant-id": auth.tenantId,
+          "Content-Type": "application/json",
+        },
+      }
+    );
+
+    if (!response.ok) {
+      return false;
+    }
+
+    const data = await response.json();
+    return data.Invoices && data.Invoices.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 export async function getConnectionStatus(): Promise<{
   connected: boolean;
   configured: boolean;
