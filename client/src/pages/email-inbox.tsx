@@ -135,7 +135,7 @@ export default function EmailInbox() {
 
   if (checkingConnection) {
     return (
-      <div className="p-6 space-y-4">
+      <div className="p-4 md:p-6 space-y-4 overflow-hidden">
         <Skeleton className="h-8 w-48" />
         <Skeleton className="h-64 w-full" />
       </div>
@@ -144,7 +144,7 @@ export default function EmailInbox() {
 
   if (!connectionStatus?.connected) {
     return (
-      <div className="p-6">
+      <div className="p-4 md:p-6 overflow-hidden">
         <Card className="max-w-lg mx-auto">
           <CardHeader className="text-center">
             <div className="mx-auto w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-4">
@@ -167,7 +167,7 @@ export default function EmailInbox() {
   }
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-4 md:p-6 space-y-6 overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold" data-testid="text-page-title">Email Inbox</h1>
