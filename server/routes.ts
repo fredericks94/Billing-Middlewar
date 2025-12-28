@@ -921,7 +921,8 @@ ${lineItemsText}`;
       }
       
       const state = xero.generateOAuthState();
-      const authUrl = xero.getAuthorizationUrl(state);
+      const host = req.get("host") || req.hostname;
+      const authUrl = xero.getAuthorizationUrl(state, host);
       res.json({ authUrl, state });
     } catch (error) {
       console.error("Xero authorize error:", error);
@@ -947,7 +948,8 @@ ${lineItemsText}`;
         return res.redirect("/?xero_error=missing_code");
       }
 
-      const tokens = await xero.exchangeCodeForTokens(code);
+      const host = req.get("host") || req.hostname;
+      const tokens = await xero.exchangeCodeForTokens(code, host);
       const connections = await xero.getTenantConnections(tokens.accessToken);
       
       if (connections.length === 0) {

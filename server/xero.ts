@@ -53,24 +53,24 @@ const SCOPES = [
   "offline_access",
 ].join(" ");
 
-export function getRedirectUri(): string {
-  const protocol = process.env.NODE_ENV === "production" ? "https" : "https";
-  const host = process.env.REPLIT_DEV_DOMAIN || "localhost:5000";
-  return `${protocol}://${host}/api/xero/callback`;
+export function getRedirectUri(requestHost?: string): string {
+  // Use the request host if provided, otherwise fall back to env vars
+  const host = requestHost || process.env.REPLIT_DOMAINS?.split(",")[0] || process.env.REPLIT_DEV_DOMAIN || "localhost:5000";
+  return `https://${host}/api/xero/callback`;
 }
 
 export function isConfigured(): boolean {
   return !!(XERO_CLIENT_ID && XERO_CLIENT_SECRET);
 }
 
-export function getAuthorizationUrl(state: string): string {
+export function getAuthorizationUrl(state: string, requestHost?: string): string {
   if (!XERO_CLIENT_ID) {
     throw new Error("XERO_CLIENT_ID is not configured");
   }
 
   const params = new URLSearchParams({
     client_id: XERO_CLIENT_ID,
-    redirect_uri: getRedirectUri(),
+    redirect_uri: getRedirectUri(requestHost),
     response_type: "code",
     scope: SCOPES,
     state,
@@ -79,7 +79,7 @@ export function getAuthorizationUrl(state: string): string {
   return `${XERO_AUTH_URL}?${params.toString()}`;
 }
 
-export async function exchangeCodeForTokens(code: string): Promise<{
+export async function exchangeCodeForTokens(code: string, requestHost?: string): Promise<{
   accessToken: string;
   refreshToken: string;
   expiresIn: number;
@@ -100,7 +100,7 @@ export async function exchangeCodeForTokens(code: string): Promise<{
     body: new URLSearchParams({
       grant_type: "authorization_code",
       code,
-      redirect_uri: getRedirectUri(),
+      redirect_uri: getRedirectUri(requestHost),
     }),
   });
 
