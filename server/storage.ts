@@ -16,6 +16,12 @@ export interface SyncStatusUpdate {
 
 export type InvoiceEditData = InvoiceEditInput;
 
+export interface InvoiceQueryResult {
+  invoices: ProcessedEmail[];
+  totalAmount: number;
+  count: number;
+}
+
 export interface IStorage {
   // Audit Logs
   createAuditLog(log: InsertAuditLog): Promise<AuditLog>;
@@ -28,6 +34,10 @@ export interface IStorage {
   updateProcessedEmailStatus(id: number, status: string, isDraft: boolean): Promise<ProcessedEmail | undefined>;
   updateProcessedEmailSyncStatus(id: number, syncStatus: SyncStatusUpdate): Promise<ProcessedEmail | undefined>;
   updateProcessedEmailData(id: number, data: InvoiceEditData): Promise<ProcessedEmail | undefined>;
+  
+  // Query helpers for chatbot
+  queryInvoices(filters: { vendor?: string; jobName?: string; status?: string }): Promise<InvoiceQueryResult>;
+  getAllInvoicesForContext(): Promise<ProcessedEmail[]>;
   
   // Stats
   getStats(): Promise<{
@@ -205,6 +215,81 @@ export class MemStorage implements IStorage {
         createdAt: new Date(now.getTime() - 24 * 60 * 60 * 1000),
         updatedAt: new Date(now.getTime() - 24 * 60 * 60 * 1000),
       },
+      {
+        fromEmail: "accounts@csr.com.au",
+        subject: "Invoice #CSR-2024-5821 - Plasterboard Supply",
+        receivedAt: new Date(now.getTime() - 3 * 60 * 60 * 1000),
+        body: "Tax invoice for plasterboard and cornice supply to Anglesea Beach House project.",
+        attachmentsText: "CSR Building Products - Plasterboard, cornice, and accessories.",
+        documentType: "vendor_invoice",
+        vendorName: "CSR Building Products",
+        vendorEmail: "accounts@csr.com.au",
+        vendorConfidence: 0.96,
+        jobId: "JOB-2024-ANG-001",
+        jobName: "Anglesea Beach House",
+        jobMatchReason: "Project name mentioned in email body",
+        jobConfidence: 0.94,
+        invoiceNumber: "CSR-2024-5821",
+        invoiceDate: "2024-12-22",
+        dueDate: "2025-01-21",
+        subtotal: 7850.00,
+        gst: 785.00,
+        total: 8635.00,
+        currency: "AUD",
+        lineItems: [
+          { description: "Plasterboard 13mm (200 sheets)", amount: 4800, category: "Materials" },
+          { description: "Cornice 90mm (150 lengths)", amount: 2250, category: "Materials" },
+          { description: "Plaster accessories kit", amount: 800, category: "Materials" },
+        ],
+        riskFlags: [],
+        overallConfidence: 0.95,
+        aiSummary: "High confidence invoice from CSR Building Products for plasterboard supplies to Anglesea Beach House project.",
+        status: "pending",
+        isDraft: false,
+        jobtreadResponse: null,
+        jobtreadSynced: false,
+        xeroResponse: null,
+        xeroSynced: false,
+        createdAt: new Date(now.getTime() - 3 * 60 * 60 * 1000),
+        updatedAt: new Date(now.getTime() - 3 * 60 * 60 * 1000),
+      },
+      {
+        fromEmail: "accounts@csr.com.au",
+        subject: "Invoice #CSR-2024-5799 - Additional Materials",
+        receivedAt: new Date(now.getTime() - 48 * 60 * 60 * 1000),
+        body: "Additional plasterboard for Anglesea project extension.",
+        attachmentsText: "CSR Building Products - Additional plasterboard supply.",
+        documentType: "vendor_invoice",
+        vendorName: "CSR Building Products",
+        vendorEmail: "accounts@csr.com.au",
+        vendorConfidence: 0.94,
+        jobId: "JOB-2024-ANG-001",
+        jobName: "Anglesea Beach House",
+        jobMatchReason: "Project name mentioned in email body",
+        jobConfidence: 0.91,
+        invoiceNumber: "CSR-2024-5799",
+        invoiceDate: "2024-12-15",
+        dueDate: "2025-01-14",
+        subtotal: 3200.00,
+        gst: 320.00,
+        total: 3520.00,
+        currency: "AUD",
+        lineItems: [
+          { description: "Plasterboard 10mm (80 sheets)", amount: 1920, category: "Materials" },
+          { description: "Fire-rated board (40 sheets)", amount: 1280, category: "Materials" },
+        ],
+        riskFlags: [],
+        overallConfidence: 0.92,
+        aiSummary: "Additional materials invoice from CSR for Anglesea Beach House project.",
+        status: "approved",
+        isDraft: false,
+        jobtreadResponse: { success: true, billId: "JT-2024-8821" },
+        jobtreadSynced: true,
+        xeroResponse: { success: true, invoiceId: "XERO-INV-9982" },
+        xeroSynced: true,
+        createdAt: new Date(now.getTime() - 48 * 60 * 60 * 1000),
+        updatedAt: new Date(now.getTime() - 24 * 60 * 60 * 1000),
+      },
     ];
 
     sampleEmails.forEach((email) => {
@@ -350,6 +435,43 @@ export class MemStorage implements IStorage {
     };
     this.processedEmails.set(id, updated);
     return updated;
+  }
+
+  // Query helpers for chatbot
+  async queryInvoices(filters: { vendor?: string; jobName?: string; status?: string }): Promise<InvoiceQueryResult> {
+    let invoices = Array.from(this.processedEmails.values());
+    
+    if (filters.vendor) {
+      const vendorLower = filters.vendor.toLowerCase();
+      invoices = invoices.filter(e => 
+        e.vendorName?.toLowerCase().includes(vendorLower) ||
+        e.vendorEmail?.toLowerCase().includes(vendorLower)
+      );
+    }
+    
+    if (filters.jobName) {
+      const jobLower = filters.jobName.toLowerCase();
+      invoices = invoices.filter(e => 
+        e.jobName?.toLowerCase().includes(jobLower) ||
+        e.jobId?.toLowerCase().includes(jobLower)
+      );
+    }
+    
+    if (filters.status) {
+      invoices = invoices.filter(e => e.status === filters.status);
+    }
+    
+    const totalAmount = invoices.reduce((sum, e) => sum + (e.total || 0), 0);
+    
+    return {
+      invoices,
+      totalAmount,
+      count: invoices.length,
+    };
+  }
+
+  async getAllInvoicesForContext(): Promise<ProcessedEmail[]> {
+    return Array.from(this.processedEmails.values());
   }
 
   // Stats

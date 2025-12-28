@@ -97,28 +97,32 @@ export default function Dashboard() {
             <StatsCard
               title="Total Processed"
               value={stats?.totalProcessed || 0}
-              description="All time processed emails"
+              description="All time"
               icon={FileText}
+              iconColor="primary"
               trend={{ value: 12, isPositive: true }}
             />
             <StatsCard
               title="Pending Review"
               value={stats?.pendingReview || 0}
-              description="Awaiting your decision"
+              description="Awaiting decision"
               icon={Clock}
+              iconColor="muted"
             />
             <StatsCard
               title="Auto-Approved"
               value={stats?.autoApproved || 0}
-              description="High confidence approvals"
+              description="High confidence"
               icon={CheckCircle2}
+              iconColor="success"
               trend={{ value: 8, isPositive: true }}
             />
             <StatsCard
               title="Flagged"
               value={stats?.flagged || 0}
-              description="Requires manual review"
+              description="Needs review"
               icon={AlertTriangle}
+              iconColor="warning"
             />
           </>
         )}

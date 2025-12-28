@@ -2,7 +2,8 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, type AIResult } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, type AIResult, type ProcessedEmail } from "@shared/schema";
+import { z } from "zod";
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
@@ -451,6 +452,86 @@ export async function registerRoutes(
         payload: { error: String(error) },
       });
       res.status(500).json({ status: "error", message: String(error) });
+    }
+  });
+
+  // Chat endpoint for AI assistant
+  const chatMessageSchema = z.object({
+    message: z.string().min(1),
+  });
+
+  const CHAT_SYSTEM_PROMPT = `You are an AI assistant for DPS Plastering's invoice management system. You help users query and understand their invoice data.
+
+You have access to the following invoice data:
+{INVOICE_DATA}
+
+When users ask questions about invoices, vendors, jobs, or amounts:
+1. Search through the provided invoice data
+2. Perform calculations if needed (totals, counts, averages)
+3. Give clear, helpful answers with specific amounts in AUD format
+4. If you can't find relevant data, say so clearly
+
+Format monetary amounts as: $X,XXX.XX AUD
+Be concise but thorough. If the user asks about a specific vendor or job, look for partial matches.`;
+
+  function formatInvoiceDataForContext(invoices: ProcessedEmail[]): string {
+    if (invoices.length === 0) {
+      return "No invoices in the system yet.";
+    }
+    
+    return invoices.map(inv => {
+      const lineItemsText = inv.lineItems?.map(li => `  - ${li.description}: $${li.amount}`).join("\\n") || "  No line items";
+      return `Invoice #${inv.invoiceNumber || "N/A"}:
+  Vendor: ${inv.vendorName || "Unknown"}
+  Job: ${inv.jobName || "Unassigned"} (${inv.jobId || "No ID"})
+  Date: ${inv.invoiceDate || "Unknown"}
+  Total: $${inv.total?.toFixed(2) || "0.00"} AUD
+  Status: ${inv.status}
+  Line Items:
+${lineItemsText}`;
+    }).join("\\n\\n");
+  }
+
+  app.post("/api/chat", async (req, res) => {
+    try {
+      const parsed = chatMessageSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid message" });
+      }
+
+      const { message } = parsed.data;
+      
+      // Get all invoices for context
+      const invoices = await storage.getAllInvoicesForContext();
+      const invoiceData = formatInvoiceDataForContext(invoices);
+      
+      const systemPrompt = CHAT_SYSTEM_PROMPT.replace("{INVOICE_DATA}", invoiceData);
+
+      if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY || !process.env.AI_INTEGRATIONS_OPENAI_BASE_URL) {
+        return res.json({
+          response: "AI assistant is not configured. Please set up OpenAI integration to use this feature.",
+          invoiceCount: invoices.length,
+        });
+      }
+
+      const response = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: message },
+        ],
+        max_completion_tokens: 1024,
+      });
+
+      const aiResponse = response.choices[0]?.message?.content || "I couldn't generate a response. Please try again.";
+
+      res.json({
+        response: aiResponse,
+        invoiceCount: invoices.length,
+      });
+    } catch (error) {
+      console.error("Chat error:", error);
+      res.status(500).json({ error: "Failed to process chat message" });
     }
   });
 

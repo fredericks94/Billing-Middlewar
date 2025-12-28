@@ -11,6 +11,7 @@ import Dashboard from "@/pages/dashboard";
 import ReviewQueue from "@/pages/review-queue";
 import AuditLogPage from "@/pages/audit-log";
 import Settings from "@/pages/settings";
+import ChatPage from "@/pages/chat";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -18,6 +19,7 @@ function Router() {
     <Switch>
       <Route path="/" component={Dashboard} />
       <Route path="/review" component={ReviewQueue} />
+      <Route path="/chat" component={ChatPage} />
       <Route path="/audit" component={AuditLogPage} />
       <Route path="/settings" component={Settings} />
       <Route component={NotFound} />

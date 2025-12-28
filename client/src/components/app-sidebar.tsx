@@ -1,4 +1,4 @@
-import { LayoutDashboard, FileText, ScrollText, Settings, Zap } from "lucide-react";
+import { LayoutDashboard, FileText, ScrollText, Settings, MessageSquare, Building2 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   Sidebar,
@@ -25,6 +25,11 @@ const navItems = [
     icon: FileText,
   },
   {
+    title: "AI Assistant",
+    url: "/chat",
+    icon: MessageSquare,
+  },
+  {
     title: "Audit Log",
     url: "/audit",
     icon: ScrollText,
@@ -44,11 +49,11 @@ export function AppSidebar() {
       <SidebarHeader className="p-4">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-md bg-primary">
-            <Zap className="h-5 w-5 text-primary-foreground" />
+            <Building2 className="h-5 w-5 text-primary-foreground" />
           </div>
           <div className="flex flex-col">
-            <span className="text-sm font-semibold">JobTread AI</span>
-            <span className="text-xs text-muted-foreground">Billing Middleware</span>
+            <span className="text-sm font-semibold">DPS Plastering</span>
+            <span className="text-xs text-muted-foreground">Invoice Manager</span>
           </div>
         </div>
       </SidebarHeader>
