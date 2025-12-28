@@ -12,12 +12,14 @@ import ReviewQueue from "@/pages/review-queue";
 import AuditLogPage from "@/pages/audit-log";
 import Settings from "@/pages/settings";
 import ChatPage from "@/pages/chat";
+import EmailInbox from "@/pages/email-inbox";
 import NotFound from "@/pages/not-found";
 
 function Router() {
   return (
     <Switch>
       <Route path="/" component={Dashboard} />
+      <Route path="/inbox" component={EmailInbox} />
       <Route path="/review" component={ReviewQueue} />
       <Route path="/chat" component={ChatPage} />
       <Route path="/audit" component={AuditLogPage} />

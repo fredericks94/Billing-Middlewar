@@ -1,4 +1,4 @@
-import { LayoutDashboard, FileText, ScrollText, Settings, MessageSquare, Building2 } from "lucide-react";
+import { LayoutDashboard, FileText, ScrollText, Settings, MessageSquare, Building2, Mail } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   Sidebar,
@@ -18,6 +18,11 @@ const navItems = [
     title: "Dashboard",
     url: "/",
     icon: LayoutDashboard,
+  },
+  {
+    title: "Email Inbox",
+    url: "/inbox",
+    icon: Mail,
   },
   {
     title: "Review Queue",

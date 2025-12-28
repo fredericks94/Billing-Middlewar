@@ -4,9 +4,11 @@
 
 This is an AI-powered email intake and billing middleware for DPS Plastering. The system automatically processes vendor invoices received via email, extracts relevant data using OpenAI, and syncs approved bills to both **JobTread** and **Xero**. Key features include:
 
+- **Outlook Email Integration**: Direct connection to Microsoft 365 mailbox via Replit connector
 - AI-powered invoice data extraction with confidence scoring
 - Human review queue for flagged or low-confidence items  
 - Dual integration: JobTread (project management) + Xero (accounting)
+- AI chatbot assistant for querying invoice data
 - Audit logging for complete traceability
 - Dashboard with processing statistics
 - Approve/reject workflow for vendor bills
@@ -49,9 +51,23 @@ Preferred communication style: Simple, everyday language.
 - **Path Aliases**: `@/` for client source, `@shared/` for shared code
 - **Component Structure**: Feature components in `client/src/components/`, UI primitives in `client/src/components/ui/`
 
+### Email Integration
+- **Provider**: Microsoft Outlook via Replit Outlook Connector
+- **Client**: Microsoft Graph API (`@microsoft/microsoft-graph-client`)
+- **Location**: `server/outlook.ts` contains the Outlook API client
+- **Features**: Fetch emails, list folders, process attachments, mark as read
+- **Email endpoints**:
+  - `GET /api/email/status`: Check connection status
+  - `GET /api/email/folders`: List mail folders
+  - `GET /api/email/recent`: Fetch recent emails from folder
+  - `GET /api/email/unread`: Fetch unread emails
+  - `POST /api/email/:messageId/process`: Process single email through AI
+  - `POST /api/email/sync`: Bulk sync unread emails
+
 ## External Dependencies
 
 ### APIs and Services
+- **Microsoft Graph API**: For Outlook email fetching (via Replit connector)
 - **OpenAI API**: For invoice data extraction and document classification
 - **JobTread API**: Construction project management - receives approved bills
 - **Xero API**: Accounting system - receives approved bills for financial tracking
@@ -61,8 +77,10 @@ Preferred communication style: Simple, everyday language.
 - `DATABASE_URL`: PostgreSQL connection string
 - `AI_INTEGRATIONS_OPENAI_API_KEY`: OpenAI API key
 - `AI_INTEGRATIONS_OPENAI_BASE_URL`: OpenAI API base URL
+- `REPLIT_CONNECTORS_HOSTNAME`: Replit connectors hostname (auto-configured)
 
 ### Key NPM Packages
+- `@microsoft/microsoft-graph-client`: Microsoft Graph API for Outlook
 - `drizzle-orm` / `drizzle-kit`: Database ORM and migrations
 - `openai`: OpenAI SDK for AI processing
 - `express`: HTTP server framework

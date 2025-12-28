@@ -4,6 +4,7 @@ import { storage } from "./storage";
 import OpenAI from "openai";
 import { aiResultSchema, emailIngestSchema, type AIResult, type ProcessedEmail } from "@shared/schema";
 import { z } from "zod";
+import * as outlook from "./outlook";
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
@@ -452,6 +453,310 @@ export async function registerRoutes(
         payload: { error: String(error) },
       });
       res.status(500).json({ status: "error", message: String(error) });
+    }
+  });
+
+  // === EMAIL SYNC ENDPOINTS ===
+  
+  // Test Outlook connection
+  app.get("/api/email/status", async (_req, res) => {
+    try {
+      const status = await outlook.testConnection();
+      res.json(status);
+    } catch (error) {
+      res.json({ connected: false, error: String(error) });
+    }
+  });
+
+  // Get mail folders
+  app.get("/api/email/folders", async (_req, res) => {
+    try {
+      const folders = await outlook.getMailFolders();
+      res.json(folders);
+    } catch (error) {
+      console.error("Error fetching folders:", error);
+      res.status(500).json({ error: "Failed to fetch email folders" });
+    }
+  });
+
+  // Fetch recent emails
+  app.get("/api/email/recent", async (req, res) => {
+    try {
+      const folder = (req.query.folder as string) || "Inbox";
+      const count = parseInt(req.query.count as string) || 20;
+      const emails = await outlook.fetchRecentEmails(folder, count);
+      res.json(emails);
+    } catch (error) {
+      console.error("Error fetching emails:", error);
+      res.status(500).json({ error: "Failed to fetch emails" });
+    }
+  });
+
+  // Fetch unread emails
+  app.get("/api/email/unread", async (req, res) => {
+    try {
+      const folder = (req.query.folder as string) || "Inbox";
+      const count = parseInt(req.query.count as string) || 50;
+      const emails = await outlook.fetchUnreadEmails(folder, count);
+      res.json(emails);
+    } catch (error) {
+      console.error("Error fetching unread emails:", error);
+      res.status(500).json({ error: "Failed to fetch unread emails" });
+    }
+  });
+
+  // Get email attachments
+  app.get("/api/email/:messageId/attachments", async (req, res) => {
+    try {
+      const { messageId } = req.params;
+      const attachments = await outlook.fetchEmailAttachments(messageId);
+      res.json(attachments);
+    } catch (error) {
+      console.error("Error fetching attachments:", error);
+      res.status(500).json({ error: "Failed to fetch attachments" });
+    }
+  });
+
+  // Process a specific email through AI extraction
+  app.post("/api/email/:messageId/process", async (req, res) => {
+    try {
+      const { messageId } = req.params;
+      
+      // Fetch the email from Outlook
+      const email = await outlook.getEmailById(messageId);
+      
+      // Fetch attachments
+      const attachments = await outlook.fetchEmailAttachments(messageId);
+      
+      // Build comprehensive attachment information for AI
+      const attachmentInfo: string[] = [];
+      
+      for (const att of attachments) {
+        // Include file metadata
+        attachmentInfo.push(`[Attachment: ${att.name} (${att.contentType}, ${Math.round(att.size / 1024)}KB)]`);
+        
+        // Extract text content from text-based attachments
+        if (att.contentBytes) {
+          if (att.contentType?.includes('text') || att.name?.endsWith('.txt') || att.name?.endsWith('.csv')) {
+            try {
+              const textContent = Buffer.from(att.contentBytes, 'base64').toString('utf-8');
+              attachmentInfo.push(textContent);
+            } catch {
+              attachmentInfo.push('[Unable to decode text content]');
+            }
+          } else if (att.contentType?.includes('pdf') || att.name?.endsWith('.pdf')) {
+            // Note: For production, integrate a PDF text extraction library
+            attachmentInfo.push('[PDF attachment - content may contain invoice details]');
+          }
+        }
+      }
+      
+      const attachmentText = attachmentInfo.join('\n\n');
+      
+      // Create the email ingest payload
+      const payload = {
+        from: email.from?.emailAddress?.address || 'unknown@email.com',
+        subject: email.subject || 'No Subject',
+        date: email.receivedDateTime || new Date().toISOString(),
+        body: email.body?.content || email.bodyPreview || '',
+        attachments: attachmentText || undefined,
+      };
+      
+      // Log that we received the email
+      await storage.createAuditLog({
+        eventType: "email_received",
+        payload: { from: payload.from, subject: payload.subject, outlookId: messageId },
+      });
+      
+      // Run AI extraction
+      const aiResult = await runAIExtraction(payload);
+      
+      // Determine risk flags and draft status
+      let flags: string[] = [];
+      if (aiResult.overallConfidence < CONFIDENCE_THRESHOLD) {
+        flags.push("low_confidence");
+      }
+      if (!aiResult.job?.jobId) {
+        flags.push("job_unmatched");
+      }
+      if (!aiResult.invoice?.total) {
+        flags.push("missing_total");
+      }
+      const isDraft = flags.length > 0;
+      
+      // Save to storage
+      const processedEmail = await storage.createProcessedEmail({
+        fromEmail: payload.from,
+        subject: payload.subject,
+        receivedAt: new Date(payload.date),
+        body: payload.body,
+        attachmentsText: attachmentText || null,
+        documentType: aiResult.documentType,
+        vendorName: aiResult.vendor.name,
+        vendorEmail: aiResult.vendor.email,
+        vendorConfidence: aiResult.vendor.confidence,
+        jobId: aiResult.job.jobId,
+        jobName: aiResult.job.jobName,
+        jobMatchReason: aiResult.job.matchReason,
+        jobConfidence: aiResult.job.confidence,
+        invoiceNumber: aiResult.invoice.invoiceNumber,
+        invoiceDate: aiResult.invoice.invoiceDate,
+        dueDate: aiResult.invoice.dueDate,
+        subtotal: aiResult.invoice.subtotal,
+        gst: aiResult.invoice.gst,
+        total: aiResult.invoice.total,
+        currency: aiResult.invoice.currency,
+        lineItems: aiResult.lineItems,
+        riskFlags: flags.length > 0 ? flags : aiResult.riskFlags,
+        overallConfidence: aiResult.overallConfidence,
+        aiSummary: aiResult.summary,
+        status: isDraft ? "draft" : "pending",
+        isDraft,
+        jobtreadResponse: null,
+      });
+      
+      // Mark email as read in Outlook
+      await outlook.markEmailAsRead(messageId);
+      
+      // Log the processing result
+      await storage.createAuditLog({
+        eventType: "email_processed",
+        payload: { 
+          emailId: processedEmail.id, 
+          outlookId: messageId,
+          confidence: aiResult.overallConfidence, 
+          flags 
+        },
+      });
+      
+      res.json({
+        status: "processed",
+        draft: isDraft,
+        flags,
+        emailId: processedEmail.id,
+        invoice: processedEmail,
+      });
+    } catch (error) {
+      console.error("Error processing email from Outlook:", error);
+      res.status(500).json({ error: "Failed to process email" });
+    }
+  });
+
+  // Sync all unread emails
+  app.post("/api/email/sync", async (req, res) => {
+    try {
+      const folder = (req.body.folder as string) || "Inbox";
+      const limit = parseInt(req.body.limit as string) || 10;
+      
+      // Fetch unread emails
+      const emails = await outlook.fetchUnreadEmails(folder, limit);
+      
+      const results = {
+        processed: 0,
+        failed: 0,
+        errors: [] as string[],
+      };
+      
+      for (const email of emails) {
+        try {
+          // Process each email
+          const attachments = await outlook.fetchEmailAttachments(email.id);
+          
+          // Build comprehensive attachment information for AI
+          const attachmentInfo: string[] = [];
+          
+          for (const att of attachments) {
+            attachmentInfo.push(`[Attachment: ${att.name} (${att.contentType}, ${Math.round(att.size / 1024)}KB)]`);
+            
+            if (att.contentBytes) {
+              if (att.contentType?.includes('text') || att.name?.endsWith('.txt') || att.name?.endsWith('.csv')) {
+                try {
+                  const textContent = Buffer.from(att.contentBytes, 'base64').toString('utf-8');
+                  attachmentInfo.push(textContent);
+                } catch {
+                  attachmentInfo.push('[Unable to decode text content]');
+                }
+              } else if (att.contentType?.includes('pdf') || att.name?.endsWith('.pdf')) {
+                attachmentInfo.push('[PDF attachment - content may contain invoice details]');
+              }
+            }
+          }
+          
+          const attachmentText = attachmentInfo.join('\n\n');
+          
+          const payload = {
+            from: email.from?.emailAddress?.address || 'unknown@email.com',
+            subject: email.subject || 'No Subject',
+            date: email.receivedDateTime || new Date().toISOString(),
+            body: email.body?.content || email.bodyPreview || '',
+            attachments: attachmentText || undefined,
+          };
+          
+          await storage.createAuditLog({
+            eventType: "email_received",
+            payload: { from: payload.from, subject: payload.subject, outlookId: email.id },
+          });
+          
+          const aiResult = await runAIExtraction(payload);
+          
+          let flags: string[] = [];
+          if (aiResult.overallConfidence < CONFIDENCE_THRESHOLD) flags.push("low_confidence");
+          if (!aiResult.job?.jobId) flags.push("job_unmatched");
+          if (!aiResult.invoice?.total) flags.push("missing_total");
+          const isDraft = flags.length > 0;
+          
+          const processedEmail = await storage.createProcessedEmail({
+            fromEmail: payload.from,
+            subject: payload.subject,
+            receivedAt: new Date(payload.date),
+            body: payload.body,
+            attachmentsText: attachmentText || null,
+            documentType: aiResult.documentType,
+            vendorName: aiResult.vendor.name,
+            vendorEmail: aiResult.vendor.email,
+            vendorConfidence: aiResult.vendor.confidence,
+            jobId: aiResult.job.jobId,
+            jobName: aiResult.job.jobName,
+            jobMatchReason: aiResult.job.matchReason,
+            jobConfidence: aiResult.job.confidence,
+            invoiceNumber: aiResult.invoice.invoiceNumber,
+            invoiceDate: aiResult.invoice.invoiceDate,
+            dueDate: aiResult.invoice.dueDate,
+            subtotal: aiResult.invoice.subtotal,
+            gst: aiResult.invoice.gst,
+            total: aiResult.invoice.total,
+            currency: aiResult.invoice.currency,
+            lineItems: aiResult.lineItems,
+            riskFlags: flags.length > 0 ? flags : aiResult.riskFlags,
+            overallConfidence: aiResult.overallConfidence,
+            aiSummary: aiResult.summary,
+            status: isDraft ? "draft" : "pending",
+            isDraft,
+            jobtreadResponse: null,
+          });
+          
+          await outlook.markEmailAsRead(email.id);
+          
+          await storage.createAuditLog({
+            eventType: "email_processed",
+            payload: { emailId: processedEmail.id, outlookId: email.id },
+          });
+          
+          results.processed++;
+        } catch (err) {
+          results.failed++;
+          results.errors.push(`Email ${email.id}: ${String(err)}`);
+        }
+      }
+      
+      res.json({
+        message: `Synced ${results.processed} emails`,
+        ...results,
+        totalFound: emails.length,
+      });
+    } catch (error) {
+      console.error("Error syncing emails:", error);
+      res.status(500).json({ error: "Failed to sync emails" });
     }
   });
 
