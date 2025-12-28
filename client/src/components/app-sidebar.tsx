@@ -133,7 +133,7 @@ export function AppSidebar() {
     <Sidebar>
       <SidebarHeader className="p-4 border-b">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-md bg-primary">
+          <div className="flex h-10 w-10 items-center justify-center rounded-md bg-[#e69d00]">
             <Building2 className="h-5 w-5 text-primary-foreground" />
           </div>
           <div className="flex flex-col">
@@ -142,7 +142,6 @@ export function AppSidebar() {
           </div>
         </div>
       </SidebarHeader>
-      
       <SidebarContent className="px-2">
         <SidebarGroup>
           <SidebarGroupLabel className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
@@ -188,7 +187,6 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-
       <SidebarFooter className="p-4 border-t">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
