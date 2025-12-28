@@ -16,7 +16,9 @@ import {
   FileText,
   AlertCircle,
   Link2,
-  Unlink
+  Unlink,
+  Users,
+  MapPin
 } from "lucide-react";
 
 interface JobTreadStatus {
@@ -27,10 +29,20 @@ interface JobTreadStatus {
   lastSyncAt: string | null;
 }
 
-interface JobTreadJob {
-  id: string;
+interface CachedJob {
+  id: number;
+  jobtreadId: string;
   name: string;
   number?: string;
+  address?: string;
+}
+
+interface CachedVendor {
+  id: number;
+  jobtreadId: string;
+  name: string;
+  email?: string;
+  phone?: string;
 }
 
 interface JobTreadBill {
@@ -48,14 +60,61 @@ export default function JobTreadPage() {
     queryKey: ["/api/jobtread/status"],
   });
 
-  const { data: recentJobs, isLoading: jobsLoading } = useQuery<JobTreadJob[]>({
-    queryKey: ["/api/jobtread/jobs"],
+  const { data: cachedJobs, isLoading: jobsLoading, refetch: refetchJobs } = useQuery<CachedJob[]>({
+    queryKey: ["/api/jobtread/cached-jobs"],
+    enabled: status?.connected ?? false,
+  });
+
+  const { data: cachedVendors, isLoading: vendorsLoading, refetch: refetchVendors } = useQuery<CachedVendor[]>({
+    queryKey: ["/api/jobtread/cached-vendors"],
     enabled: status?.connected ?? false,
   });
 
   const { data: recentBills, isLoading: billsLoading } = useQuery<JobTreadBill[]>({
     queryKey: ["/api/jobtread/bills"],
     enabled: status?.connected ?? false,
+  });
+
+  const syncJobsMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", "/api/jobtread/sync-jobs");
+      return response.json();
+    },
+    onSuccess: (data) => {
+      refetchJobs();
+      toast({
+        title: "Jobs Synced",
+        description: `Successfully synced ${data.count} jobs from JobTread.`,
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Sync Failed",
+        description: error.message || "Failed to sync jobs from JobTread.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const syncVendorsMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", "/api/jobtread/sync-vendors");
+      return response.json();
+    },
+    onSuccess: (data) => {
+      refetchVendors();
+      toast({
+        title: "Vendors Synced",
+        description: `Successfully synced ${data.count} vendors from JobTread.`,
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Sync Failed",
+        description: error.message || "Failed to sync vendors from JobTread.",
+        variant: "destructive",
+      });
+    },
   });
 
   const connectMutation = useMutation({
@@ -241,16 +300,32 @@ export default function JobTreadPage() {
         </CardContent>
       </Card>
 
-      {/* Recent Jobs */}
+      {/* Cached Jobs */}
       {status?.connected && (
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Briefcase className="h-5 w-5" />
-              Recent Jobs
+            <CardTitle className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="flex items-center gap-2">
+                <Briefcase className="h-5 w-5" />
+                Cached Jobs
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => syncJobsMutation.mutate()}
+                disabled={syncJobsMutation.isPending}
+                data-testid="button-sync-jobs"
+              >
+                {syncJobsMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-4 w-4 mr-2" />
+                )}
+                Sync Jobs
+              </Button>
             </CardTitle>
             <CardDescription>
-              Your recent jobs from JobTread
+              Jobs synced from JobTread (shown by address)
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -258,26 +333,118 @@ export default function JobTreadPage() {
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
               </div>
-            ) : recentJobs && recentJobs.length > 0 ? (
+            ) : cachedJobs && cachedJobs.length > 0 ? (
               <div className="space-y-2">
-                {recentJobs.slice(0, 5).map((job) => (
+                {cachedJobs.slice(0, 10).map((job) => (
                   <div
-                    key={job.id}
+                    key={job.jobtreadId}
                     className="flex items-center justify-between p-3 border rounded-lg"
-                    data-testid={`job-item-${job.id}`}
+                    data-testid={`job-item-${job.jobtreadId}`}
                   >
                     <div>
-                      <p className="font-medium">{job.name}</p>
+                      <p className="font-medium flex items-center gap-2">
+                        <MapPin className="h-4 w-4 text-muted-foreground" />
+                        {job.address || job.name}
+                      </p>
+                      {job.address && (
+                        <p className="text-sm text-muted-foreground">{job.name}</p>
+                      )}
                       {job.number && (
-                        <p className="text-sm text-muted-foreground">#{job.number}</p>
+                        <p className="text-xs text-muted-foreground">#{job.number}</p>
                       )}
                     </div>
-                    <Badge variant="outline">{job.id.slice(0, 8)}...</Badge>
+                    <Badge variant="outline">{job.jobtreadId.slice(0, 8)}...</Badge>
                   </div>
                 ))}
               </div>
             ) : (
-              <p className="text-center py-8 text-muted-foreground">No jobs found</p>
+              <div className="text-center py-8">
+                <p className="text-muted-foreground mb-4">No jobs cached yet</p>
+                <Button
+                  variant="outline"
+                  onClick={() => syncJobsMutation.mutate()}
+                  disabled={syncJobsMutation.isPending}
+                >
+                  {syncJobsMutation.isPending ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-4 w-4 mr-2" />
+                  )}
+                  Sync Jobs from JobTread
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Cached Vendors */}
+      {status?.connected && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="flex items-center gap-2">
+                <Users className="h-5 w-5" />
+                Cached Vendors
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => syncVendorsMutation.mutate()}
+                disabled={syncVendorsMutation.isPending}
+                data-testid="button-sync-vendors"
+              >
+                {syncVendorsMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-4 w-4 mr-2" />
+                )}
+                Sync Vendors
+              </Button>
+            </CardTitle>
+            <CardDescription>
+              Vendors synced from JobTread (shown by account name)
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {vendorsLoading ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              </div>
+            ) : cachedVendors && cachedVendors.length > 0 ? (
+              <div className="space-y-2">
+                {cachedVendors.slice(0, 10).map((vendor) => (
+                  <div
+                    key={vendor.jobtreadId}
+                    className="flex items-center justify-between p-3 border rounded-lg"
+                    data-testid={`vendor-item-${vendor.jobtreadId}`}
+                  >
+                    <div>
+                      <p className="font-medium">{vendor.name}</p>
+                      {vendor.email && (
+                        <p className="text-sm text-muted-foreground">{vendor.email}</p>
+                      )}
+                    </div>
+                    <Badge variant="outline">{vendor.jobtreadId.slice(0, 8)}...</Badge>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-8">
+                <p className="text-muted-foreground mb-4">No vendors cached yet</p>
+                <Button
+                  variant="outline"
+                  onClick={() => syncVendorsMutation.mutate()}
+                  disabled={syncVendorsMutation.isPending}
+                >
+                  {syncVendorsMutation.isPending ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-4 w-4 mr-2" />
+                  )}
+                  Sync Vendors from JobTread
+                </Button>
+              </div>
             )}
           </CardContent>
         </Card>

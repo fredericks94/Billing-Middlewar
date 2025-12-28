@@ -1537,7 +1537,7 @@ ${lineItemsText}`;
           number: job.number || null,
           status: null,
           customerName: null,
-          address: null,
+          address: job.address || null,
           lastFetchedAt: new Date(),
         });
         count++;

@@ -24,6 +24,7 @@ interface JobTreadJob {
   id: string;
   name: string;
   number?: string;
+  address?: string;
 }
 
 interface JobTreadVendor {
@@ -156,12 +157,27 @@ export class JobTreadService {
             id: {},
             name: {},
             number: {},
+            location: {
+              address: {},
+            },
           },
         },
       },
     });
 
-    return ((response as any)?.organization?.jobs?.nodes || []) as JobTreadJob[];
+    const jobs = ((response as any)?.organization?.jobs?.nodes || []) as Array<{
+      id: string;
+      name: string;
+      number?: string;
+      location?: { address?: string };
+    }>;
+    
+    return jobs.map(job => ({
+      id: job.id,
+      name: job.name,
+      number: job.number,
+      address: job.location?.address,
+    }));
   }
 
   async searchVendors(searchTerm?: string, limit = 20): Promise<JobTreadVendor[]> {

@@ -294,7 +294,7 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
                 <SelectContent>
                   {cachedJobs?.map((job) => (
                     <SelectItem key={job.jobtreadId} value={job.jobtreadId}>
-                      {job.number ? `${job.number} - ${job.name}` : job.name}
+                      {job.address || job.name}{job.number ? ` (${job.number})` : ""}
                     </SelectItem>
                   ))}
                   {(!cachedJobs || cachedJobs.length === 0) && (
