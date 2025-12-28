@@ -9,6 +9,18 @@ import * as xero from "./xero";
 import { JobTreadService } from "./jobtread";
 import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 import { saveEmailAttachment, getAttachmentDownloadUrl } from "./attachmentStorage";
+// Helper function to extract text from PDF
+async function extractPdfText(base64Content: string): Promise<string> {
+  try {
+    const pdfParse = (await import("pdf-parse")).default;
+    const buffer = Buffer.from(base64Content, 'base64');
+    const data = await pdfParse(buffer);
+    return data.text || '';
+  } catch (error) {
+    console.error("Error extracting PDF text:", error);
+    return '';
+  }
+}
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
@@ -634,6 +646,7 @@ export async function registerRoutes(
       const attachmentInfo: string[] = [];
       let imageBase64: string | undefined;
       let imageMimeType: string | undefined;
+      let pdfTextContent: string = '';
       
       for (const att of attachments) {
         // Include file metadata
@@ -649,7 +662,20 @@ export async function registerRoutes(
               attachmentInfo.push('[Unable to decode text content]');
             }
           } else if (att.contentType?.includes('pdf') || att.name?.endsWith('.pdf')) {
-            attachmentInfo.push('[PDF attachment - will be analyzed for invoice details]');
+            // Extract text from PDF using pdf-parse
+            console.log(`Extracting text from PDF: ${att.name}`);
+            const extractedText = await extractPdfText(att.contentBytes);
+            if (extractedText && extractedText.trim().length > 0) {
+              pdfTextContent = extractedText;
+              attachmentInfo.push(`[PDF Content Extracted - ${extractedText.length} characters]`);
+              attachmentInfo.push('--- BEGIN PDF TEXT ---');
+              attachmentInfo.push(extractedText);
+              attachmentInfo.push('--- END PDF TEXT ---');
+              console.log(`Extracted ${extractedText.length} characters from PDF`);
+            } else {
+              attachmentInfo.push('[PDF attachment - could not extract text, may be scanned image]');
+              console.log('PDF text extraction returned empty - may be scanned document');
+            }
           } else if (att.contentType?.startsWith('image/') || 
                      att.name?.match(/\.(png|jpg|jpeg|gif|webp)$/i)) {
             // Capture image for vision analysis (prioritize first image)
@@ -678,7 +704,7 @@ export async function registerRoutes(
       // Log that we received the email
       await storage.createAuditLog({
         eventType: "email_received",
-        payload: { from: payload.from, subject: payload.subject, outlookId: messageId, hasImage: !!imageBase64 },
+        payload: { from: payload.from, subject: payload.subject, outlookId: messageId, hasImage: !!imageBase64, hasPdfText: pdfTextContent.length > 0 },
       });
       
       // Run AI extraction with vision if image available
@@ -805,6 +831,7 @@ export async function registerRoutes(
           const attachmentInfo: string[] = [];
           let imageBase64: string | undefined;
           let imageMimeType: string | undefined;
+          let pdfTextContent: string = '';
           
           for (const att of attachments) {
             attachmentInfo.push(`[Attachment: ${att.name} (${att.contentType}, ${Math.round(att.size / 1024)}KB)]`);
@@ -818,7 +845,20 @@ export async function registerRoutes(
                   attachmentInfo.push('[Unable to decode text content]');
                 }
               } else if (att.contentType?.includes('pdf') || att.name?.endsWith('.pdf')) {
-                attachmentInfo.push('[PDF attachment - will be analyzed for invoice details]');
+                // Extract text from PDF using pdf-parse
+                console.log(`Extracting text from PDF: ${att.name}`);
+                const extractedText = await extractPdfText(att.contentBytes);
+                if (extractedText && extractedText.trim().length > 0) {
+                  pdfTextContent = extractedText;
+                  attachmentInfo.push(`[PDF Content Extracted - ${extractedText.length} characters]`);
+                  attachmentInfo.push('--- BEGIN PDF TEXT ---');
+                  attachmentInfo.push(extractedText);
+                  attachmentInfo.push('--- END PDF TEXT ---');
+                  console.log(`Extracted ${extractedText.length} characters from PDF`);
+                } else {
+                  attachmentInfo.push('[PDF attachment - could not extract text, may be scanned image]');
+                  console.log('PDF text extraction returned empty - may be scanned document');
+                }
               } else if (att.contentType?.startsWith('image/') || 
                          att.name?.match(/\.(png|jpg|jpeg|gif|webp)$/i)) {
                 // Capture image for vision analysis (prioritize first image)
@@ -845,7 +885,7 @@ export async function registerRoutes(
           
           await storage.createAuditLog({
             eventType: "email_received",
-            payload: { from: payload.from, subject: payload.subject, outlookId: email.id, hasImage: !!imageBase64 },
+            payload: { from: payload.from, subject: payload.subject, outlookId: email.id, hasImage: !!imageBase64, hasPdfText: pdfTextContent.length > 0 },
           });
           
           const aiResult = await runAIExtraction(payload);
