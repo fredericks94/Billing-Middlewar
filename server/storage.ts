@@ -3,7 +3,9 @@ import {
   type InsertProcessedEmail, 
   type AuditLog, 
   type InsertAuditLog,
-  type InvoiceEditInput 
+  type InvoiceEditInput,
+  type ExpenseCategory,
+  type InsertExpenseCategory
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 
@@ -46,22 +48,49 @@ export interface IStorage {
     autoApproved: number;
     flagged: number;
   }>;
+  
+  // Expense Categories
+  getExpenseCategories(): Promise<ExpenseCategory[]>;
+  getExpenseCategoryById(id: number): Promise<ExpenseCategory | undefined>;
+  createExpenseCategory(category: InsertExpenseCategory): Promise<ExpenseCategory>;
+  updateExpenseCategory(id: number, category: Partial<InsertExpenseCategory>): Promise<ExpenseCategory | undefined>;
+  deleteExpenseCategory(id: number): Promise<boolean>;
 }
 
 export class MemStorage implements IStorage {
   private auditLogs: Map<number, AuditLog>;
   private processedEmails: Map<number, ProcessedEmail>;
+  private expenseCategories: Map<number, ExpenseCategory>;
   private auditLogIdCounter: number;
   private emailIdCounter: number;
+  private expenseCategoryIdCounter: number;
 
   constructor() {
     this.auditLogs = new Map();
     this.processedEmails = new Map();
+    this.expenseCategories = new Map();
     this.auditLogIdCounter = 1;
     this.emailIdCounter = 1;
+    this.expenseCategoryIdCounter = 1;
     
     // Add some sample data for demo
     this.seedSampleData();
+    this.seedExpenseCategories();
+  }
+
+  private seedExpenseCategories() {
+    const defaultCategories: Omit<ExpenseCategory, "id">[] = [
+      { name: "Materials", xeroAccountCode: "300", description: "Building materials and supplies", isDefault: true, createdAt: new Date(), updatedAt: new Date() },
+      { name: "Subcontractors", xeroAccountCode: "310", description: "Subcontractor labor costs", isDefault: false, createdAt: new Date(), updatedAt: new Date() },
+      { name: "Labor", xeroAccountCode: "320", description: "Direct labor costs", isDefault: false, createdAt: new Date(), updatedAt: new Date() },
+      { name: "Equipment Hire", xeroAccountCode: "330", description: "Equipment and machinery rental", isDefault: false, createdAt: new Date(), updatedAt: new Date() },
+      { name: "Transport", xeroAccountCode: "340", description: "Delivery and freight costs", isDefault: false, createdAt: new Date(), updatedAt: new Date() },
+    ];
+    
+    defaultCategories.forEach((cat) => {
+      const id = this.expenseCategoryIdCounter++;
+      this.expenseCategories.set(id, { ...cat, id });
+    });
   }
 
   private seedSampleData() {
@@ -104,6 +133,9 @@ export class MemStorage implements IStorage {
         jobtreadSynced: false,
         xeroResponse: null,
         xeroSynced: false,
+        attachmentPath: null,
+        attachmentName: null,
+        attachmentContentType: null,
         createdAt: new Date(now.getTime() - 2 * 60 * 60 * 1000),
         updatedAt: new Date(now.getTime() - 2 * 60 * 60 * 1000),
       },
@@ -141,6 +173,9 @@ export class MemStorage implements IStorage {
         jobtreadSynced: false,
         xeroResponse: null,
         xeroSynced: false,
+        attachmentPath: null,
+        attachmentName: null,
+        attachmentContentType: null,
         createdAt: new Date(now.getTime() - 5 * 60 * 60 * 1000),
         updatedAt: new Date(now.getTime() - 5 * 60 * 60 * 1000),
       },
@@ -178,6 +213,9 @@ export class MemStorage implements IStorage {
         jobtreadSynced: false,
         xeroResponse: null,
         xeroSynced: false,
+        attachmentPath: null,
+        attachmentName: null,
+        attachmentContentType: null,
         createdAt: new Date(now.getTime() - 8 * 60 * 60 * 1000),
         updatedAt: new Date(now.getTime() - 8 * 60 * 60 * 1000),
       },
@@ -212,6 +250,9 @@ export class MemStorage implements IStorage {
         jobtreadSynced: false,
         xeroResponse: null,
         xeroSynced: false,
+        attachmentPath: null,
+        attachmentName: null,
+        attachmentContentType: null,
         createdAt: new Date(now.getTime() - 24 * 60 * 60 * 1000),
         updatedAt: new Date(now.getTime() - 24 * 60 * 60 * 1000),
       },
@@ -250,6 +291,9 @@ export class MemStorage implements IStorage {
         jobtreadSynced: false,
         xeroResponse: null,
         xeroSynced: false,
+        attachmentPath: null,
+        attachmentName: null,
+        attachmentContentType: null,
         createdAt: new Date(now.getTime() - 3 * 60 * 60 * 1000),
         updatedAt: new Date(now.getTime() - 3 * 60 * 60 * 1000),
       },
@@ -287,6 +331,9 @@ export class MemStorage implements IStorage {
         jobtreadSynced: true,
         xeroResponse: { success: true, invoiceId: "XERO-INV-9982" },
         xeroSynced: true,
+        attachmentPath: null,
+        attachmentName: null,
+        attachmentContentType: null,
         createdAt: new Date(now.getTime() - 48 * 60 * 60 * 1000),
         updatedAt: new Date(now.getTime() - 24 * 60 * 60 * 1000),
       },
@@ -488,6 +535,52 @@ export class MemStorage implements IStorage {
       autoApproved: emails.filter(e => e.status === "approved" && !e.isDraft).length,
       flagged: emails.filter(e => e.riskFlags && e.riskFlags.length > 0).length,
     };
+  }
+
+  // Expense Categories
+  async getExpenseCategories(): Promise<ExpenseCategory[]> {
+    return Array.from(this.expenseCategories.values())
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async getExpenseCategoryById(id: number): Promise<ExpenseCategory | undefined> {
+    return this.expenseCategories.get(id);
+  }
+
+  async createExpenseCategory(category: InsertExpenseCategory): Promise<ExpenseCategory> {
+    const id = this.expenseCategoryIdCounter++;
+    const now = new Date();
+    const newCategory: ExpenseCategory = {
+      id,
+      name: category.name,
+      xeroAccountCode: category.xeroAccountCode,
+      description: category.description ?? null,
+      isDefault: category.isDefault ?? false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.expenseCategories.set(id, newCategory);
+    return newCategory;
+  }
+
+  async updateExpenseCategory(id: number, category: Partial<InsertExpenseCategory>): Promise<ExpenseCategory | undefined> {
+    const existing = this.expenseCategories.get(id);
+    if (!existing) return undefined;
+    
+    const updated: ExpenseCategory = {
+      ...existing,
+      name: category.name ?? existing.name,
+      xeroAccountCode: category.xeroAccountCode ?? existing.xeroAccountCode,
+      description: category.description !== undefined ? category.description : existing.description,
+      isDefault: category.isDefault !== undefined ? category.isDefault : existing.isDefault,
+      updatedAt: new Date(),
+    };
+    this.expenseCategories.set(id, updated);
+    return updated;
+  }
+
+  async deleteExpenseCategory(id: number): Promise<boolean> {
+    return this.expenseCategories.delete(id);
   }
 }
 

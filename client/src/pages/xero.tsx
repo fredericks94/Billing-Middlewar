@@ -1,8 +1,29 @@
+import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { 
   RefreshCw, 
   CheckCircle2, 
@@ -11,10 +32,13 @@ import {
   Receipt,
   Clock,
   AlertTriangle,
-  ExternalLink
+  Plus,
+  Pencil,
+  Trash2,
+  Settings2
 } from "lucide-react";
 import { SiXero } from "react-icons/si";
-import type { ProcessedEmail } from "@shared/schema";
+import type { ProcessedEmail, ExpenseCategory } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 
@@ -28,8 +52,13 @@ interface XeroStatus {
 
 export default function XeroPage() {
   const { toast } = useToast();
+  const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
+  const [editingCategory, setEditingCategory] = useState<ExpenseCategory | null>(null);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [categoryToDelete, setCategoryToDelete] = useState<ExpenseCategory | null>(null);
+  const [categoryForm, setCategoryForm] = useState({ name: "", xeroAccountCode: "", description: "" });
 
-  const { data: xeroStatus, isLoading: statusLoading, refetch: refetchStatus } = useQuery<XeroStatus>({
+  const { data: xeroStatus, isLoading: statusLoading } = useQuery<XeroStatus>({
     queryKey: ["/api/xero/status"],
   });
 
@@ -39,6 +68,10 @@ export default function XeroPage() {
 
   const { data: pendingBills } = useQuery<ProcessedEmail[]>({
     queryKey: ["/api/emails?status=pending"],
+  });
+
+  const { data: expenseCategories, isLoading: categoriesLoading } = useQuery<ExpenseCategory[]>({
+    queryKey: ["/api/settings/expense-categories"],
   });
 
   const connectMutation = useMutation({
@@ -98,6 +131,85 @@ export default function XeroPage() {
       });
     },
   });
+
+  const createCategoryMutation = useMutation({
+    mutationFn: async (data: { name: string; xeroAccountCode: string; description?: string }) => {
+      const response = await apiRequest("POST", "/api/settings/expense-categories", data);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/settings/expense-categories"] });
+      setCategoryDialogOpen(false);
+      setCategoryForm({ name: "", xeroAccountCode: "", description: "" });
+      toast({ title: "Category Created", description: "Expense category added successfully" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message || "Failed to create category", variant: "destructive" });
+    },
+  });
+
+  const updateCategoryMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: number; data: Partial<{ name: string; xeroAccountCode: string; description: string }> }) => {
+      const response = await apiRequest("PATCH", `/api/settings/expense-categories/${id}`, data);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/settings/expense-categories"] });
+      setCategoryDialogOpen(false);
+      setEditingCategory(null);
+      setCategoryForm({ name: "", xeroAccountCode: "", description: "" });
+      toast({ title: "Category Updated", description: "Expense category updated successfully" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message || "Failed to update category", variant: "destructive" });
+    },
+  });
+
+  const deleteCategoryMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/settings/expense-categories/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/settings/expense-categories"] });
+      setDeleteConfirmOpen(false);
+      setCategoryToDelete(null);
+      toast({ title: "Category Deleted", description: "Expense category removed successfully" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message || "Failed to delete category", variant: "destructive" });
+    },
+  });
+
+  const openCreateDialog = () => {
+    setEditingCategory(null);
+    setCategoryForm({ name: "", xeroAccountCode: "", description: "" });
+    setCategoryDialogOpen(true);
+  };
+
+  const openEditDialog = (category: ExpenseCategory) => {
+    setEditingCategory(category);
+    setCategoryForm({ 
+      name: category.name, 
+      xeroAccountCode: category.xeroAccountCode, 
+      description: category.description || "" 
+    });
+    setCategoryDialogOpen(true);
+  };
+
+  const handleSaveCategory = () => {
+    if (!categoryForm.name || !categoryForm.xeroAccountCode) return;
+    
+    if (editingCategory) {
+      updateCategoryMutation.mutate({ id: editingCategory.id, data: categoryForm });
+    } else {
+      createCategoryMutation.mutate(categoryForm);
+    }
+  };
+
+  const handleDeleteCategory = (category: ExpenseCategory) => {
+    setCategoryToDelete(category);
+    setDeleteConfirmOpen(true);
+  };
 
   const syncedCount = approvedBills?.filter(b => b.xeroSynced).length || 0;
   const pendingSyncCount = (approvedBills?.length || 0) - syncedCount;
@@ -226,7 +338,7 @@ export default function XeroPage() {
                   <div className="space-y-2 mb-4">
                     <p className="text-sm">
                       <span className="text-muted-foreground">Organization: </span>
-                      <span className="font-medium">{xeroStatus.tenantName || "Unknown"}</span>
+                      <span className="font-medium">{xeroStatus?.tenantName || "Unknown"}</span>
                     </p>
                   </div>
                   <Button 
@@ -316,41 +428,77 @@ export default function XeroPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Sync Settings</CardTitle>
-            <CardDescription>
-              Configure how bills are synced to Xero
-            </CardDescription>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div>
+                <CardTitle className="flex items-center gap-2">
+                  <Settings2 className="h-5 w-5" />
+                  Expense Categories
+                </CardTitle>
+                <CardDescription>
+                  Map expense types to Xero account codes
+                </CardDescription>
+              </div>
+              <Button size="sm" onClick={openCreateDialog} data-testid="button-add-category">
+                <Plus className="h-4 w-4 mr-1" />
+                Add Category
+              </Button>
+            </div>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="p-4 border rounded-lg space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium">Auto-sync approved bills</span>
-                <Badge variant="secondary">Disabled</Badge>
+          <CardContent className="space-y-3">
+            {categoriesLoading ? (
+              <div className="space-y-2">
+                {[1, 2, 3].map(i => (
+                  <Skeleton key={i} className="h-14 w-full" />
+                ))}
               </div>
-              <p className="text-xs text-muted-foreground">
-                Automatically sync bills to Xero when approved
-              </p>
-            </div>
-
-            <div className="p-4 border rounded-lg space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium">Default expense account</span>
-                <Badge variant="outline">200 - Expenses</Badge>
+            ) : expenseCategories && expenseCategories.length > 0 ? (
+              expenseCategories.map(category => (
+                <div 
+                  key={category.id}
+                  className="flex items-center justify-between p-3 border rounded-lg"
+                  data-testid={`row-category-${category.id}`}
+                >
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-medium">{category.name}</span>
+                      <Badge variant="outline" className="font-mono text-xs">
+                        {category.xeroAccountCode}
+                      </Badge>
+                      {category.isDefault && (
+                        <Badge variant="secondary" className="text-xs">Default</Badge>
+                      )}
+                    </div>
+                    {category.description && (
+                      <p className="text-xs text-muted-foreground mt-0.5">{category.description}</p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1 ml-2">
+                    <Button 
+                      size="icon" 
+                      variant="ghost" 
+                      onClick={() => openEditDialog(category)}
+                      data-testid={`button-edit-category-${category.id}`}
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                    <Button 
+                      size="icon" 
+                      variant="ghost" 
+                      onClick={() => handleDeleteCategory(category)}
+                      data-testid={`button-delete-category-${category.id}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="text-center py-6 text-muted-foreground">
+                <Settings2 className="h-8 w-8 mx-auto mb-2 opacity-30" />
+                <p>No expense categories configured</p>
+                <p className="text-xs">Add categories to map invoice line items to Xero accounts</p>
               </div>
-              <p className="text-xs text-muted-foreground">
-                Default Xero account for bill expenses
-              </p>
-            </div>
-
-            <div className="p-4 border rounded-lg space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium">Tax rate</span>
-                <Badge variant="outline">GST on Expenses</Badge>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Default tax rate applied to bills
-              </p>
-            </div>
+            )}
           </CardContent>
         </Card>
       </div>
@@ -425,6 +573,92 @@ export default function XeroPage() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={categoryDialogOpen} onOpenChange={setCategoryDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editingCategory ? "Edit Category" : "Add Expense Category"}</DialogTitle>
+            <DialogDescription>
+              {editingCategory 
+                ? "Update the expense category details" 
+                : "Create a new expense category for Xero bill line items"}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="categoryName">Category Name</Label>
+              <Input
+                id="categoryName"
+                placeholder="e.g., Materials, Subcontractors"
+                value={categoryForm.name}
+                onChange={(e) => setCategoryForm(prev => ({ ...prev, name: e.target.value }))}
+                data-testid="input-category-name"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="accountCode">Xero Account Code</Label>
+              <Input
+                id="accountCode"
+                placeholder="e.g., 300, 310, 400"
+                value={categoryForm.xeroAccountCode}
+                onChange={(e) => setCategoryForm(prev => ({ ...prev, xeroAccountCode: e.target.value }))}
+                data-testid="input-account-code"
+              />
+              <p className="text-xs text-muted-foreground">
+                The Xero chart of accounts code for this expense type
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="description">Description (Optional)</Label>
+              <Input
+                id="description"
+                placeholder="Brief description of this category"
+                value={categoryForm.description}
+                onChange={(e) => setCategoryForm(prev => ({ ...prev, description: e.target.value }))}
+                data-testid="input-category-description"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCategoryDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button 
+              onClick={handleSaveCategory}
+              disabled={!categoryForm.name || !categoryForm.xeroAccountCode || createCategoryMutation.isPending || updateCategoryMutation.isPending}
+              data-testid="button-save-category"
+            >
+              {(createCategoryMutation.isPending || updateCategoryMutation.isPending) ? (
+                <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+              ) : null}
+              {editingCategory ? "Update" : "Create"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Category</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete "{categoryToDelete?.name}"? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => categoryToDelete && deleteCategoryMutation.mutate(categoryToDelete.id)}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="button-confirm-delete"
+            >
+              {deleteCategoryMutation.isPending ? (
+                <RefreshCw className="h-4 w-4 animate-spin" />
+              ) : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

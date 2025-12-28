@@ -12,11 +12,18 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Pencil, Plus, Trash2, Save } from "lucide-react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import type { ProcessedEmail } from "@shared/schema";
+import type { ProcessedEmail, ExpenseCategory } from "@shared/schema";
 
 interface EditInvoiceDialogProps {
   email: ProcessedEmail | null;
@@ -43,6 +50,10 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
   const [gst, setGst] = useState("");
   const [total, setTotal] = useState("");
   const [lineItems, setLineItems] = useState<LineItem[]>([]);
+
+  const { data: expenseCategories } = useQuery<ExpenseCategory[]>({
+    queryKey: ["/api/settings/expense-categories"],
+  });
 
   useEffect(() => {
     if (email) {
@@ -253,13 +264,25 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
                       onChange={(e) => updateLineItem(index, "amount", e.target.value)}
                     />
                   </div>
-                  <div className="w-28 space-y-2">
-                    <Input
-                      placeholder="Category"
-                      data-testid={`input-line-item-category-${index}`}
+                  <div className="w-36 space-y-2">
+                    <Select
                       value={item.category || ""}
-                      onChange={(e) => updateLineItem(index, "category", e.target.value)}
-                    />
+                      onValueChange={(value) => updateLineItem(index, "category", value)}
+                    >
+                      <SelectTrigger data-testid={`select-line-item-category-${index}`}>
+                        <SelectValue placeholder="Category" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {expenseCategories?.map((cat) => (
+                          <SelectItem key={cat.id} value={cat.name}>
+                            {cat.name} ({cat.xeroAccountCode})
+                          </SelectItem>
+                        ))}
+                        {(!expenseCategories || expenseCategories.length === 0) && (
+                          <SelectItem value="Materials">Materials</SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <Button
                     type="button"

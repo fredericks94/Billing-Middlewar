@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, type AIResult, type ProcessedEmail } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, type AIResult, type ProcessedEmail } from "@shared/schema";
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
@@ -1092,6 +1092,118 @@ ${lineItemsText}`;
     } catch (error) {
       console.error("Error getting attachment URL:", error);
       res.status(500).json({ error: "Failed to get attachment URL" });
+    }
+  });
+
+  // ==================== EXPENSE CATEGORY ROUTES ====================
+
+  // Get all expense categories
+  app.get("/api/settings/expense-categories", async (req, res) => {
+    try {
+      const categories = await storage.getExpenseCategories();
+      res.json(categories);
+    } catch (error) {
+      console.error("Error getting expense categories:", error);
+      res.status(500).json({ error: "Failed to get expense categories" });
+    }
+  });
+
+  // Get single expense category
+  app.get("/api/settings/expense-categories/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id) || id <= 0) {
+        return res.status(400).json({ error: "Invalid category ID" });
+      }
+      
+      const category = await storage.getExpenseCategoryById(id);
+      if (!category) {
+        return res.status(404).json({ error: "Category not found" });
+      }
+      res.json(category);
+    } catch (error) {
+      console.error("Error getting expense category:", error);
+      res.status(500).json({ error: "Failed to get expense category" });
+    }
+  });
+
+  // Create expense category
+  app.post("/api/settings/expense-categories", async (req, res) => {
+    try {
+      const validatedData = insertExpenseCategorySchema.parse(req.body);
+      const category = await storage.createExpenseCategory(validatedData);
+      
+      await storage.createAuditLog({
+        eventType: "expense_category_created",
+        payload: { categoryId: category.id, name: category.name, accountCode: category.xeroAccountCode },
+      });
+      
+      res.status(201).json(category);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid category data", details: error.errors });
+      }
+      console.error("Error creating expense category:", error);
+      res.status(500).json({ error: "Failed to create expense category" });
+    }
+  });
+
+  // Update expense category
+  app.patch("/api/settings/expense-categories/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id) || id <= 0) {
+        return res.status(400).json({ error: "Invalid category ID" });
+      }
+      
+      const validatedData = insertExpenseCategorySchema.partial().parse(req.body);
+      const category = await storage.updateExpenseCategory(id, validatedData);
+      
+      if (!category) {
+        return res.status(404).json({ error: "Category not found" });
+      }
+      
+      await storage.createAuditLog({
+        eventType: "expense_category_updated",
+        payload: { categoryId: category.id, name: category.name, accountCode: category.xeroAccountCode },
+      });
+      
+      res.json(category);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid category data", details: error.errors });
+      }
+      console.error("Error updating expense category:", error);
+      res.status(500).json({ error: "Failed to update expense category" });
+    }
+  });
+
+  // Delete expense category
+  app.delete("/api/settings/expense-categories/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id) || id <= 0) {
+        return res.status(400).json({ error: "Invalid category ID" });
+      }
+      
+      const category = await storage.getExpenseCategoryById(id);
+      if (!category) {
+        return res.status(404).json({ error: "Category not found" });
+      }
+      
+      const deleted = await storage.deleteExpenseCategory(id);
+      
+      if (deleted) {
+        await storage.createAuditLog({
+          eventType: "expense_category_deleted",
+          payload: { categoryId: id, name: category.name },
+        });
+      }
+      
+      res.json({ success: deleted });
+    } catch (error) {
+      console.error("Error deleting expense category:", error);
+      res.status(500).json({ error: "Failed to delete expense category" });
     }
   });
 
