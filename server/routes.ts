@@ -1470,6 +1470,50 @@ ${lineItemsText}`;
         payload: { organizationName: result.organization.name, organizationId: result.organization.id },
       });
 
+      // Auto-sync jobs and vendors after connecting
+      try {
+        const syncService = new JobTreadService(grantKey, result.organization.id);
+        
+        // Sync jobs
+        const jobs = await syncService.searchJobs(undefined, 100);
+        let jobCount = 0;
+        for (const job of jobs) {
+          await storage.upsertJobtreadJob({
+            jobtreadId: job.id,
+            name: job.name,
+            number: job.number || null,
+            status: null,
+            customerName: null,
+            address: job.address || null,
+            lastFetchedAt: new Date(),
+          });
+          jobCount++;
+        }
+        console.log(`Auto-synced ${jobCount} jobs from JobTread`);
+        
+        // Sync vendors
+        const vendors = await syncService.searchVendors(undefined, 100);
+        let vendorCount = 0;
+        for (const vendor of vendors) {
+          await storage.upsertJobtreadVendor({
+            jobtreadId: vendor.id,
+            name: vendor.name,
+            email: null,
+            phone: null,
+            lastFetchedAt: new Date(),
+          });
+          vendorCount++;
+        }
+        console.log(`Auto-synced ${vendorCount} vendors from JobTread`);
+        
+        await storage.createAuditLog({
+          eventType: "jobtread_auto_sync",
+          payload: { jobCount, vendorCount },
+        });
+      } catch (syncError) {
+        console.error("Auto-sync failed (connection still successful):", syncError);
+      }
+
       res.json({ 
         success: true, 
         organization: result.organization 
