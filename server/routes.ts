@@ -9,6 +9,11 @@ import * as xero from "./xero";
 import { JobTreadService } from "./jobtread";
 import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 import { saveEmailAttachment, getAttachmentDownloadUrl } from "./attachmentStorage";
+import { execSync } from "child_process";
+import * as fs from "fs";
+import * as path from "path";
+import * as os from "os";
+
 // Helper function to extract text from PDF
 async function extractPdfText(base64Content: string): Promise<string> {
   try {
@@ -19,6 +24,53 @@ async function extractPdfText(base64Content: string): Promise<string> {
   } catch (error) {
     console.error("Error extracting PDF text:", error);
     return '';
+  }
+}
+
+// Helper function to convert PDF to image for vision analysis
+async function convertPdfToImage(base64Content: string): Promise<{ base64: string; mimeType: string } | null> {
+  const tempDir = os.tmpdir();
+  const pdfPath = path.join(tempDir, `invoice_${Date.now()}.pdf`);
+  const outputPrefix = path.join(tempDir, `invoice_${Date.now()}`);
+  
+  try {
+    // Write PDF to temp file
+    const buffer = Buffer.from(base64Content, 'base64');
+    fs.writeFileSync(pdfPath, buffer);
+    
+    // Convert first page to PNG using pdftoppm (from poppler)
+    // -png: output PNG format
+    // -f 1 -l 1: only first page
+    // -r 150: 150 DPI resolution (good balance of quality/size)
+    execSync(`pdftoppm -png -f 1 -l 1 -r 150 "${pdfPath}" "${outputPrefix}"`, {
+      timeout: 30000, // 30 second timeout
+    });
+    
+    // The output file will be named like outputPrefix-1.png
+    const outputPath = `${outputPrefix}-1.png`;
+    
+    if (fs.existsSync(outputPath)) {
+      const imageBuffer = fs.readFileSync(outputPath);
+      const imageBase64 = imageBuffer.toString('base64');
+      
+      // Cleanup temp files
+      fs.unlinkSync(pdfPath);
+      fs.unlinkSync(outputPath);
+      
+      console.log(`Converted PDF to image: ${imageBuffer.length} bytes`);
+      return { base64: imageBase64, mimeType: 'image/png' };
+    }
+    
+    // Cleanup on failure
+    if (fs.existsSync(pdfPath)) fs.unlinkSync(pdfPath);
+    return null;
+  } catch (error) {
+    console.error("Error converting PDF to image:", error);
+    // Cleanup temp files on error
+    try {
+      if (fs.existsSync(pdfPath)) fs.unlinkSync(pdfPath);
+    } catch {}
+    return null;
   }
 }
 
@@ -662,19 +714,26 @@ export async function registerRoutes(
               attachmentInfo.push('[Unable to decode text content]');
             }
           } else if (att.contentType?.includes('pdf') || att.name?.endsWith('.pdf')) {
-            // Extract text from PDF using pdf-parse
-            console.log(`Extracting text from PDF: ${att.name}`);
+            // ALWAYS convert PDF to image for vision analysis (most reliable)
+            console.log(`Processing PDF for vision: ${att.name}`);
+            const pdfImage = await convertPdfToImage(att.contentBytes);
+            if (pdfImage) {
+              imageBase64 = pdfImage.base64;
+              imageMimeType = pdfImage.mimeType;
+              attachmentInfo.push('[PDF converted to image for AI vision analysis]');
+              console.log('Successfully converted PDF to image for vision analysis');
+            }
+            
+            // Also try text extraction as supplementary data
             const extractedText = await extractPdfText(att.contentBytes);
-            if (extractedText && extractedText.trim().length > 0) {
+            if (extractedText && extractedText.trim().length > 100) {
               pdfTextContent = extractedText;
-              attachmentInfo.push(`[PDF Content Extracted - ${extractedText.length} characters]`);
+              attachmentInfo.push(`[Additional PDF text extracted - ${extractedText.length} characters]`);
+              // Include text as backup context (truncated to avoid token limits)
+              const truncatedText = extractedText.slice(0, 5000);
               attachmentInfo.push('--- BEGIN PDF TEXT ---');
-              attachmentInfo.push(extractedText);
+              attachmentInfo.push(truncatedText);
               attachmentInfo.push('--- END PDF TEXT ---');
-              console.log(`Extracted ${extractedText.length} characters from PDF`);
-            } else {
-              attachmentInfo.push('[PDF attachment - could not extract text, may be scanned image]');
-              console.log('PDF text extraction returned empty - may be scanned document');
             }
           } else if (att.contentType?.startsWith('image/') || 
                      att.name?.match(/\.(png|jpg|jpeg|gif|webp)$/i)) {
@@ -845,19 +904,25 @@ export async function registerRoutes(
                   attachmentInfo.push('[Unable to decode text content]');
                 }
               } else if (att.contentType?.includes('pdf') || att.name?.endsWith('.pdf')) {
-                // Extract text from PDF using pdf-parse
-                console.log(`Extracting text from PDF: ${att.name}`);
+                // ALWAYS convert PDF to image for vision analysis (most reliable)
+                console.log(`Processing PDF for vision: ${att.name}`);
+                const pdfImage = await convertPdfToImage(att.contentBytes);
+                if (pdfImage) {
+                  imageBase64 = pdfImage.base64;
+                  imageMimeType = pdfImage.mimeType;
+                  attachmentInfo.push('[PDF converted to image for AI vision analysis]');
+                  console.log('Successfully converted PDF to image for vision analysis');
+                }
+                
+                // Also try text extraction as supplementary data
                 const extractedText = await extractPdfText(att.contentBytes);
-                if (extractedText && extractedText.trim().length > 0) {
+                if (extractedText && extractedText.trim().length > 100) {
                   pdfTextContent = extractedText;
-                  attachmentInfo.push(`[PDF Content Extracted - ${extractedText.length} characters]`);
+                  attachmentInfo.push(`[Additional PDF text extracted - ${extractedText.length} characters]`);
+                  const truncatedText = extractedText.slice(0, 5000);
                   attachmentInfo.push('--- BEGIN PDF TEXT ---');
-                  attachmentInfo.push(extractedText);
+                  attachmentInfo.push(truncatedText);
                   attachmentInfo.push('--- END PDF TEXT ---');
-                  console.log(`Extracted ${extractedText.length} characters from PDF`);
-                } else {
-                  attachmentInfo.push('[PDF attachment - could not extract text, may be scanned image]');
-                  console.log('PDF text extraction returned empty - may be scanned document');
                 }
               } else if (att.contentType?.startsWith('image/') || 
                          att.name?.match(/\.(png|jpg|jpeg|gif|webp)$/i)) {
