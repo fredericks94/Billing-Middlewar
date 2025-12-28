@@ -136,19 +136,25 @@ export async function fetchRecentEmails(folderNameOrId: string = 'inbox', count:
   }
 }
 
-export async function fetchUnreadEmails(folderNameOrId: string = 'inbox', count: number = 50): Promise<OutlookEmail[]> {
+export async function fetchUnreadEmails(folderNameOrId: string = 'inbox', count: number = 50, daysBack: number = 14): Promise<OutlookEmail[]> {
   try {
     const client = await getOutlookClient();
     const folderId = await getFolderIdByName(client, folderNameOrId);
     
+    // Calculate date from X days ago
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - daysBack);
+    const cutoffIso = cutoffDate.toISOString();
+    
     const response = await client
       .api(`/me/mailFolders/${folderId}/messages`)
-      .filter('isRead eq false')
+      .filter(`isRead eq false and receivedDateTime ge ${cutoffIso}`)
       .top(count)
       .select('id,subject,from,receivedDateTime,bodyPreview,body,hasAttachments,isRead')
       .orderby('receivedDateTime desc')
       .get();
 
+    console.log(`Fetched ${response.value?.length || 0} unread emails from last ${daysBack} days`);
     return response.value || [];
   } catch (error) {
     console.error('Error fetching unread emails:', error);

@@ -1,0 +1,228 @@
+// Automatic sync scheduler for emails, JobTread, and Xero
+import * as outlook from "./outlook";
+import { JobTreadService } from "./jobtread";
+import { storage } from "./storage";
+
+interface SchedulerState {
+  emailSyncInterval: ReturnType<typeof setInterval> | null;
+  jobtreadSyncInterval: ReturnType<typeof setInterval> | null;
+  lastEmailSync: Date | null;
+  lastJobtreadSync: Date | null;
+  isEmailSyncing: boolean;
+  isJobtreadSyncing: boolean;
+}
+
+const state: SchedulerState = {
+  emailSyncInterval: null,
+  jobtreadSyncInterval: null,
+  lastEmailSync: null,
+  lastJobtreadSync: null,
+  isEmailSyncing: false,
+  isJobtreadSyncing: false,
+};
+
+// Email sync interval: 30 minutes
+const EMAIL_SYNC_INTERVAL_MS = 30 * 60 * 1000;
+
+// JobTread sync interval: 24 hours (daily)
+const JOBTREAD_SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+export function getSchedulerStatus() {
+  return {
+    emailSync: {
+      enabled: state.emailSyncInterval !== null,
+      intervalMinutes: EMAIL_SYNC_INTERVAL_MS / 60000,
+      lastSync: state.lastEmailSync,
+      isSyncing: state.isEmailSyncing,
+    },
+    jobtreadSync: {
+      enabled: state.jobtreadSyncInterval !== null,
+      intervalHours: JOBTREAD_SYNC_INTERVAL_MS / 3600000,
+      lastSync: state.lastJobtreadSync,
+      isSyncing: state.isJobtreadSyncing,
+    },
+  };
+}
+
+async function performEmailSync() {
+  if (state.isEmailSyncing) {
+    console.log("[Scheduler] Email sync already in progress, skipping");
+    return { skipped: true, reason: "already syncing" };
+  }
+
+  state.isEmailSyncing = true;
+  console.log("[Scheduler] Starting automatic email sync...");
+
+  try {
+    // Check if Outlook is connected
+    const connectionStatus = await outlook.testConnection();
+    if (!connectionStatus.connected) {
+      console.log("[Scheduler] Outlook not connected, skipping email sync");
+      return { success: false, error: "Outlook not connected" };
+    }
+
+    // Fetch unread emails from last 14 days
+    const emails = await outlook.fetchUnreadEmails("inbox", 50, 14);
+    console.log(`[Scheduler] Found ${emails.length} unread emails from last 14 days`);
+
+    state.lastEmailSync = new Date();
+
+    await storage.createAuditLog({
+      eventType: "auto_email_sync",
+      payload: { emailCount: emails.length, timestamp: state.lastEmailSync.toISOString() },
+    });
+
+    return { success: true, emailCount: emails.length };
+  } catch (error) {
+    console.error("[Scheduler] Email sync error:", error);
+    return { success: false, error: String(error) };
+  } finally {
+    state.isEmailSyncing = false;
+  }
+}
+
+async function performJobtreadSync() {
+  if (state.isJobtreadSyncing) {
+    console.log("[Scheduler] JobTread sync already in progress, skipping");
+    return { skipped: true, reason: "already syncing" };
+  }
+
+  state.isJobtreadSyncing = true;
+  console.log("[Scheduler] Starting automatic JobTread sync...");
+
+  try {
+    const grantKey = process.env.JOBTREAD_GRANT_KEY;
+    if (!grantKey) {
+      console.log("[Scheduler] JobTread not configured (no grant key), skipping sync");
+      return { success: false, error: "JobTread not configured" };
+    }
+
+    // Get saved settings for organization ID
+    const settings = await storage.getJobtreadSettings();
+    if (!settings?.organizationId) {
+      console.log("[Scheduler] JobTread not connected (no organization), skipping sync");
+      return { success: false, error: "JobTread not connected - please connect first via Settings" };
+    }
+
+    const jobtreadService = new JobTreadService(grantKey, settings.organizationId);
+    
+    // Test connection
+    const connectionResult = await jobtreadService.testConnection();
+    if (!connectionResult.success) {
+      console.log("[Scheduler] JobTread connection failed:", connectionResult.error);
+      return { success: false, error: connectionResult.error };
+    }
+
+    // Sync jobs (get up to 200)
+    const jobs = await jobtreadService.searchJobs(undefined, 200);
+    
+    // Sync vendors (get up to 200)
+    const vendors = await jobtreadService.searchVendors(undefined, 200);
+
+    // Cache in storage
+    for (const job of jobs) {
+      await storage.upsertJobtreadJob({
+        jobtreadId: job.id,
+        name: job.name || "Unnamed Job",
+        number: job.number || null,
+        status: null,
+        customerName: null,
+        address: job.address || null,
+      });
+    }
+
+    for (const vendor of vendors) {
+      await storage.upsertJobtreadVendor({
+        jobtreadId: vendor.id,
+        name: vendor.name || "Unnamed Vendor",
+        email: null,
+        phone: null,
+      });
+    }
+
+    state.lastJobtreadSync = new Date();
+
+    await storage.createAuditLog({
+      eventType: "auto_jobtread_sync",
+      payload: { 
+        jobCount: jobs.length, 
+        vendorCount: vendors.length, 
+        timestamp: state.lastJobtreadSync.toISOString() 
+      },
+    });
+
+    console.log(`[Scheduler] JobTread sync complete: ${jobs.length} jobs, ${vendors.length} vendors`);
+    return { success: true, jobCount: jobs.length, vendorCount: vendors.length };
+  } catch (error) {
+    console.error("[Scheduler] JobTread sync error:", error);
+    return { success: false, error: String(error) };
+  } finally {
+    state.isJobtreadSyncing = false;
+  }
+}
+
+export function startEmailScheduler() {
+  if (state.emailSyncInterval) {
+    console.log("[Scheduler] Email scheduler already running");
+    return;
+  }
+
+  console.log(`[Scheduler] Starting email sync scheduler (every ${EMAIL_SYNC_INTERVAL_MS / 60000} minutes)`);
+  
+  // Run immediately on start
+  performEmailSync();
+
+  // Then schedule regular syncs
+  state.emailSyncInterval = setInterval(performEmailSync, EMAIL_SYNC_INTERVAL_MS);
+}
+
+export function startJobtreadScheduler() {
+  if (state.jobtreadSyncInterval) {
+    console.log("[Scheduler] JobTread scheduler already running");
+    return;
+  }
+
+  console.log(`[Scheduler] Starting JobTread sync scheduler (every ${JOBTREAD_SYNC_INTERVAL_MS / 3600000} hours)`);
+  
+  // Run immediately on start
+  performJobtreadSync();
+
+  // Then schedule regular syncs
+  state.jobtreadSyncInterval = setInterval(performJobtreadSync, JOBTREAD_SYNC_INTERVAL_MS);
+}
+
+export function stopEmailScheduler() {
+  if (state.emailSyncInterval) {
+    clearInterval(state.emailSyncInterval);
+    state.emailSyncInterval = null;
+    console.log("[Scheduler] Email scheduler stopped");
+  }
+}
+
+export function stopJobtreadScheduler() {
+  if (state.jobtreadSyncInterval) {
+    clearInterval(state.jobtreadSyncInterval);
+    state.jobtreadSyncInterval = null;
+    console.log("[Scheduler] JobTread scheduler stopped");
+  }
+}
+
+export function startAllSchedulers() {
+  console.log("[Scheduler] Starting all automatic sync schedulers...");
+  startEmailScheduler();
+  startJobtreadScheduler();
+}
+
+export function stopAllSchedulers() {
+  stopEmailScheduler();
+  stopJobtreadScheduler();
+}
+
+// Manual trigger functions for API endpoints
+export async function triggerEmailSync() {
+  return performEmailSync();
+}
+
+export async function triggerJobtreadSync() {
+  return performJobtreadSync();
+}

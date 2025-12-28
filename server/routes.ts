@@ -9,6 +9,7 @@ import * as xero from "./xero";
 import { JobTreadService } from "./jobtread";
 import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 import { saveEmailAttachment, getAttachmentDownloadUrl } from "./attachmentStorage";
+import * as scheduler from "./scheduler";
 import { execSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
@@ -1910,6 +1911,51 @@ ${lineItemsText}`;
       res.status(500).json({ error: "Failed to fetch cached vendors" });
     }
   });
+
+  // ============== SCHEDULER ROUTES ==============
+  
+  // Get scheduler status
+  app.get("/api/scheduler/status", (_req, res) => {
+    res.json(scheduler.getSchedulerStatus());
+  });
+
+  // Start all schedulers
+  app.post("/api/scheduler/start", (_req, res) => {
+    scheduler.startAllSchedulers();
+    res.json({ success: true, message: "All schedulers started" });
+  });
+
+  // Stop all schedulers
+  app.post("/api/scheduler/stop", (_req, res) => {
+    scheduler.stopAllSchedulers();
+    res.json({ success: true, message: "All schedulers stopped" });
+  });
+
+  // Manually trigger email sync
+  app.post("/api/scheduler/sync-emails", async (_req, res) => {
+    try {
+      const result = await scheduler.triggerEmailSync();
+      res.json(result);
+    } catch (error) {
+      console.error("Manual email sync error:", error);
+      res.status(500).json({ error: "Failed to trigger email sync" });
+    }
+  });
+
+  // Manually trigger JobTread sync
+  app.post("/api/scheduler/sync-jobtread", async (_req, res) => {
+    try {
+      const result = await scheduler.triggerJobtreadSync();
+      res.json(result);
+    } catch (error) {
+      console.error("Manual JobTread sync error:", error);
+      res.status(500).json({ error: "Failed to trigger JobTread sync" });
+    }
+  });
+
+  // Start schedulers automatically when server starts
+  console.log("[Server] Starting automatic sync schedulers...");
+  scheduler.startAllSchedulers();
 
   return httpServer;
 }
