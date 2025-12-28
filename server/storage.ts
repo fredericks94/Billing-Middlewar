@@ -11,9 +11,14 @@ import {
   type JobtreadJob,
   type InsertJobtreadJob,
   type JobtreadVendorCached,
-  type InsertJobtreadVendor
+  type InsertJobtreadVendor,
+  jobtreadSettings,
+  jobtreadJobs,
+  jobtreadVendors
 } from "@shared/schema";
 import { randomUUID } from "crypto";
+import { db } from "./db";
+import { eq, desc } from "drizzle-orm";
 
 export interface SyncStatusUpdate {
   jobtreadResponse?: unknown;
@@ -631,67 +636,83 @@ export class MemStorage implements IStorage {
     return this.expenseCategories.delete(id);
   }
 
-  // JobTread Settings
+  // JobTread Settings - using database for persistence
   async getJobtreadSettings(): Promise<JobtreadSettings | undefined> {
-    return this.jobtreadSettings ?? undefined;
+    const results = await db.select().from(jobtreadSettings).orderBy(desc(jobtreadSettings.updatedAt)).limit(1);
+    return results[0];
   }
 
   async saveJobtreadSettings(settings: InsertJobtreadSettings): Promise<JobtreadSettings> {
-    const now = new Date();
-    const newSettings: JobtreadSettings = {
-      id: this.jobtreadSettingsIdCounter++,
+    const existing = await this.getJobtreadSettings();
+    if (existing) {
+      const [result] = await db.update(jobtreadSettings)
+        .set({
+          organizationId: settings.organizationId ?? null,
+          organizationName: settings.organizationName ?? null,
+          isConnected: settings.isConnected ?? false,
+          lastSyncAt: settings.lastSyncAt ?? null,
+          updatedAt: new Date(),
+        })
+        .where(eq(jobtreadSettings.id, existing.id))
+        .returning();
+      return result;
+    }
+    const [result] = await db.insert(jobtreadSettings).values({
       organizationId: settings.organizationId ?? null,
       organizationName: settings.organizationName ?? null,
       isConnected: settings.isConnected ?? false,
       lastSyncAt: settings.lastSyncAt ?? null,
-      createdAt: now,
-      updatedAt: now,
-    };
-    this.jobtreadSettings = newSettings;
-    return newSettings;
+    }).returning();
+    return result;
   }
 
   async updateJobtreadSettings(settings: Partial<InsertJobtreadSettings>): Promise<JobtreadSettings | undefined> {
-    if (!this.jobtreadSettings) return undefined;
+    const existing = await this.getJobtreadSettings();
+    if (!existing) return undefined;
     
-    this.jobtreadSettings = {
-      ...this.jobtreadSettings,
-      organizationId: settings.organizationId !== undefined ? settings.organizationId : this.jobtreadSettings.organizationId,
-      organizationName: settings.organizationName !== undefined ? settings.organizationName : this.jobtreadSettings.organizationName,
-      isConnected: settings.isConnected !== undefined ? settings.isConnected : this.jobtreadSettings.isConnected,
-      lastSyncAt: settings.lastSyncAt !== undefined ? settings.lastSyncAt : this.jobtreadSettings.lastSyncAt,
-      updatedAt: new Date(),
-    };
-    return this.jobtreadSettings;
+    const [result] = await db.update(jobtreadSettings)
+      .set({
+        ...(settings.organizationId !== undefined && { organizationId: settings.organizationId }),
+        ...(settings.organizationName !== undefined && { organizationName: settings.organizationName }),
+        ...(settings.isConnected !== undefined && { isConnected: settings.isConnected }),
+        ...(settings.lastSyncAt !== undefined && { lastSyncAt: settings.lastSyncAt }),
+        updatedAt: new Date(),
+      })
+      .where(eq(jobtreadSettings.id, existing.id))
+      .returning();
+    return result;
   }
 
   async disconnectJobtread(): Promise<void> {
-    this.jobtreadSettings = null;
+    await db.delete(jobtreadSettings);
+    await db.delete(jobtreadJobs);
+    await db.delete(jobtreadVendors);
   }
 
-  // Cached JobTread Jobs
+  // Cached JobTread Jobs - using database for persistence
   async getCachedJobtreadJobs(): Promise<JobtreadJob[]> {
-    return Array.from(this.cachedJobtreadJobs.values()).sort((a, b) => a.name.localeCompare(b.name));
+    return db.select().from(jobtreadJobs).orderBy(jobtreadJobs.name);
   }
 
   async upsertJobtreadJob(job: InsertJobtreadJob): Promise<JobtreadJob> {
-    const existing = this.cachedJobtreadJobs.get(job.jobtreadId);
-    if (existing) {
-      const updated: JobtreadJob = {
-        ...existing,
-        name: job.name,
-        number: job.number ?? existing.number,
-        status: job.status ?? existing.status,
-        customerName: job.customerName ?? existing.customerName,
-        address: job.address ?? existing.address,
-        lastFetchedAt: new Date(),
-      };
-      this.cachedJobtreadJobs.set(job.jobtreadId, updated);
-      return updated;
+    const existing = await db.select().from(jobtreadJobs).where(eq(jobtreadJobs.jobtreadId, job.jobtreadId)).limit(1);
+    
+    if (existing.length > 0) {
+      const [result] = await db.update(jobtreadJobs)
+        .set({
+          name: job.name,
+          number: job.number ?? existing[0].number,
+          status: job.status ?? existing[0].status,
+          customerName: job.customerName ?? existing[0].customerName,
+          address: job.address ?? existing[0].address,
+          lastFetchedAt: new Date(),
+        })
+        .where(eq(jobtreadJobs.jobtreadId, job.jobtreadId))
+        .returning();
+      return result;
     }
     
-    const newJob: JobtreadJob = {
-      id: this.jobtreadJobIdCounter++,
+    const [result] = await db.insert(jobtreadJobs).values({
       jobtreadId: job.jobtreadId,
       name: job.name,
       number: job.number ?? null,
@@ -699,50 +720,47 @@ export class MemStorage implements IStorage {
       customerName: job.customerName ?? null,
       address: job.address ?? null,
       lastFetchedAt: new Date(),
-      createdAt: new Date(),
-    };
-    this.cachedJobtreadJobs.set(job.jobtreadId, newJob);
-    return newJob;
+    }).returning();
+    return result;
   }
 
   async clearCachedJobtreadJobs(): Promise<void> {
-    this.cachedJobtreadJobs.clear();
+    await db.delete(jobtreadJobs);
   }
 
-  // Cached JobTread Vendors
+  // Cached JobTread Vendors - using database for persistence
   async getCachedJobtreadVendors(): Promise<JobtreadVendorCached[]> {
-    return Array.from(this.cachedJobtreadVendors.values()).sort((a, b) => a.name.localeCompare(b.name));
+    return db.select().from(jobtreadVendors).orderBy(jobtreadVendors.name);
   }
 
   async upsertJobtreadVendor(vendor: InsertJobtreadVendor): Promise<JobtreadVendorCached> {
-    const existing = this.cachedJobtreadVendors.get(vendor.jobtreadId);
-    if (existing) {
-      const updated: JobtreadVendorCached = {
-        ...existing,
-        name: vendor.name,
-        email: vendor.email ?? existing.email,
-        phone: vendor.phone ?? existing.phone,
-        lastFetchedAt: new Date(),
-      };
-      this.cachedJobtreadVendors.set(vendor.jobtreadId, updated);
-      return updated;
+    const existing = await db.select().from(jobtreadVendors).where(eq(jobtreadVendors.jobtreadId, vendor.jobtreadId)).limit(1);
+    
+    if (existing.length > 0) {
+      const [result] = await db.update(jobtreadVendors)
+        .set({
+          name: vendor.name,
+          email: vendor.email ?? existing[0].email,
+          phone: vendor.phone ?? existing[0].phone,
+          lastFetchedAt: new Date(),
+        })
+        .where(eq(jobtreadVendors.jobtreadId, vendor.jobtreadId))
+        .returning();
+      return result;
     }
     
-    const newVendor: JobtreadVendorCached = {
-      id: this.jobtreadVendorIdCounter++,
+    const [result] = await db.insert(jobtreadVendors).values({
       jobtreadId: vendor.jobtreadId,
       name: vendor.name,
       email: vendor.email ?? null,
       phone: vendor.phone ?? null,
       lastFetchedAt: new Date(),
-      createdAt: new Date(),
-    };
-    this.cachedJobtreadVendors.set(vendor.jobtreadId, newVendor);
-    return newVendor;
+    }).returning();
+    return result;
   }
 
   async clearCachedJobtreadVendors(): Promise<void> {
-    this.cachedJobtreadVendors.clear();
+    await db.delete(jobtreadVendors);
   }
 }
 
