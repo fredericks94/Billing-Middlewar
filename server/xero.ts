@@ -14,11 +14,11 @@ export function generateOAuthState(): string {
   const state = randomBytes(32).toString("hex");
   oauthStateStore.set(state, { createdAt: Date.now() });
   
-  for (const [key, value] of oauthStateStore.entries()) {
+  Array.from(oauthStateStore.entries()).forEach(([key, value]) => {
     if (Date.now() - value.createdAt > STATE_EXPIRY_MS) {
       oauthStateStore.delete(key);
     }
-  }
+  });
   
   return state;
 }
