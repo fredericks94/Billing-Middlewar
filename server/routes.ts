@@ -6,6 +6,8 @@ import { aiResultSchema, emailIngestSchema, type AIResult, type ProcessedEmail }
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
+import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
+import { saveEmailAttachment, getAttachmentDownloadUrl } from "./attachmentStorage";
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
@@ -176,6 +178,9 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  
+  // Register object storage routes for file uploads
+  registerObjectStorageRoutes(app);
   
   // Get dashboard stats
   app.get("/api/stats", async (req, res) => {
@@ -585,6 +590,29 @@ export async function registerRoutes(
       }
       const isDraft = flags.length > 0;
       
+      // Save PDF attachment to object storage
+      let attachmentPath: string | null = null;
+      let attachmentName: string | null = null;
+      let attachmentContentType: string | null = null;
+      
+      for (const att of attachments) {
+        if ((att.contentType?.includes('pdf') || att.name?.toLowerCase().endsWith('.pdf')) && att.contentBytes) {
+          try {
+            const result = await saveEmailAttachment({
+              name: att.name,
+              contentType: att.contentType || 'application/pdf',
+              contentBytes: att.contentBytes,
+            });
+            attachmentPath = result.objectPath;
+            attachmentName = result.fileName;
+            attachmentContentType = result.contentType;
+            break; // Save only the first PDF
+          } catch (attachmentError) {
+            console.error("Error saving PDF attachment:", attachmentError);
+          }
+        }
+      }
+      
       // Save to storage
       const processedEmail = await storage.createProcessedEmail({
         fromEmail: payload.from,
@@ -614,6 +642,9 @@ export async function registerRoutes(
         status: isDraft ? "draft" : "pending",
         isDraft,
         jobtreadResponse: null,
+        attachmentPath,
+        attachmentName,
+        attachmentContentType,
       });
       
       // Mark email as read in Outlook
@@ -991,6 +1022,33 @@ ${lineItemsText}`;
     } catch (error) {
       console.error("Xero sync error:", error);
       res.status(500).json({ error: "Failed to sync bill to Xero" });
+    }
+  });
+
+  // Get attachment download URL
+  app.get("/api/emails/:id/attachment-url", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const email = await storage.getProcessedEmailById(id);
+      
+      if (!email) {
+        return res.status(404).json({ error: "Email not found" });
+      }
+      
+      if (!email.attachmentPath) {
+        return res.status(404).json({ error: "No attachment available" });
+      }
+      
+      const downloadUrl = await getAttachmentDownloadUrl(email.attachmentPath);
+      
+      res.json({
+        downloadUrl,
+        fileName: email.attachmentName,
+        contentType: email.attachmentContentType,
+      });
+    } catch (error) {
+      console.error("Error getting attachment URL:", error);
+      res.status(500).json({ error: "Failed to get attachment URL" });
     }
   });
 
