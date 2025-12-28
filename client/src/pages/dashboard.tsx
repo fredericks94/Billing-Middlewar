@@ -17,7 +17,9 @@ import {
   Briefcase,
   Receipt,
   ArrowUpRight,
-  ArrowDownRight
+  ArrowDownRight,
+  XCircle,
+  CircleDot
 } from "lucide-react";
 import { SiXero } from "react-icons/si";
 import { Button } from "@/components/ui/button";
@@ -41,8 +43,12 @@ export default function Dashboard() {
     queryKey: ["/api/emails?status=pending"],
   });
 
-  const { data: approvedEmails } = useQuery<ProcessedEmail[]>({
+  const { data: approvedEmails, isLoading: approvedLoading } = useQuery<ProcessedEmail[]>({
     queryKey: ["/api/emails?status=approved"],
+  });
+
+  const { data: rejectedEmails } = useQuery<ProcessedEmail[]>({
+    queryKey: ["/api/emails?status=rejected"],
   });
 
   const { data: recentLogs, isLoading: logsLoading } = useQuery<AuditLog[]>({
@@ -73,6 +79,17 @@ export default function Dashboard() {
 
   const totalPendingValue = pendingEmails?.reduce((sum, e) => sum + (e.total || 0), 0) || 0;
   const totalApprovedValue = approvedEmails?.reduce((sum, e) => sum + (e.total || 0), 0) || 0;
+
+  const recentApprovals: Array<ProcessedEmail & { approvalStatus: "approved" | "rejected" }> = [
+    ...(approvedEmails || []).map(e => ({ ...e, approvalStatus: "approved" as const })),
+    ...(rejectedEmails || []).map(e => ({ ...e, approvalStatus: "rejected" as const })),
+  ]
+    .sort((a, b) => {
+      const dateA = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+      const dateB = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+      return dateB - dateA;
+    })
+    .slice(0, 8);
 
   const eventTypeConfig: Record<string, { color: string }> = {
     email_received: { color: "bg-blue-500/10 text-blue-700 dark:text-blue-400" },
@@ -277,6 +294,88 @@ export default function Dashboard() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between gap-4 pb-4">
+          <div>
+            <CardTitle className="text-lg font-semibold">Recent Invoice Approvals</CardTitle>
+            <CardDescription>Status of recently processed invoices</CardDescription>
+          </div>
+          <Button variant="outline" size="sm" asChild data-testid="link-view-all-approvals">
+            <Link href="/review">
+              View All
+              <ArrowRight className="h-4 w-4 ml-1" />
+            </Link>
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {approvedLoading ? (
+            <div className="space-y-3">
+              {[1, 2, 3, 4].map((i) => (
+                <div key={i} className="flex items-center gap-3 p-3 border rounded-lg">
+                  <Skeleton className="h-8 w-8 rounded-full" />
+                  <div className="flex-1 space-y-2">
+                    <Skeleton className="h-4 w-32" />
+                    <Skeleton className="h-3 w-24" />
+                  </div>
+                  <Skeleton className="h-6 w-20" />
+                </div>
+              ))}
+            </div>
+          ) : recentApprovals.length > 0 ? (
+            <div className="space-y-2">
+              {recentApprovals.map((invoice) => (
+                <div
+                  key={invoice.id}
+                  className="flex items-center gap-3 p-3 border rounded-lg hover-elevate"
+                  data-testid={`approval-status-${invoice.id}`}
+                >
+                  <div className={cn(
+                    "h-8 w-8 rounded-full flex items-center justify-center flex-shrink-0",
+                    invoice.approvalStatus === "approved" 
+                      ? "bg-green-500/10" 
+                      : "bg-red-500/10"
+                  )}>
+                    {invoice.approvalStatus === "approved" ? (
+                      <CheckCircle2 className="h-4 w-4 text-green-600 dark:text-green-400" />
+                    ) : (
+                      <XCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium truncate">{invoice.vendorName || "Unknown Vendor"}</p>
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <span>{invoice.invoiceNumber ? `#${invoice.invoiceNumber}` : "No invoice #"}</span>
+                      <CircleDot className="h-2 w-2" />
+                      <span>{invoice.updatedAt ? formatTimeAgo(invoice.updatedAt) : "Recently"}</span>
+                    </div>
+                  </div>
+                  <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                    <span className="font-semibold text-sm">{formatCurrency(invoice.total)}</span>
+                    <Badge 
+                      variant="outline" 
+                      className={cn(
+                        "text-[10px]",
+                        invoice.approvalStatus === "approved"
+                          ? "bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20"
+                          : "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20"
+                      )}
+                    >
+                      {invoice.approvalStatus === "approved" ? "Approved" : "Rejected"}
+                    </Badge>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center py-12 text-center">
+              <CircleDot className="h-12 w-12 text-muted-foreground/30 mb-3" />
+              <p className="text-muted-foreground font-medium">No recent approvals</p>
+              <p className="text-sm text-muted-foreground/70">Approved invoices will appear here</p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
