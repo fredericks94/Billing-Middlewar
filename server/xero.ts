@@ -1,0 +1,395 @@
+import { db } from "./db";
+import { xeroTokens, type XeroToken, type InsertXeroToken } from "@shared/schema";
+import { eq, desc } from "drizzle-orm";
+import { randomBytes } from "crypto";
+
+const XERO_CLIENT_ID = process.env.XERO_CLIENT_ID;
+const XERO_CLIENT_SECRET = process.env.XERO_CLIENT_SECRET;
+
+const oauthStateStore = new Map<string, { createdAt: number }>();
+
+const STATE_EXPIRY_MS = 10 * 60 * 1000;
+
+export function generateOAuthState(): string {
+  const state = randomBytes(32).toString("hex");
+  oauthStateStore.set(state, { createdAt: Date.now() });
+  
+  for (const [key, value] of oauthStateStore.entries()) {
+    if (Date.now() - value.createdAt > STATE_EXPIRY_MS) {
+      oauthStateStore.delete(key);
+    }
+  }
+  
+  return state;
+}
+
+export function validateOAuthState(state: string): boolean {
+  const stateData = oauthStateStore.get(state);
+  if (!stateData) {
+    return false;
+  }
+  
+  if (Date.now() - stateData.createdAt > STATE_EXPIRY_MS) {
+    oauthStateStore.delete(state);
+    return false;
+  }
+  
+  oauthStateStore.delete(state);
+  return true;
+}
+
+const XERO_AUTH_URL = "https://login.xero.com/identity/connect/authorize";
+const XERO_TOKEN_URL = "https://identity.xero.com/connect/token";
+const XERO_API_URL = "https://api.xero.com/api.xro/2.0";
+const XERO_CONNECTIONS_URL = "https://api.xero.com/connections";
+
+const SCOPES = [
+  "openid",
+  "profile",
+  "email",
+  "accounting.transactions",
+  "accounting.contacts",
+  "accounting.settings.read",
+  "offline_access",
+].join(" ");
+
+export function getRedirectUri(): string {
+  const protocol = process.env.NODE_ENV === "production" ? "https" : "https";
+  const host = process.env.REPLIT_DEV_DOMAIN || "localhost:5000";
+  return `${protocol}://${host}/api/xero/callback`;
+}
+
+export function isConfigured(): boolean {
+  return !!(XERO_CLIENT_ID && XERO_CLIENT_SECRET);
+}
+
+export function getAuthorizationUrl(state: string): string {
+  if (!XERO_CLIENT_ID) {
+    throw new Error("XERO_CLIENT_ID is not configured");
+  }
+
+  const params = new URLSearchParams({
+    client_id: XERO_CLIENT_ID,
+    redirect_uri: getRedirectUri(),
+    response_type: "code",
+    scope: SCOPES,
+    state,
+  });
+
+  return `${XERO_AUTH_URL}?${params.toString()}`;
+}
+
+export async function exchangeCodeForTokens(code: string): Promise<{
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+  scope: string;
+}> {
+  if (!XERO_CLIENT_ID || !XERO_CLIENT_SECRET) {
+    throw new Error("Xero credentials not configured");
+  }
+
+  const credentials = Buffer.from(`${XERO_CLIENT_ID}:${XERO_CLIENT_SECRET}`).toString("base64");
+
+  const response = await fetch(XERO_TOKEN_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      Authorization: `Basic ${credentials}`,
+    },
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: getRedirectUri(),
+    }),
+  });
+
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(`Failed to exchange code: ${error}`);
+  }
+
+  const data = await response.json();
+
+  return {
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token,
+    expiresIn: data.expires_in,
+    scope: data.scope,
+  };
+}
+
+export async function refreshAccessToken(refreshToken: string): Promise<{
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+}> {
+  if (!XERO_CLIENT_ID || !XERO_CLIENT_SECRET) {
+    throw new Error("Xero credentials not configured");
+  }
+
+  const credentials = Buffer.from(`${XERO_CLIENT_ID}:${XERO_CLIENT_SECRET}`).toString("base64");
+
+  const response = await fetch(XERO_TOKEN_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      Authorization: `Basic ${credentials}`,
+    },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+    }),
+  });
+
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(`Failed to refresh token: ${error}`);
+  }
+
+  const data = await response.json();
+
+  return {
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token,
+    expiresIn: data.expires_in,
+  };
+}
+
+export async function getTenantConnections(accessToken: string): Promise<Array<{
+  id: string;
+  tenantId: string;
+  tenantName: string;
+  tenantType: string;
+}>> {
+  const response = await fetch(XERO_CONNECTIONS_URL, {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+  });
+
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(`Failed to get connections: ${error}`);
+  }
+
+  return response.json();
+}
+
+export async function saveTokens(data: {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+  tenantId?: string;
+  tenantName?: string;
+  scope?: string;
+}): Promise<XeroToken> {
+  const expiresAt = new Date(Date.now() + data.expiresIn * 1000);
+
+  const existing = await db.select().from(xeroTokens).limit(1);
+
+  if (existing.length > 0) {
+    const [updated] = await db
+      .update(xeroTokens)
+      .set({
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken,
+        expiresAt,
+        tenantId: data.tenantId || existing[0].tenantId,
+        tenantName: data.tenantName || existing[0].tenantName,
+        scope: data.scope || existing[0].scope,
+        updatedAt: new Date(),
+      })
+      .where(eq(xeroTokens.id, existing[0].id))
+      .returning();
+    return updated;
+  }
+
+  const [token] = await db
+    .insert(xeroTokens)
+    .values({
+      accessToken: data.accessToken,
+      refreshToken: data.refreshToken,
+      expiresAt,
+      tenantId: data.tenantId,
+      tenantName: data.tenantName,
+      scope: data.scope,
+    })
+    .returning();
+
+  return token;
+}
+
+export async function getStoredToken(): Promise<XeroToken | null> {
+  const [token] = await db.select().from(xeroTokens).orderBy(desc(xeroTokens.updatedAt)).limit(1);
+  return token || null;
+}
+
+export async function getValidAccessToken(): Promise<{ accessToken: string; tenantId: string } | null> {
+  const token = await getStoredToken();
+  if (!token) return null;
+
+  if (new Date() >= token.expiresAt) {
+    try {
+      const refreshed = await refreshAccessToken(token.refreshToken);
+      await saveTokens({
+        accessToken: refreshed.accessToken,
+        refreshToken: refreshed.refreshToken,
+        expiresIn: refreshed.expiresIn,
+      });
+      return {
+        accessToken: refreshed.accessToken,
+        tenantId: token.tenantId || "",
+      };
+    } catch (error) {
+      console.error("Failed to refresh Xero token:", error);
+      return null;
+    }
+  }
+
+  return {
+    accessToken: token.accessToken,
+    tenantId: token.tenantId || "",
+  };
+}
+
+export async function disconnectXero(): Promise<void> {
+  await db.delete(xeroTokens);
+}
+
+export interface XeroBillPayload {
+  vendorName: string;
+  invoiceNumber: string;
+  invoiceDate: string;
+  dueDate?: string;
+  total: number;
+  lineItems: Array<{
+    description: string;
+    amount: number;
+    accountCode?: string;
+  }>;
+  currency?: string;
+}
+
+export async function createBill(bill: XeroBillPayload): Promise<any> {
+  const auth = await getValidAccessToken();
+  if (!auth) {
+    throw new Error("Not connected to Xero");
+  }
+
+  const contactResponse = await fetch(`${XERO_API_URL}/Contacts?where=Name=="${encodeURIComponent(bill.vendorName)}"`, {
+    headers: {
+      Authorization: `Bearer ${auth.accessToken}`,
+      "Xero-tenant-id": auth.tenantId,
+      "Content-Type": "application/json",
+    },
+  });
+
+  let contactId: string;
+  const contactData = await contactResponse.json();
+
+  if (contactData.Contacts && contactData.Contacts.length > 0) {
+    contactId = contactData.Contacts[0].ContactID;
+  } else {
+    const newContactResponse = await fetch(`${XERO_API_URL}/Contacts`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${auth.accessToken}`,
+        "Xero-tenant-id": auth.tenantId,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        Contacts: [{ Name: bill.vendorName }],
+      }),
+    });
+
+    const newContactData = await newContactResponse.json();
+    contactId = newContactData.Contacts[0].ContactID;
+  }
+
+  const invoicePayload = {
+    Invoices: [
+      {
+        Type: "ACCPAY",
+        Contact: { ContactID: contactId },
+        InvoiceNumber: bill.invoiceNumber,
+        Date: bill.invoiceDate,
+        DueDate: bill.dueDate || bill.invoiceDate,
+        Status: "DRAFT",
+        CurrencyCode: bill.currency || "AUD",
+        LineItems: bill.lineItems.map((item) => ({
+          Description: item.description,
+          Quantity: 1,
+          UnitAmount: item.amount,
+          AccountCode: item.accountCode || "200",
+          TaxType: "INPUT2",
+        })),
+      },
+    ],
+  };
+
+  const response = await fetch(`${XERO_API_URL}/Invoices`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${auth.accessToken}`,
+      "Xero-tenant-id": auth.tenantId,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(invoicePayload),
+  });
+
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(`Failed to create Xero bill: ${error}`);
+  }
+
+  return response.json();
+}
+
+export async function getConnectionStatus(): Promise<{
+  connected: boolean;
+  configured: boolean;
+  tenantName?: string;
+  expiresAt?: Date;
+}> {
+  const configured = isConfigured();
+  
+  if (!configured) {
+    return { connected: false, configured: false };
+  }
+
+  const token = await getStoredToken();
+  
+  if (!token) {
+    return { connected: false, configured: true };
+  }
+
+  const isExpired = new Date() >= token.expiresAt;
+  
+  if (isExpired) {
+    try {
+      const refreshed = await refreshAccessToken(token.refreshToken);
+      await saveTokens({
+        accessToken: refreshed.accessToken,
+        refreshToken: refreshed.refreshToken,
+        expiresIn: refreshed.expiresIn,
+      });
+      return {
+        connected: true,
+        configured: true,
+        tenantName: token.tenantName || undefined,
+        expiresAt: new Date(Date.now() + refreshed.expiresIn * 1000),
+      };
+    } catch {
+      return { connected: false, configured: true };
+    }
+  }
+
+  return {
+    connected: true,
+    configured: true,
+    tenantName: token.tenantName || undefined,
+    expiresAt: token.expiresAt,
+  };
+}

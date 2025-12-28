@@ -64,6 +64,19 @@ Preferred communication style: Simple, everyday language.
   - `POST /api/email/:messageId/process`: Process single email through AI
   - `POST /api/email/sync`: Bulk sync unread emails
 
+### Xero Integration
+- **Provider**: Xero Accounting via OAuth 2.0
+- **Location**: `server/xero.ts` contains Xero API service
+- **Auth Flow**: OAuth 2.0 with PKCE, 30-min access tokens, 60-day refresh tokens
+- **Token Storage**: PostgreSQL `xero_tokens` table with automatic refresh
+- **Features**: Create bills (ACCPAY invoices), vendor matching/creation, GST handling
+- **Xero endpoints**:
+  - `GET /api/xero/status`: Check Xero connection status
+  - `GET /api/xero/authorize`: Start OAuth flow, returns auth URL
+  - `GET /api/xero/callback`: OAuth callback handler
+  - `POST /api/xero/disconnect`: Revoke Xero connection
+  - `POST /api/xero/sync/:id`: Sync approved bill to Xero
+
 ## External Dependencies
 
 ### APIs and Services
@@ -78,6 +91,8 @@ Preferred communication style: Simple, everyday language.
 - `AI_INTEGRATIONS_OPENAI_API_KEY`: OpenAI API key
 - `AI_INTEGRATIONS_OPENAI_BASE_URL`: OpenAI API base URL
 - `REPLIT_CONNECTORS_HOSTNAME`: Replit connectors hostname (auto-configured)
+- `XERO_CLIENT_ID`: Xero OAuth app client ID (optional, for Xero integration)
+- `XERO_CLIENT_SECRET`: Xero OAuth app client secret (optional, for Xero integration)
 
 ### Key NPM Packages
 - `@microsoft/microsoft-graph-client`: Microsoft Graph API for Outlook

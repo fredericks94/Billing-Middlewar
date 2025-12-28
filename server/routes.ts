@@ -5,6 +5,7 @@ import OpenAI from "openai";
 import { aiResultSchema, emailIngestSchema, type AIResult, type ProcessedEmail } from "@shared/schema";
 import { z } from "zod";
 import * as outlook from "./outlook";
+import * as xero from "./xero";
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
@@ -837,6 +838,159 @@ ${lineItemsText}`;
     } catch (error) {
       console.error("Chat error:", error);
       res.status(500).json({ error: "Failed to process chat message" });
+    }
+  });
+
+  // ==================== XERO INTEGRATION ROUTES ====================
+
+  // Get Xero connection status
+  app.get("/api/xero/status", async (req, res) => {
+    try {
+      const status = await xero.getConnectionStatus();
+      res.json(status);
+    } catch (error) {
+      console.error("Xero status error:", error);
+      res.status(500).json({ error: "Failed to get Xero status" });
+    }
+  });
+
+  // Start Xero OAuth flow
+  app.get("/api/xero/authorize", (req, res) => {
+    try {
+      if (!xero.isConfigured()) {
+        return res.status(400).json({ 
+          error: "Xero is not configured. Please set XERO_CLIENT_ID and XERO_CLIENT_SECRET." 
+        });
+      }
+      
+      const state = xero.generateOAuthState();
+      const authUrl = xero.getAuthorizationUrl(state);
+      res.json({ authUrl, state });
+    } catch (error) {
+      console.error("Xero authorize error:", error);
+      res.status(500).json({ error: "Failed to start Xero authorization" });
+    }
+  });
+
+  // Xero OAuth callback
+  app.get("/api/xero/callback", async (req, res) => {
+    try {
+      const { code, error: oauthError, state } = req.query;
+      
+      if (oauthError) {
+        return res.redirect(`/?xero_error=${encodeURIComponent(oauthError as string)}`);
+      }
+      
+      if (!state || typeof state !== "string" || !xero.validateOAuthState(state)) {
+        console.error("Xero callback: Invalid or missing state parameter");
+        return res.redirect("/?xero_error=invalid_state");
+      }
+      
+      if (!code || typeof code !== "string") {
+        return res.redirect("/?xero_error=missing_code");
+      }
+
+      const tokens = await xero.exchangeCodeForTokens(code);
+      const connections = await xero.getTenantConnections(tokens.accessToken);
+      
+      if (connections.length === 0) {
+        return res.redirect("/?xero_error=no_organizations");
+      }
+
+      const primaryTenant = connections[0];
+      
+      await xero.saveTokens({
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+        expiresIn: tokens.expiresIn,
+        tenantId: primaryTenant.tenantId,
+        tenantName: primaryTenant.tenantName,
+        scope: tokens.scope,
+      });
+
+      await storage.createAuditLog({
+        eventType: "xero_connected",
+        payload: { tenantName: primaryTenant.tenantName, tenantId: primaryTenant.tenantId },
+      });
+
+      res.redirect("/xero?connected=true");
+    } catch (error) {
+      console.error("Xero callback error:", error);
+      res.redirect(`/?xero_error=${encodeURIComponent("callback_failed")}`);
+    }
+  });
+
+  // Disconnect Xero
+  app.post("/api/xero/disconnect", async (req, res) => {
+    try {
+      await xero.disconnectXero();
+      await storage.createAuditLog({
+        eventType: "xero_disconnected",
+        payload: {},
+      });
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Xero disconnect error:", error);
+      res.status(500).json({ error: "Failed to disconnect Xero" });
+    }
+  });
+
+  // Sync a single approved bill to Xero
+  app.post("/api/xero/sync/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const email = await storage.getProcessedEmailById(id);
+      
+      if (!email) {
+        return res.status(404).json({ error: "Bill not found" });
+      }
+      
+      if (email.status !== "approved") {
+        return res.status(400).json({ error: "Bill must be approved before syncing to Xero" });
+      }
+      
+      if (!email.vendorName || !email.invoiceNumber || !email.invoiceDate || !email.total) {
+        return res.status(400).json({ error: "Bill is missing required fields for Xero sync" });
+      }
+
+      const lineItems = (email.lineItems || []).map(item => ({
+        description: item.description,
+        amount: item.amount,
+        accountCode: "200",
+      }));
+
+      if (lineItems.length === 0) {
+        lineItems.push({
+          description: email.aiSummary || "Invoice",
+          amount: email.total,
+          accountCode: "200",
+        });
+      }
+
+      const xeroResponse = await xero.createBill({
+        vendorName: email.vendorName,
+        invoiceNumber: email.invoiceNumber,
+        invoiceDate: email.invoiceDate,
+        dueDate: email.dueDate || undefined,
+        total: email.total,
+        lineItems,
+        currency: email.currency || "AUD",
+      });
+
+      await storage.updateProcessedEmailSyncStatus(id, {
+        xeroResponse,
+        xeroSynced: true,
+      });
+
+      await storage.createAuditLog({
+        eventType: "xero_bill_synced",
+        payload: { emailId: id, xeroInvoiceId: xeroResponse?.Invoices?.[0]?.InvoiceID },
+      });
+
+      res.json({ success: true, xeroResponse });
+    } catch (error) {
+      console.error("Xero sync error:", error);
+      res.status(500).json({ error: "Failed to sync bill to Xero" });
     }
   });
 

@@ -158,6 +158,69 @@ export type LineItem = z.infer<typeof lineItemSchema>;
 export type AIResult = z.infer<typeof aiResultSchema>;
 export type EmailIngestPayload = z.infer<typeof emailIngestSchema>;
 
+// Xero integration tokens
+export const xeroTokens = pgTable("xero_tokens", {
+  id: serial("id").primaryKey(),
+  accessToken: text("access_token").notNull(),
+  refreshToken: text("refresh_token").notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  tenantId: text("tenant_id"),
+  tenantName: text("tenant_name"),
+  scope: text("scope"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertXeroTokenSchema = createInsertSchema(xeroTokens).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type XeroToken = typeof xeroTokens.$inferSelect;
+export type InsertXeroToken = z.infer<typeof insertXeroTokenSchema>;
+
+// JobTread integration settings
+export const jobtreadSettings = pgTable("jobtread_settings", {
+  id: serial("id").primaryKey(),
+  clientId: text("client_id"),
+  apiKey: text("api_key"),
+  isConnected: boolean("is_connected").default(false),
+  lastSyncAt: timestamp("last_sync_at"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobtreadSettingsSchema = createInsertSchema(jobtreadSettings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type JobtreadSettings = typeof jobtreadSettings.$inferSelect;
+export type InsertJobtreadSettings = z.infer<typeof insertJobtreadSettingsSchema>;
+
+// Chat conversations table
+export const conversations = pgTable("conversations", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export type Conversation = typeof conversations.$inferSelect;
+
+// Chat messages table
+export const messages = pgTable("messages", {
+  id: serial("id").primaryKey(),
+  conversationId: integer("conversation_id").notNull().references(() => conversations.id),
+  role: text("role").notNull(),
+  content: text("content").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export type Message = typeof messages.$inferSelect;
+
 // Users table (keeping existing)
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
