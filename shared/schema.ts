@@ -310,3 +310,22 @@ export const insertJobtreadVendorSchema = createInsertSchema(jobtreadVendors).om
 
 export type JobtreadVendorCached = typeof jobtreadVendors.$inferSelect;
 export type InsertJobtreadVendor = z.infer<typeof insertJobtreadVendorSchema>;
+
+// AI Extraction Feedback - for reporting issues with AI extraction
+export const extractionFeedback = pgTable("extraction_feedback", {
+  id: serial("id").primaryKey(),
+  emailId: integer("email_id").notNull().references(() => processedEmails.id),
+  feedbackType: text("feedback_type").notNull(), // wrong_vendor, wrong_job, wrong_amount, wrong_line_items, missing_data, other
+  description: text("description"),
+  originalValue: text("original_value"),
+  correctedValue: text("corrected_value"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertExtractionFeedbackSchema = createInsertSchema(extractionFeedback).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type ExtractionFeedback = typeof extractionFeedback.$inferSelect;
+export type InsertExtractionFeedback = z.infer<typeof insertExtractionFeedbackSchema>;
