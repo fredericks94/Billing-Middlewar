@@ -286,7 +286,7 @@ export default function Dashboard() {
       case "stats":
         return (
           <div key="stats" className={cn("border-t", sectionPadding)}>
-            <h2 className={cn("section-header", headerMargin)} data-testid="section-overview">OVERVIEW</h2>
+            <h2 className={cn("jt-section-header", headerMargin)} data-testid="section-overview">OVERVIEW</h2>
             
             <div className={cn("grid md:grid-cols-2 lg:grid-cols-4", gapSize)}>
               {statsLoading ? (
@@ -354,7 +354,7 @@ export default function Dashboard() {
       case "quick-actions":
         return (
           <div key="quick-actions" className={cn("border-t", sectionPadding)}>
-            <h2 className={cn("section-header", headerMargin)} data-testid="section-quick-actions">QUICK ACTIONS</h2>
+            <h2 className={cn("jt-section-header", headerMargin)} data-testid="section-quick-actions">QUICK ACTIONS</h2>
             
             <div className={cn("grid grid-cols-2 md:grid-cols-4", gapSize)}>
               <Card 
@@ -424,7 +424,7 @@ export default function Dashboard() {
         return (
           <div key="due-soon" className={cn("border-t", sectionPadding)}>
             <div className={cn("flex items-center justify-between gap-2 flex-wrap", headerMargin)}>
-              <h2 className="section-header" data-testid="section-due-soon">DUE DATE ALERTS</h2>
+              <h2 className="jt-section-header" data-testid="section-due-soon">DUE DATE ALERTS</h2>
               <Button variant="ghost" size="sm" asChild className="text-primary" data-testid="link-view-due-soon">
                 <Link href="/review?dueStatus=due-soon">
                   View All
@@ -547,7 +547,7 @@ export default function Dashboard() {
         return (
           <div key="pending-bills" className={cn("border-t", sectionPadding)}>
             <div className={cn("flex items-center justify-between gap-2 flex-wrap", headerMargin)}>
-              <h2 className="section-header" data-testid="section-pending">PENDING BILLS</h2>
+              <h2 className="jt-section-header" data-testid="section-pending">PENDING BILLS</h2>
               <Button variant="ghost" size="sm" asChild className="text-primary" data-testid="link-view-all-pending">
                 <Link href="/review">
                   View All
@@ -631,7 +631,7 @@ export default function Dashboard() {
       case "activity":
         return (
           <div key="activity" className={cn("border-t", sectionPadding)}>
-            <h2 className={cn("section-header", headerMargin)} data-testid="section-approvals">RECENT APPROVALS</h2>
+            <h2 className={cn("jt-section-header", headerMargin)} data-testid="section-approvals">RECENT APPROVALS</h2>
             
             <Card className="border">
               <CardContent className="p-0">
@@ -725,7 +725,7 @@ export default function Dashboard() {
       case "integrations":
         return (
           <div key="integrations" className={cn("border-t", sectionPadding)}>
-            <h2 className={cn("section-header", headerMargin)} data-testid="section-integrations">INTEGRATIONS</h2>
+            <h2 className={cn("jt-section-header", headerMargin)} data-testid="section-integrations">INTEGRATIONS</h2>
             
             <div className={cn("grid md:grid-cols-3", gapSize)}>
               <Card className="border">
@@ -806,57 +806,34 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="p-6 space-y-6 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-2 text-sm">
-          <Link href="/" className="text-primary font-medium hover:underline" data-testid="link-home">HOME</Link>
-          <ChevronRight className="h-4 w-4 text-muted-foreground" />
-        </div>
+    <div className="p-4 md:p-6 space-y-0 max-w-7xl mx-auto">
+      <div className="flex items-center justify-between gap-2 flex-wrap pb-4">
+        <h1 className="text-lg font-semibold" data-testid="text-page-title">DPS Plastering PTY LTD</h1>
         <Button 
-          variant="outline" 
+          variant="ghost" 
           size="sm" 
           onClick={openCustomizeDialog}
           data-testid="button-customize-dashboard"
         >
-          <Settings className="h-4 w-4 mr-2" />
-          Customize
+          <Settings className="h-4 w-4" />
         </Button>
       </div>
-      
-      <h1 className="text-xl font-semibold" data-testid="text-page-title">DPS Plastering PTY LTD</h1>
 
       {settingsLoading ? (
-        <div className="space-y-6">
+        <div className="space-y-4">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="border-t pt-6">
+            <div key={i} className="border-t pt-4">
               <Skeleton className="h-4 w-32 mb-4" />
               <Skeleton className="h-32 w-full" />
             </div>
           ))}
         </div>
       ) : (
-        <div className={cn(
-          layoutMode === "grid" && "grid gap-6 md:grid-cols-2 lg:grid-cols-3",
-          layoutMode === "list" && "flex flex-col gap-4",
-          layoutMode === "compact" && "grid gap-3 md:grid-cols-2 lg:grid-cols-3"
-        )}>
+        <div className="space-y-0">
           {widgetOrder.map(widgetId => {
             if (hiddenWidgets.includes(widgetId)) return null;
-            const size = widgetSizes[widgetId] || "medium";
-            
             return (
-              <div 
-                key={widgetId}
-                className={cn(
-                  layoutMode === "grid" && size === "small" && "col-span-1",
-                  layoutMode === "grid" && size === "medium" && "col-span-1 lg:col-span-1",
-                  layoutMode === "grid" && size === "large" && "col-span-1 md:col-span-2 lg:col-span-2",
-                  layoutMode === "list" && "w-full",
-                  layoutMode === "compact" && size === "small" && "col-span-1",
-                  layoutMode === "compact" && size === "medium" && "col-span-1",
-                  layoutMode === "compact" && size === "large" && "col-span-1 md:col-span-2 lg:col-span-2",
-                )}
-              >
+              <div key={widgetId}>
                 {renderWidget(widgetId, layoutMode)}
               </div>
             );
