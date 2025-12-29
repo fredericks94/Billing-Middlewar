@@ -60,10 +60,21 @@ export const fieldConfidencesSchema = z.object({
   vendor: z.number().optional(),
 }).optional();
 
+// Extracted references schema (from AI)
+export const extractedReferencesSchema = z.object({
+  poNumber: z.string().nullable().optional(),
+  jobNumber: z.string().nullable().optional(),
+  quoteNumber: z.string().nullable().optional(),
+  customerRef: z.string().nullable().optional(),
+  deliveryAddress: z.string().nullable().optional(),
+  otherRefs: z.array(z.string()).optional(),
+}).optional();
+
 // Complete AI result schema
 export const aiResultSchema = z.object({
   documentType: z.string(),
   vendor: vendorSchema,
+  extractedReferences: extractedReferencesSchema,
   job: jobSchema,
   invoice: invoiceSchema,
   lineItems: z.array(lineItemSchema),
