@@ -17,9 +17,14 @@ This is an AI-powered email intake and billing middleware for DPS Plastering. Th
   - Advanced invoice filtering (date range, amount range, vendor, due status)
   - Dashboard quick actions (sync emails, upload invoice, view pending, sync JobTread)
   - Favorite/pin jobs for quick access
-  - Dashboard widget customization (show/hide, reorder widgets)
+  - Dashboard widget customization (show/hide, reorder widgets, layout modes)
   - Email notifications for new and high-value invoices
   - Due date reminders and alerts (due soon within 7 days, overdue)
+  - Two-way Xero payment sync (sync payment status back to app)
+  - Attach additional documents/photos to invoices
+  - Export invoices to CSV and PDF reports
+  - Duplicate invoice detection with hash-based matching
+  - Split invoices across multiple jobs with proportional allocation
 
 ## User Preferences
 
