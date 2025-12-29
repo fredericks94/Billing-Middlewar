@@ -53,7 +53,7 @@ Preferred communication style: Simple, everyday language.
 - **Storage Class**: DatabaseStorage in `server/storage.ts` (fully database-backed, data persists across restarts)
 
 ### Automatic Sync Scheduler
-- **Email Sync**: Every 30 minutes, processes unread emails from the "invoices" folder (365-day lookback)
+- **Email Sync**: Every 30 minutes, processes unread emails from the "invoices" folder (14-day lookback)
   - Initial sync runs 30 seconds after server startup to ensure server is ready
   - Full AI extraction pipeline: PDF-to-image conversion, vision analysis, text extraction
   - Automatically marks processed emails as read in Outlook

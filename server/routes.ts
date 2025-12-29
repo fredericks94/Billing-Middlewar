@@ -3916,8 +3916,8 @@ ${lineItemsText}`;
         return res.json({ success: false, error: "Outlook not connected" });
       }
 
-      // Fetch unread emails from invoices folder (365 days lookback)
-      const emails = await outlook.fetchUnreadEmails("invoices", 50, 365);
+      // Fetch unread emails from invoices folder (14 days lookback for recent emails)
+      const emails = await outlook.fetchUnreadEmails("invoices", 50, 14);
       console.log(`[Scheduler] Found ${emails.length} unread emails to process`);
 
       if (emails.length === 0) {
