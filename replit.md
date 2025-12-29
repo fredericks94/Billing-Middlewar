@@ -13,6 +13,13 @@ This is an AI-powered email intake and billing middleware for DPS Plastering. Th
 - Dashboard with processing statistics
 - Approve/reject workflow for vendor bills
 - DPS Plastering branded design (teal/cyan theme with light/dark mode)
+- **Productivity Features**:
+  - Advanced invoice filtering (date range, amount range, vendor, due status)
+  - Dashboard quick actions (sync emails, upload invoice, view pending, sync JobTread)
+  - Favorite/pin jobs for quick access
+  - Dashboard widget customization (show/hide, reorder widgets)
+  - Email notifications for new and high-value invoices
+  - Due date reminders and alerts (due soon within 7 days, overdue)
 
 ## User Preferences
 

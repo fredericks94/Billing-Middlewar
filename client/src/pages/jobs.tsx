@@ -134,7 +134,7 @@ export default function JobsPage() {
         </div>
       </div>
 
-      {jobtreadStatus?.isConnected && hasJobs && (
+      {hasJobs && (
         <div className="relative">
           <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
@@ -153,7 +153,7 @@ export default function JobsPage() {
             <Skeleton key={i} className="h-20 w-full" />
           ))}
         </div>
-      ) : !jobtreadStatus?.isConnected ? (
+      ) : !hasJobs && !jobtreadStatus?.isConnected ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-16 text-center">
             <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center mb-4">
@@ -166,7 +166,7 @@ export default function JobsPage() {
             </p>
           </CardContent>
         </Card>
-      ) : !hasJobs ? (
+      ) : !hasJobs && jobtreadStatus?.isConnected ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-16 text-center">
             <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center mb-4">
