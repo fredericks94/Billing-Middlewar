@@ -519,3 +519,128 @@ export async function getConnectionStatus(): Promise<{
     expiresAt: token.expiresAt,
   };
 }
+
+// Create sales invoice (ACCREC) in Xero for customer invoices from JobTread
+export interface XeroSalesInvoicePayload {
+  customerName: string;
+  invoiceNumber?: string;
+  invoiceDate: string;
+  dueDate?: string;
+  currency?: string;
+  reference?: string;
+  lineItems: Array<{
+    description: string;
+    quantity: number;
+    unitAmount: number;
+    accountCode?: string;
+  }>;
+}
+
+export async function createSalesInvoice(invoice: XeroSalesInvoicePayload): Promise<any> {
+  const auth = await getValidAccessToken();
+  if (!auth) {
+    throw new Error("Not connected to Xero");
+  }
+
+  // Find or create the customer contact
+  const contactResponse = await fetch(`${XERO_API_URL}/Contacts?where=Name=="${encodeURIComponent(invoice.customerName)}"`, {
+    headers: {
+      Authorization: `Bearer ${auth.accessToken}`,
+      "Xero-tenant-id": auth.tenantId,
+      "Content-Type": "application/json",
+    },
+  });
+
+  let contactId: string;
+  const contactData = await contactResponse.json();
+
+  if (contactData.Contacts && contactData.Contacts.length > 0) {
+    contactId = contactData.Contacts[0].ContactID;
+  } else {
+    // Create new customer contact
+    const newContactResponse = await fetch(`${XERO_API_URL}/Contacts`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${auth.accessToken}`,
+        "Xero-tenant-id": auth.tenantId,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        Contacts: [{ Name: invoice.customerName }],
+      }),
+    });
+
+    const newContactData = await newContactResponse.json();
+    contactId = newContactData.Contacts[0].ContactID;
+  }
+
+  // Create the sales invoice (ACCREC = Accounts Receivable)
+  const invoicePayload = {
+    Invoices: [
+      {
+        Type: "ACCREC",
+        Contact: { ContactID: contactId },
+        InvoiceNumber: invoice.invoiceNumber,
+        Reference: invoice.reference,
+        Date: invoice.invoiceDate,
+        DueDate: invoice.dueDate || invoice.invoiceDate,
+        Status: "DRAFT",
+        CurrencyCode: invoice.currency || "AUD",
+        LineItems: invoice.lineItems.map((item) => ({
+          Description: item.description,
+          Quantity: item.quantity,
+          UnitAmount: item.unitAmount,
+          AccountCode: item.accountCode || "200", // Default sales account
+          TaxType: "OUTPUT2", // GST on Sales
+        })),
+      },
+    ],
+  };
+
+  const response = await fetch(`${XERO_API_URL}/Invoices`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${auth.accessToken}`,
+      "Xero-tenant-id": auth.tenantId,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(invoicePayload),
+  });
+
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(`Failed to create Xero sales invoice: ${error}`);
+  }
+
+  return response.json();
+}
+
+// Check if a sales invoice already exists in Xero
+export async function checkSalesInvoiceExists(invoiceNumber: string): Promise<boolean> {
+  const auth = await getValidAccessToken();
+  if (!auth) {
+    return false;
+  }
+
+  try {
+    const response = await fetch(
+      `${XERO_API_URL}/Invoices?where=Type=="ACCREC"&&InvoiceNumber=="${encodeURIComponent(invoiceNumber)}"`,
+      {
+        headers: {
+          Authorization: `Bearer ${auth.accessToken}`,
+          "Xero-tenant-id": auth.tenantId,
+          "Content-Type": "application/json",
+        },
+      }
+    );
+
+    if (!response.ok) {
+      return false;
+    }
+
+    const data = await response.json();
+    return data.Invoices && data.Invoices.length > 0;
+  } catch {
+    return false;
+  }
+}

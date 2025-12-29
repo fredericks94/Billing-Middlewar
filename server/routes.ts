@@ -1810,6 +1810,112 @@ ${lineItemsText}`;
     }
   });
 
+  // Get customer invoices from JobTread (sales invoices to push to Xero)
+  app.get("/api/jobtread/customer-invoices", async (req, res) => {
+    try {
+      const grantKey = process.env.JOBTREAD_GRANT_KEY;
+      if (!grantKey) {
+        return res.status(400).json({ error: "JobTread is not configured" });
+      }
+
+      const settings = await storage.getJobtreadSettings();
+      const service = new JobTreadService(grantKey, settings?.organizationId ?? undefined);
+      
+      const limit = parseInt(req.query.limit as string) || 50;
+      const invoices = await service.getCustomerInvoices(limit);
+      
+      res.json(invoices);
+    } catch (error) {
+      console.error("JobTread customer invoices fetch error:", error);
+      res.status(500).json({ error: "Failed to fetch customer invoices from JobTread" });
+    }
+  });
+
+  // Get single customer invoice from JobTread
+  app.get("/api/jobtread/customer-invoices/:id", async (req, res) => {
+    try {
+      const grantKey = process.env.JOBTREAD_GRANT_KEY;
+      if (!grantKey) {
+        return res.status(400).json({ error: "JobTread is not configured" });
+      }
+
+      const settings = await storage.getJobtreadSettings();
+      const service = new JobTreadService(grantKey, settings?.organizationId ?? undefined);
+      
+      const invoice = await service.getCustomerInvoiceById(req.params.id);
+      
+      if (!invoice) {
+        return res.status(404).json({ error: "Invoice not found" });
+      }
+      
+      res.json(invoice);
+    } catch (error) {
+      console.error("JobTread customer invoice fetch error:", error);
+      res.status(500).json({ error: "Failed to fetch customer invoice from JobTread" });
+    }
+  });
+
+  // Sync customer invoice to Xero (create sales invoice)
+  app.post("/api/jobtread/customer-invoices/:id/sync-xero", async (req, res) => {
+    try {
+      const grantKey = process.env.JOBTREAD_GRANT_KEY;
+      if (!grantKey) {
+        return res.status(400).json({ error: "JobTread is not configured" });
+      }
+
+      const settings = await storage.getJobtreadSettings();
+      const service = new JobTreadService(grantKey, settings?.organizationId ?? undefined);
+      
+      const invoice = await service.getCustomerInvoiceById(req.params.id);
+      
+      if (!invoice) {
+        return res.status(404).json({ error: "Invoice not found" });
+      }
+
+      // Check if invoice already exists in Xero
+      const exists = await xero.checkSalesInvoiceExists(invoice.number || invoice.id);
+      if (exists) {
+        return res.status(400).json({ error: "This invoice already exists in Xero" });
+      }
+
+      // Map JobTread invoice to Xero sales invoice format
+      const xeroPayload: xero.XeroSalesInvoicePayload = {
+        customerName: invoice.customerName || "Unknown Customer",
+        invoiceNumber: invoice.number || invoice.id,
+        invoiceDate: invoice.date || new Date().toISOString().split("T")[0],
+        dueDate: invoice.dueDate,
+        reference: invoice.jobNumber ? `Job: ${invoice.jobNumber}` : undefined,
+        lineItems: invoice.lineItems.map((item) => ({
+          description: item.description || item.name || "Line item",
+          quantity: item.quantity || 1,
+          unitAmount: item.unitPrice || item.total || 0,
+          accountCode: req.body.accountCode || "200",
+        })),
+      };
+
+      const result = await xero.createSalesInvoice(xeroPayload);
+
+      await storage.createAuditLog({
+        eventType: "xero_sales_invoice_created",
+        payload: { 
+          jobtreadInvoiceId: invoice.id, 
+          jobtreadInvoiceNumber: invoice.number,
+          xeroInvoiceId: result?.Invoices?.[0]?.InvoiceID,
+          customerName: invoice.customerName 
+        },
+      });
+
+      res.json({ 
+        success: true, 
+        xeroInvoiceId: result?.Invoices?.[0]?.InvoiceID,
+        xeroInvoiceNumber: result?.Invoices?.[0]?.InvoiceNumber
+      });
+    } catch (error) {
+      console.error("Xero sales invoice sync error:", error);
+      res.status(500).json({ error: error instanceof Error ? error.message : "Failed to sync invoice to Xero" });
+    }
+  });
+
   // Sync jobs from JobTread and cache locally
   app.post("/api/jobtread/sync-jobs", async (req, res) => {
     try {

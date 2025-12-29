@@ -41,6 +41,30 @@ interface JobTreadDocument {
   status: string;
 }
 
+export interface JobTreadCustomerInvoice {
+  id: string;
+  name: string;
+  number?: string;
+  type: string;
+  status: string;
+  date?: string;
+  dueDate?: string;
+  total?: number;
+  jobId?: string;
+  jobName?: string;
+  jobNumber?: string;
+  customerId?: string;
+  customerName?: string;
+  lineItems: Array<{
+    id: string;
+    name?: string;
+    description?: string;
+    quantity?: number;
+    unitPrice?: number;
+    total?: number;
+  }>;
+}
+
 export class JobTreadService {
   private grantKey: string;
   private organizationId: string | null = null;
@@ -370,6 +394,146 @@ export class JobTreadService {
     });
 
     return ((response as any)?.organization?.documents?.nodes || []) as JobTreadDocument[];
+  }
+
+  // Customer invoices - invoices sent to customers from JobTread
+  async getCustomerInvoices(limit = 50): Promise<JobTreadCustomerInvoice[]> {
+    const orgId = await this.getOrganizationId();
+    if (!orgId) throw new Error("Organization ID not available");
+
+    const response = await this.executeQuery({
+      organization: {
+        $: { id: orgId },
+        id: {},
+        documents: {
+          $: {
+            size: limit,
+            where: { and: [["type", "=", "invoice"]] },
+            sortBy: [{ field: "createdAt", order: "desc" }],
+          },
+          nodes: {
+            id: {},
+            name: {},
+            number: {},
+            type: {},
+            status: {},
+            date: {},
+            dueDate: {},
+            total: {},
+            job: {
+              id: {},
+              name: {},
+              number: {},
+            },
+            account: {
+              id: {},
+              name: {},
+            },
+            lineItems: {
+              nodes: {
+                id: {},
+                name: {},
+                description: {},
+                quantity: {},
+                unitPrice: {},
+                total: {},
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const docs = (response as any)?.organization?.documents?.nodes || [];
+    return docs.map((doc: any) => ({
+      id: doc.id,
+      name: doc.name,
+      number: doc.number,
+      type: doc.type,
+      status: doc.status,
+      date: doc.date,
+      dueDate: doc.dueDate,
+      total: doc.total,
+      jobId: doc.job?.id,
+      jobName: doc.job?.name,
+      jobNumber: doc.job?.number,
+      customerId: doc.account?.id,
+      customerName: doc.account?.name,
+      lineItems: (doc.lineItems?.nodes || []).map((item: any) => ({
+        id: item.id,
+        name: item.name,
+        description: item.description,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        total: item.total,
+      })),
+    }));
+  }
+
+  async getCustomerInvoiceById(invoiceId: string): Promise<JobTreadCustomerInvoice | null> {
+    try {
+      const response = await this.executeQuery({
+        document: {
+          $: { id: invoiceId },
+          id: {},
+          name: {},
+          number: {},
+          type: {},
+          status: {},
+          date: {},
+          dueDate: {},
+          total: {},
+          job: {
+            id: {},
+            name: {},
+            number: {},
+          },
+          account: {
+            id: {},
+            name: {},
+          },
+          lineItems: {
+            nodes: {
+              id: {},
+              name: {},
+              description: {},
+              quantity: {},
+              unitPrice: {},
+              total: {},
+            },
+          },
+        },
+      });
+
+      const doc = (response as any)?.document;
+      if (!doc) return null;
+
+      return {
+        id: doc.id,
+        name: doc.name,
+        number: doc.number,
+        type: doc.type,
+        status: doc.status,
+        date: doc.date,
+        dueDate: doc.dueDate,
+        total: doc.total,
+        jobId: doc.job?.id,
+        jobName: doc.job?.name,
+        jobNumber: doc.job?.number,
+        customerId: doc.account?.id,
+        customerName: doc.account?.name,
+        lineItems: (doc.lineItems?.nodes || []).map((item: any) => ({
+          id: item.id,
+          name: item.name,
+          description: item.description,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          total: item.total,
+        })),
+      };
+    } catch {
+      return null;
+    }
   }
 }
 
