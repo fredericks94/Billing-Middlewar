@@ -1625,7 +1625,7 @@ ${lineItemsText}`;
       try {
         const syncService = new JobTreadService(grantKey, result.organization.id);
         
-        // Sync jobs
+        // Sync jobs (filtered to exclude no-value and inactive status jobs)
         const jobs = await syncService.searchJobs(undefined, 100);
         let jobCount = 0;
         for (const job of jobs) {
@@ -1633,7 +1633,7 @@ ${lineItemsText}`;
             jobtreadId: job.id,
             name: job.name,
             number: job.number || null,
-            status: null,
+            status: job.status || null,
             customerName: null,
             address: job.address || null,
             lastFetchedAt: new Date(),
@@ -1944,7 +1944,7 @@ ${lineItemsText}`;
       const settings = await storage.getJobtreadSettings();
       const service = new JobTreadService(grantKey, settings?.organizationId ?? undefined);
       
-      // Fetch jobs from JobTread (get more for caching)
+      // Fetch jobs from JobTread (filtered to exclude no-value and inactive status jobs)
       const jobs = await service.searchJobs(undefined, 100);
       
       // Cache each job
@@ -1954,7 +1954,7 @@ ${lineItemsText}`;
           jobtreadId: job.id,
           name: job.name,
           number: job.number || null,
-          status: null,
+          status: job.status || null,
           customerName: null,
           address: job.address || null,
           lastFetchedAt: new Date(),

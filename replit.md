@@ -80,6 +80,7 @@ Preferred communication style: Simple, everyday language.
 - **Location**: `server/jobtread.ts` contains the JobTread API service
 - **Auth**: Grant key stored as `JOBTREAD_GRANT_KEY` environment secret
 - **Features**: Search jobs/vendors, create vendor bills, find or create vendors automatically, fetch customer invoices
+- **Job Filtering**: Jobs with status "new lead", "estimating", or "waiting for approval" are automatically excluded from sync (case-insensitive)
 - **JobTread endpoints**:
   - `GET /api/jobtread/status`: Check JobTread connection status
   - `POST /api/jobtread/connect`: Test connection and save organization settings

@@ -119,13 +119,13 @@ async function performJobtreadSync() {
     // Sync vendors (max page size is 100)
     const vendors = await jobtreadService.searchVendors(undefined, 100);
 
-    // Cache in storage
+    // Cache in storage (jobs are already filtered by searchJobs to exclude no-value and inactive statuses)
     for (const job of jobs) {
       await storage.upsertJobtreadJob({
         jobtreadId: job.id,
         name: job.name || "Unnamed Job",
         number: job.number || null,
-        status: null,
+        status: job.status || null,
         customerName: null,
         address: job.address || null,
       });

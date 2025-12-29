@@ -25,7 +25,15 @@ interface JobTreadJob {
   name: string;
   number?: string;
   address?: string;
+  status?: string;
 }
+
+// Statuses that indicate jobs should NOT be synced (they're not active/valuable jobs)
+const EXCLUDED_JOB_STATUSES = [
+  "new lead",
+  "estimating", 
+  "waiting for approval",
+];
 
 interface JobTreadVendor {
   id: string;
@@ -165,7 +173,7 @@ export class JobTreadService {
     return result.success && result.organization ? result.organization.id : null;
   }
 
-  async searchJobs(searchTerm?: string, limit = 20): Promise<JobTreadJob[]> {
+  async searchJobs(searchTerm?: string, limit = 20, includeFiltered = false): Promise<JobTreadJob[]> {
     const orgId = await this.getOrganizationId();
     if (!orgId) throw new Error("Organization ID not available");
 
@@ -178,13 +186,16 @@ export class JobTreadService {
         }
       : undefined;
 
+    // Fetch more jobs than requested to account for filtering (max 100 per JobTread API)
+    const fetchLimit = Math.min(includeFiltered ? limit : limit * 2, 100);
+
     const response = await this.executeQuery({
       organization: {
         $: { id: orgId },
         id: {},
         jobs: {
           $: {
-            size: limit,
+            size: fetchLimit,
             ...(whereClause && { where: whereClause }),
             sortBy: [{ field: "createdAt", order: "desc" }],
           },
@@ -192,6 +203,7 @@ export class JobTreadService {
             id: {},
             name: {},
             number: {},
+            status: {},
             location: {
               address: {},
             },
@@ -204,15 +216,36 @@ export class JobTreadService {
       id: string;
       name: string;
       number?: string;
+      status?: string;
       location?: { address?: string };
     }>;
     
-    return jobs.map(job => ({
+    // Map jobs to our interface
+    let mappedJobs = jobs.map(job => ({
       id: job.id,
       name: job.name,
       number: job.number,
       address: job.location?.address,
+      status: job.status,
     }));
+
+    // Filter out unwanted jobs unless includeFiltered is true
+    if (!includeFiltered) {
+      mappedJobs = mappedJobs.filter(job => {
+        // Filter out jobs with excluded statuses (case-insensitive)
+        if (job.status) {
+          const normalizedStatus = job.status.toLowerCase().trim();
+          if (EXCLUDED_JOB_STATUSES.some(excluded => normalizedStatus === excluded.toLowerCase())) {
+            return false;
+          }
+        }
+
+        return true;
+      });
+    }
+
+    // Return up to the requested limit
+    return mappedJobs.slice(0, limit);
   }
 
   async searchVendors(searchTerm?: string, limit = 20): Promise<JobTreadVendor[]> {
