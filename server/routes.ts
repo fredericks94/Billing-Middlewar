@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, type AIResult, type ProcessedEmail } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, type AIResult, type ProcessedEmail } from "@shared/schema";
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
@@ -2079,6 +2079,65 @@ ${lineItemsText}`;
   // Start schedulers automatically when server starts
   console.log("[Server] Starting automatic sync schedulers...");
   scheduler.startAllSchedulers();
+
+  // ============== EXTRACTION FEEDBACK ROUTES ==============
+  
+  // Submit feedback for AI extraction
+  app.post("/api/feedback", async (req, res) => {
+    try {
+      const feedbackData = insertExtractionFeedbackSchema.parse(req.body);
+      
+      // Verify the email exists
+      const email = await storage.getProcessedEmailById(feedbackData.emailId);
+      if (!email) {
+        return res.status(404).json({ error: "Email not found" });
+      }
+      
+      const feedback = await storage.createExtractionFeedback(feedbackData);
+      
+      // Log the feedback submission
+      await storage.createAuditLog({
+        eventType: "extraction_feedback_submitted",
+        payload: {
+          feedbackId: feedback.id,
+          emailId: feedbackData.emailId,
+          feedbackType: feedbackData.feedbackType,
+        },
+      });
+      
+      res.json(feedback);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid feedback data", details: error.errors });
+      }
+      console.error("Error submitting feedback:", error);
+      res.status(500).json({ error: "Failed to submit feedback" });
+    }
+  });
+  
+  // Get all feedback (optionally filtered by emailId)
+  app.get("/api/feedback", async (req, res) => {
+    try {
+      const emailId = req.query.emailId ? parseInt(req.query.emailId as string, 10) : undefined;
+      const feedback = await storage.getExtractionFeedback(emailId);
+      res.json(feedback);
+    } catch (error) {
+      console.error("Error fetching feedback:", error);
+      res.status(500).json({ error: "Failed to fetch feedback" });
+    }
+  });
+  
+  // Get feedback for a specific email
+  app.get("/api/emails/:id/feedback", async (req, res) => {
+    try {
+      const emailId = parseInt(req.params.id, 10);
+      const feedback = await storage.getExtractionFeedback(emailId);
+      res.json(feedback);
+    } catch (error) {
+      console.error("Error fetching email feedback:", error);
+      res.status(500).json({ error: "Failed to fetch email feedback" });
+    }
+  });
 
   return httpServer;
 }
