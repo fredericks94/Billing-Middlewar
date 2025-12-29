@@ -123,7 +123,7 @@ export function AppSidebar() {
           <div className="flex h-8 w-8 items-center justify-center">
             <Building2 className="h-6 w-6 text-primary" />
           </div>
-          <span className="text-lg font-bold text-sidebar-foreground tracking-tight">JOBTREAD</span>
+          <span className="text-lg font-bold text-sidebar-foreground tracking-tight">JT BRIDGE</span>
         </div>
       </SidebarHeader>
       
