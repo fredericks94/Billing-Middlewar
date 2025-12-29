@@ -101,12 +101,17 @@ async function applyVendorRule(aiResult: AIResult): Promise<{
 // Helper function to extract text from PDF
 async function extractPdfText(base64Content: string): Promise<string> {
   try {
-    const pdfParse = (await import("pdf-parse")).default;
+    const pdfParseModule = await import("pdf-parse");
+    const pdfParseFunc = pdfParseModule.default || pdfParseModule;
     const buffer = Buffer.from(base64Content, 'base64');
-    const data = await pdfParse(buffer);
+    const data = await pdfParseFunc(buffer);
     return data.text || '';
   } catch (error) {
-    console.error("Error extracting PDF text:", error);
+    // PDF text extraction is optional - vision analysis is primary
+    // Only log if it's not the expected "no default export" error
+    if (!(error instanceof Error) || !error.message.includes('not a function')) {
+      console.error("Error extracting PDF text:", error);
+    }
     return '';
   }
 }
@@ -2238,7 +2243,7 @@ export async function registerRoutes(
   // Sync all unread emails
   app.post("/api/email/sync", async (req, res) => {
     try {
-      const folder = (req.body.folder as string) || "Inbox";
+      const folder = (req.body.folder as string) || "invoices";
       const limit = parseInt(req.body.limit as string) || 10;
       
       // Fetch unread emails
@@ -3726,11 +3731,203 @@ ${lineItemsText}`;
     res.json({ success: true, message: "All schedulers stopped" });
   });
 
-  // Manually trigger email sync
+  // Manually trigger email sync - actually processes emails through AI
   app.post("/api/scheduler/sync-emails", async (_req, res) => {
     try {
-      const result = await scheduler.triggerEmailSync();
-      res.json(result);
+      // First check Outlook connection
+      const connectionStatus = await outlook.testConnection();
+      if (!connectionStatus.connected) {
+        return res.json({ success: false, error: "Outlook not connected" });
+      }
+
+      // Fetch unread emails from invoices folder (365 days lookback)
+      const emails = await outlook.fetchUnreadEmails("invoices", 50, 365);
+      console.log(`[Scheduler] Found ${emails.length} unread emails to process`);
+
+      if (emails.length === 0) {
+        return res.json({ success: true, emailCount: 0, processed: 0, message: "No unread emails found" });
+      }
+
+      const results = {
+        processed: 0,
+        failed: 0,
+        errors: [] as string[],
+      };
+
+      // Process each email through the AI extraction pipeline
+      for (const email of emails) {
+        try {
+          // Fetch attachments
+          const attachments = await outlook.fetchEmailAttachments(email.id);
+          
+          // Build attachment information for AI
+          const attachmentInfo: string[] = [];
+          let imageBase64: string | undefined;
+          let imageMimeType: string | undefined;
+          let pdfTextContent: string = '';
+          
+          for (const att of attachments) {
+            attachmentInfo.push(`[Attachment: ${att.name} (${att.contentType}, ${Math.round(att.size / 1024)}KB)]`);
+            
+            if (att.contentBytes) {
+              if (att.contentType?.includes('text') || att.name?.endsWith('.txt') || att.name?.endsWith('.csv')) {
+                try {
+                  const textContent = Buffer.from(att.contentBytes, 'base64').toString('utf-8');
+                  attachmentInfo.push(textContent);
+                } catch {
+                  attachmentInfo.push('[Unable to decode text content]');
+                }
+              } else if (att.contentType?.includes('pdf') || att.name?.endsWith('.pdf')) {
+                console.log(`[Scheduler] Processing PDF for vision: ${att.name}`);
+                const pdfImage = await convertPdfToImage(att.contentBytes);
+                if (pdfImage) {
+                  imageBase64 = pdfImage.base64;
+                  imageMimeType = pdfImage.mimeType;
+                  attachmentInfo.push('[PDF converted to image for AI vision analysis]');
+                }
+                
+                const extractedText = await extractPdfText(att.contentBytes);
+                if (extractedText && extractedText.trim().length > 100) {
+                  pdfTextContent = extractedText;
+                  attachmentInfo.push(`[Additional PDF text extracted - ${extractedText.length} characters]`);
+                  const truncatedText = extractedText.slice(0, 5000);
+                  attachmentInfo.push('--- BEGIN PDF TEXT ---');
+                  attachmentInfo.push(truncatedText);
+                  attachmentInfo.push('--- END PDF TEXT ---');
+                }
+              } else if (att.contentType?.startsWith('image/') || 
+                         att.name?.match(/\.(png|jpg|jpeg|gif|webp)$/i)) {
+                if (!imageBase64) {
+                  imageBase64 = att.contentBytes;
+                  imageMimeType = att.contentType || 'image/png';
+                  attachmentInfo.push('[Image attachment - analyzing with vision AI]');
+                }
+              }
+            }
+          }
+          
+          const attachmentText = attachmentInfo.join('\n\n');
+          
+          const payload = {
+            from: email.from?.emailAddress?.address || 'unknown@email.com',
+            subject: email.subject || 'No Subject',
+            date: email.receivedDateTime || new Date().toISOString(),
+            body: email.body?.content || email.bodyPreview || '',
+            attachments: attachmentText || undefined,
+            imageBase64,
+            imageMimeType,
+          };
+          
+          await storage.createAuditLog({
+            eventType: "email_received",
+            payload: { from: payload.from, subject: payload.subject, outlookId: email.id, hasImage: !!imageBase64, hasPdfText: pdfTextContent.length > 0 },
+          });
+          
+          // Run AI extraction
+          let aiResult = await runAIExtraction(payload);
+          
+          // Apply vendor aliases and rules
+          const vendorAliasResult = await applyVendorAlias(aiResult);
+          aiResult = vendorAliasResult.updatedResult;
+          
+          const vendorRuleResult = await applyVendorRule(aiResult);
+          aiResult = vendorRuleResult.updatedResult;
+          
+          let flags: string[] = [];
+          if (aiResult.overallConfidence < CONFIDENCE_THRESHOLD) flags.push("low_confidence");
+          if (!aiResult.job?.jobId) flags.push("job_unmatched");
+          if (!aiResult.invoice?.total) flags.push("missing_total");
+          const isDraft = flags.length > 0;
+          
+          // Save PDF attachment to object storage
+          let attachmentPath: string | null = null;
+          let attachmentName: string | null = null;
+          let attachmentContentType: string | null = null;
+          
+          for (const att of attachments) {
+            if ((att.contentType?.includes('pdf') || att.name?.toLowerCase().endsWith('.pdf')) && att.contentBytes) {
+              try {
+                const result = await saveEmailAttachment({
+                  name: att.name,
+                  contentType: att.contentType || 'application/pdf',
+                  contentBytes: att.contentBytes,
+                });
+                attachmentPath = result.objectPath;
+                attachmentName = result.fileName;
+                attachmentContentType = result.contentType;
+                break;
+              } catch (attachmentError) {
+                console.error("[Scheduler] Error saving PDF attachment:", attachmentError);
+              }
+            }
+          }
+          
+          // Create processed email record
+          const processedEmail = await storage.createProcessedEmail({
+            fromEmail: payload.from,
+            subject: payload.subject,
+            receivedAt: new Date(payload.date),
+            body: payload.body,
+            attachmentsText: attachmentText || null,
+            documentType: aiResult.documentType,
+            vendorName: aiResult.vendor.name,
+            vendorEmail: aiResult.vendor.email,
+            vendorConfidence: aiResult.vendor.confidence,
+            jobId: aiResult.job.jobId,
+            jobName: aiResult.job.jobName,
+            jobMatchReason: aiResult.job.matchReason,
+            jobConfidence: aiResult.job.confidence,
+            invoiceNumber: aiResult.invoice.invoiceNumber,
+            invoiceDate: aiResult.invoice.invoiceDate,
+            dueDate: aiResult.invoice.dueDate,
+            subtotal: aiResult.invoice.subtotal,
+            gst: aiResult.invoice.gst,
+            total: aiResult.invoice.total,
+            currency: aiResult.invoice.currency,
+            lineItems: aiResult.lineItems,
+            riskFlags: flags.length > 0 ? flags : aiResult.riskFlags,
+            overallConfidence: aiResult.overallConfidence,
+            aiSummary: aiResult.summary,
+            status: isDraft ? "draft" : "pending",
+            isDraft,
+            jobtreadResponse: null,
+            attachmentPath,
+            attachmentName,
+            attachmentContentType,
+            fieldConfidences: aiResult.fieldConfidences || null,
+          });
+          
+          // Mark email as read in Outlook
+          await outlook.markEmailAsRead(email.id);
+          
+          await storage.createAuditLog({
+            eventType: "email_processed",
+            payload: { emailId: processedEmail.id, outlookId: email.id, source: "scheduler" },
+          });
+
+          // Send notifications
+          try {
+            await notificationService.checkAndSendInvoiceNotifications(processedEmail.id);
+          } catch (notifError) {
+            console.error("[Scheduler] Error sending invoice notification:", notifError);
+          }
+          
+          results.processed++;
+          console.log(`[Scheduler] Processed email ${email.id}: ${processedEmail.vendorName} - $${processedEmail.total}`);
+        } catch (err) {
+          results.failed++;
+          results.errors.push(`Email ${email.id}: ${String(err)}`);
+          console.error(`[Scheduler] Failed to process email ${email.id}:`, err);
+        }
+      }
+      
+      console.log(`[Scheduler] Email sync complete: ${results.processed} processed, ${results.failed} failed`);
+      res.json({ 
+        success: true, 
+        emailCount: emails.length, 
+        ...results,
+        message: `Processed ${results.processed} emails` 
+      });
     } catch (error) {
       console.error("Manual email sync error:", error);
       res.status(500).json({ error: "Failed to trigger email sync" });

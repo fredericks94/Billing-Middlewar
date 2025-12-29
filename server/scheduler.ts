@@ -70,25 +70,30 @@ async function performEmailSync() {
   console.log("[Scheduler] Starting automatic email sync...");
 
   try {
-    // Check if Outlook is connected
+    // Check if Outlook is connected first
     const connectionStatus = await outlook.testConnection();
     if (!connectionStatus.connected) {
       console.log("[Scheduler] Outlook not connected, skipping email sync");
       return { success: false, error: "Outlook not connected" };
     }
 
-    // Fetch unread emails from last 14 days
-    const emails = await outlook.fetchUnreadEmails("inbox", 50, 14);
-    console.log(`[Scheduler] Found ${emails.length} unread emails from last 14 days`);
-
     state.lastEmailSync = new Date();
 
-    await storage.createAuditLog({
-      eventType: "auto_email_sync",
-      payload: { emailCount: emails.length, timestamp: state.lastEmailSync.toISOString() },
+    // Call the sync endpoint internally to process emails with full AI extraction
+    // The endpoint handles fetching, processing, and saving in one flow
+    const response = await fetch("http://localhost:5000/api/scheduler/sync-emails", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
     });
-
-    return { success: true, emailCount: emails.length };
+    
+    if (response.ok) {
+      const result = await response.json();
+      console.log(`[Scheduler] Automatic email sync complete: ${result.processed || 0} processed, ${result.failed || 0} failed`);
+      return { success: true, ...result };
+    } else {
+      console.error("[Scheduler] Failed to trigger email processing:", response.status);
+      return { success: false, error: `HTTP ${response.status}` };
+    }
   } catch (error) {
     console.error("[Scheduler] Email sync error:", error);
     return { success: false, error: String(error) };
@@ -218,8 +223,12 @@ export function startEmailScheduler() {
 
   console.log(`[Scheduler] Starting email sync scheduler (every ${EMAIL_SYNC_INTERVAL_MS / 60000} minutes)`);
   
-  // Run immediately on start
-  performEmailSync();
+  // Delay initial sync by 30 seconds to allow server to be fully ready
+  // This prevents connection errors when calling the sync endpoint
+  setTimeout(() => {
+    console.log("[Scheduler] Running initial email sync after startup delay...");
+    performEmailSync();
+  }, 30000);
 
   // Then schedule regular syncs
   state.emailSyncInterval = setInterval(performEmailSync, EMAIL_SYNC_INTERVAL_MS);

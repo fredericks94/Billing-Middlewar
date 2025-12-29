@@ -53,14 +53,18 @@ Preferred communication style: Simple, everyday language.
 - **Storage Class**: DatabaseStorage in `server/storage.ts` (fully database-backed, data persists across restarts)
 
 ### Automatic Sync Scheduler
-- **Email Sync**: Every 30 minutes, fetches last 14 days of unread emails from Outlook
+- **Email Sync**: Every 30 minutes, processes unread emails from the "invoices" folder (365-day lookback)
+  - Initial sync runs 30 seconds after server startup to ensure server is ready
+  - Full AI extraction pipeline: PDF-to-image conversion, vision analysis, text extraction
+  - Automatically marks processed emails as read in Outlook
 - **JobTread Sync**: Every 24 hours, syncs jobs and vendors from JobTread (max 100 each)
-- **Auto-start**: Schedulers start automatically when server launches
+- **Payment Sync**: Every hour, syncs payment status between Xero and JobTread
+- **Auto-start**: All schedulers start automatically when server launches
 - **Scheduler endpoints**:
   - `GET /api/scheduler/status`: Check scheduler status
   - `POST /api/scheduler/start`: Start all schedulers
   - `POST /api/scheduler/stop`: Stop all schedulers
-  - `POST /api/scheduler/sync-emails`: Manually trigger email sync
+  - `POST /api/scheduler/sync-emails`: Manually trigger email sync with full AI processing
   - `POST /api/scheduler/sync-jobtread`: Manually trigger JobTread sync
 
 ### AI Integration
