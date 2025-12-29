@@ -1,4 +1,4 @@
-import logoImage from "@assets/IMG_7710_1766982895554.jpeg";
+import logoImage from "@assets/IMG_7712_1767002426543.jpeg";
 
 export function BridgeLogo({ className }: { className?: string }) {
   return (
