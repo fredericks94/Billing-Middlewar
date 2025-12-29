@@ -526,8 +526,21 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
             data-testid={`button-view-${email.id}`}
           >
             <Eye className="h-4 w-4 mr-1.5" />
-            View
+            Details
           </Button>
+          {email.attachmentPath && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="flex-1"
+              onClick={() => window.open(`/api/emails/${email.id}/attachment`, '_blank')}
+              disabled={isLoading}
+              data-testid={`button-view-original-${email.id}`}
+            >
+              <FileText className="h-4 w-4 mr-1.5" />
+              View
+            </Button>
+          )}
           {(email.status === "pending" || email.status === "draft" || email.status === "escalated") && (
             <>
               <Button
