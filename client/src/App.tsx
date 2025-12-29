@@ -58,13 +58,14 @@ function Breadcrumb() {
   const [location] = useLocation();
   const currentTitle = routeTitles[location] || "Page";
   
+  // jt-breadcrumb utility handles uppercase, font-semibold, text-xs, tracking-wider, text-primary
   return (
-    <div className="jt-breadcrumb flex items-center gap-1">
-      <span className="text-primary font-semibold">HOME</span>
+    <div className="jt-breadcrumb flex items-center gap-1.5">
+      <span>HOME</span>
       {location !== "/" && (
         <>
-          <ChevronRight className="h-3 w-3 text-muted-foreground" />
-          <span className="text-muted-foreground">{currentTitle.toUpperCase()}</span>
+          <ChevronRight className="h-3 w-3" />
+          <span>{currentTitle.toUpperCase()}</span>
         </>
       )}
     </div>

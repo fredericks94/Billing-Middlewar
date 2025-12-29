@@ -425,12 +425,10 @@ export default function Dashboard() {
           <div key="due-soon" className={cn("border-t", sectionPadding)}>
             <div className={cn("flex items-center justify-between gap-2 flex-wrap", headerMargin)}>
               <h2 className="jt-section-header" data-testid="section-due-soon">DUE DATE ALERTS</h2>
-              <Button variant="ghost" size="sm" asChild className="text-primary" data-testid="link-view-due-soon">
-                <Link href="/review?dueStatus=due-soon">
-                  View All
-                  <ArrowRight className="h-4 w-4 ml-1" />
-                </Link>
-              </Button>
+              <Link href="/review?dueStatus=due-soon" className="jt-view-all" data-testid="link-view-due-soon">
+                View All
+                <ArrowRight className="h-3 w-3" />
+              </Link>
             </div>
 
             {emailsLoading ? (
@@ -548,12 +546,10 @@ export default function Dashboard() {
           <div key="pending-bills" className={cn("border-t", sectionPadding)}>
             <div className={cn("flex items-center justify-between gap-2 flex-wrap", headerMargin)}>
               <h2 className="jt-section-header" data-testid="section-pending">PENDING BILLS</h2>
-              <Button variant="ghost" size="sm" asChild className="text-primary" data-testid="link-view-all-pending">
-                <Link href="/review">
-                  View All
-                  <ArrowRight className="h-4 w-4 ml-1" />
-                </Link>
-              </Button>
+              <Link href="/review" className="jt-view-all" data-testid="link-view-all-pending">
+                View All
+                <ArrowRight className="h-3 w-3" />
+              </Link>
             </div>
             
             <Card className="border">
