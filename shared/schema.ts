@@ -17,6 +17,7 @@ export const auditLogs = pgTable("audit_logs", {
 
 // Vendor schema for extracted vendor info
 export const vendorSchema = z.object({
+  id: z.string().nullable().optional(),
   name: z.string().nullable(),
   email: z.string().nullable(),
   confidence: z.number(),
@@ -68,13 +69,13 @@ export const extractedReferencesSchema = z.object({
   customerRef: z.string().nullable().optional(),
   deliveryAddress: z.string().nullable().optional(),
   otherRefs: z.array(z.string()).optional(),
-}).optional();
+});
 
 // Complete AI result schema
 export const aiResultSchema = z.object({
   documentType: z.string(),
   vendor: vendorSchema,
-  extractedReferences: extractedReferencesSchema,
+  extractedReferences: extractedReferencesSchema.optional(),
   job: jobSchema,
   invoice: invoiceSchema,
   lineItems: z.array(lineItemSchema),

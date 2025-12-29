@@ -254,6 +254,11 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
               {email.jobMatchReason && (
                 <p className="text-xs text-muted-foreground truncate">{email.jobMatchReason}</p>
               )}
+              {!email.jobId && email.extractedJobAddress && (
+                <p className="text-xs text-amber-600 dark:text-amber-400 truncate mt-1" data-testid="text-extracted-address">
+                  Address from invoice: {email.extractedJobAddress}
+                </p>
+              )}
             </div>
             {email.jobConfidence !== null && (
               <ConfidenceBadge confidence={email.jobConfidence} showLabel={false} size="sm" />
