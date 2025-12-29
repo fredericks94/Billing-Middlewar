@@ -8,7 +8,8 @@ import {
   Briefcase,
   Shield,
   Receipt,
-  FileText
+  FileText,
+  Users
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { SiXero } from "react-icons/si";
@@ -97,6 +98,14 @@ const toolsNavItems: NavItem[] = [
     title: "Audit Log",
     url: "/audit",
     icon: ScrollText,
+  },
+];
+
+const settingsNavItems: NavItem[] = [
+  {
+    title: "Vendor Rules",
+    url: "/vendor-rules",
+    icon: Users,
   },
   {
     title: "Settings",
@@ -194,6 +203,17 @@ export function AppSidebar() {
           <SidebarGroupContent>
             <SidebarMenu>
               {toolsNavItems.map(renderNavItem)}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        <SidebarGroup>
+          <SidebarGroupLabel className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+            Settings
+          </SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {settingsNavItems.map(renderNavItem)}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

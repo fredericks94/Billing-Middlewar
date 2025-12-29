@@ -109,6 +109,22 @@ export const processedEmails = pgTable("processed_emails", {
   attachmentName: text("attachment_name"),
   attachmentContentType: text("attachment_content_type"),
   
+  // Duplicate detection
+  duplicateHash: text("duplicate_hash"), // Hash of vendor+amount+invoiceDate for duplicate detection
+  duplicateGroupId: integer("duplicate_group_id"), // References duplicate_groups.id
+  
+  // Field-level AI confidence scores (for OCR confidence display)
+  fieldConfidences: jsonb("field_confidences").$type<Record<string, number>>(),
+  
+  // Manual upload tracking
+  isManualUpload: boolean("is_manual_upload").default(false),
+  
+  // Approval tracking
+  approvedBy: varchar("approved_by"),
+  approvedAt: timestamp("approved_at"),
+  rejectedBy: varchar("rejected_by"),
+  rejectedAt: timestamp("rejected_at"),
+  
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -329,3 +345,206 @@ export const insertExtractionFeedbackSchema = createInsertSchema(extractionFeedb
 
 export type ExtractionFeedback = typeof extractionFeedback.$inferSelect;
 export type InsertExtractionFeedback = z.infer<typeof insertExtractionFeedbackSchema>;
+
+// ============================================
+// NEW FEATURES - Vendor Rules, Notifications, Permissions, etc.
+// ============================================
+
+// Vendor Rules - Auto-assign jobs/cost codes for known vendors
+export const vendorRules = pgTable("vendor_rules", {
+  id: serial("id").primaryKey(),
+  vendorNamePattern: text("vendor_name_pattern").notNull(), // Pattern to match vendor names (case-insensitive)
+  defaultJobId: text("default_job_id"), // Default JobTread job ID
+  defaultJobName: text("default_job_name"), // Display name for the job
+  defaultAccountCode: text("default_account_code"), // Default Xero account/cost code
+  defaultCategory: text("default_category"), // Default expense category
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertVendorRuleSchema = createInsertSchema(vendorRules).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type VendorRule = typeof vendorRules.$inferSelect;
+export type InsertVendorRule = z.infer<typeof insertVendorRuleSchema>;
+
+// Vendor Aliases - For improved vendor matching
+export const vendorAliases = pgTable("vendor_aliases", {
+  id: serial("id").primaryKey(),
+  canonicalName: text("canonical_name").notNull(), // The "real" vendor name
+  aliasName: text("alias_name").notNull(), // Alternative name/spelling
+  jobtreadVendorId: text("jobtread_vendor_id"), // Link to JobTread vendor
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertVendorAliasSchema = createInsertSchema(vendorAliases).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type VendorAlias = typeof vendorAliases.$inferSelect;
+export type InsertVendorAlias = z.infer<typeof insertVendorAliasSchema>;
+
+// Duplicate Tracking - For flagging potential duplicate invoices
+export const duplicateGroups = pgTable("duplicate_groups", {
+  id: serial("id").primaryKey(),
+  duplicateHash: text("duplicate_hash").notNull(), // Hash of vendor+amount+date
+  status: text("status").default("pending"), // pending, confirmed_duplicate, not_duplicate
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export type DuplicateGroup = typeof duplicateGroups.$inferSelect;
+
+// Roles for role-based permissions
+export const roles = pgTable("roles", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(), // admin, manager, reviewer, viewer
+  description: text("description"),
+  permissions: jsonb("permissions").$type<string[]>(), // Array of permission strings
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertRoleSchema = createInsertSchema(roles).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type Role = typeof roles.$inferSelect;
+export type InsertRole = z.infer<typeof insertRoleSchema>;
+
+// User Profiles - Extended user info with roles
+export const userProfiles = pgTable("user_profiles", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  displayName: text("display_name"),
+  email: text("email"),
+  roleId: integer("role_id").references(() => roles.id),
+  approvalLimit: real("approval_limit"), // Max amount user can approve without escalation
+  isActive: boolean("is_active").default(true),
+  lastLoginAt: timestamp("last_login_at"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertUserProfileSchema = createInsertSchema(userProfiles).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type UserProfile = typeof userProfiles.$inferSelect;
+export type InsertUserProfile = z.infer<typeof insertUserProfileSchema>;
+
+// Approval Rules - Thresholds for requiring manager approval
+export const approvalRules = pgTable("approval_rules", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  minAmount: real("min_amount").notNull(), // Threshold amount
+  maxAmount: real("max_amount"), // Upper bound (null = unlimited)
+  requiredRoleId: integer("required_role_id").references(() => roles.id), // Role that can approve
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertApprovalRuleSchema = createInsertSchema(approvalRules).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type ApprovalRule = typeof approvalRules.$inferSelect;
+export type InsertApprovalRule = z.infer<typeof insertApprovalRuleSchema>;
+
+// Approval Actions - Track who approved/rejected what
+export const approvalActions = pgTable("approval_actions", {
+  id: serial("id").primaryKey(),
+  emailId: integer("email_id").notNull().references(() => processedEmails.id),
+  userId: varchar("user_id").references(() => users.id),
+  action: text("action").notNull(), // approved, rejected, escalated
+  notes: text("notes"),
+  amount: real("amount"), // Amount at time of action
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertApprovalActionSchema = createInsertSchema(approvalActions).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type ApprovalAction = typeof approvalActions.$inferSelect;
+export type InsertApprovalAction = z.infer<typeof insertApprovalActionSchema>;
+
+// Notifications - For email alerts and other notifications
+export const notifications = pgTable("notifications", {
+  id: serial("id").primaryKey(),
+  type: text("type").notNull(), // invoice_pending, sync_failed, duplicate_detected, approval_required
+  channel: text("channel").notNull(), // email, slack, teams, in_app
+  recipientEmail: text("recipient_email"),
+  recipientUserId: varchar("recipient_user_id").references(() => users.id),
+  subject: text("subject"),
+  message: text("message").notNull(),
+  payload: jsonb("payload"), // Additional data
+  status: text("status").default("pending"), // pending, sent, failed
+  sentAt: timestamp("sent_at"),
+  errorMessage: text("error_message"),
+  relatedEmailId: integer("related_email_id").references(() => processedEmails.id),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertNotificationSchema = createInsertSchema(notifications).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type Notification = typeof notifications.$inferSelect;
+export type InsertNotification = z.infer<typeof insertNotificationSchema>;
+
+// Notification Settings - User preferences for notifications
+export const notificationSettings = pgTable("notification_settings", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").references(() => users.id),
+  email: text("email"), // Email for non-user notifications
+  invoicePendingEnabled: boolean("invoice_pending_enabled").default(true),
+  syncFailedEnabled: boolean("sync_failed_enabled").default(true),
+  duplicateDetectedEnabled: boolean("duplicate_detected_enabled").default(true),
+  approvalRequiredEnabled: boolean("approval_required_enabled").default(true),
+  dailyDigestEnabled: boolean("daily_digest_enabled").default(false),
+  slackWebhookUrl: text("slack_webhook_url"),
+  teamsWebhookUrl: text("teams_webhook_url"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertNotificationSettingsSchema = createInsertSchema(notificationSettings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type NotificationSettings = typeof notificationSettings.$inferSelect;
+export type InsertNotificationSettings = z.infer<typeof insertNotificationSettingsSchema>;
+
+// Manual Uploads - Track manually uploaded invoices
+export const manualUploads = pgTable("manual_uploads", {
+  id: serial("id").primaryKey(),
+  uploadedBy: varchar("uploaded_by").references(() => users.id),
+  fileName: text("file_name").notNull(),
+  filePath: text("file_path").notNull(),
+  contentType: text("content_type"),
+  fileSize: integer("file_size"),
+  processedEmailId: integer("processed_email_id").references(() => processedEmails.id),
+  status: text("status").default("pending"), // pending, processing, completed, failed
+  errorMessage: text("error_message"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertManualUploadSchema = createInsertSchema(manualUploads).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type ManualUpload = typeof manualUploads.$inferSelect;
+export type InsertManualUpload = z.infer<typeof insertManualUploadSchema>;

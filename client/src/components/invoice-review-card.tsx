@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ConfidenceBadge } from "./confidence-badge";
 import { RiskFlags } from "./risk-flags";
-import { Check, X, Eye, Building2, Briefcase, FileText, Calendar, DollarSign, Pencil, MessageSquareWarning } from "lucide-react";
+import { Check, X, Eye, Building2, Briefcase, FileText, Calendar, DollarSign, Pencil, MessageSquareWarning, Copy } from "lucide-react";
 import type { ProcessedEmail } from "@shared/schema";
 import { cn } from "@/lib/utils";
 
@@ -66,6 +66,15 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
               {email.status === "draft" && (
                 <Badge className="bg-blue-500/10 text-blue-700 dark:text-blue-400 text-xs">
                   Draft
+                </Badge>
+              )}
+              {email.duplicateGroupId && (
+                <Badge 
+                  className="bg-amber-500/10 text-amber-700 dark:text-amber-400 text-xs"
+                  data-testid={`badge-duplicate-${email.id}`}
+                >
+                  <Copy className="h-3 w-3 mr-1" />
+                  Potential Duplicate
                 </Badge>
               )}
             </div>

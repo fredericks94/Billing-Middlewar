@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, type AIResult, type ProcessedEmail } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, type AIResult, type ProcessedEmail } from "@shared/schema";
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
@@ -14,6 +14,43 @@ import { execSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
+import { detectDuplicates, markEmailAsDuplicate } from "./duplicateDetection";
+
+async function applyVendorRule(aiResult: AIResult): Promise<{ 
+  updatedResult: AIResult; 
+  vendorRuleApplied: boolean;
+  ruleId?: number;
+}> {
+  if (!aiResult.vendor?.name) {
+    return { updatedResult: aiResult, vendorRuleApplied: false };
+  }
+
+  const matchingRule = await storage.findMatchingVendorRule(aiResult.vendor.name);
+  
+  if (!matchingRule) {
+    return { updatedResult: aiResult, vendorRuleApplied: false };
+  }
+
+  const updatedResult = { ...aiResult };
+  
+  if (matchingRule.defaultJobId || matchingRule.defaultJobName) {
+    updatedResult.job = {
+      ...updatedResult.job,
+      jobId: matchingRule.defaultJobId || updatedResult.job.jobId,
+      jobName: matchingRule.defaultJobName || updatedResult.job.jobName,
+      matchReason: `Auto-assigned by vendor rule (pattern: "${matchingRule.vendorNamePattern}")`,
+      confidence: Math.max(updatedResult.job.confidence || 0, 0.9),
+    };
+  }
+
+  console.log(`Applied vendor rule #${matchingRule.id} for vendor "${aiResult.vendor.name}" (pattern: "${matchingRule.vendorNamePattern}")`);
+  
+  return { 
+    updatedResult, 
+    vendorRuleApplied: true,
+    ruleId: matchingRule.id,
+  };
+}
 
 // Helper function to extract text from PDF
 async function extractPdfText(base64Content: string): Promise<string> {
@@ -600,6 +637,46 @@ export async function registerRoutes(
     }
   });
 
+  // Bulk action for approving/rejecting multiple invoices
+  app.post("/api/emails/bulk-action", async (req, res) => {
+    try {
+      const { ids, action } = req.body;
+      
+      if (!Array.isArray(ids) || ids.length === 0) {
+        return res.status(400).json({ error: "ids must be a non-empty array" });
+      }
+      
+      if (action !== "approve" && action !== "reject") {
+        return res.status(400).json({ error: "action must be 'approve' or 'reject'" });
+      }
+
+      const status = action === "approve" ? "approved" : "rejected";
+      const updatedCount = await storage.bulkUpdateStatus(ids, status);
+
+      await storage.createAuditLog({
+        eventType: action === "approve" ? "bulk_bills_approved" : "bulk_bills_rejected",
+        payload: { 
+          ids, 
+          action,
+          successCount: updatedCount,
+          requestedCount: ids.length 
+        },
+      });
+
+      res.json({ 
+        success: true, 
+        successCount: updatedCount, 
+        requestedCount: ids.length,
+        errors: updatedCount < ids.length 
+          ? [`${ids.length - updatedCount} invoice(s) could not be updated (may already be processed)`] 
+          : []
+      });
+    } catch (error) {
+      console.error("Error performing bulk action:", error);
+      res.status(500).json({ error: "Failed to perform bulk action" });
+    }
+  });
+
   // Get audit logs
   app.get("/api/audit-logs", async (req, res) => {
     try {
@@ -646,6 +723,10 @@ export async function registerRoutes(
           message: "AI extraction failed" 
         });
       }
+
+      // Apply vendor rules to auto-populate job/cost code
+      const vendorRuleResult = await applyVendorRule(aiResult);
+      aiResult = vendorRuleResult.updatedResult;
 
       // Apply business rules
       const flags = applyBusinessRules(aiResult);
@@ -853,7 +934,11 @@ export async function registerRoutes(
       });
       
       // Run AI extraction with vision if image available
-      const aiResult = await runAIExtraction(payload);
+      let aiResult = await runAIExtraction(payload);
+      
+      // Apply vendor rules to auto-populate job/cost code
+      const vendorRuleResult = await applyVendorRule(aiResult);
+      aiResult = vendorRuleResult.updatedResult;
       
       // Determine risk flags and draft status
       let flags: string[] = [];
@@ -925,6 +1010,27 @@ export async function registerRoutes(
         attachmentContentType,
       });
       
+      // Run duplicate detection
+      const duplicateResult = await detectDuplicates(
+        aiResult.vendor.name,
+        aiResult.invoice.total,
+        aiResult.invoice.invoiceDate,
+        processedEmail.id
+      );
+      
+      // Update email with duplicate info
+      await markEmailAsDuplicate(
+        processedEmail.id,
+        duplicateResult.duplicateHash,
+        duplicateResult.duplicateGroupId
+      );
+      
+      // Add duplicate flag if detected
+      if (duplicateResult.isDuplicate) {
+        flags.push("potential_duplicate");
+        await storage.updateProcessedEmailStatus(processedEmail.id, "draft", true);
+      }
+      
       // Mark email as read in Outlook
       await outlook.markEmailAsRead(messageId);
       
@@ -935,16 +1041,22 @@ export async function registerRoutes(
           emailId: processedEmail.id, 
           outlookId: messageId,
           confidence: aiResult.overallConfidence, 
-          flags 
+          flags,
+          duplicateDetected: duplicateResult.isDuplicate,
+          duplicateGroupId: duplicateResult.duplicateGroupId,
         },
       });
       
       res.json({
         status: "processed",
-        draft: isDraft,
+        draft: isDraft || duplicateResult.isDuplicate,
         flags,
         emailId: processedEmail.id,
-        invoice: processedEmail,
+        invoice: { ...processedEmail, duplicateHash: duplicateResult.duplicateHash, duplicateGroupId: duplicateResult.duplicateGroupId },
+        duplicateInfo: duplicateResult.isDuplicate ? {
+          duplicateGroupId: duplicateResult.duplicateGroupId,
+          existingCount: duplicateResult.existingDuplicates.length,
+        } : undefined,
       });
     } catch (error) {
       console.error("Error processing email from Outlook:", error);
@@ -1039,7 +1151,11 @@ export async function registerRoutes(
             payload: { from: payload.from, subject: payload.subject, outlookId: email.id, hasImage: !!imageBase64, hasPdfText: pdfTextContent.length > 0 },
           });
           
-          const aiResult = await runAIExtraction(payload);
+          let aiResult = await runAIExtraction(payload);
+          
+          // Apply vendor rules to auto-populate job/cost code
+          const vendorRuleResult = await applyVendorRule(aiResult);
+          aiResult = vendorRuleResult.updatedResult;
           
           let flags: string[] = [];
           if (aiResult.overallConfidence < CONFIDENCE_THRESHOLD) flags.push("low_confidence");
@@ -1551,6 +1667,92 @@ ${lineItemsText}`;
     } catch (error) {
       console.error("Error deleting expense category:", error);
       res.status(500).json({ error: "Failed to delete expense category" });
+    }
+  });
+
+  // ==================== VENDOR RULES ROUTES ====================
+
+  // Get all vendor rules
+  app.get("/api/vendor-rules", async (req, res) => {
+    try {
+      const rules = await storage.getVendorRules();
+      res.json(rules);
+    } catch (error) {
+      console.error("Error fetching vendor rules:", error);
+      res.status(500).json({ error: "Failed to fetch vendor rules" });
+    }
+  });
+
+  // Create new vendor rule
+  app.post("/api/vendor-rules", async (req, res) => {
+    try {
+      const validatedData = insertVendorRuleSchema.parse(req.body);
+      const rule = await storage.createVendorRule(validatedData);
+      
+      await storage.createAuditLog({
+        eventType: "vendor_rule_created",
+        payload: { ruleId: rule.id, pattern: rule.vendorNamePattern },
+      });
+      
+      res.status(201).json(rule);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid vendor rule data", details: error.errors });
+      }
+      console.error("Error creating vendor rule:", error);
+      res.status(500).json({ error: "Failed to create vendor rule" });
+    }
+  });
+
+  // Update vendor rule
+  app.patch("/api/vendor-rules/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id) || id <= 0) {
+        return res.status(400).json({ error: "Invalid rule ID" });
+      }
+      
+      const validatedData = insertVendorRuleSchema.partial().parse(req.body);
+      const rule = await storage.updateVendorRule(id, validatedData);
+      
+      if (!rule) {
+        return res.status(404).json({ error: "Vendor rule not found" });
+      }
+      
+      await storage.createAuditLog({
+        eventType: "vendor_rule_updated",
+        payload: { ruleId: rule.id, pattern: rule.vendorNamePattern },
+      });
+      
+      res.json(rule);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid vendor rule data", details: error.errors });
+      }
+      console.error("Error updating vendor rule:", error);
+      res.status(500).json({ error: "Failed to update vendor rule" });
+    }
+  });
+
+  // Delete vendor rule
+  app.delete("/api/vendor-rules/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id) || id <= 0) {
+        return res.status(400).json({ error: "Invalid rule ID" });
+      }
+      
+      await storage.deleteVendorRule(id);
+      
+      await storage.createAuditLog({
+        eventType: "vendor_rule_deleted",
+        payload: { ruleId: id },
+      });
+      
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting vendor rule:", error);
+      res.status(500).json({ error: "Failed to delete vendor rule" });
     }
   });
 

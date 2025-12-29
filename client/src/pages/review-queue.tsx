@@ -6,6 +6,7 @@ import { EditInvoiceDialog } from "@/components/edit-invoice-dialog";
 import { FeedbackDialog } from "@/components/feedback-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -16,7 +17,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Search, Filter, RefreshCw, FileText, CheckCircle2 } from "lucide-react";
+import { Search, Filter, RefreshCw, FileText, CheckCircle2, Check, X, XCircle } from "lucide-react";
 import type { ProcessedEmail } from "@shared/schema";
 
 export default function ReviewQueue() {
@@ -26,6 +27,7 @@ export default function ReviewQueue() {
   const [detailOpen, setDetailOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const { toast } = useToast();
 
   const { data: emails, isLoading, refetch } = useQuery<ProcessedEmail[]>({
@@ -84,6 +86,30 @@ export default function ReviewQueue() {
     },
   });
 
+  const bulkActionMutation = useMutation({
+    mutationFn: async ({ ids, action }: { ids: number[], action: 'approve' | 'reject' }) => {
+      const response = await apiRequest("POST", "/api/emails/bulk-action", { ids, action });
+      return response.json();
+    },
+    onSuccess: (data, variables) => {
+      invalidateAllEmailQueries();
+      setSelectedIds(new Set());
+      
+      const actionText = variables.action === "approve" ? "approved" : "rejected";
+      toast({
+        title: `Bulk Action Complete`,
+        description: `Successfully ${actionText} ${data.successCount} invoice(s).${data.errors?.length > 0 ? ` ${data.errors[0]}` : ""}`,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to perform bulk action. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const filteredEmails = emails?.filter((email) => {
     const matchesSearch =
       !searchQuery ||
@@ -96,6 +122,10 @@ export default function ReviewQueue() {
 
     return matchesSearch && matchesStatus;
   });
+
+  const selectableEmails = filteredEmails?.filter(
+    email => email.status === "pending" || email.status === "draft"
+  ) || [];
 
   const handleApprove = (id: number) => {
     approveMutation.mutate(id);
@@ -129,8 +159,47 @@ export default function ReviewQueue() {
     }
   };
 
+  const handleSelectEmail = (id: number, checked: boolean) => {
+    const newSelected = new Set(selectedIds);
+    if (checked) {
+      newSelected.add(id);
+    } else {
+      newSelected.delete(id);
+    }
+    setSelectedIds(newSelected);
+  };
+
+  const handleSelectAll = (checked: boolean) => {
+    if (checked) {
+      const allSelectableIds = selectableEmails.map(e => e.id);
+      setSelectedIds(new Set(allSelectableIds));
+    } else {
+      setSelectedIds(new Set());
+    }
+  };
+
+  const handleBulkApprove = () => {
+    if (selectedIds.size > 0) {
+      bulkActionMutation.mutate({ ids: Array.from(selectedIds), action: 'approve' });
+    }
+  };
+
+  const handleBulkReject = () => {
+    if (selectedIds.size > 0) {
+      bulkActionMutation.mutate({ ids: Array.from(selectedIds), action: 'reject' });
+    }
+  };
+
+  const handleClearSelection = () => {
+    setSelectedIds(new Set());
+  };
+
+  const allSelectableSelected = selectableEmails.length > 0 && 
+    selectableEmails.every(email => selectedIds.has(email.id));
+  const someSelected = selectedIds.size > 0;
+
   return (
-    <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto overflow-hidden">
+    <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto overflow-hidden pb-24">
       <div>
         <h1 className="text-2xl font-semibold">Review Queue</h1>
         <p className="text-muted-foreground text-sm mt-1">
@@ -139,6 +208,20 @@ export default function ReviewQueue() {
       </div>
 
       <div className="flex flex-wrap items-center gap-4">
+        {selectableEmails.length > 0 && (
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="select-all"
+              checked={allSelectableSelected}
+              onCheckedChange={handleSelectAll}
+              data-testid="checkbox-select-all"
+            />
+            <label htmlFor="select-all" className="text-sm font-medium cursor-pointer">
+              Select All
+            </label>
+          </div>
+        )}
+
         <div className="relative flex-1 min-w-[200px] max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
@@ -201,16 +284,27 @@ export default function ReviewQueue() {
       ) : filteredEmails && filteredEmails.length > 0 ? (
         <div className="grid gap-6 md:grid-cols-2">
           {filteredEmails.map((email) => (
-            <InvoiceReviewCard
-              key={email.id}
-              email={email}
-              onApprove={handleApprove}
-              onReject={handleReject}
-              onView={handleView}
-              onEdit={handleEdit}
-              onFeedback={handleFeedback}
-              isLoading={approveMutation.isPending || rejectMutation.isPending}
-            />
+            <div key={email.id} className="relative">
+              {(email.status === "pending" || email.status === "draft") && (
+                <div className="absolute top-4 left-4 z-10">
+                  <Checkbox
+                    checked={selectedIds.has(email.id)}
+                    onCheckedChange={(checked) => handleSelectEmail(email.id, checked as boolean)}
+                    data-testid={`checkbox-select-${email.id}`}
+                    className="bg-background border-2"
+                  />
+                </div>
+              )}
+              <InvoiceReviewCard
+                email={email}
+                onApprove={handleApprove}
+                onReject={handleReject}
+                onView={handleView}
+                onEdit={handleEdit}
+                onFeedback={handleFeedback}
+                isLoading={approveMutation.isPending || rejectMutation.isPending}
+              />
+            </div>
           ))}
         </div>
       ) : (
@@ -232,6 +326,50 @@ export default function ReviewQueue() {
               </p>
             </>
           )}
+        </div>
+      )}
+
+      {someSelected && (
+        <div 
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-primary text-primary-foreground px-6 py-3 rounded-lg shadow-lg flex items-center gap-4"
+          data-testid="bulk-action-bar"
+        >
+          <span className="font-medium" data-testid="text-selected-count">
+            {selectedIds.size} selected
+          </span>
+          <div className="h-6 w-px bg-primary-foreground/30" />
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={handleBulkApprove}
+            disabled={bulkActionMutation.isPending}
+            data-testid="button-bulk-approve"
+          >
+            <Check className="h-4 w-4 mr-1.5" />
+            Approve All
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="bg-destructive text-destructive-foreground"
+            onClick={handleBulkReject}
+            disabled={bulkActionMutation.isPending}
+            data-testid="button-bulk-reject"
+          >
+            <X className="h-4 w-4 mr-1.5" />
+            Reject All
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-primary-foreground"
+            onClick={handleClearSelection}
+            disabled={bulkActionMutation.isPending}
+            data-testid="button-clear-selection"
+          >
+            <XCircle className="h-4 w-4 mr-1.5" />
+            Clear
+          </Button>
         </div>
       )}
 

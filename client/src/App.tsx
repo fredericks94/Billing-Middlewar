@@ -18,6 +18,7 @@ import XeroPage from "@/pages/xero";
 import JobTreadPage from "@/pages/jobtread";
 import SafetyPage from "@/pages/safety";
 import CustomerInvoicesPage from "@/pages/customer-invoices";
+import VendorRulesPage from "@/pages/vendor-rules";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -34,6 +35,7 @@ function Router() {
       <Route path="/chat" component={ChatPage} />
       <Route path="/audit" component={AuditLogPage} />
       <Route path="/settings" component={Settings} />
+      <Route path="/vendor-rules" component={VendorRulesPage} />
       <Route component={NotFound} />
     </Switch>
   );

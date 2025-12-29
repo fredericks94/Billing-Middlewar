@@ -14,17 +14,22 @@ import {
   type InsertJobtreadVendor,
   type ExtractionFeedback,
   type InsertExtractionFeedback,
+  type DuplicateGroup,
+  type VendorRule,
+  type InsertVendorRule,
   auditLogs,
   processedEmails,
   expenseCategories,
   jobtreadSettings,
   jobtreadJobs,
   jobtreadVendors,
-  extractionFeedback
+  extractionFeedback,
+  duplicateGroups,
+  vendorRules
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
-import { eq, desc, like, or, sql, count } from "drizzle-orm";
+import { eq, desc, like, or, sql, count, inArray, and } from "drizzle-orm";
 
 export interface SyncStatusUpdate {
   jobtreadResponse?: unknown;
@@ -53,6 +58,7 @@ export interface IStorage {
   updateProcessedEmailStatus(id: number, status: string, isDraft: boolean): Promise<ProcessedEmail | undefined>;
   updateProcessedEmailSyncStatus(id: number, syncStatus: SyncStatusUpdate): Promise<ProcessedEmail | undefined>;
   updateProcessedEmailData(id: number, data: InvoiceEditData): Promise<ProcessedEmail | undefined>;
+  bulkUpdateStatus(ids: number[], status: string): Promise<number>;
   
   // Query helpers for chatbot
   queryInvoices(filters: { vendor?: string; jobName?: string; status?: string }): Promise<InvoiceQueryResult>;
@@ -93,6 +99,18 @@ export interface IStorage {
   createExtractionFeedback(feedback: InsertExtractionFeedback): Promise<ExtractionFeedback>;
   getExtractionFeedback(emailId?: number): Promise<ExtractionFeedback[]>;
   getExtractionFeedbackById(id: number): Promise<ExtractionFeedback | undefined>;
+  
+  // Duplicate Detection
+  createDuplicateGroup(hash: string): Promise<DuplicateGroup>;
+  findDuplicatesByHash(hash: string): Promise<ProcessedEmail[]>;
+  updateEmailDuplicateInfo(id: number, hash: string, groupId?: number): Promise<void>;
+  
+  // Vendor Rules
+  createVendorRule(rule: InsertVendorRule): Promise<VendorRule>;
+  getVendorRules(): Promise<VendorRule[]>;
+  updateVendorRule(id: number, rule: Partial<InsertVendorRule>): Promise<VendorRule | undefined>;
+  deleteVendorRule(id: number): Promise<void>;
+  findMatchingVendorRule(vendorName: string): Promise<VendorRule | null>;
 }
 
 export class MemStorage implements IStorage {
@@ -102,12 +120,14 @@ export class MemStorage implements IStorage {
   private jobtreadSettings: JobtreadSettings | null;
   private cachedJobtreadJobs: Map<string, JobtreadJob>;
   private cachedJobtreadVendors: Map<string, JobtreadVendorCached>;
+  private vendorRulesMap: Map<number, VendorRule>;
   private auditLogIdCounter: number;
   private emailIdCounter: number;
   private expenseCategoryIdCounter: number;
   private jobtreadSettingsIdCounter: number;
   private jobtreadJobIdCounter: number;
   private jobtreadVendorIdCounter: number;
+  private vendorRuleIdCounter: number;
 
   constructor() {
     this.auditLogs = new Map();
@@ -116,12 +136,14 @@ export class MemStorage implements IStorage {
     this.jobtreadSettings = null;
     this.cachedJobtreadJobs = new Map();
     this.cachedJobtreadVendors = new Map();
+    this.vendorRulesMap = new Map();
     this.auditLogIdCounter = 1;
     this.emailIdCounter = 1;
     this.expenseCategoryIdCounter = 1;
     this.jobtreadSettingsIdCounter = 1;
     this.jobtreadJobIdCounter = 1;
     this.jobtreadVendorIdCounter = 1;
+    this.vendorRuleIdCounter = 1;
     
     // Seed default expense categories only (no test data)
     this.seedExpenseCategories();
@@ -547,6 +569,24 @@ export class MemStorage implements IStorage {
     return updated;
   }
 
+  async bulkUpdateStatus(ids: number[], status: string): Promise<number> {
+    let count = 0;
+    for (const id of ids) {
+      const email = this.processedEmails.get(id);
+      if (email && (email.status === "pending" || email.status === "draft")) {
+        const updated: ProcessedEmail = {
+          ...email,
+          status,
+          isDraft: false,
+          updatedAt: new Date(),
+        };
+        this.processedEmails.set(id, updated);
+        count++;
+      }
+    }
+    return count;
+  }
+
   // Query helpers for chatbot
   async queryInvoices(filters: { vendor?: string; jobName?: string; status?: string }): Promise<InvoiceQueryResult> {
     let invoices = Array.from(this.processedEmails.values());
@@ -785,6 +825,84 @@ export class MemStorage implements IStorage {
   async getExtractionFeedbackById(id: number): Promise<ExtractionFeedback | undefined> {
     return undefined;
   }
+  
+  // Duplicate Detection - MemStorage stubs
+  async createDuplicateGroup(hash: string): Promise<DuplicateGroup> {
+    throw new Error("Not implemented in MemStorage");
+  }
+  
+  async findDuplicatesByHash(hash: string): Promise<ProcessedEmail[]> {
+    return Array.from(this.processedEmails.values()).filter(e => e.duplicateHash === hash);
+  }
+  
+  async updateEmailDuplicateInfo(id: number, hash: string, groupId?: number): Promise<void> {
+    const email = this.processedEmails.get(id);
+    if (email) {
+      email.duplicateHash = hash;
+      email.duplicateGroupId = groupId ?? null;
+      this.processedEmails.set(id, email);
+    }
+  }
+  
+  // Vendor Rules - MemStorage implementation
+  async createVendorRule(rule: InsertVendorRule): Promise<VendorRule> {
+    const id = this.vendorRuleIdCounter++;
+    const now = new Date();
+    const newRule: VendorRule = {
+      id,
+      vendorNamePattern: rule.vendorNamePattern,
+      defaultJobId: rule.defaultJobId ?? null,
+      defaultJobName: rule.defaultJobName ?? null,
+      defaultAccountCode: rule.defaultAccountCode ?? null,
+      defaultCategory: rule.defaultCategory ?? null,
+      isActive: rule.isActive ?? true,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.vendorRulesMap.set(id, newRule);
+    return newRule;
+  }
+  
+  async getVendorRules(): Promise<VendorRule[]> {
+    return Array.from(this.vendorRulesMap.values())
+      .sort((a, b) => a.vendorNamePattern.localeCompare(b.vendorNamePattern));
+  }
+  
+  async updateVendorRule(id: number, rule: Partial<InsertVendorRule>): Promise<VendorRule | undefined> {
+    const existing = this.vendorRulesMap.get(id);
+    if (!existing) return undefined;
+    
+    const updated: VendorRule = {
+      ...existing,
+      vendorNamePattern: rule.vendorNamePattern ?? existing.vendorNamePattern,
+      defaultJobId: rule.defaultJobId !== undefined ? rule.defaultJobId : existing.defaultJobId,
+      defaultJobName: rule.defaultJobName !== undefined ? rule.defaultJobName : existing.defaultJobName,
+      defaultAccountCode: rule.defaultAccountCode !== undefined ? rule.defaultAccountCode : existing.defaultAccountCode,
+      defaultCategory: rule.defaultCategory !== undefined ? rule.defaultCategory : existing.defaultCategory,
+      isActive: rule.isActive !== undefined ? rule.isActive : existing.isActive,
+      updatedAt: new Date(),
+    };
+    this.vendorRulesMap.set(id, updated);
+    return updated;
+  }
+  
+  async deleteVendorRule(id: number): Promise<void> {
+    this.vendorRulesMap.delete(id);
+  }
+  
+  async findMatchingVendorRule(vendorName: string): Promise<VendorRule | null> {
+    if (!vendorName) return null;
+    const lowerVendorName = vendorName.toLowerCase();
+    
+    for (const rule of this.vendorRulesMap.values()) {
+      if (!rule.isActive) continue;
+      const pattern = rule.vendorNamePattern.toLowerCase();
+      if (lowerVendorName.includes(pattern) || pattern.includes(lowerVendorName)) {
+        return rule;
+      }
+    }
+    return null;
+  }
 }
 
 // Database-backed storage implementation for production use
@@ -865,6 +983,29 @@ export class DatabaseStorage implements IStorage {
       .where(eq(processedEmails.id, id))
       .returning();
     return result;
+  }
+
+  async bulkUpdateStatus(ids: number[], status: string): Promise<number> {
+    if (ids.length === 0) return 0;
+    
+    const result = await db.update(processedEmails)
+      .set({ 
+        status, 
+        isDraft: false, 
+        updatedAt: new Date() 
+      })
+      .where(
+        and(
+          inArray(processedEmails.id, ids),
+          or(
+            eq(processedEmails.status, "pending"),
+            eq(processedEmails.status, "draft")
+          )
+        )
+      )
+      .returning();
+    
+    return result.length;
   }
 
   // Query helpers for chatbot
@@ -1116,6 +1257,87 @@ export class DatabaseStorage implements IStorage {
   async getExtractionFeedbackById(id: number): Promise<ExtractionFeedback | undefined> {
     const results = await db.select().from(extractionFeedback).where(eq(extractionFeedback.id, id)).limit(1);
     return results[0];
+  }
+  
+  // Duplicate Detection - database backed
+  async createDuplicateGroup(hash: string): Promise<DuplicateGroup> {
+    const [result] = await db.insert(duplicateGroups).values({
+      duplicateHash: hash,
+      status: "pending",
+    }).returning();
+    return result;
+  }
+  
+  async findDuplicatesByHash(hash: string): Promise<ProcessedEmail[]> {
+    return db.select().from(processedEmails)
+      .where(eq(processedEmails.duplicateHash, hash))
+      .orderBy(desc(processedEmails.receivedAt));
+  }
+  
+  async updateEmailDuplicateInfo(id: number, hash: string, groupId?: number): Promise<void> {
+    await db.update(processedEmails)
+      .set({
+        duplicateHash: hash,
+        duplicateGroupId: groupId ?? null,
+        updatedAt: new Date(),
+      })
+      .where(eq(processedEmails.id, id));
+  }
+  
+  // Vendor Rules - database backed
+  async createVendorRule(rule: InsertVendorRule): Promise<VendorRule> {
+    const [result] = await db.insert(vendorRules).values({
+      vendorNamePattern: rule.vendorNamePattern,
+      defaultJobId: rule.defaultJobId ?? null,
+      defaultJobName: rule.defaultJobName ?? null,
+      defaultAccountCode: rule.defaultAccountCode ?? null,
+      defaultCategory: rule.defaultCategory ?? null,
+      isActive: rule.isActive ?? true,
+    }).returning();
+    return result;
+  }
+  
+  async getVendorRules(): Promise<VendorRule[]> {
+    return db.select().from(vendorRules).orderBy(vendorRules.vendorNamePattern);
+  }
+  
+  async updateVendorRule(id: number, rule: Partial<InsertVendorRule>): Promise<VendorRule | undefined> {
+    const [result] = await db.update(vendorRules)
+      .set({
+        ...(rule.vendorNamePattern !== undefined && { vendorNamePattern: rule.vendorNamePattern }),
+        ...(rule.defaultJobId !== undefined && { defaultJobId: rule.defaultJobId }),
+        ...(rule.defaultJobName !== undefined && { defaultJobName: rule.defaultJobName }),
+        ...(rule.defaultAccountCode !== undefined && { defaultAccountCode: rule.defaultAccountCode }),
+        ...(rule.defaultCategory !== undefined && { defaultCategory: rule.defaultCategory }),
+        ...(rule.isActive !== undefined && { isActive: rule.isActive }),
+        updatedAt: new Date(),
+      })
+      .where(eq(vendorRules.id, id))
+      .returning();
+    return result;
+  }
+  
+  async deleteVendorRule(id: number): Promise<void> {
+    await db.delete(vendorRules).where(eq(vendorRules.id, id));
+  }
+  
+  async findMatchingVendorRule(vendorName: string): Promise<VendorRule | null> {
+    if (!vendorName) return null;
+    
+    // Get all active rules
+    const rules = await db.select().from(vendorRules)
+      .where(eq(vendorRules.isActive, true));
+    
+    const lowerVendorName = vendorName.toLowerCase();
+    
+    for (const rule of rules) {
+      const pattern = rule.vendorNamePattern.toLowerCase();
+      // Case-insensitive pattern matching
+      if (lowerVendorName.includes(pattern) || pattern.includes(lowerVendorName)) {
+        return rule;
+      }
+    }
+    return null;
   }
 }
 
