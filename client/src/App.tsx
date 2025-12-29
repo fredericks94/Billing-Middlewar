@@ -30,6 +30,7 @@ import UserManagementPage from "@/pages/user-management";
 import ApprovalSettingsPage from "@/pages/approval-settings";
 import NotificationSettingsPage from "@/pages/notification-settings";
 import PaymentSyncPage from "@/pages/payment-sync";
+import BinPage from "@/pages/bin";
 import NotFound from "@/pages/not-found";
 
 const routeTitles: Record<string, string> = {
@@ -53,6 +54,7 @@ const routeTitles: Record<string, string> = {
   "/approval-settings": "Approval Settings",
   "/notification-settings": "Notifications",
   "/payment-sync": "Payment Sync",
+  "/bin": "Bin",
 };
 
 function Breadcrumb() {
@@ -96,6 +98,7 @@ function Router() {
       <Route path="/approval-settings" component={ApprovalSettingsPage} />
       <Route path="/notification-settings" component={NotificationSettingsPage} />
       <Route path="/payment-sync" component={PaymentSyncPage} />
+      <Route path="/bin" component={BinPage} />
       <Route component={NotFound} />
     </Switch>
   );

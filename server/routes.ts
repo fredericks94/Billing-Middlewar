@@ -1568,6 +1568,103 @@ export async function registerRoutes(
       res.status(500).json({ error: "Failed to reject email" });
     }
   });
+
+  // Restore rejected email back to draft
+  app.post("/api/emails/:id/restore", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      
+      const email = await storage.getProcessedEmailById(id);
+      if (!email) {
+        return res.status(404).json({ error: "Email not found" });
+      }
+      
+      if (email.status !== "rejected") {
+        return res.status(400).json({ error: "Only rejected emails can be restored" });
+      }
+      
+      const restored = await storage.updateProcessedEmailStatus(id, "draft", true);
+      
+      await storage.createAuditLog({
+        eventType: "bill_restored",
+        payload: { emailId: id, vendorName: email.vendorName },
+      });
+
+      res.json(restored);
+    } catch (error) {
+      console.error("Error restoring email:", error);
+      res.status(500).json({ error: "Failed to restore email" });
+    }
+  });
+
+  // Bulk restore rejected emails
+  app.post("/api/emails/bulk-restore", async (req, res) => {
+    try {
+      const { ids } = req.body as { ids: number[] };
+      
+      if (!ids || !Array.isArray(ids) || ids.length === 0) {
+        return res.status(400).json({ error: "Valid ids array required" });
+      }
+      
+      const results = await Promise.all(
+        ids.map(async (id) => {
+          try {
+            const email = await storage.getProcessedEmailById(id);
+            if (email && email.status === "rejected") {
+              await storage.updateProcessedEmailStatus(id, "draft", true);
+              return { id, success: true };
+            }
+            return { id, success: false, error: "Not found or not rejected" };
+          } catch (error) {
+            return { id, success: false, error: "Failed to restore" };
+          }
+        })
+      );
+      
+      const successCount = results.filter(r => r.success).length;
+      
+      await storage.createAuditLog({
+        eventType: "bulk_bills_restored",
+        payload: { count: successCount, ids },
+      });
+
+      res.json({ results, successCount });
+    } catch (error) {
+      console.error("Error bulk restoring emails:", error);
+      res.status(500).json({ error: "Failed to bulk restore emails" });
+    }
+  });
+
+  // Permanently delete emails
+  app.post("/api/emails/permanent-delete", async (req, res) => {
+    try {
+      const { ids } = req.body as { ids: number[] };
+      
+      if (!ids || !Array.isArray(ids) || ids.length === 0) {
+        return res.status(400).json({ error: "Valid ids array required" });
+      }
+      
+      const deletedIds: number[] = [];
+      
+      for (const id of ids) {
+        const email = await storage.getProcessedEmailById(id);
+        if (email && email.status === "rejected") {
+          await storage.deleteProcessedEmail(id);
+          deletedIds.push(id);
+        }
+      }
+      
+      await storage.createAuditLog({
+        eventType: "bills_permanently_deleted",
+        payload: { count: deletedIds.length, ids: deletedIds },
+      });
+
+      res.json({ deletedCount: deletedIds.length, deletedIds });
+    } catch (error) {
+      console.error("Error permanently deleting emails:", error);
+      res.status(500).json({ error: "Failed to permanently delete emails" });
+    }
+  });
   
   // Get approval history for an email
   app.get("/api/emails/:id/approval-history", async (req, res) => {

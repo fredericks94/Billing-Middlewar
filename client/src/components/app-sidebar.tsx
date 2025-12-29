@@ -19,7 +19,8 @@ import {
   HelpCircle,
   ChevronLeft,
   Truck,
-  Clock
+  Clock,
+  Trash2
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { SiXero } from "react-icons/si";
@@ -61,6 +62,7 @@ const financeNavItems: NavItem[] = [
   { title: "Invoice Aging", url: "/invoice-aging", icon: CalendarClock },
   { title: "Customer Invoices", url: "/customer-invoices", icon: Receipt },
   { title: "JobTread Sync", url: "/jobtread", icon: Clock },
+  { title: "Bin", url: "/bin", icon: Trash2 },
 ];
 
 const adminNavItems: NavItem[] = [

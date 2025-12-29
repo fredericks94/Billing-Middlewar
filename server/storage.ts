@@ -150,6 +150,7 @@ export interface IStorage {
   updateProcessedEmailSyncStatus(id: number, syncStatus: SyncStatusUpdate): Promise<ProcessedEmail | undefined>;
   updateProcessedEmailData(id: number, data: InvoiceEditData): Promise<ProcessedEmail | undefined>;
   bulkUpdateStatus(ids: number[], status: string): Promise<number>;
+  deleteProcessedEmail(id: number): Promise<boolean>;
   
   // Query helpers for chatbot
   queryInvoices(filters: { vendor?: string; jobName?: string; status?: string }): Promise<InvoiceQueryResult>;
@@ -762,6 +763,10 @@ export class MemStorage implements IStorage {
       }
     }
     return count;
+  }
+
+  async deleteProcessedEmail(id: number): Promise<boolean> {
+    return this.processedEmails.delete(id);
   }
 
   // Query helpers for chatbot
@@ -1814,6 +1819,11 @@ export class DatabaseStorage implements IStorage {
       .returning();
     
     return result.length;
+  }
+
+  async deleteProcessedEmail(id: number): Promise<boolean> {
+    const result = await db.delete(processedEmails).where(eq(processedEmails.id, id)).returning();
+    return result.length > 0;
   }
 
   // Query helpers for chatbot
