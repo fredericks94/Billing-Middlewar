@@ -1,4 +1,4 @@
-import { Switch, Route } from "wouter";
+import { Switch, Route, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -8,7 +8,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { MobileNav } from "@/components/mobile-nav";
-import { BridgeLogoWithText } from "@/components/bridge-logo";
+import { ChevronRight } from "lucide-react";
 import Dashboard from "@/pages/dashboard";
 import ReviewQueue from "@/pages/review-queue";
 import AuditLogPage from "@/pages/audit-log";
@@ -30,6 +30,46 @@ import ApprovalSettingsPage from "@/pages/approval-settings";
 import NotificationSettingsPage from "@/pages/notification-settings";
 import PaymentSyncPage from "@/pages/payment-sync";
 import NotFound from "@/pages/not-found";
+
+const routeTitles: Record<string, string> = {
+  "/": "Home",
+  "/jobs": "Jobs",
+  "/inbox": "Email Inbox",
+  "/review": "Documents",
+  "/xero": "Xero Sync",
+  "/jobtread": "JobTread Sync",
+  "/customer-invoices": "Customer Invoices",
+  "/safety": "Safety",
+  "/chat": "Messages",
+  "/audit": "Audit Log",
+  "/settings": "Settings",
+  "/vendor-rules": "Vendor Rules",
+  "/vendor-aliases": "Vendors",
+  "/upload-invoice": "Upload Invoice",
+  "/reports": "Reports",
+  "/invoice-aging": "Invoice Aging",
+  "/user-management": "User Management",
+  "/approval-settings": "Approval Settings",
+  "/notification-settings": "Notifications",
+  "/payment-sync": "Payment Sync",
+};
+
+function Breadcrumb() {
+  const [location] = useLocation();
+  const currentTitle = routeTitles[location] || "Page";
+  
+  return (
+    <div className="jt-breadcrumb flex items-center gap-1">
+      <span className="text-primary font-semibold">HOME</span>
+      {location !== "/" && (
+        <>
+          <ChevronRight className="h-3 w-3 text-muted-foreground" />
+          <span className="text-muted-foreground">{currentTitle.toUpperCase()}</span>
+        </>
+      )}
+    </div>
+  );
+}
 
 function Router() {
   return (
@@ -61,13 +101,13 @@ function Router() {
 
 function App() {
   const sidebarStyle = {
-    "--sidebar-width": "16rem",
+    "--sidebar-width": "14rem",
     "--sidebar-width-icon": "3rem",
   };
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider defaultTheme="system" storageKey="jobtread-ui-theme">
+      <ThemeProvider defaultTheme="dark" storageKey="jobtread-ui-theme">
         <TooltipProvider>
           <SidebarProvider style={sidebarStyle as React.CSSProperties}>
             <div className="flex h-screen w-full overflow-x-hidden">
@@ -75,14 +115,22 @@ function App() {
                 <AppSidebar />
               </div>
               <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-                <header className="flex h-14 items-center justify-between gap-4 border-b px-4 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-                  <SidebarTrigger data-testid="button-sidebar-toggle" className="hidden md:flex" />
-                  <div className="md:hidden">
-                    <BridgeLogoWithText variant="dark" />
+                <header className="flex h-12 items-center justify-between gap-4 border-b border-border px-4 bg-background">
+                  <div className="flex items-center gap-3">
+                    <SidebarTrigger data-testid="button-sidebar-toggle" className="hidden md:flex h-8 w-8 text-muted-foreground hover:text-foreground" />
+                    <div className="md:hidden flex items-center gap-2">
+                      <div className="flex items-center justify-center w-6 h-6 rounded bg-primary">
+                        <span className="text-[10px] font-bold text-primary-foreground">JT</span>
+                      </div>
+                      <span className="text-sm font-semibold">JTBRIDGE</span>
+                    </div>
+                    <div className="hidden md:block">
+                      <Breadcrumb />
+                    </div>
                   </div>
                   <ThemeToggle />
                 </header>
-                <main className="flex-1 overflow-y-auto bg-muted/30 pb-16 md:pb-0">
+                <main className="flex-1 overflow-y-auto bg-background pb-16 md:pb-0">
                   <Router />
                 </main>
               </div>

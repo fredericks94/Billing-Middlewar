@@ -2,69 +2,77 @@
 @tailwind components;
 @tailwind utilities;
 
-/* LIGHT MODE - JobTread Style */
+/* LIGHT MODE - JobTread Exact Style */
 :root {
-  --button-outline: rgba(0,0,0, .10);
+  --button-outline: rgba(0,0,0, .08);
   --badge-outline: rgba(0,0,0, .05);
   --opaque-button-border-intensity: -8;
   --elevate-1: rgba(0,0,0, .03);
-  --elevate-2: rgba(0,0,0, .08);
-  --background: 0 0% 100%;
-  --foreground: 220 13% 20%;
-  --border: 220 13% 90%;
-  --card: 0 0% 100%;
-  --card-foreground: 220 13% 20%;
-  --card-border: 220 13% 90%;
+  --elevate-2: rgba(0,0,0, .06);
   
-  /* JobTread Dark Sidebar */
-  --sidebar: 220 15% 20%;
-  --sidebar-foreground: 0 0% 95%;
-  --sidebar-border: 220 15% 25%;
-  --sidebar-primary: 17 80% 55%;
+  /* Light mode base colors */
+  --background: 210 25% 97%;
+  --foreground: 216 20% 15%;
+  --border: 215 15% 88%;
+  --card: 0 0% 100%;
+  --card-foreground: 216 20% 15%;
+  --card-border: 215 15% 88%;
+  
+  /* JobTread Dark Sidebar (always dark) */
+  --sidebar: 216 20% 9%;
+  --sidebar-foreground: 210 25% 97%;
+  --sidebar-border: 216 18% 14%;
+  --sidebar-primary: 17 74% 56%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 220 15% 28%;
-  --sidebar-accent-foreground: 0 0% 95%;
-  --sidebar-ring: 17 80% 55%;
+  --sidebar-accent: 216 18% 15%;
+  --sidebar-accent-foreground: 210 25% 97%;
+  --sidebar-ring: 17 74% 56%;
   
   --popover: 0 0% 100%;
-  --popover-foreground: 220 13% 20%;
-  --popover-border: 220 13% 90%;
+  --popover-foreground: 216 20% 15%;
+  --popover-border: 215 15% 88%;
   
-  /* JobTread Orange/Coral accent */
-  --primary: 17 80% 55%;
+  /* JobTread Orange primary */
+  --primary: 17 74% 56%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 220 13% 95%;
-  --secondary-foreground: 220 13% 20%;
-  --muted: 220 13% 96%;
-  --muted-foreground: 220 10% 45%;
+  --secondary: 215 15% 94%;
+  --secondary-foreground: 216 20% 15%;
+  --muted: 215 15% 96%;
+  --muted-foreground: 218 10% 45%;
   
   /* Teal accent for charts/highlights */
-  --accent: 187 70% 42%;
+  --accent: 178 60% 41%;
   --accent-foreground: 0 0% 100%;
-  --destructive: 0 84% 50%;
-  --destructive-foreground: 0 0% 98%;
-  --input: 220 13% 88%;
-  --ring: 17 80% 55%;
+  --destructive: 0 71% 61%;
+  --destructive-foreground: 0 0% 100%;
+  --input: 215 15% 88%;
+  --ring: 17 74% 56%;
+  
+  /* Status colors */
+  --success: 147 43% 52%;
+  --success-foreground: 0 0% 100%;
+  --warning: 37 79% 57%;
+  --warning-foreground: 0 0% 100%;
   
   /* Chart colors - JobTread style */
-  --chart-1: 187 70% 42%;
-  --chart-2: 47 80% 65%;
-  --chart-3: 0 60% 75%;
-  --chart-4: 17 80% 55%;
-  --chart-5: 140 50% 50%;
+  --chart-1: 178 60% 41%;
+  --chart-2: 17 74% 56%;
+  --chart-3: 147 43% 52%;
+  --chart-4: 37 79% 57%;
+  --chart-5: 0 71% 61%;
   
   --font-sans: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-serif: Georgia, serif;
   --font-mono: JetBrains Mono, Menlo, monospace;
   --radius: .375rem;
-  --shadow-2xs: 0px 1px 2px 0px hsl(220 13% 20% / 0.05);
-  --shadow-xs: 0px 1px 3px 0px hsl(220 13% 20% / 0.08);
-  --shadow-sm: 0px 2px 4px 0px hsl(220 13% 20% / 0.08);
-  --shadow: 0px 2px 6px 0px hsl(220 13% 20% / 0.10);
-  --shadow-md: 0px 4px 8px -1px hsl(220 13% 20% / 0.10);
-  --shadow-lg: 0px 8px 16px -2px hsl(220 13% 20% / 0.12);
-  --shadow-xl: 0px 16px 24px -4px hsl(220 13% 20% / 0.15);
-  --shadow-2xl: 0px 24px 48px -8px hsl(220 13% 20% / 0.18);
+  --shadow-2xs: 0px 1px 2px 0px hsl(216 20% 15% / 0.03);
+  --shadow-xs: 0px 1px 3px 0px hsl(216 20% 15% / 0.05);
+  --shadow-sm: 0px 2px 4px 0px hsl(216 20% 15% / 0.05);
+  --shadow: 0px 2px 6px 0px hsl(216 20% 15% / 0.06);
+  --shadow-md: 0px 4px 8px -1px hsl(216 20% 15% / 0.06);
+  --shadow-lg: 0px 8px 16px -2px hsl(216 20% 15% / 0.08);
+  --shadow-xl: 0px 16px 24px -4px hsl(216 20% 15% / 0.10);
+  --shadow-2xl: 0px 24px 48px -8px hsl(216 20% 15% / 0.12);
   --tracking-normal: 0em;
   --spacing: 0.25rem;
 
@@ -84,62 +92,73 @@
   --destructive-border: hsl(from hsl(var(--destructive)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
 }
 
-/* DARK MODE - JobTread Style */
+/* DARK MODE - JobTread Exact Style */
 .dark {
-  --button-outline: rgba(255,255,255, .10);
-  --badge-outline: rgba(255,255,255, .05);
-  --opaque-button-border-intensity: 9;
-  --elevate-1: rgba(255,255,255, .04);
-  --elevate-2: rgba(255,255,255, .09);
-  --background: 220 15% 10%;
-  --foreground: 0 0% 95%;
-  --border: 220 15% 20%;
-  --card: 220 15% 13%;
-  --card-foreground: 0 0% 95%;
-  --card-border: 220 15% 18%;
+  --button-outline: rgba(255,255,255, .08);
+  --badge-outline: rgba(255,255,255, .04);
+  --opaque-button-border-intensity: 8;
+  --elevate-1: rgba(255,255,255, .03);
+  --elevate-2: rgba(255,255,255, .06);
   
-  /* Dark sidebar stays dark */
-  --sidebar: 220 15% 12%;
-  --sidebar-foreground: 0 0% 95%;
-  --sidebar-border: 220 15% 18%;
-  --sidebar-primary: 17 80% 55%;
+  /* JobTread dark mode - exact colors */
+  --background: 216 20% 9%;
+  --foreground: 210 25% 97%;
+  --border: 215 15% 22%;
+  --card: 216 18% 15%;
+  --card-foreground: 210 25% 97%;
+  --card-border: 215 15% 22%;
+  
+  /* Dark sidebar */
+  --sidebar: 216 20% 9%;
+  --sidebar-foreground: 210 25% 97%;
+  --sidebar-border: 216 18% 14%;
+  --sidebar-primary: 17 74% 56%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 220 15% 20%;
-  --sidebar-accent-foreground: 0 0% 95%;
-  --sidebar-ring: 17 80% 55%;
+  --sidebar-accent: 216 18% 15%;
+  --sidebar-accent-foreground: 210 25% 97%;
+  --sidebar-ring: 17 74% 56%;
   
-  --popover: 220 15% 15%;
-  --popover-foreground: 0 0% 95%;
-  --popover-border: 220 15% 22%;
+  --popover: 216 18% 15%;
+  --popover-foreground: 210 25% 97%;
+  --popover-border: 215 15% 22%;
   
-  --primary: 17 80% 55%;
+  /* Orange primary */
+  --primary: 17 74% 56%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 220 15% 18%;
-  --secondary-foreground: 0 0% 95%;
-  --muted: 220 12% 20%;
-  --muted-foreground: 220 10% 60%;
+  --secondary: 216 18% 18%;
+  --secondary-foreground: 210 25% 97%;
+  --muted: 216 15% 20%;
+  --muted-foreground: 215 15% 65%;
   
-  --accent: 187 70% 50%;
+  /* Teal accent */
+  --accent: 178 60% 41%;
   --accent-foreground: 0 0% 100%;
-  --destructive: 0 84% 50%;
-  --destructive-foreground: 0 0% 98%;
-  --input: 220 15% 25%;
-  --ring: 17 80% 55%;
+  --destructive: 0 71% 61%;
+  --destructive-foreground: 0 0% 100%;
+  --input: 215 15% 25%;
+  --ring: 17 74% 56%;
   
-  --chart-1: 187 70% 50%;
-  --chart-2: 47 80% 65%;
-  --chart-3: 0 60% 70%;
-  --chart-4: 17 80% 60%;
-  --chart-5: 140 50% 55%;
+  /* Status colors */
+  --success: 147 43% 52%;
+  --success-foreground: 0 0% 100%;
+  --warning: 37 79% 57%;
+  --warning-foreground: 0 0% 100%;
   
-  --shadow-2xs: 0px 1px 2px 0px hsl(0 0% 0% / 0.20);
-  --shadow-xs: 0px 1px 3px 0px hsl(0 0% 0% / 0.25);
-  --shadow-sm: 0px 2px 4px 0px hsl(0 0% 0% / 0.25);
-  --shadow: 0px 2px 6px 0px hsl(0 0% 0% / 0.30);
-  --shadow-md: 0px 4px 8px -1px hsl(0 0% 0% / 0.30);
-  --shadow-lg: 0px 8px 16px -2px hsl(0 0% 0% / 0.35);
-  --shadow-xl: 0px 16px 24px -4px hsl(0 0% 0% / 0.40);
-  --shadow-2xl: 0px 24px 48px -8px hsl(0 0% 0% / 0.50);
+  /* Chart colors */
+  --chart-1: 178 60% 45%;
+  --chart-2: 17 74% 60%;
+  --chart-3: 147 43% 55%;
+  --chart-4: 37 79% 60%;
+  --chart-5: 0 71% 65%;
+  
+  --shadow-2xs: 0px 1px 2px 0px hsl(0 0% 0% / 0.15);
+  --shadow-xs: 0px 1px 3px 0px hsl(0 0% 0% / 0.20);
+  --shadow-sm: 0px 2px 4px 0px hsl(0 0% 0% / 0.20);
+  --shadow: 0px 2px 6px 0px hsl(0 0% 0% / 0.25);
+  --shadow-md: 0px 4px 8px -1px hsl(0 0% 0% / 0.25);
+  --shadow-lg: 0px 8px 16px -2px hsl(0 0% 0% / 0.30);
+  --shadow-xl: 0px 16px 24px -4px hsl(0 0% 0% / 0.35);
+  --shadow-2xl: 0px 24px 48px -8px hsl(0 0% 0% / 0.40);
 
   --sidebar-primary-border: hsl(var(--sidebar-primary));
   --sidebar-primary-border: hsl(from hsl(var(--sidebar-primary)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
@@ -167,14 +186,57 @@
   }
 }
 
-/* JobTread section header style */
-.section-header {
-  @apply text-sm font-semibold uppercase tracking-wide text-primary;
+/* JobTread section header style - uppercase orange */
+.jt-section-header {
+  @apply text-xs font-semibold uppercase tracking-wider text-primary;
 }
 
-/* JobTread sidebar active indicator */
-.sidebar-active-indicator {
-  @apply absolute left-0 top-0 bottom-0 w-1 bg-primary rounded-r;
+/* JobTread breadcrumb style */
+.jt-breadcrumb {
+  @apply text-xs font-medium uppercase tracking-wider text-primary;
+}
+
+.jt-breadcrumb-link {
+  @apply text-primary hover:text-primary/80 transition-colors;
+}
+
+/* JobTread page title */
+.jt-page-title {
+  @apply text-xl font-semibold text-foreground;
+}
+
+/* JobTread widget/card header */
+.jt-widget-header {
+  @apply text-xs font-semibold uppercase tracking-wider text-primary flex items-center justify-between gap-2 pb-3;
+}
+
+/* JobTread table header style */
+.jt-table-header {
+  @apply text-xs font-medium uppercase tracking-wider text-muted-foreground bg-muted/50;
+}
+
+/* JobTread data row */
+.jt-data-row {
+  @apply border-b border-border/50 hover:bg-muted/30 transition-colors;
+}
+
+/* JobTread stat card */
+.jt-stat-value {
+  @apply text-2xl font-bold;
+}
+
+.jt-stat-label {
+  @apply text-xs text-muted-foreground;
+}
+
+/* JobTread link style */
+.jt-link {
+  @apply text-primary hover:text-primary/80 transition-colors text-sm font-medium;
+}
+
+/* JobTread view all link */
+.jt-view-all {
+  @apply text-xs font-medium text-primary hover:text-primary/80 transition-colors flex items-center gap-1;
 }
 
 @layer utilities {
