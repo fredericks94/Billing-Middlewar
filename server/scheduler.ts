@@ -134,10 +134,10 @@ async function performJobtreadSync() {
       return { success: false, error: connectionResult.error };
     }
 
-    // Sync jobs (max page size is 100)
-    const jobs = await jobtreadService.searchJobs(undefined, 100);
+    // Sync ALL jobs with pagination (no longer limited to 100)
+    const jobs = await jobtreadService.getAllJobs();
     
-    // Sync vendors (max page size is 100)
+    // Sync vendors (max page size is 100 - usually sufficient)
     const vendors = await jobtreadService.searchVendors(undefined, 100);
 
     // Cache in storage (jobs are already filtered by searchJobs to exclude no-value and inactive statuses)
