@@ -38,7 +38,18 @@ Preferred communication style: Simple, everyday language.
 - **Database**: PostgreSQL with Drizzle ORM
 - **Schema Location**: `shared/schema.ts` contains all table definitions
 - **Migrations**: Drizzle Kit with `db:push` command
-- **Current Storage**: In-memory storage implementation exists as fallback (`server/storage.ts`)
+- **Storage Class**: DatabaseStorage in `server/storage.ts` (fully database-backed, data persists across restarts)
+
+### Automatic Sync Scheduler
+- **Email Sync**: Every 30 minutes, fetches last 14 days of unread emails from Outlook
+- **JobTread Sync**: Every 24 hours, syncs jobs and vendors from JobTread (max 100 each)
+- **Auto-start**: Schedulers start automatically when server launches
+- **Scheduler endpoints**:
+  - `GET /api/scheduler/status`: Check scheduler status
+  - `POST /api/scheduler/start`: Start all schedulers
+  - `POST /api/scheduler/stop`: Stop all schedulers
+  - `POST /api/scheduler/sync-emails`: Manually trigger email sync
+  - `POST /api/scheduler/sync-jobtread`: Manually trigger JobTread sync
 
 ### AI Integration
 - **Provider**: OpenAI via Replit AI Integrations

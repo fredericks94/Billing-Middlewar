@@ -69,12 +69,23 @@ export class JobTreadService {
     });
 
     if (!response.ok) {
+      // Get response body for debugging
+      let errorBody = '';
+      try {
+        errorBody = await response.text();
+      } catch {}
+      console.error('[JobTread] API error details:', {
+        status: response.status,
+        statusText: response.statusText,
+        body: errorBody.substring(0, 500),
+      });
       throw new Error(`JobTread API error: ${response.status} ${response.statusText}`);
     }
 
     const result = await response.json();
     
     if (result.errors && result.errors.length > 0) {
+      console.error('[JobTread] Query errors:', result.errors);
       throw new Error(`JobTread query error: ${result.errors.map((e: { message: string }) => e.message).join(", ")}`);
     }
 

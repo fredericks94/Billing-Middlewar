@@ -113,11 +113,11 @@ async function performJobtreadSync() {
       return { success: false, error: connectionResult.error };
     }
 
-    // Sync jobs (get up to 200)
-    const jobs = await jobtreadService.searchJobs(undefined, 200);
+    // Sync jobs (max page size is 100)
+    const jobs = await jobtreadService.searchJobs(undefined, 100);
     
-    // Sync vendors (get up to 200)
-    const vendors = await jobtreadService.searchVendors(undefined, 200);
+    // Sync vendors (max page size is 100)
+    const vendors = await jobtreadService.searchVendors(undefined, 100);
 
     // Cache in storage
     for (const job of jobs) {

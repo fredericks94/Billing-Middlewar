@@ -12,13 +12,16 @@ import {
   type InsertJobtreadJob,
   type JobtreadVendorCached,
   type InsertJobtreadVendor,
+  auditLogs,
+  processedEmails,
+  expenseCategories,
   jobtreadSettings,
   jobtreadJobs,
   jobtreadVendors
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, like, or, sql, count } from "drizzle-orm";
 
 export interface SyncStatusUpdate {
   jobtreadResponse?: unknown;
@@ -763,4 +766,317 @@ export class MemStorage implements IStorage {
   }
 }
 
-export const storage = new MemStorage();
+// Database-backed storage implementation for production use
+export class DatabaseStorage implements IStorage {
+  
+  // Audit Logs - database backed
+  async createAuditLog(log: InsertAuditLog): Promise<AuditLog> {
+    const [result] = await db.insert(auditLogs).values({
+      eventType: log.eventType,
+      payload: log.payload,
+    }).returning();
+    return result;
+  }
+
+  async getAuditLogs(limit = 100): Promise<AuditLog[]> {
+    return db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(limit);
+  }
+
+  // Processed Emails - database backed
+  async createProcessedEmail(email: InsertProcessedEmail): Promise<ProcessedEmail> {
+    const [result] = await db.insert(processedEmails).values(email).returning();
+    return result;
+  }
+
+  async getProcessedEmails(status?: string): Promise<ProcessedEmail[]> {
+    if (status) {
+      return db.select().from(processedEmails)
+        .where(eq(processedEmails.status, status))
+        .orderBy(desc(processedEmails.receivedAt));
+    }
+    return db.select().from(processedEmails).orderBy(desc(processedEmails.receivedAt));
+  }
+
+  async getProcessedEmailById(id: number): Promise<ProcessedEmail | undefined> {
+    const results = await db.select().from(processedEmails).where(eq(processedEmails.id, id)).limit(1);
+    return results[0];
+  }
+
+  async updateProcessedEmailStatus(id: number, status: string, isDraft: boolean): Promise<ProcessedEmail | undefined> {
+    const [result] = await db.update(processedEmails)
+      .set({ status, isDraft, updatedAt: new Date() })
+      .where(eq(processedEmails.id, id))
+      .returning();
+    return result;
+  }
+
+  async updateProcessedEmailSyncStatus(id: number, syncStatus: SyncStatusUpdate): Promise<ProcessedEmail | undefined> {
+    const [result] = await db.update(processedEmails)
+      .set({
+        ...(syncStatus.jobtreadResponse !== undefined && { jobtreadResponse: syncStatus.jobtreadResponse }),
+        ...(syncStatus.jobtreadSynced !== undefined && { jobtreadSynced: syncStatus.jobtreadSynced }),
+        ...(syncStatus.xeroResponse !== undefined && { xeroResponse: syncStatus.xeroResponse }),
+        ...(syncStatus.xeroSynced !== undefined && { xeroSynced: syncStatus.xeroSynced }),
+        updatedAt: new Date(),
+      })
+      .where(eq(processedEmails.id, id))
+      .returning();
+    return result;
+  }
+
+  async updateProcessedEmailData(id: number, data: InvoiceEditData): Promise<ProcessedEmail | undefined> {
+    const [result] = await db.update(processedEmails)
+      .set({
+        ...(data.vendorName !== undefined && { vendorName: data.vendorName }),
+        ...(data.jobId !== undefined && { jobId: data.jobId }),
+        ...(data.jobName !== undefined && { jobName: data.jobName }),
+        ...(data.invoiceNumber !== undefined && { invoiceNumber: data.invoiceNumber }),
+        ...(data.invoiceDate !== undefined && { invoiceDate: data.invoiceDate }),
+        ...(data.dueDate !== undefined && { dueDate: data.dueDate }),
+        ...(data.subtotal !== undefined && { subtotal: data.subtotal }),
+        ...(data.gst !== undefined && { gst: data.gst }),
+        ...(data.total !== undefined && { total: data.total }),
+        ...(data.lineItems !== undefined && { lineItems: data.lineItems }),
+        ...(data.jobtreadJobId !== undefined && { jobtreadJobId: data.jobtreadJobId }),
+        ...(data.jobtreadVendorId !== undefined && { jobtreadVendorId: data.jobtreadVendorId }),
+        updatedAt: new Date(),
+      })
+      .where(eq(processedEmails.id, id))
+      .returning();
+    return result;
+  }
+
+  // Query helpers for chatbot
+  async queryInvoices(filters: { vendor?: string; jobName?: string; status?: string }): Promise<InvoiceQueryResult> {
+    let query = db.select().from(processedEmails);
+    
+    const conditions = [];
+    if (filters.vendor) {
+      conditions.push(like(processedEmails.vendorName, `%${filters.vendor}%`));
+    }
+    if (filters.jobName) {
+      conditions.push(like(processedEmails.jobName, `%${filters.jobName}%`));
+    }
+    if (filters.status) {
+      conditions.push(eq(processedEmails.status, filters.status));
+    }
+    
+    let invoices: ProcessedEmail[];
+    if (conditions.length > 0) {
+      invoices = await db.select().from(processedEmails)
+        .where(conditions.length === 1 ? conditions[0] : or(...conditions))
+        .orderBy(desc(processedEmails.receivedAt));
+    } else {
+      invoices = await db.select().from(processedEmails).orderBy(desc(processedEmails.receivedAt));
+    }
+    
+    const totalAmount = invoices.reduce((sum, inv) => sum + (inv.total || 0), 0);
+    return { invoices, totalAmount, count: invoices.length };
+  }
+
+  async getAllInvoicesForContext(): Promise<ProcessedEmail[]> {
+    return db.select().from(processedEmails).orderBy(desc(processedEmails.receivedAt)).limit(100);
+  }
+
+  // Stats
+  async getStats(): Promise<{
+    totalProcessed: number;
+    pendingReview: number;
+    autoApproved: number;
+    flagged: number;
+  }> {
+    const allEmails = await db.select().from(processedEmails);
+    return {
+      totalProcessed: allEmails.length,
+      pendingReview: allEmails.filter(e => e.status === "pending" || e.status === "draft").length,
+      autoApproved: allEmails.filter(e => e.status === "approved" && !e.isDraft).length,
+      flagged: allEmails.filter(e => e.riskFlags && e.riskFlags.length > 0).length,
+    };
+  }
+
+  // Expense Categories - database backed
+  async getExpenseCategories(): Promise<ExpenseCategory[]> {
+    const categories = await db.select().from(expenseCategories).orderBy(expenseCategories.name);
+    
+    // Seed default categories if none exist
+    if (categories.length === 0) {
+      await this.seedDefaultExpenseCategories();
+      return db.select().from(expenseCategories).orderBy(expenseCategories.name);
+    }
+    
+    return categories;
+  }
+
+  private async seedDefaultExpenseCategories(): Promise<void> {
+    const defaultCategories = [
+      { name: "Materials", xeroAccountCode: "300", description: "Building materials and supplies", isDefault: true },
+      { name: "Subcontractors", xeroAccountCode: "310", description: "Subcontractor labor costs", isDefault: false },
+      { name: "Labor", xeroAccountCode: "320", description: "Direct labor costs", isDefault: false },
+      { name: "Equipment Hire", xeroAccountCode: "330", description: "Equipment and machinery rental", isDefault: false },
+      { name: "Transport", xeroAccountCode: "340", description: "Delivery and freight costs", isDefault: false },
+    ];
+    
+    for (const cat of defaultCategories) {
+      await db.insert(expenseCategories).values(cat);
+    }
+  }
+
+  async getExpenseCategoryById(id: number): Promise<ExpenseCategory | undefined> {
+    const results = await db.select().from(expenseCategories).where(eq(expenseCategories.id, id)).limit(1);
+    return results[0];
+  }
+
+  async createExpenseCategory(category: InsertExpenseCategory): Promise<ExpenseCategory> {
+    const [result] = await db.insert(expenseCategories).values(category).returning();
+    return result;
+  }
+
+  async updateExpenseCategory(id: number, category: Partial<InsertExpenseCategory>): Promise<ExpenseCategory | undefined> {
+    const [result] = await db.update(expenseCategories)
+      .set({
+        ...(category.name !== undefined && { name: category.name }),
+        ...(category.xeroAccountCode !== undefined && { xeroAccountCode: category.xeroAccountCode }),
+        ...(category.description !== undefined && { description: category.description }),
+        ...(category.isDefault !== undefined && { isDefault: category.isDefault }),
+        updatedAt: new Date(),
+      })
+      .where(eq(expenseCategories.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteExpenseCategory(id: number): Promise<boolean> {
+    const result = await db.delete(expenseCategories).where(eq(expenseCategories.id, id));
+    return true;
+  }
+
+  // JobTread Settings - database backed
+  async getJobtreadSettings(): Promise<JobtreadSettings | undefined> {
+    const results = await db.select().from(jobtreadSettings).orderBy(desc(jobtreadSettings.updatedAt)).limit(1);
+    return results[0];
+  }
+
+  async saveJobtreadSettings(settings: InsertJobtreadSettings): Promise<JobtreadSettings> {
+    const existing = await this.getJobtreadSettings();
+    if (existing) {
+      const [result] = await db.update(jobtreadSettings)
+        .set({
+          organizationId: settings.organizationId ?? null,
+          organizationName: settings.organizationName ?? null,
+          isConnected: settings.isConnected ?? false,
+          lastSyncAt: settings.lastSyncAt ?? null,
+          updatedAt: new Date(),
+        })
+        .where(eq(jobtreadSettings.id, existing.id))
+        .returning();
+      return result;
+    }
+    const [result] = await db.insert(jobtreadSettings).values({
+      organizationId: settings.organizationId ?? null,
+      organizationName: settings.organizationName ?? null,
+      isConnected: settings.isConnected ?? false,
+      lastSyncAt: settings.lastSyncAt ?? null,
+    }).returning();
+    return result;
+  }
+
+  async updateJobtreadSettings(settings: Partial<InsertJobtreadSettings>): Promise<JobtreadSettings | undefined> {
+    const existing = await this.getJobtreadSettings();
+    if (!existing) return undefined;
+    
+    const [result] = await db.update(jobtreadSettings)
+      .set({
+        ...(settings.organizationId !== undefined && { organizationId: settings.organizationId }),
+        ...(settings.organizationName !== undefined && { organizationName: settings.organizationName }),
+        ...(settings.isConnected !== undefined && { isConnected: settings.isConnected }),
+        ...(settings.lastSyncAt !== undefined && { lastSyncAt: settings.lastSyncAt }),
+        updatedAt: new Date(),
+      })
+      .where(eq(jobtreadSettings.id, existing.id))
+      .returning();
+    return result;
+  }
+
+  async disconnectJobtread(): Promise<void> {
+    await db.delete(jobtreadSettings);
+    await db.delete(jobtreadJobs);
+    await db.delete(jobtreadVendors);
+  }
+
+  // Cached JobTread Jobs - database backed
+  async getCachedJobtreadJobs(): Promise<JobtreadJob[]> {
+    return db.select().from(jobtreadJobs).orderBy(jobtreadJobs.name);
+  }
+
+  async upsertJobtreadJob(job: InsertJobtreadJob): Promise<JobtreadJob> {
+    const existing = await db.select().from(jobtreadJobs).where(eq(jobtreadJobs.jobtreadId, job.jobtreadId)).limit(1);
+    
+    if (existing.length > 0) {
+      const [result] = await db.update(jobtreadJobs)
+        .set({
+          name: job.name,
+          number: job.number ?? existing[0].number,
+          status: job.status ?? existing[0].status,
+          customerName: job.customerName ?? existing[0].customerName,
+          address: job.address ?? existing[0].address,
+          lastFetchedAt: new Date(),
+        })
+        .where(eq(jobtreadJobs.jobtreadId, job.jobtreadId))
+        .returning();
+      return result;
+    }
+    
+    const [result] = await db.insert(jobtreadJobs).values({
+      jobtreadId: job.jobtreadId,
+      name: job.name,
+      number: job.number ?? null,
+      status: job.status ?? null,
+      customerName: job.customerName ?? null,
+      address: job.address ?? null,
+      lastFetchedAt: new Date(),
+    }).returning();
+    return result;
+  }
+
+  async clearCachedJobtreadJobs(): Promise<void> {
+    await db.delete(jobtreadJobs);
+  }
+
+  // Cached JobTread Vendors - database backed
+  async getCachedJobtreadVendors(): Promise<JobtreadVendorCached[]> {
+    return db.select().from(jobtreadVendors).orderBy(jobtreadVendors.name);
+  }
+
+  async upsertJobtreadVendor(vendor: InsertJobtreadVendor): Promise<JobtreadVendorCached> {
+    const existing = await db.select().from(jobtreadVendors).where(eq(jobtreadVendors.jobtreadId, vendor.jobtreadId)).limit(1);
+    
+    if (existing.length > 0) {
+      const [result] = await db.update(jobtreadVendors)
+        .set({
+          name: vendor.name,
+          email: vendor.email ?? existing[0].email,
+          phone: vendor.phone ?? existing[0].phone,
+          lastFetchedAt: new Date(),
+        })
+        .where(eq(jobtreadVendors.jobtreadId, vendor.jobtreadId))
+        .returning();
+      return result;
+    }
+    
+    const [result] = await db.insert(jobtreadVendors).values({
+      jobtreadId: vendor.jobtreadId,
+      name: vendor.name,
+      email: vendor.email ?? null,
+      phone: vendor.phone ?? null,
+      lastFetchedAt: new Date(),
+    }).returning();
+    return result;
+  }
+
+  async clearCachedJobtreadVendors(): Promise<void> {
+    await db.delete(jobtreadVendors);
+  }
+}
+
+// Use DatabaseStorage for production persistence
+export const storage = new DatabaseStorage();
