@@ -4,9 +4,11 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ConfidenceBadge } from "./confidence-badge";
 import { RiskFlags } from "./risk-flags";
-import { Check, X, Eye, Building2, Briefcase, FileText, Calendar, DollarSign, Pencil, MessageSquareWarning, Copy } from "lucide-react";
-import type { ProcessedEmail } from "@shared/schema";
+import { FieldWithConfidence } from "./field-confidence-indicator";
+import { Check, X, Eye, Building2, Briefcase, FileText, Calendar, DollarSign, Pencil, MessageSquareWarning, Copy, Clock, AlertTriangle, History } from "lucide-react";
+import type { ProcessedEmail, ApprovalAction } from "@shared/schema";
 import { cn } from "@/lib/utils";
+import { useQuery } from "@tanstack/react-query";
 
 interface InvoiceReviewCardProps {
   email: ProcessedEmail;
@@ -19,6 +21,11 @@ interface InvoiceReviewCardProps {
 }
 
 export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, onFeedback, isLoading }: InvoiceReviewCardProps) {
+  const { data: approvalHistory } = useQuery<ApprovalAction[]>({
+    queryKey: ["/api/emails", email.id, "approval-history"],
+    enabled: email.status === "approved" || email.status === "rejected" || email.status === "escalated",
+  });
+  
   const formatCurrency = (amount: number | null, currency: string = "AUD") => {
     if (amount === null) return "N/A";
     return new Intl.NumberFormat("en-AU", {
@@ -40,6 +47,8 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
     }
   };
 
+  const fieldConfidences = email.fieldConfidences as Record<string, number> | null | undefined;
+
   return (
     <Card 
       className="hover-elevate transition-shadow duration-200"
@@ -50,9 +59,13 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-1 flex-wrap">
               <Building2 className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-              <h3 className="font-semibold text-base truncate" data-testid="text-vendor-name">
-                {email.vendorName || "Unknown Vendor"}
-              </h3>
+              <FieldWithConfidence
+                value={email.vendorName || "Unknown Vendor"}
+                confidence={fieldConfidences?.vendor ?? email.vendorConfidence}
+                fieldName="Vendor"
+                className="font-semibold text-base truncate"
+                testId="text-vendor-name"
+              />
               {email.status === "approved" && (
                 <Badge className="bg-green-500/10 text-green-700 dark:text-green-400 text-xs">
                   Approved
@@ -66,6 +79,12 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
               {email.status === "draft" && (
                 <Badge className="bg-blue-500/10 text-blue-700 dark:text-blue-400 text-xs">
                   Draft
+                </Badge>
+              )}
+              {email.status === "escalated" && (
+                <Badge className="bg-orange-500/10 text-orange-700 dark:text-orange-400 text-xs">
+                  <AlertTriangle className="h-3 w-3 mr-1" />
+                  Escalated
                 </Badge>
               )}
               {email.duplicateGroupId && (
@@ -91,27 +110,39 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
               <FileText className="h-3 w-3" />
               Invoice #
             </div>
-            <p className="font-mono text-sm font-medium" data-testid="text-invoice-number">
-              {email.invoiceNumber || "N/A"}
-            </p>
+            <FieldWithConfidence
+              value={email.invoiceNumber}
+              confidence={fieldConfidences?.invoiceNumber}
+              fieldName="Invoice Number"
+              className="font-mono text-sm font-medium"
+              testId="text-invoice-number"
+            />
           </div>
           <div className="space-y-1">
             <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               <Calendar className="h-3 w-3" />
               Date
             </div>
-            <p className="font-mono text-sm" data-testid="text-invoice-date">
-              {formatDate(email.invoiceDate)}
-            </p>
+            <FieldWithConfidence
+              value={formatDate(email.invoiceDate)}
+              confidence={fieldConfidences?.invoiceDate}
+              fieldName="Invoice Date"
+              className="font-mono text-sm"
+              testId="text-invoice-date"
+            />
           </div>
           <div className="space-y-1">
             <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               <DollarSign className="h-3 w-3" />
               Total
             </div>
-            <p className="font-mono text-lg font-semibold" data-testid="text-invoice-total">
-              {formatCurrency(email.total, email.currency || "AUD")}
-            </p>
+            <FieldWithConfidence
+              value={formatCurrency(email.total, email.currency || "AUD")}
+              confidence={fieldConfidences?.total}
+              fieldName="Total Amount"
+              className="font-mono text-lg font-semibold"
+              testId="text-invoice-total"
+            />
           </div>
         </div>
 
@@ -191,6 +222,56 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
             </div>
           </>
         )}
+        
+        {approvalHistory && approvalHistory.length > 0 && (
+          <>
+            <Separator />
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                <History className="h-3 w-3" />
+                Approval History
+              </div>
+              <div className="space-y-2">
+                {approvalHistory.map((action, index) => (
+                  <div 
+                    key={action.id} 
+                    className="flex items-start gap-2 text-sm"
+                    data-testid={`approval-action-${index}`}
+                  >
+                    <div className={cn(
+                      "flex-shrink-0 mt-0.5 h-5 w-5 rounded-full flex items-center justify-center",
+                      action.action === "approved" && "bg-green-500/10 text-green-700 dark:text-green-400",
+                      action.action === "rejected" && "bg-red-500/10 text-red-700 dark:text-red-400",
+                      action.action === "escalated" && "bg-orange-500/10 text-orange-700 dark:text-orange-400"
+                    )}>
+                      {action.action === "approved" && <Check className="h-3 w-3" />}
+                      {action.action === "rejected" && <X className="h-3 w-3" />}
+                      {action.action === "escalated" && <AlertTriangle className="h-3 w-3" />}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm">
+                        <span className="font-medium capitalize">{action.action}</span>
+                        {action.userId && action.userId !== "system" && (
+                          <span className="text-muted-foreground"> by {action.userId}</span>
+                        )}
+                      </p>
+                      {action.notes && (
+                        <p className="text-xs text-muted-foreground truncate">{action.notes}</p>
+                      )}
+                      <p className="text-xs text-muted-foreground">
+                        <Clock className="h-3 w-3 inline mr-1" />
+                        {new Date(action.createdAt).toLocaleString("en-AU", {
+                          dateStyle: "short",
+                          timeStyle: "short"
+                        })}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
       </CardContent>
 
       <CardFooter className="flex flex-col gap-2 pt-4">
@@ -206,7 +287,7 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
             <Eye className="h-4 w-4 mr-1.5" />
             View
           </Button>
-          {(email.status === "pending" || email.status === "draft") && (
+          {(email.status === "pending" || email.status === "draft" || email.status === "escalated") && (
             <>
               <Button
                 variant="outline"

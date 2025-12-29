@@ -2,12 +2,13 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, type AIResult, type ProcessedEmail } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, type AIResult, type ProcessedEmail } from "@shared/schema";
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
 import { JobTreadService } from "./jobtread";
 import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
+import { setupAuth, registerAuthRoutes } from "./replit_integrations/auth";
 import { saveEmailAttachment, getAttachmentDownloadUrl } from "./attachmentStorage";
 import * as scheduler from "./scheduler";
 import { execSync } from "child_process";
@@ -15,6 +16,50 @@ import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
 import { detectDuplicates, markEmailAsDuplicate } from "./duplicateDetection";
+import multer from "multer";
+import { approvalService } from "./approvalService";
+import { notificationService } from "./notificationService";
+import { insertNotificationSettingsSchema } from "@shared/schema";
+
+async function applyVendorAlias(aiResult: AIResult): Promise<{
+  updatedResult: AIResult;
+  aliasApplied: boolean;
+  aliasId?: number;
+  originalVendorName?: string;
+}> {
+  if (!aiResult.vendor?.name) {
+    return { updatedResult: aiResult, aliasApplied: false };
+  }
+
+  const matchingAlias = await storage.findVendorByAlias(aiResult.vendor.name);
+  
+  if (!matchingAlias) {
+    return { updatedResult: aiResult, aliasApplied: false };
+  }
+
+  const originalVendorName = aiResult.vendor.name;
+  const updatedResult = { ...aiResult };
+  
+  // Update vendor name to canonical name
+  updatedResult.vendor = {
+    ...updatedResult.vendor,
+    name: matchingAlias.canonicalName,
+  };
+
+  // If the alias has a jobtreadVendorId, use it
+  if (matchingAlias.jobtreadVendorId) {
+    updatedResult.vendor.id = matchingAlias.jobtreadVendorId;
+  }
+
+  console.log(`Applied vendor alias #${matchingAlias.id}: "${originalVendorName}" -> "${matchingAlias.canonicalName}"`);
+  
+  return { 
+    updatedResult, 
+    aliasApplied: true,
+    aliasId: matchingAlias.id,
+    originalVendorName,
+  };
+}
 
 async function applyVendorRule(aiResult: AIResult): Promise<{ 
   updatedResult: AIResult; 
@@ -213,8 +258,24 @@ Return JSON with this exact structure:
   ],
   "riskFlags": string[],
   "overallConfidence": number (0-1),
-  "summary": string
-}`;
+  "summary": string,
+  "fieldConfidences": {
+    "invoiceNumber": number (0-1, how confident you are about invoice number extraction),
+    "invoiceDate": number (0-1, how confident you are about invoice date extraction),
+    "dueDate": number (0-1, how confident you are about due date extraction),
+    "subtotal": number (0-1, how confident you are about subtotal extraction),
+    "gst": number (0-1, how confident you are about GST extraction),
+    "total": number (0-1, how confident you are about total extraction),
+    "vendor": number (0-1, how confident you are about vendor name extraction)
+  }
+}
+
+FIELD CONFIDENCE SCORING:
+- 1.0: Field clearly visible, unambiguous, easy to read
+- 0.8-0.99: Field found but minor uncertainty (e.g., slightly blurry, uncommon format)
+- 0.5-0.79: Field may be present but uncertain (e.g., multiple possible values, partially visible)
+- 0.1-0.49: Low confidence - field is guessed or inferred from context
+- 0.0: Field not found or completely unreadable`;
 
 async function getAvailableJobsForMatching(): Promise<string> {
   try {
@@ -400,13 +461,235 @@ function applyBusinessRules(ai: AIResult): string[] {
   return Array.from(new Set(flags));
 }
 
+// Configure multer for file uploads
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 20 * 1024 * 1024, // 20MB limit
+  },
+  fileFilter: (_req, file, cb) => {
+    if (file.mimetype === 'application/pdf') {
+      cb(null, true);
+    } else {
+      cb(new Error('Only PDF files are allowed'));
+    }
+  },
+});
+
+// Seed default roles if they don't exist
+async function seedDefaultRoles(): Promise<void> {
+  const defaultRoles = [
+    {
+      name: "admin",
+      description: "Full access to everything",
+      permissions: ["*"],
+    },
+    {
+      name: "manager",
+      description: "Can approve any amount, manage settings",
+      permissions: ["approve:*", "settings:manage", "reports:view", "invoices:view", "users:view"],
+    },
+    {
+      name: "reviewer",
+      description: "Can view and approve up to their limit",
+      permissions: ["approve:limited", "invoices:view", "reports:view"],
+    },
+    {
+      name: "viewer",
+      description: "Read-only access",
+      permissions: ["invoices:view", "reports:view"],
+    },
+  ];
+
+  for (const role of defaultRoles) {
+    const existing = await storage.getRoleByName(role.name);
+    if (!existing) {
+      await storage.createRole(role);
+      console.log(`[Roles] Created default role: ${role.name}`);
+    }
+  }
+}
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
   
+  // Setup authentication (MUST be before other routes)
+  await setupAuth(app);
+  registerAuthRoutes(app);
+  
+  // Seed default roles on startup
+  await seedDefaultRoles();
+  console.log("[Roles] Default roles seeded successfully");
+  
+  // Seed default notification settings if none exist
+  const existingNotificationSettings = await storage.getNotificationSettings();
+  if (!existingNotificationSettings) {
+    await storage.createOrUpdateNotificationSettings({
+      invoicePendingEnabled: true,
+      syncFailedEnabled: true,
+      duplicateDetectedEnabled: true,
+      approvalRequiredEnabled: true,
+      dailyDigestEnabled: false,
+    });
+    console.log("[Notifications] Default notification settings seeded successfully");
+  }
+  
   // Register object storage routes for file uploads
   registerObjectStorageRoutes(app);
+  
+  // Manual invoice upload endpoint
+  app.post("/api/invoices/upload", upload.single('file'), async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: "No file uploaded" });
+      }
+
+      const file = req.file;
+      const base64Content = file.buffer.toString('base64');
+
+      await storage.createAuditLog({
+        eventType: "manual_upload_started",
+        payload: { fileName: file.originalname, size: file.size },
+      });
+
+      // Save to object storage
+      let attachmentPath: string | null = null;
+      let attachmentName: string | null = null;
+      let attachmentContentType: string | null = null;
+
+      try {
+        const result = await saveEmailAttachment({
+          name: file.originalname,
+          contentType: file.mimetype || 'application/pdf',
+          contentBytes: base64Content,
+        });
+        attachmentPath = result.objectPath;
+        attachmentName = result.fileName;
+        attachmentContentType = result.contentType;
+      } catch (attachmentError) {
+        console.error("Error saving manual upload attachment:", attachmentError);
+      }
+
+      // Extract text from PDF
+      let pdfTextContent = '';
+      try {
+        pdfTextContent = await extractPdfText(base64Content);
+      } catch (error) {
+        console.error("Error extracting PDF text:", error);
+      }
+
+      // Convert PDF to image for vision analysis
+      let imageBase64: string | undefined;
+      let imageMimeType: string | undefined;
+      const pdfImage = await convertPdfToImage(base64Content);
+      if (pdfImage) {
+        imageBase64 = pdfImage.base64;
+        imageMimeType = pdfImage.mimeType;
+      }
+
+      // Build attachment text for AI
+      const attachmentText = [
+        `[Manual Upload: ${file.originalname} (${file.mimetype}, ${Math.round(file.size / 1024)}KB)]`,
+        pdfImage ? '[PDF converted to image for AI vision analysis]' : '',
+        pdfTextContent ? `[PDF text extracted - ${pdfTextContent.length} characters]` : '',
+        pdfTextContent ? '--- BEGIN PDF TEXT ---' : '',
+        pdfTextContent ? pdfTextContent.slice(0, 5000) : '',
+        pdfTextContent ? '--- END PDF TEXT ---' : '',
+      ].filter(Boolean).join('\n\n');
+
+      // Create payload for AI extraction
+      const payload = {
+        from: 'manual-upload@dpsplastering.com.au',
+        subject: `Manual Upload: ${file.originalname}`,
+        date: new Date().toISOString(),
+        body: 'This invoice was manually uploaded.',
+        attachments: attachmentText,
+        imageBase64,
+        imageMimeType,
+      };
+
+      // Run AI extraction
+      let aiResult = await runAIExtraction(payload);
+
+      // Apply vendor aliases first (normalize vendor names)
+      const vendorAliasResult = await applyVendorAlias(aiResult);
+      aiResult = vendorAliasResult.updatedResult;
+
+      // Apply vendor rules
+      const vendorRuleResult = await applyVendorRule(aiResult);
+      aiResult = vendorRuleResult.updatedResult;
+
+      // Apply business rules
+      const flags = applyBusinessRules(aiResult);
+      const isDraft = flags.length > 0;
+
+      // Create processed email record
+      const processedEmail = await storage.createProcessedEmail({
+        fromEmail: 'manual-upload@dpsplastering.com.au',
+        subject: `Manual Upload: ${file.originalname}`,
+        receivedAt: new Date(),
+        body: 'This invoice was manually uploaded.',
+        attachmentsText: attachmentText,
+        documentType: aiResult.documentType,
+        vendorName: aiResult.vendor.name,
+        vendorEmail: aiResult.vendor.email,
+        vendorConfidence: aiResult.vendor.confidence,
+        jobId: aiResult.job.jobId,
+        jobName: aiResult.job.jobName,
+        jobMatchReason: aiResult.job.matchReason,
+        jobConfidence: aiResult.job.confidence,
+        invoiceNumber: aiResult.invoice.invoiceNumber,
+        invoiceDate: aiResult.invoice.invoiceDate,
+        dueDate: aiResult.invoice.dueDate,
+        subtotal: aiResult.invoice.subtotal,
+        gst: aiResult.invoice.gst,
+        total: aiResult.invoice.total,
+        currency: aiResult.invoice.currency,
+        lineItems: aiResult.lineItems,
+        riskFlags: flags.length > 0 ? flags : aiResult.riskFlags,
+        overallConfidence: aiResult.overallConfidence,
+        aiSummary: aiResult.summary,
+        status: isDraft ? "draft" : "pending",
+        isDraft,
+        jobtreadResponse: null,
+        attachmentPath,
+        attachmentName,
+        attachmentContentType,
+        fieldConfidences: aiResult.fieldConfidences || null,
+        isManualUpload: true,
+      });
+
+      await storage.createAuditLog({
+        eventType: "manual_upload_completed",
+        payload: { 
+          emailId: processedEmail.id,
+          fileName: file.originalname,
+          vendorName: aiResult.vendor.name,
+          total: aiResult.invoice.total,
+          confidence: aiResult.overallConfidence,
+        },
+      });
+
+      res.json({
+        success: true,
+        emailId: processedEmail.id,
+        vendorName: aiResult.vendor.name,
+        invoiceNumber: aiResult.invoice.invoiceNumber,
+        total: aiResult.invoice.total,
+        confidence: aiResult.overallConfidence,
+        flags,
+      });
+    } catch (error) {
+      console.error("Error processing manual upload:", error);
+      await storage.createAuditLog({
+        eventType: "manual_upload_failed",
+        payload: { error: String(error) },
+      });
+      res.status(500).json({ error: "Failed to process uploaded invoice" });
+    }
+  });
   
   // Get dashboard stats
   app.get("/api/stats", async (req, res) => {
@@ -416,6 +699,235 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error fetching stats:", error);
       res.status(500).json({ error: "Failed to fetch stats" });
+    }
+  });
+
+  // Spending Reports API
+  app.get("/api/reports/by-vendor", async (req, res) => {
+    try {
+      const startDate = req.query.startDate as string;
+      const endDate = req.query.endDate as string;
+      const status = req.query.status as string | undefined;
+      
+      if (!startDate || !endDate) {
+        return res.status(400).json({ error: "startDate and endDate are required" });
+      }
+      
+      const data = await storage.getSpendingByVendor(startDate, endDate, status);
+      const total = data.reduce((sum, item) => sum + item.total, 0);
+      const count = data.reduce((sum, item) => sum + item.count, 0);
+      
+      res.json({ data, total, count });
+    } catch (error) {
+      console.error("Error fetching spending by vendor:", error);
+      res.status(500).json({ error: "Failed to fetch spending report" });
+    }
+  });
+
+  app.get("/api/reports/by-job", async (req, res) => {
+    try {
+      const startDate = req.query.startDate as string;
+      const endDate = req.query.endDate as string;
+      const status = req.query.status as string | undefined;
+      
+      if (!startDate || !endDate) {
+        return res.status(400).json({ error: "startDate and endDate are required" });
+      }
+      
+      const data = await storage.getSpendingByJob(startDate, endDate, status);
+      const total = data.reduce((sum, item) => sum + item.total, 0);
+      const count = data.reduce((sum, item) => sum + item.count, 0);
+      
+      res.json({ data, total, count });
+    } catch (error) {
+      console.error("Error fetching spending by job:", error);
+      res.status(500).json({ error: "Failed to fetch spending report" });
+    }
+  });
+
+  app.get("/api/reports/by-month", async (req, res) => {
+    try {
+      const startDate = req.query.startDate as string;
+      const endDate = req.query.endDate as string;
+      const status = req.query.status as string | undefined;
+      
+      if (!startDate || !endDate) {
+        return res.status(400).json({ error: "startDate and endDate are required" });
+      }
+      
+      const data = await storage.getSpendingByMonth(startDate, endDate, status);
+      const total = data.reduce((sum, item) => sum + item.total, 0);
+      const count = data.reduce((sum, item) => sum + item.count, 0);
+      
+      res.json({ data, total, count });
+    } catch (error) {
+      console.error("Error fetching spending by month:", error);
+      res.status(500).json({ error: "Failed to fetch spending report" });
+    }
+  });
+
+  // Get invoices grouped by aging bucket
+  app.get("/api/invoices/aging", async (req, res) => {
+    try {
+      const status = req.query.status as string | undefined;
+      const result = await storage.getInvoicesByAging(status);
+      res.json(result);
+    } catch (error) {
+      console.error("Error fetching invoice aging:", error);
+      res.status(500).json({ error: "Failed to fetch invoice aging data" });
+    }
+  });
+
+  // Helper function to escape CSV values
+  function escapeCSVValue(value: string | number | null | undefined): string {
+    if (value === null || value === undefined) return '';
+    const str = String(value);
+    if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  }
+
+  // Helper function to format dates for CSV
+  function formatDateForCSV(dateStr: string | null | undefined): string {
+    if (!dateStr) return '';
+    try {
+      const date = new Date(dateStr);
+      if (isNaN(date.getTime())) return dateStr;
+      return date.toLocaleDateString('en-AU', { 
+        year: 'numeric', 
+        month: '2-digit', 
+        day: '2-digit' 
+      });
+    } catch {
+      return dateStr;
+    }
+  }
+
+  // Helper function to format amounts for CSV
+  function formatAmountForCSV(amount: number | null | undefined): string {
+    if (amount === null || amount === undefined) return '';
+    return amount.toFixed(2);
+  }
+
+  // Export invoices as CSV
+  app.get("/api/invoices/export", async (req, res) => {
+    try {
+      const format = req.query.format as string || 'csv';
+      const status = req.query.status as string | undefined;
+      
+      if (format !== 'csv') {
+        return res.status(400).json({ error: "Only CSV format is supported" });
+      }
+
+      let emails = await storage.getProcessedEmails();
+      
+      if (status && status !== "all") {
+        if (status === "pending") {
+          emails = emails.filter(e => e.status === "pending" || e.status === "draft");
+        } else {
+          emails = emails.filter(e => e.status === status);
+        }
+      }
+
+      const headers = [
+        'Invoice Number',
+        'Vendor',
+        'Amount (Subtotal)',
+        'GST',
+        'Total',
+        'Invoice Date',
+        'Due Date',
+        'Job',
+        'Status',
+        'Created At'
+      ];
+
+      const rows = emails.map(email => [
+        escapeCSVValue(email.invoiceNumber),
+        escapeCSVValue(email.vendorName),
+        formatAmountForCSV(email.subtotal),
+        formatAmountForCSV(email.gst),
+        formatAmountForCSV(email.total),
+        formatDateForCSV(email.invoiceDate),
+        formatDateForCSV(email.dueDate),
+        escapeCSVValue(email.jobName),
+        escapeCSVValue(email.status),
+        formatDateForCSV(email.createdAt?.toISOString())
+      ]);
+
+      const csvContent = [
+        headers.join(','),
+        ...rows.map(row => row.join(','))
+      ].join('\n');
+
+      const filename = `invoices-export-${new Date().toISOString().split('T')[0]}.csv`;
+      
+      res.setHeader('Content-Type', 'text/csv');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(csvContent);
+    } catch (error) {
+      console.error("Error exporting invoices:", error);
+      res.status(500).json({ error: "Failed to export invoices" });
+    }
+  });
+
+  // Export reports as CSV
+  app.get("/api/reports/export", async (req, res) => {
+    try {
+      const reportType = req.query.type as string;
+      const startDate = req.query.startDate as string;
+      const endDate = req.query.endDate as string;
+      const status = req.query.status as string | undefined;
+
+      if (!reportType || !startDate || !endDate) {
+        return res.status(400).json({ error: "type, startDate, and endDate are required" });
+      }
+
+      let headers: string[];
+      let rows: string[][];
+
+      if (reportType === 'vendor') {
+        const data = await storage.getSpendingByVendor(startDate, endDate, status);
+        headers = ['Vendor', 'Invoice Count', 'Total Amount'];
+        rows = data.map(item => [
+          escapeCSVValue(item.vendorName),
+          String(item.count),
+          formatAmountForCSV(item.total)
+        ]);
+      } else if (reportType === 'job') {
+        const data = await storage.getSpendingByJob(startDate, endDate, status);
+        headers = ['Job', 'Invoice Count', 'Total Amount'];
+        rows = data.map(item => [
+          escapeCSVValue(item.jobName),
+          String(item.count),
+          formatAmountForCSV(item.total)
+        ]);
+      } else if (reportType === 'month') {
+        const data = await storage.getSpendingByMonth(startDate, endDate, status);
+        headers = ['Month', 'Invoice Count', 'Total Amount'];
+        rows = data.map(item => [
+          escapeCSVValue(item.month),
+          String(item.count),
+          formatAmountForCSV(item.total)
+        ]);
+      } else {
+        return res.status(400).json({ error: "Invalid report type. Use: vendor, job, or month" });
+      }
+
+      const csvContent = [
+        headers.join(','),
+        ...rows.map(row => row.join(','))
+      ].join('\n');
+
+      const filename = `report-${reportType}-${new Date().toISOString().split('T')[0]}.csv`;
+      
+      res.setHeader('Content-Type', 'text/csv');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(csvContent);
+    } catch (error) {
+      console.error("Error exporting report:", error);
+      res.status(500).json({ error: "Failed to export report" });
     }
   });
 
@@ -461,10 +973,58 @@ export async function registerRoutes(
   app.post("/api/emails/:id/approve", async (req, res) => {
     try {
       const id = parseInt(req.params.id);
-      const email = await storage.updateProcessedEmailStatus(id, "approved", false);
+      const { notes } = req.body as { notes?: string };
+      
+      const emailBefore = await storage.getProcessedEmailById(id);
+      if (!emailBefore) {
+        return res.status(404).json({ error: "Email not found" });
+      }
+      
+      const amount = emailBefore.total || 0;
+      const userId = req.user?.id || "system";
+      
+      // Check if user can approve this amount
+      const approvalDecision = await approvalService.determineApprovalAction(userId, id);
+      
+      let finalStatus: string;
+      let approvalActionType: 'approved' | 'escalated';
+      
+      if (approvalDecision.allowedAction === 'approved') {
+        finalStatus = "approved";
+        approvalActionType = 'approved';
+      } else {
+        finalStatus = "escalated";
+        approvalActionType = 'escalated';
+      }
+      
+      // Record the approval action
+      await approvalService.recordApprovalAction(id, userId, approvalActionType, amount, notes);
+      
+      const email = await storage.updateProcessedEmailStatus(id, finalStatus, false);
       
       if (!email) {
         return res.status(404).json({ error: "Email not found" });
+      }
+      
+      // If escalated, don't sync to external systems
+      if (finalStatus === "escalated") {
+        await storage.createAuditLog({
+          eventType: "bill_escalated",
+          payload: { 
+            emailId: id, 
+            vendorName: email.vendorName, 
+            total: email.total,
+            reason: approvalDecision.reason,
+            userId,
+          },
+        });
+        
+        return res.json({
+          ...email,
+          escalated: true,
+          escalationReason: approvalDecision.reason,
+          message: `Bill escalated for higher-level approval. ${approvalDecision.reason}`
+        });
       }
 
       let jobtreadResult: { success: boolean; billId?: string; error?: string } = { success: false };
@@ -553,6 +1113,13 @@ export async function registerRoutes(
           eventType: "sync_jobtread",
           payload: { emailId: id, billId: jobtreadResult.billId },
         });
+      } else if (jobtreadResult.error) {
+        // Trigger sync failed notification for JobTread
+        try {
+          await notificationService.createSyncFailedNotification(id, `JobTread: ${jobtreadResult.error}`);
+        } catch (notifError) {
+          console.error("Failed to create JobTread sync failed notification:", notifError);
+        }
       }
 
       if (xeroResult.success) {
@@ -560,6 +1127,13 @@ export async function registerRoutes(
           eventType: "sync_xero",
           payload: { emailId: id, invoiceId: xeroResult.invoiceId },
         });
+      } else if (xeroResult.error) {
+        // Trigger sync failed notification for Xero
+        try {
+          await notificationService.createSyncFailedNotification(id, `Xero: ${xeroResult.error}`);
+        } catch (notifError) {
+          console.error("Failed to create Xero sync failed notification:", notifError);
+        }
       }
 
       // Return the updated email with sync results
@@ -619,6 +1193,17 @@ export async function registerRoutes(
   app.post("/api/emails/:id/reject", async (req, res) => {
     try {
       const id = parseInt(req.params.id);
+      const { reason, notes } = req.body as { reason?: string; notes?: string };
+      const userId = req.user?.id || "system";
+      
+      const emailBefore = await storage.getProcessedEmailById(id);
+      if (!emailBefore) {
+        return res.status(404).json({ error: "Email not found" });
+      }
+      
+      // Record the rejection action
+      await approvalService.recordApprovalAction(id, userId, 'rejected', emailBefore.total || 0, notes || reason);
+      
       const email = await storage.updateProcessedEmailStatus(id, "rejected", false);
       
       if (!email) {
@@ -627,13 +1212,126 @@ export async function registerRoutes(
 
       await storage.createAuditLog({
         eventType: "bill_rejected",
-        payload: { emailId: id, vendorName: email.vendorName, reason: req.body.reason },
+        payload: { emailId: id, vendorName: email.vendorName, reason, userId },
       });
 
       res.json(email);
     } catch (error) {
       console.error("Error rejecting email:", error);
       res.status(500).json({ error: "Failed to reject email" });
+    }
+  });
+  
+  // Get approval history for an email
+  app.get("/api/emails/:id/approval-history", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const history = await approvalService.getApprovalHistory(id);
+      res.json(history);
+    } catch (error) {
+      console.error("Error fetching approval history:", error);
+      res.status(500).json({ error: "Failed to fetch approval history" });
+    }
+  });
+  
+  // Check if approval is required for an amount
+  app.get("/api/approval/check", async (req, res) => {
+    try {
+      const amount = parseFloat(req.query.amount as string);
+      const userId = req.user?.id;
+      
+      if (isNaN(amount)) {
+        return res.status(400).json({ error: "Valid amount is required" });
+      }
+      
+      const result = await approvalService.checkApprovalRequired(amount, userId);
+      res.json(result);
+    } catch (error) {
+      console.error("Error checking approval:", error);
+      res.status(500).json({ error: "Failed to check approval requirement" });
+    }
+  });
+  
+  // Approval Rules CRUD
+  app.get("/api/approval-rules", async (_req, res) => {
+    try {
+      const rules = await storage.getApprovalRules();
+      const allRoles = await storage.getRoles();
+      
+      const rulesWithRoles = rules.map(rule => ({
+        ...rule,
+        requiredRole: rule.requiredRoleId 
+          ? allRoles.find(r => r.id === rule.requiredRoleId)
+          : null
+      }));
+      
+      res.json(rulesWithRoles);
+    } catch (error) {
+      console.error("Error fetching approval rules:", error);
+      res.status(500).json({ error: "Failed to fetch approval rules" });
+    }
+  });
+  
+  app.post("/api/approval-rules", async (req, res) => {
+    try {
+      const validationResult = insertApprovalRuleSchema.safeParse(req.body);
+      
+      if (!validationResult.success) {
+        return res.status(400).json({ 
+          error: "Invalid payload", 
+          details: validationResult.error.errors 
+        });
+      }
+      
+      const rule = await storage.createApprovalRule(validationResult.data);
+      
+      await storage.createAuditLog({
+        eventType: "approval_rule_created",
+        payload: { ruleId: rule.id, name: rule.name, minAmount: rule.minAmount, maxAmount: rule.maxAmount },
+      });
+      
+      res.json(rule);
+    } catch (error) {
+      console.error("Error creating approval rule:", error);
+      res.status(500).json({ error: "Failed to create approval rule" });
+    }
+  });
+  
+  app.patch("/api/approval-rules/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const rule = await storage.updateApprovalRule(id, req.body);
+      
+      if (!rule) {
+        return res.status(404).json({ error: "Approval rule not found" });
+      }
+      
+      await storage.createAuditLog({
+        eventType: "approval_rule_updated",
+        payload: { ruleId: id, changes: req.body },
+      });
+      
+      res.json(rule);
+    } catch (error) {
+      console.error("Error updating approval rule:", error);
+      res.status(500).json({ error: "Failed to update approval rule" });
+    }
+  });
+  
+  app.delete("/api/approval-rules/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      await storage.deleteApprovalRule(id);
+      
+      await storage.createAuditLog({
+        eventType: "approval_rule_deleted",
+        payload: { ruleId: id },
+      });
+      
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting approval rule:", error);
+      res.status(500).json({ error: "Failed to delete approval rule" });
     }
   });
 
@@ -724,6 +1422,10 @@ export async function registerRoutes(
         });
       }
 
+      // Apply vendor aliases first (normalize vendor names)
+      const vendorAliasResult = await applyVendorAlias(aiResult);
+      aiResult = vendorAliasResult.updatedResult;
+
       // Apply vendor rules to auto-populate job/cost code
       const vendorRuleResult = await applyVendorRule(aiResult);
       aiResult = vendorRuleResult.updatedResult;
@@ -761,6 +1463,7 @@ export async function registerRoutes(
         status: isDraft ? "draft" : "pending",
         isDraft,
         jobtreadResponse: null,
+        fieldConfidences: aiResult.fieldConfidences || null,
       });
 
       // Log the processing result
@@ -936,6 +1639,10 @@ export async function registerRoutes(
       // Run AI extraction with vision if image available
       let aiResult = await runAIExtraction(payload);
       
+      // Apply vendor aliases first (normalize vendor names)
+      const vendorAliasResult = await applyVendorAlias(aiResult);
+      aiResult = vendorAliasResult.updatedResult;
+      
       // Apply vendor rules to auto-populate job/cost code
       const vendorRuleResult = await applyVendorRule(aiResult);
       aiResult = vendorRuleResult.updatedResult;
@@ -1008,6 +1715,7 @@ export async function registerRoutes(
         attachmentPath,
         attachmentName,
         attachmentContentType,
+        fieldConfidences: aiResult.fieldConfidences || null,
       });
       
       // Run duplicate detection
@@ -1029,6 +1737,20 @@ export async function registerRoutes(
       if (duplicateResult.isDuplicate) {
         flags.push("potential_duplicate");
         await storage.updateProcessedEmailStatus(processedEmail.id, "draft", true);
+        
+        // Trigger duplicate detected notification
+        try {
+          await notificationService.createDuplicateDetectedNotification(processedEmail.id);
+        } catch (notifError) {
+          console.error("Failed to create duplicate detected notification:", notifError);
+        }
+      }
+      
+      // Trigger invoice pending notification for new invoices that need review
+      try {
+        await notificationService.createInvoicePendingNotification(processedEmail.id);
+      } catch (notifError) {
+        console.error("Failed to create invoice pending notification:", notifError);
       }
       
       // Mark email as read in Outlook
@@ -1153,6 +1875,10 @@ export async function registerRoutes(
           
           let aiResult = await runAIExtraction(payload);
           
+          // Apply vendor aliases first (normalize vendor names)
+          const vendorAliasResult = await applyVendorAlias(aiResult);
+          aiResult = vendorAliasResult.updatedResult;
+          
           // Apply vendor rules to auto-populate job/cost code
           const vendorRuleResult = await applyVendorRule(aiResult);
           aiResult = vendorRuleResult.updatedResult;
@@ -1217,6 +1943,7 @@ export async function registerRoutes(
             attachmentPath,
             attachmentName,
             attachmentContentType,
+            fieldConfidences: aiResult.fieldConfidences || null,
           });
           
           await outlook.markEmailAsRead(email.id);
@@ -1756,6 +2483,62 @@ ${lineItemsText}`;
     }
   });
 
+  // ==================== VENDOR ALIAS ROUTES ====================
+  
+  // Get all vendor aliases
+  app.get("/api/vendor-aliases", async (req, res) => {
+    try {
+      const aliases = await storage.getVendorAliases();
+      res.json(aliases);
+    } catch (error) {
+      console.error("Error fetching vendor aliases:", error);
+      res.status(500).json({ error: "Failed to fetch vendor aliases" });
+    }
+  });
+
+  // Create new vendor alias
+  app.post("/api/vendor-aliases", async (req, res) => {
+    try {
+      const validatedData = insertVendorAliasSchema.parse(req.body);
+      const alias = await storage.createVendorAlias(validatedData);
+      
+      await storage.createAuditLog({
+        eventType: "vendor_alias_created",
+        payload: { aliasId: alias.id, aliasName: alias.aliasName, canonicalName: alias.canonicalName },
+      });
+      
+      res.status(201).json(alias);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid vendor alias data", details: error.errors });
+      }
+      console.error("Error creating vendor alias:", error);
+      res.status(500).json({ error: "Failed to create vendor alias" });
+    }
+  });
+
+  // Delete vendor alias
+  app.delete("/api/vendor-aliases/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id) || id <= 0) {
+        return res.status(400).json({ error: "Invalid alias ID" });
+      }
+      
+      await storage.deleteVendorAlias(id);
+      
+      await storage.createAuditLog({
+        eventType: "vendor_alias_deleted",
+        payload: { aliasId: id },
+      });
+      
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting vendor alias:", error);
+      res.status(500).json({ error: "Failed to delete vendor alias" });
+    }
+  });
+
   // ==================== JOBTREAD INTEGRATION ROUTES ====================
 
   // Helper to check if JobTread is configured
@@ -2282,6 +3065,70 @@ ${lineItemsText}`;
   console.log("[Server] Starting automatic sync schedulers...");
   scheduler.startAllSchedulers();
 
+  // ============== ROLES & USER MANAGEMENT ROUTES ==============
+  
+  // Get all roles
+  app.get("/api/roles", async (_req, res) => {
+    try {
+      const rolesList = await storage.getRoles();
+      res.json(rolesList);
+    } catch (error) {
+      console.error("Error fetching roles:", error);
+      res.status(500).json({ error: "Failed to fetch roles" });
+    }
+  });
+  
+  // Get all user profiles with user and role info
+  app.get("/api/user-profiles", async (_req, res) => {
+    try {
+      const profiles = await storage.getAllUserProfiles();
+      res.json(profiles);
+    } catch (error) {
+      console.error("Error fetching user profiles:", error);
+      res.status(500).json({ error: "Failed to fetch user profiles" });
+    }
+  });
+  
+  // Get current user's profile
+  app.get("/api/user-profiles/me", async (req: any, res) => {
+    try {
+      if (!req.user?.claims?.sub) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      const profile = await storage.getUserProfile(req.user.claims.sub);
+      if (!profile) {
+        return res.status(404).json({ error: "Profile not found" });
+      }
+      res.json(profile);
+    } catch (error) {
+      console.error("Error fetching user profile:", error);
+      res.status(500).json({ error: "Failed to fetch user profile" });
+    }
+  });
+  
+  // Update a user profile (for admin use)
+  app.patch("/api/user-profiles/:userId", async (req, res) => {
+    try {
+      const { userId } = req.params;
+      const updates = req.body;
+      
+      const profile = await storage.updateUserProfile(userId, updates);
+      if (!profile) {
+        return res.status(404).json({ error: "User profile not found" });
+      }
+      
+      await storage.createAuditLog({
+        eventType: "user_profile_updated",
+        payload: { userId, updates },
+      });
+      
+      res.json(profile);
+    } catch (error) {
+      console.error("Error updating user profile:", error);
+      res.status(500).json({ error: "Failed to update user profile" });
+    }
+  });
+
   // ============== EXTRACTION FEEDBACK ROUTES ==============
   
   // Submit feedback for AI extraction
@@ -2338,6 +3185,115 @@ ${lineItemsText}`;
     } catch (error) {
       console.error("Error fetching email feedback:", error);
       res.status(500).json({ error: "Failed to fetch email feedback" });
+    }
+  });
+
+  // ============== NOTIFICATION ROUTES ==============
+  
+  // Get notifications (with optional filters)
+  app.get("/api/notifications", async (req, res) => {
+    try {
+      const userId = req.query.userId as string | undefined;
+      const status = req.query.status as string | undefined;
+      const type = req.query.type as string | undefined;
+      
+      const notifications = await storage.getNotifications({ userId, status, type });
+      res.json(notifications);
+    } catch (error) {
+      console.error("Error fetching notifications:", error);
+      res.status(500).json({ error: "Failed to fetch notifications" });
+    }
+  });
+  
+  // Dismiss a notification
+  app.post("/api/notifications/:id/dismiss", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid notification ID" });
+      }
+      
+      await notificationService.markNotificationDismissed(id);
+      
+      await storage.createAuditLog({
+        eventType: "notification_dismissed",
+        payload: { notificationId: id },
+      });
+      
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error dismissing notification:", error);
+      res.status(500).json({ error: "Failed to dismiss notification" });
+    }
+  });
+  
+  // Get notification settings
+  app.get("/api/notification-settings", async (req, res) => {
+    try {
+      const userId = req.query.userId as string | undefined;
+      const settings = await storage.getNotificationSettings(userId);
+      
+      // Return default settings if none exist
+      if (!settings) {
+        return res.json({
+          id: null,
+          userId: null,
+          email: null,
+          invoicePendingEnabled: true,
+          syncFailedEnabled: true,
+          duplicateDetectedEnabled: true,
+          approvalRequiredEnabled: true,
+          dailyDigestEnabled: false,
+          slackWebhookUrl: null,
+          teamsWebhookUrl: null,
+        });
+      }
+      
+      res.json(settings);
+    } catch (error) {
+      console.error("Error fetching notification settings:", error);
+      res.status(500).json({ error: "Failed to fetch notification settings" });
+    }
+  });
+  
+  // Update notification settings
+  app.put("/api/notification-settings", async (req, res) => {
+    try {
+      const settingsData = insertNotificationSettingsSchema.parse(req.body);
+      const settings = await storage.createOrUpdateNotificationSettings(settingsData);
+      
+      await storage.createAuditLog({
+        eventType: "notification_settings_updated",
+        payload: { settingsId: settings.id },
+      });
+      
+      res.json(settings);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid settings data", details: error.errors });
+      }
+      console.error("Error updating notification settings:", error);
+      res.status(500).json({ error: "Failed to update notification settings" });
+    }
+  });
+  
+  // Test notification (useful for testing email/webhook configurations)
+  app.post("/api/notifications/test", async (req, res) => {
+    try {
+      const { type, channel } = req.body;
+      
+      const notification = await storage.createNotification({
+        type: type || "test",
+        channel: channel || "in_app",
+        message: "This is a test notification to verify your notification settings are working correctly.",
+        subject: "Test Notification",
+        status: "pending",
+      });
+      
+      res.json({ success: true, notification });
+    } catch (error) {
+      console.error("Error creating test notification:", error);
+      res.status(500).json({ error: "Failed to create test notification" });
     }
   });
 

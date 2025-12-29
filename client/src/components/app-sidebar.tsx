@@ -9,7 +9,13 @@ import {
   Shield,
   Receipt,
   FileText,
-  Users
+  Users,
+  Upload,
+  BarChart3,
+  CalendarClock,
+  Tags,
+  ShieldCheck,
+  Bell
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { SiXero } from "react-icons/si";
@@ -55,6 +61,21 @@ const financeNavItems: NavItem[] = [
     title: "Vendor Bills",
     url: "/review",
     icon: Receipt,
+  },
+  {
+    title: "Invoice Aging",
+    url: "/invoice-aging",
+    icon: CalendarClock,
+  },
+  {
+    title: "Upload Invoice",
+    url: "/upload-invoice",
+    icon: Upload,
+  },
+  {
+    title: "Reports",
+    url: "/reports",
+    icon: BarChart3,
   },
   {
     title: "Customer Invoices",
@@ -103,9 +124,29 @@ const toolsNavItems: NavItem[] = [
 
 const settingsNavItems: NavItem[] = [
   {
+    title: "User Management",
+    url: "/user-management",
+    icon: Users,
+  },
+  {
+    title: "Approval Settings",
+    url: "/approval-settings",
+    icon: ShieldCheck,
+  },
+  {
+    title: "Notifications",
+    url: "/notification-settings",
+    icon: Bell,
+  },
+  {
     title: "Vendor Rules",
     url: "/vendor-rules",
-    icon: Users,
+    icon: Shield,
+  },
+  {
+    title: "Vendor Aliases",
+    url: "/vendor-aliases",
+    icon: Tags,
   },
   {
     title: "Settings",

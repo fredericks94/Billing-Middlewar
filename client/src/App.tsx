@@ -19,6 +19,13 @@ import JobTreadPage from "@/pages/jobtread";
 import SafetyPage from "@/pages/safety";
 import CustomerInvoicesPage from "@/pages/customer-invoices";
 import VendorRulesPage from "@/pages/vendor-rules";
+import VendorAliasesPage from "@/pages/vendor-aliases";
+import UploadInvoicePage from "@/pages/upload-invoice";
+import ReportsPage from "@/pages/reports";
+import InvoiceAgingPage from "@/pages/invoice-aging";
+import UserManagementPage from "@/pages/user-management";
+import ApprovalSettingsPage from "@/pages/approval-settings";
+import NotificationSettingsPage from "@/pages/notification-settings";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -36,6 +43,13 @@ function Router() {
       <Route path="/audit" component={AuditLogPage} />
       <Route path="/settings" component={Settings} />
       <Route path="/vendor-rules" component={VendorRulesPage} />
+      <Route path="/vendor-aliases" component={VendorAliasesPage} />
+      <Route path="/upload-invoice" component={UploadInvoicePage} />
+      <Route path="/reports" component={ReportsPage} />
+      <Route path="/invoice-aging" component={InvoiceAgingPage} />
+      <Route path="/user-management" component={UserManagementPage} />
+      <Route path="/approval-settings" component={ApprovalSettingsPage} />
+      <Route path="/notification-settings" component={NotificationSettingsPage} />
       <Route component={NotFound} />
     </Switch>
   );

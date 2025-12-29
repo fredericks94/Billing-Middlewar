@@ -73,11 +73,7 @@ export default function VendorRulesPage() {
 
   const createMutation = useMutation({
     mutationFn: (data: VendorRuleFormValues) =>
-      apiRequest("/api/vendor-rules", {
-        method: "POST",
-        body: JSON.stringify(data),
-        headers: { "Content-Type": "application/json" },
-      }),
+      apiRequest("POST", "/api/vendor-rules", data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/vendor-rules"] });
       setIsAddDialogOpen(false);
@@ -90,11 +86,7 @@ export default function VendorRulesPage() {
 
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: number; data: Partial<VendorRuleFormValues> }) =>
-      apiRequest(`/api/vendor-rules/${id}`, {
-        method: "PATCH",
-        body: JSON.stringify(data),
-        headers: { "Content-Type": "application/json" },
-      }),
+      apiRequest("PATCH", `/api/vendor-rules/${id}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/vendor-rules"] });
       setEditingRule(null);
@@ -107,7 +99,7 @@ export default function VendorRulesPage() {
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) =>
-      apiRequest(`/api/vendor-rules/${id}`, { method: "DELETE" }),
+      apiRequest("DELETE", `/api/vendor-rules/${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/vendor-rules"] });
       toast({ title: "Vendor rule deleted" });
@@ -119,11 +111,7 @@ export default function VendorRulesPage() {
 
   const toggleActiveMutation = useMutation({
     mutationFn: ({ id, isActive }: { id: number; isActive: boolean }) =>
-      apiRequest(`/api/vendor-rules/${id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ isActive }),
-        headers: { "Content-Type": "application/json" },
-      }),
+      apiRequest("PATCH", `/api/vendor-rules/${id}`, { isActive }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/vendor-rules"] });
     },

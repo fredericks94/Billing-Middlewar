@@ -17,6 +17,21 @@ import {
   type DuplicateGroup,
   type VendorRule,
   type InsertVendorRule,
+  type VendorAlias,
+  type InsertVendorAlias,
+  type Role,
+  type InsertRole,
+  type UserProfile,
+  type InsertUserProfile,
+  type User,
+  type ApprovalRule,
+  type InsertApprovalRule,
+  type ApprovalAction,
+  type InsertApprovalAction,
+  type Notification,
+  type InsertNotification,
+  type NotificationSettings,
+  type InsertNotificationSettings,
   auditLogs,
   processedEmails,
   expenseCategories,
@@ -25,7 +40,15 @@ import {
   jobtreadVendors,
   extractionFeedback,
   duplicateGroups,
-  vendorRules
+  vendorRules,
+  vendorAliases,
+  roles,
+  userProfiles,
+  users,
+  approvalRules,
+  approvalActions,
+  notifications,
+  notificationSettings
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -44,6 +67,46 @@ export interface InvoiceQueryResult {
   invoices: ProcessedEmail[];
   totalAmount: number;
   count: number;
+}
+
+export interface SpendingByVendor {
+  vendorName: string;
+  total: number;
+  count: number;
+}
+
+export interface SpendingByJob {
+  jobName: string;
+  total: number;
+  count: number;
+}
+
+export interface SpendingByMonth {
+  month: string;
+  total: number;
+  count: number;
+}
+
+export interface InvoiceWithAging extends ProcessedEmail {
+  daysUntilDue: number | null;
+  agingBucket: 'overdue' | 'due_this_week' | 'due_this_month' | 'current';
+}
+
+export interface InvoiceAgingResult {
+  overdue: InvoiceWithAging[];
+  due_this_week: InvoiceWithAging[];
+  due_this_month: InvoiceWithAging[];
+  current: InvoiceWithAging[];
+  summary: {
+    overdueTotal: number;
+    overdueCount: number;
+    dueThisWeekTotal: number;
+    dueThisWeekCount: number;
+    dueThisMonthTotal: number;
+    dueThisMonthCount: number;
+    currentTotal: number;
+    currentCount: number;
+  };
 }
 
 export interface IStorage {
@@ -111,6 +174,51 @@ export interface IStorage {
   updateVendorRule(id: number, rule: Partial<InsertVendorRule>): Promise<VendorRule | undefined>;
   deleteVendorRule(id: number): Promise<void>;
   findMatchingVendorRule(vendorName: string): Promise<VendorRule | null>;
+  
+  // Vendor Aliases
+  createVendorAlias(alias: InsertVendorAlias): Promise<VendorAlias>;
+  getVendorAliases(): Promise<VendorAlias[]>;
+  deleteVendorAlias(id: number): Promise<void>;
+  findVendorByAlias(vendorName: string): Promise<VendorAlias | null>;
+  
+  // Spending Reports
+  getSpendingByVendor(startDate: string, endDate: string, status?: string): Promise<SpendingByVendor[]>;
+  getSpendingByJob(startDate: string, endDate: string, status?: string): Promise<SpendingByJob[]>;
+  getSpendingByMonth(startDate: string, endDate: string, status?: string): Promise<SpendingByMonth[]>;
+  
+  // Invoice Aging
+  getInvoicesByAging(status?: string): Promise<InvoiceAgingResult>;
+  
+  // Roles
+  createRole(role: InsertRole): Promise<Role>;
+  getRoles(): Promise<Role[]>;
+  getRoleByName(name: string): Promise<Role | undefined>;
+  
+  // User Profiles
+  getUserProfile(userId: string): Promise<UserProfile | undefined>;
+  createOrUpdateUserProfile(profile: InsertUserProfile): Promise<UserProfile>;
+  getAllUserProfiles(): Promise<Array<UserProfile & { user?: User; role?: Role }>>;
+  updateUserProfile(userId: string, updates: Partial<InsertUserProfile>): Promise<UserProfile | undefined>;
+  
+  // Approval Rules
+  createApprovalRule(rule: InsertApprovalRule): Promise<ApprovalRule>;
+  getApprovalRules(): Promise<ApprovalRule[]>;
+  getApprovalRuleById(id: number): Promise<ApprovalRule | undefined>;
+  updateApprovalRule(id: number, rule: Partial<InsertApprovalRule>): Promise<ApprovalRule | undefined>;
+  deleteApprovalRule(id: number): Promise<void>;
+  
+  // Approval Actions
+  createApprovalAction(action: InsertApprovalAction): Promise<ApprovalAction>;
+  getApprovalActions(emailId: number): Promise<ApprovalAction[]>;
+  
+  // Notifications
+  createNotification(notification: InsertNotification): Promise<Notification>;
+  getNotifications(filters?: { userId?: string; status?: string; type?: string }): Promise<Notification[]>;
+  updateNotificationStatus(id: number, status: string, errorMessage?: string): Promise<void>;
+  
+  // Notification Settings
+  getNotificationSettings(userId?: string): Promise<NotificationSettings | null>;
+  createOrUpdateNotificationSettings(settings: InsertNotificationSettings): Promise<NotificationSettings>;
 }
 
 export class MemStorage implements IStorage {
@@ -121,6 +229,7 @@ export class MemStorage implements IStorage {
   private cachedJobtreadJobs: Map<string, JobtreadJob>;
   private cachedJobtreadVendors: Map<string, JobtreadVendorCached>;
   private vendorRulesMap: Map<number, VendorRule>;
+  private vendorAliasesMap: Map<number, VendorAlias>;
   private auditLogIdCounter: number;
   private emailIdCounter: number;
   private expenseCategoryIdCounter: number;
@@ -128,6 +237,7 @@ export class MemStorage implements IStorage {
   private jobtreadJobIdCounter: number;
   private jobtreadVendorIdCounter: number;
   private vendorRuleIdCounter: number;
+  private vendorAliasIdCounter: number;
 
   constructor() {
     this.auditLogs = new Map();
@@ -137,6 +247,7 @@ export class MemStorage implements IStorage {
     this.cachedJobtreadJobs = new Map();
     this.cachedJobtreadVendors = new Map();
     this.vendorRulesMap = new Map();
+    this.vendorAliasesMap = new Map();
     this.auditLogIdCounter = 1;
     this.emailIdCounter = 1;
     this.expenseCategoryIdCounter = 1;
@@ -144,6 +255,7 @@ export class MemStorage implements IStorage {
     this.jobtreadJobIdCounter = 1;
     this.jobtreadVendorIdCounter = 1;
     this.vendorRuleIdCounter = 1;
+    this.vendorAliasIdCounter = 1;
     
     // Seed default expense categories only (no test data)
     this.seedExpenseCategories();
@@ -903,6 +1015,461 @@ export class MemStorage implements IStorage {
     }
     return null;
   }
+  
+  // Vendor Aliases - MemStorage implementation
+  async createVendorAlias(alias: InsertVendorAlias): Promise<VendorAlias> {
+    const id = this.vendorAliasIdCounter++;
+    const vendorAlias: VendorAlias = {
+      id,
+      canonicalName: alias.canonicalName,
+      aliasName: alias.aliasName,
+      jobtreadVendorId: alias.jobtreadVendorId ?? null,
+      createdAt: new Date(),
+    };
+    this.vendorAliasesMap.set(id, vendorAlias);
+    return vendorAlias;
+  }
+  
+  async getVendorAliases(): Promise<VendorAlias[]> {
+    return Array.from(this.vendorAliasesMap.values())
+      .sort((a, b) => a.aliasName.localeCompare(b.aliasName));
+  }
+  
+  async deleteVendorAlias(id: number): Promise<void> {
+    this.vendorAliasesMap.delete(id);
+  }
+  
+  async findVendorByAlias(vendorName: string): Promise<VendorAlias | null> {
+    if (!vendorName) return null;
+    const lowerVendorName = vendorName.toLowerCase().trim();
+    
+    for (const alias of this.vendorAliasesMap.values()) {
+      const lowerAliasName = alias.aliasName.toLowerCase().trim();
+      // Fuzzy match: check if vendor name contains alias or alias contains vendor name
+      if (lowerVendorName.includes(lowerAliasName) || lowerAliasName.includes(lowerVendorName)) {
+        return alias;
+      }
+      // Also check for exact match
+      if (lowerVendorName === lowerAliasName) {
+        return alias;
+      }
+    }
+    return null;
+  }
+  
+  // Spending Reports - MemStorage implementation
+  async getSpendingByVendor(startDate: string, endDate: string, status?: string): Promise<SpendingByVendor[]> {
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    end.setHours(23, 59, 59, 999);
+    
+    const emails = Array.from(this.processedEmails.values()).filter(e => {
+      const invoiceDate = e.invoiceDate ? new Date(e.invoiceDate) : null;
+      if (!invoiceDate) return false;
+      if (invoiceDate < start || invoiceDate > end) return false;
+      if (status && status !== 'all' && e.status !== status) return false;
+      if (!status && e.status !== 'approved') return false;
+      return true;
+    });
+    
+    const byVendor = new Map<string, { total: number; count: number }>();
+    for (const email of emails) {
+      const vendorName = email.vendorName || 'Unknown Vendor';
+      const existing = byVendor.get(vendorName) || { total: 0, count: 0 };
+      existing.total += email.total || 0;
+      existing.count += 1;
+      byVendor.set(vendorName, existing);
+    }
+    
+    return Array.from(byVendor.entries())
+      .map(([vendorName, data]) => ({ vendorName, ...data }))
+      .sort((a, b) => b.total - a.total);
+  }
+  
+  async getSpendingByJob(startDate: string, endDate: string, status?: string): Promise<SpendingByJob[]> {
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    end.setHours(23, 59, 59, 999);
+    
+    const emails = Array.from(this.processedEmails.values()).filter(e => {
+      const invoiceDate = e.invoiceDate ? new Date(e.invoiceDate) : null;
+      if (!invoiceDate) return false;
+      if (invoiceDate < start || invoiceDate > end) return false;
+      if (status && status !== 'all' && e.status !== status) return false;
+      if (!status && e.status !== 'approved') return false;
+      return true;
+    });
+    
+    const byJob = new Map<string, { total: number; count: number }>();
+    for (const email of emails) {
+      const jobName = email.jobName || 'Unassigned';
+      const existing = byJob.get(jobName) || { total: 0, count: 0 };
+      existing.total += email.total || 0;
+      existing.count += 1;
+      byJob.set(jobName, existing);
+    }
+    
+    return Array.from(byJob.entries())
+      .map(([jobName, data]) => ({ jobName, ...data }))
+      .sort((a, b) => b.total - a.total);
+  }
+  
+  async getSpendingByMonth(startDate: string, endDate: string, status?: string): Promise<SpendingByMonth[]> {
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    end.setHours(23, 59, 59, 999);
+    
+    const emails = Array.from(this.processedEmails.values()).filter(e => {
+      const invoiceDate = e.invoiceDate ? new Date(e.invoiceDate) : null;
+      if (!invoiceDate) return false;
+      if (invoiceDate < start || invoiceDate > end) return false;
+      if (status && status !== 'all' && e.status !== status) return false;
+      if (!status && e.status !== 'approved') return false;
+      return true;
+    });
+    
+    const byMonth = new Map<string, { total: number; count: number }>();
+    for (const email of emails) {
+      const invoiceDate = new Date(email.invoiceDate!);
+      const monthKey = `${invoiceDate.getFullYear()}-${String(invoiceDate.getMonth() + 1).padStart(2, '0')}`;
+      const existing = byMonth.get(monthKey) || { total: 0, count: 0 };
+      existing.total += email.total || 0;
+      existing.count += 1;
+      byMonth.set(monthKey, existing);
+    }
+    
+    return Array.from(byMonth.entries())
+      .map(([month, data]) => ({ month, ...data }))
+      .sort((a, b) => a.month.localeCompare(b.month));
+  }
+  
+  async getInvoicesByAging(status?: string): Promise<InvoiceAgingResult> {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    let emails = Array.from(this.processedEmails.values());
+    
+    if (status && status !== 'all') {
+      emails = emails.filter(e => e.status === status);
+    }
+    
+    const result: InvoiceAgingResult = {
+      overdue: [],
+      due_this_week: [],
+      due_this_month: [],
+      current: [],
+      summary: {
+        overdueTotal: 0,
+        overdueCount: 0,
+        dueThisWeekTotal: 0,
+        dueThisWeekCount: 0,
+        dueThisMonthTotal: 0,
+        dueThisMonthCount: 0,
+        currentTotal: 0,
+        currentCount: 0,
+      },
+    };
+    
+    for (const email of emails) {
+      let daysUntilDue: number | null = null;
+      let bucket: 'overdue' | 'due_this_week' | 'due_this_month' | 'current' = 'current';
+      
+      if (email.dueDate) {
+        const dueDate = new Date(email.dueDate);
+        dueDate.setHours(0, 0, 0, 0);
+        daysUntilDue = Math.floor((dueDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+        
+        if (daysUntilDue < 0) {
+          bucket = 'overdue';
+        } else if (daysUntilDue <= 7) {
+          bucket = 'due_this_week';
+        } else if (daysUntilDue <= 30) {
+          bucket = 'due_this_month';
+        }
+      }
+      
+      const invoiceWithAging: InvoiceWithAging = {
+        ...email,
+        daysUntilDue,
+        agingBucket: bucket,
+      };
+      
+      result[bucket].push(invoiceWithAging);
+      const total = email.total || 0;
+      
+      switch (bucket) {
+        case 'overdue':
+          result.summary.overdueTotal += total;
+          result.summary.overdueCount++;
+          break;
+        case 'due_this_week':
+          result.summary.dueThisWeekTotal += total;
+          result.summary.dueThisWeekCount++;
+          break;
+        case 'due_this_month':
+          result.summary.dueThisMonthTotal += total;
+          result.summary.dueThisMonthCount++;
+          break;
+        case 'current':
+          result.summary.currentTotal += total;
+          result.summary.currentCount++;
+          break;
+      }
+    }
+    
+    result.overdue.sort((a, b) => (a.daysUntilDue ?? 0) - (b.daysUntilDue ?? 0));
+    result.due_this_week.sort((a, b) => (a.daysUntilDue ?? 0) - (b.daysUntilDue ?? 0));
+    result.due_this_month.sort((a, b) => (a.daysUntilDue ?? 0) - (b.daysUntilDue ?? 0));
+    
+    return result;
+  }
+  
+  // Roles - MemStorage (stub implementations)
+  private rolesMap: Map<number, Role> = new Map();
+  private roleIdCounter: number = 1;
+  private userProfilesMap: Map<string, UserProfile> = new Map();
+  private userProfileIdCounter: number = 1;
+  
+  async createRole(role: InsertRole): Promise<Role> {
+    const id = this.roleIdCounter++;
+    const newRole: Role = {
+      id,
+      name: role.name,
+      description: role.description ?? null,
+      permissions: role.permissions ?? null,
+      createdAt: new Date(),
+    };
+    this.rolesMap.set(id, newRole);
+    return newRole;
+  }
+  
+  async getRoles(): Promise<Role[]> {
+    return Array.from(this.rolesMap.values());
+  }
+  
+  async getRoleByName(name: string): Promise<Role | undefined> {
+    return Array.from(this.rolesMap.values()).find(r => r.name === name);
+  }
+  
+  async getUserProfile(userId: string): Promise<UserProfile | undefined> {
+    return this.userProfilesMap.get(userId);
+  }
+  
+  async createOrUpdateUserProfile(profile: InsertUserProfile): Promise<UserProfile> {
+    const existing = this.userProfilesMap.get(profile.userId);
+    if (existing) {
+      const updated: UserProfile = {
+        ...existing,
+        ...profile,
+        updatedAt: new Date(),
+      };
+      this.userProfilesMap.set(profile.userId, updated);
+      return updated;
+    }
+    const id = this.userProfileIdCounter++;
+    const newProfile: UserProfile = {
+      id,
+      userId: profile.userId,
+      displayName: profile.displayName ?? null,
+      email: profile.email ?? null,
+      roleId: profile.roleId ?? null,
+      approvalLimit: profile.approvalLimit ?? null,
+      isActive: profile.isActive ?? true,
+      lastLoginAt: profile.lastLoginAt ?? null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    this.userProfilesMap.set(profile.userId, newProfile);
+    return newProfile;
+  }
+  
+  async getAllUserProfiles(): Promise<Array<UserProfile & { user?: User; role?: Role }>> {
+    return Array.from(this.userProfilesMap.values()).map(profile => ({
+      ...profile,
+      role: profile.roleId ? this.rolesMap.get(profile.roleId) : undefined,
+    }));
+  }
+  
+  async updateUserProfile(userId: string, updates: Partial<InsertUserProfile>): Promise<UserProfile | undefined> {
+    const existing = this.userProfilesMap.get(userId);
+    if (!existing) return undefined;
+    const updated: UserProfile = {
+      ...existing,
+      ...(updates.displayName !== undefined && { displayName: updates.displayName }),
+      ...(updates.email !== undefined && { email: updates.email }),
+      ...(updates.roleId !== undefined && { roleId: updates.roleId }),
+      ...(updates.approvalLimit !== undefined && { approvalLimit: updates.approvalLimit }),
+      ...(updates.isActive !== undefined && { isActive: updates.isActive }),
+      ...(updates.lastLoginAt !== undefined && { lastLoginAt: updates.lastLoginAt }),
+      updatedAt: new Date(),
+    };
+    this.userProfilesMap.set(userId, updated);
+    return updated;
+  }
+  
+  // Approval Rules - MemStorage implementation
+  private approvalRulesMap: Map<number, ApprovalRule> = new Map();
+  private approvalRuleIdCounter: number = 1;
+  private approvalActionsMap: Map<number, ApprovalAction> = new Map();
+  private approvalActionIdCounter: number = 1;
+  
+  async createApprovalRule(rule: InsertApprovalRule): Promise<ApprovalRule> {
+    const id = this.approvalRuleIdCounter++;
+    const newRule: ApprovalRule = {
+      id,
+      name: rule.name,
+      minAmount: rule.minAmount,
+      maxAmount: rule.maxAmount ?? null,
+      requiredRoleId: rule.requiredRoleId ?? null,
+      isActive: rule.isActive ?? true,
+      createdAt: new Date(),
+    };
+    this.approvalRulesMap.set(id, newRule);
+    return newRule;
+  }
+  
+  async getApprovalRules(): Promise<ApprovalRule[]> {
+    return Array.from(this.approvalRulesMap.values())
+      .sort((a, b) => a.minAmount - b.minAmount);
+  }
+  
+  async getApprovalRuleById(id: number): Promise<ApprovalRule | undefined> {
+    return this.approvalRulesMap.get(id);
+  }
+  
+  async updateApprovalRule(id: number, rule: Partial<InsertApprovalRule>): Promise<ApprovalRule | undefined> {
+    const existing = this.approvalRulesMap.get(id);
+    if (!existing) return undefined;
+    const updated: ApprovalRule = {
+      ...existing,
+      ...(rule.name !== undefined && { name: rule.name }),
+      ...(rule.minAmount !== undefined && { minAmount: rule.minAmount }),
+      ...(rule.maxAmount !== undefined && { maxAmount: rule.maxAmount }),
+      ...(rule.requiredRoleId !== undefined && { requiredRoleId: rule.requiredRoleId }),
+      ...(rule.isActive !== undefined && { isActive: rule.isActive }),
+    };
+    this.approvalRulesMap.set(id, updated);
+    return updated;
+  }
+  
+  async deleteApprovalRule(id: number): Promise<void> {
+    this.approvalRulesMap.delete(id);
+  }
+  
+  async createApprovalAction(action: InsertApprovalAction): Promise<ApprovalAction> {
+    const id = this.approvalActionIdCounter++;
+    const newAction: ApprovalAction = {
+      id,
+      emailId: action.emailId,
+      userId: action.userId ?? null,
+      action: action.action,
+      notes: action.notes ?? null,
+      amount: action.amount ?? null,
+      createdAt: new Date(),
+    };
+    this.approvalActionsMap.set(id, newAction);
+    return newAction;
+  }
+  
+  async getApprovalActions(emailId: number): Promise<ApprovalAction[]> {
+    return Array.from(this.approvalActionsMap.values())
+      .filter(a => a.emailId === emailId)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+  
+  // Notifications - MemStorage implementation
+  private notificationsMap: Map<number, Notification> = new Map();
+  private notificationIdCounter: number = 1;
+  private notificationSettingsMap: Map<string, NotificationSettings> = new Map();
+  private notificationSettingsIdCounter: number = 1;
+  
+  async createNotification(notification: InsertNotification): Promise<Notification> {
+    const id = this.notificationIdCounter++;
+    const newNotification: Notification = {
+      id,
+      type: notification.type,
+      channel: notification.channel,
+      recipientEmail: notification.recipientEmail ?? null,
+      recipientUserId: notification.recipientUserId ?? null,
+      subject: notification.subject ?? null,
+      message: notification.message,
+      payload: notification.payload ?? null,
+      status: notification.status ?? "pending",
+      sentAt: notification.sentAt ?? null,
+      errorMessage: notification.errorMessage ?? null,
+      relatedEmailId: notification.relatedEmailId ?? null,
+      createdAt: new Date(),
+    };
+    this.notificationsMap.set(id, newNotification);
+    return newNotification;
+  }
+  
+  async getNotifications(filters?: { userId?: string; status?: string; type?: string }): Promise<Notification[]> {
+    let result = Array.from(this.notificationsMap.values());
+    if (filters?.userId) {
+      result = result.filter(n => n.recipientUserId === filters.userId);
+    }
+    if (filters?.status) {
+      result = result.filter(n => n.status === filters.status);
+    }
+    if (filters?.type) {
+      result = result.filter(n => n.type === filters.type);
+    }
+    return result.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+  
+  async updateNotificationStatus(id: number, status: string, errorMessage?: string): Promise<void> {
+    const notification = this.notificationsMap.get(id);
+    if (notification) {
+      notification.status = status;
+      if (status === "sent") {
+        notification.sentAt = new Date();
+      }
+      if (errorMessage) {
+        notification.errorMessage = errorMessage;
+      }
+      this.notificationsMap.set(id, notification);
+    }
+  }
+  
+  async getNotificationSettings(userId?: string): Promise<NotificationSettings | null> {
+    if (userId) {
+      return this.notificationSettingsMap.get(userId) ?? null;
+    }
+    const settings = Array.from(this.notificationSettingsMap.values());
+    return settings[0] ?? null;
+  }
+  
+  async createOrUpdateNotificationSettings(settings: InsertNotificationSettings): Promise<NotificationSettings> {
+    const key = settings.userId || "_default";
+    const existing = this.notificationSettingsMap.get(key);
+    if (existing) {
+      const updated: NotificationSettings = {
+        ...existing,
+        ...settings,
+        updatedAt: new Date(),
+      };
+      this.notificationSettingsMap.set(key, updated);
+      return updated;
+    }
+    const id = this.notificationSettingsIdCounter++;
+    const newSettings: NotificationSettings = {
+      id,
+      userId: settings.userId ?? null,
+      email: settings.email ?? null,
+      invoicePendingEnabled: settings.invoicePendingEnabled ?? true,
+      syncFailedEnabled: settings.syncFailedEnabled ?? true,
+      duplicateDetectedEnabled: settings.duplicateDetectedEnabled ?? true,
+      approvalRequiredEnabled: settings.approvalRequiredEnabled ?? true,
+      dailyDigestEnabled: settings.dailyDigestEnabled ?? false,
+      slackWebhookUrl: settings.slackWebhookUrl ?? null,
+      teamsWebhookUrl: settings.teamsWebhookUrl ?? null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    this.notificationSettingsMap.set(key, newSettings);
+    return newSettings;
+  }
 }
 
 // Database-backed storage implementation for production use
@@ -1338,6 +1905,446 @@ export class DatabaseStorage implements IStorage {
       }
     }
     return null;
+  }
+  
+  // Vendor Aliases - database backed
+  async createVendorAlias(alias: InsertVendorAlias): Promise<VendorAlias> {
+    const [result] = await db.insert(vendorAliases).values({
+      canonicalName: alias.canonicalName,
+      aliasName: alias.aliasName,
+      jobtreadVendorId: alias.jobtreadVendorId ?? null,
+    }).returning();
+    return result;
+  }
+  
+  async getVendorAliases(): Promise<VendorAlias[]> {
+    return db.select().from(vendorAliases).orderBy(vendorAliases.aliasName);
+  }
+  
+  async deleteVendorAlias(id: number): Promise<void> {
+    await db.delete(vendorAliases).where(eq(vendorAliases.id, id));
+  }
+  
+  async findVendorByAlias(vendorName: string): Promise<VendorAlias | null> {
+    if (!vendorName) return null;
+    
+    const aliases = await db.select().from(vendorAliases);
+    const lowerVendorName = vendorName.toLowerCase().trim();
+    
+    for (const alias of aliases) {
+      const lowerAliasName = alias.aliasName.toLowerCase().trim();
+      // Fuzzy match: check if vendor name contains alias or alias contains vendor name
+      if (lowerVendorName.includes(lowerAliasName) || lowerAliasName.includes(lowerVendorName)) {
+        return alias;
+      }
+      // Also check for exact match
+      if (lowerVendorName === lowerAliasName) {
+        return alias;
+      }
+    }
+    return null;
+  }
+  
+  // Spending Reports - database backed
+  async getSpendingByVendor(startDate: string, endDate: string, status?: string): Promise<SpendingByVendor[]> {
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    end.setHours(23, 59, 59, 999);
+    
+    let emails = await db.select().from(processedEmails);
+    
+    emails = emails.filter(e => {
+      const invoiceDate = e.invoiceDate ? new Date(e.invoiceDate) : null;
+      if (!invoiceDate) return false;
+      if (invoiceDate < start || invoiceDate > end) return false;
+      if (status && status !== 'all' && e.status !== status) return false;
+      if (!status && e.status !== 'approved') return false;
+      return true;
+    });
+    
+    const byVendor = new Map<string, { total: number; count: number }>();
+    for (const email of emails) {
+      const vendorName = email.vendorName || 'Unknown Vendor';
+      const existing = byVendor.get(vendorName) || { total: 0, count: 0 };
+      existing.total += email.total || 0;
+      existing.count += 1;
+      byVendor.set(vendorName, existing);
+    }
+    
+    return Array.from(byVendor.entries())
+      .map(([vendorName, data]) => ({ vendorName, ...data }))
+      .sort((a, b) => b.total - a.total);
+  }
+  
+  async getSpendingByJob(startDate: string, endDate: string, status?: string): Promise<SpendingByJob[]> {
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    end.setHours(23, 59, 59, 999);
+    
+    let emails = await db.select().from(processedEmails);
+    
+    emails = emails.filter(e => {
+      const invoiceDate = e.invoiceDate ? new Date(e.invoiceDate) : null;
+      if (!invoiceDate) return false;
+      if (invoiceDate < start || invoiceDate > end) return false;
+      if (status && status !== 'all' && e.status !== status) return false;
+      if (!status && e.status !== 'approved') return false;
+      return true;
+    });
+    
+    const byJob = new Map<string, { total: number; count: number }>();
+    for (const email of emails) {
+      const jobName = email.jobName || 'Unassigned';
+      const existing = byJob.get(jobName) || { total: 0, count: 0 };
+      existing.total += email.total || 0;
+      existing.count += 1;
+      byJob.set(jobName, existing);
+    }
+    
+    return Array.from(byJob.entries())
+      .map(([jobName, data]) => ({ jobName, ...data }))
+      .sort((a, b) => b.total - a.total);
+  }
+  
+  async getSpendingByMonth(startDate: string, endDate: string, status?: string): Promise<SpendingByMonth[]> {
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    end.setHours(23, 59, 59, 999);
+    
+    let emails = await db.select().from(processedEmails);
+    
+    emails = emails.filter(e => {
+      const invoiceDate = e.invoiceDate ? new Date(e.invoiceDate) : null;
+      if (!invoiceDate) return false;
+      if (invoiceDate < start || invoiceDate > end) return false;
+      if (status && status !== 'all' && e.status !== status) return false;
+      if (!status && e.status !== 'approved') return false;
+      return true;
+    });
+    
+    const byMonth = new Map<string, { total: number; count: number }>();
+    for (const email of emails) {
+      const invoiceDate = new Date(email.invoiceDate!);
+      const monthKey = `${invoiceDate.getFullYear()}-${String(invoiceDate.getMonth() + 1).padStart(2, '0')}`;
+      const existing = byMonth.get(monthKey) || { total: 0, count: 0 };
+      existing.total += email.total || 0;
+      existing.count += 1;
+      byMonth.set(monthKey, existing);
+    }
+    
+    return Array.from(byMonth.entries())
+      .map(([month, data]) => ({ month, ...data }))
+      .sort((a, b) => a.month.localeCompare(b.month));
+  }
+  
+  async getInvoicesByAging(status?: string): Promise<InvoiceAgingResult> {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    let emails = await db.select().from(processedEmails);
+    
+    if (status && status !== 'all') {
+      emails = emails.filter(e => e.status === status);
+    }
+    
+    const result: InvoiceAgingResult = {
+      overdue: [],
+      due_this_week: [],
+      due_this_month: [],
+      current: [],
+      summary: {
+        overdueTotal: 0,
+        overdueCount: 0,
+        dueThisWeekTotal: 0,
+        dueThisWeekCount: 0,
+        dueThisMonthTotal: 0,
+        dueThisMonthCount: 0,
+        currentTotal: 0,
+        currentCount: 0,
+      },
+    };
+    
+    for (const email of emails) {
+      let daysUntilDue: number | null = null;
+      let bucket: 'overdue' | 'due_this_week' | 'due_this_month' | 'current' = 'current';
+      
+      if (email.dueDate) {
+        const dueDate = new Date(email.dueDate);
+        dueDate.setHours(0, 0, 0, 0);
+        daysUntilDue = Math.floor((dueDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+        
+        if (daysUntilDue < 0) {
+          bucket = 'overdue';
+        } else if (daysUntilDue <= 7) {
+          bucket = 'due_this_week';
+        } else if (daysUntilDue <= 30) {
+          bucket = 'due_this_month';
+        }
+      }
+      
+      const invoiceWithAging: InvoiceWithAging = {
+        ...email,
+        daysUntilDue,
+        agingBucket: bucket,
+      };
+      
+      result[bucket].push(invoiceWithAging);
+      const total = email.total || 0;
+      
+      switch (bucket) {
+        case 'overdue':
+          result.summary.overdueTotal += total;
+          result.summary.overdueCount++;
+          break;
+        case 'due_this_week':
+          result.summary.dueThisWeekTotal += total;
+          result.summary.dueThisWeekCount++;
+          break;
+        case 'due_this_month':
+          result.summary.dueThisMonthTotal += total;
+          result.summary.dueThisMonthCount++;
+          break;
+        case 'current':
+          result.summary.currentTotal += total;
+          result.summary.currentCount++;
+          break;
+      }
+    }
+    
+    result.overdue.sort((a, b) => (a.daysUntilDue ?? 0) - (b.daysUntilDue ?? 0));
+    result.due_this_week.sort((a, b) => (a.daysUntilDue ?? 0) - (b.daysUntilDue ?? 0));
+    result.due_this_month.sort((a, b) => (a.daysUntilDue ?? 0) - (b.daysUntilDue ?? 0));
+    
+    return result;
+  }
+  
+  // Roles - database backed
+  async createRole(role: InsertRole): Promise<Role> {
+    const [result] = await db.insert(roles).values({
+      name: role.name,
+      description: role.description ?? null,
+      permissions: role.permissions ?? null,
+    }).returning();
+    return result;
+  }
+  
+  async getRoles(): Promise<Role[]> {
+    return db.select().from(roles).orderBy(roles.name);
+  }
+  
+  async getRoleByName(name: string): Promise<Role | undefined> {
+    const results = await db.select().from(roles).where(eq(roles.name, name)).limit(1);
+    return results[0];
+  }
+  
+  // User Profiles - database backed
+  async getUserProfile(userId: string): Promise<UserProfile | undefined> {
+    const results = await db.select().from(userProfiles).where(eq(userProfiles.userId, userId)).limit(1);
+    return results[0];
+  }
+  
+  async createOrUpdateUserProfile(profile: InsertUserProfile): Promise<UserProfile> {
+    const existing = await this.getUserProfile(profile.userId);
+    if (existing) {
+      const [result] = await db.update(userProfiles)
+        .set({
+          ...(profile.displayName !== undefined && { displayName: profile.displayName }),
+          ...(profile.email !== undefined && { email: profile.email }),
+          ...(profile.roleId !== undefined && { roleId: profile.roleId }),
+          ...(profile.approvalLimit !== undefined && { approvalLimit: profile.approvalLimit }),
+          ...(profile.isActive !== undefined && { isActive: profile.isActive }),
+          ...(profile.lastLoginAt !== undefined && { lastLoginAt: profile.lastLoginAt }),
+          updatedAt: new Date(),
+        })
+        .where(eq(userProfiles.userId, profile.userId))
+        .returning();
+      return result;
+    }
+    const [result] = await db.insert(userProfiles).values({
+      userId: profile.userId,
+      displayName: profile.displayName ?? null,
+      email: profile.email ?? null,
+      roleId: profile.roleId ?? null,
+      approvalLimit: profile.approvalLimit ?? null,
+      isActive: profile.isActive ?? true,
+      lastLoginAt: profile.lastLoginAt ?? null,
+    }).returning();
+    return result;
+  }
+  
+  async getAllUserProfiles(): Promise<Array<UserProfile & { user?: User; role?: Role }>> {
+    const profiles = await db.select().from(userProfiles).orderBy(desc(userProfiles.createdAt));
+    const allRoles = await this.getRoles();
+    const allUsers = await db.select().from(users);
+    
+    return profiles.map(profile => ({
+      ...profile,
+      user: allUsers.find(u => u.id === profile.userId),
+      role: allRoles.find(r => r.id === profile.roleId),
+    }));
+  }
+  
+  async updateUserProfile(userId: string, updates: Partial<InsertUserProfile>): Promise<UserProfile | undefined> {
+    const [result] = await db.update(userProfiles)
+      .set({
+        ...(updates.displayName !== undefined && { displayName: updates.displayName }),
+        ...(updates.email !== undefined && { email: updates.email }),
+        ...(updates.roleId !== undefined && { roleId: updates.roleId }),
+        ...(updates.approvalLimit !== undefined && { approvalLimit: updates.approvalLimit }),
+        ...(updates.isActive !== undefined && { isActive: updates.isActive }),
+        ...(updates.lastLoginAt !== undefined && { lastLoginAt: updates.lastLoginAt }),
+        updatedAt: new Date(),
+      })
+      .where(eq(userProfiles.userId, userId))
+      .returning();
+    return result;
+  }
+  
+  // Approval Rules - database backed
+  async createApprovalRule(rule: InsertApprovalRule): Promise<ApprovalRule> {
+    const [result] = await db.insert(approvalRules).values({
+      name: rule.name,
+      minAmount: rule.minAmount,
+      maxAmount: rule.maxAmount ?? null,
+      requiredRoleId: rule.requiredRoleId ?? null,
+      isActive: rule.isActive ?? true,
+    }).returning();
+    return result;
+  }
+  
+  async getApprovalRules(): Promise<ApprovalRule[]> {
+    return db.select().from(approvalRules).orderBy(approvalRules.minAmount);
+  }
+  
+  async getApprovalRuleById(id: number): Promise<ApprovalRule | undefined> {
+    const results = await db.select().from(approvalRules).where(eq(approvalRules.id, id)).limit(1);
+    return results[0];
+  }
+  
+  async updateApprovalRule(id: number, rule: Partial<InsertApprovalRule>): Promise<ApprovalRule | undefined> {
+    const [result] = await db.update(approvalRules)
+      .set({
+        ...(rule.name !== undefined && { name: rule.name }),
+        ...(rule.minAmount !== undefined && { minAmount: rule.minAmount }),
+        ...(rule.maxAmount !== undefined && { maxAmount: rule.maxAmount }),
+        ...(rule.requiredRoleId !== undefined && { requiredRoleId: rule.requiredRoleId }),
+        ...(rule.isActive !== undefined && { isActive: rule.isActive }),
+      })
+      .where(eq(approvalRules.id, id))
+      .returning();
+    return result;
+  }
+  
+  async deleteApprovalRule(id: number): Promise<void> {
+    await db.delete(approvalRules).where(eq(approvalRules.id, id));
+  }
+  
+  async createApprovalAction(action: InsertApprovalAction): Promise<ApprovalAction> {
+    const [result] = await db.insert(approvalActions).values({
+      emailId: action.emailId,
+      userId: action.userId ?? null,
+      action: action.action,
+      notes: action.notes ?? null,
+      amount: action.amount ?? null,
+    }).returning();
+    return result;
+  }
+  
+  async getApprovalActions(emailId: number): Promise<ApprovalAction[]> {
+    return db.select().from(approvalActions)
+      .where(eq(approvalActions.emailId, emailId))
+      .orderBy(desc(approvalActions.createdAt));
+  }
+  
+  // Notifications - database backed
+  async createNotification(notification: InsertNotification): Promise<Notification> {
+    const [result] = await db.insert(notifications).values({
+      type: notification.type,
+      channel: notification.channel,
+      recipientEmail: notification.recipientEmail ?? null,
+      recipientUserId: notification.recipientUserId ?? null,
+      subject: notification.subject ?? null,
+      message: notification.message,
+      payload: notification.payload ?? null,
+      status: notification.status ?? "pending",
+      sentAt: notification.sentAt ?? null,
+      errorMessage: notification.errorMessage ?? null,
+      relatedEmailId: notification.relatedEmailId ?? null,
+    }).returning();
+    return result;
+  }
+  
+  async getNotifications(filters?: { userId?: string; status?: string; type?: string }): Promise<Notification[]> {
+    let result = await db.select().from(notifications).orderBy(desc(notifications.createdAt));
+    
+    if (filters?.userId) {
+      result = result.filter(n => n.recipientUserId === filters.userId);
+    }
+    if (filters?.status) {
+      result = result.filter(n => n.status === filters.status);
+    }
+    if (filters?.type) {
+      result = result.filter(n => n.type === filters.type);
+    }
+    
+    return result;
+  }
+  
+  async updateNotificationStatus(id: number, status: string, errorMessage?: string): Promise<void> {
+    await db.update(notifications)
+      .set({
+        status,
+        ...(status === "sent" && { sentAt: new Date() }),
+        ...(errorMessage && { errorMessage }),
+      })
+      .where(eq(notifications.id, id));
+  }
+  
+  // Notification Settings - database backed
+  async getNotificationSettings(userId?: string): Promise<NotificationSettings | null> {
+    if (userId) {
+      const results = await db.select().from(notificationSettings)
+        .where(eq(notificationSettings.userId, userId))
+        .limit(1);
+      return results[0] ?? null;
+    }
+    const results = await db.select().from(notificationSettings).limit(1);
+    return results[0] ?? null;
+  }
+  
+  async createOrUpdateNotificationSettings(settings: InsertNotificationSettings): Promise<NotificationSettings> {
+    const existing = await this.getNotificationSettings(settings.userId ?? undefined);
+    
+    if (existing) {
+      const [result] = await db.update(notificationSettings)
+        .set({
+          ...(settings.email !== undefined && { email: settings.email }),
+          ...(settings.invoicePendingEnabled !== undefined && { invoicePendingEnabled: settings.invoicePendingEnabled }),
+          ...(settings.syncFailedEnabled !== undefined && { syncFailedEnabled: settings.syncFailedEnabled }),
+          ...(settings.duplicateDetectedEnabled !== undefined && { duplicateDetectedEnabled: settings.duplicateDetectedEnabled }),
+          ...(settings.approvalRequiredEnabled !== undefined && { approvalRequiredEnabled: settings.approvalRequiredEnabled }),
+          ...(settings.dailyDigestEnabled !== undefined && { dailyDigestEnabled: settings.dailyDigestEnabled }),
+          ...(settings.slackWebhookUrl !== undefined && { slackWebhookUrl: settings.slackWebhookUrl }),
+          ...(settings.teamsWebhookUrl !== undefined && { teamsWebhookUrl: settings.teamsWebhookUrl }),
+          updatedAt: new Date(),
+        })
+        .where(eq(notificationSettings.id, existing.id))
+        .returning();
+      return result;
+    }
+    
+    const [result] = await db.insert(notificationSettings).values({
+      userId: settings.userId ?? null,
+      email: settings.email ?? null,
+      invoicePendingEnabled: settings.invoicePendingEnabled ?? true,
+      syncFailedEnabled: settings.syncFailedEnabled ?? true,
+      duplicateDetectedEnabled: settings.duplicateDetectedEnabled ?? true,
+      approvalRequiredEnabled: settings.approvalRequiredEnabled ?? true,
+      dailyDigestEnabled: settings.dailyDigestEnabled ?? false,
+      slackWebhookUrl: settings.slackWebhookUrl ?? null,
+      teamsWebhookUrl: settings.teamsWebhookUrl ?? null,
+    }).returning();
+    return result;
   }
 }
 

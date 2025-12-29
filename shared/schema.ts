@@ -3,6 +3,10 @@ import { pgTable, text, varchar, serial, integer, real, timestamp, jsonb, boolea
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+// Import and re-export auth models for Replit Auth integration
+import { users, sessions, type User, type UpsertUser } from "./models/auth";
+export { users, sessions, type User, type UpsertUser };
+
 // Audit Log table for traceability
 export const auditLogs = pgTable("audit_logs", {
   id: serial("id").primaryKey(),
@@ -45,6 +49,17 @@ export const lineItemSchema = z.object({
   accountCode: z.string().optional(),
 });
 
+// Field-level confidence scores schema
+export const fieldConfidencesSchema = z.object({
+  invoiceNumber: z.number().optional(),
+  invoiceDate: z.number().optional(),
+  dueDate: z.number().optional(),
+  subtotal: z.number().optional(),
+  gst: z.number().optional(),
+  total: z.number().optional(),
+  vendor: z.number().optional(),
+}).optional();
+
 // Complete AI result schema
 export const aiResultSchema = z.object({
   documentType: z.string(),
@@ -55,6 +70,7 @@ export const aiResultSchema = z.object({
   riskFlags: z.array(z.string()),
   overallConfidence: z.number(),
   summary: z.string(),
+  fieldConfidences: fieldConfidencesSchema,
 });
 
 // Processed emails table
@@ -252,20 +268,8 @@ export const messages = pgTable("messages", {
 
 export type Message = typeof messages.$inferSelect;
 
-// Users table (keeping existing)
-export const users = pgTable("users", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
-});
-
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
-});
-
-export type InsertUser = z.infer<typeof insertUserSchema>;
-export type User = typeof users.$inferSelect;
+// NOTE: Users table is now defined in shared/models/auth.ts for Replit Auth integration
+// Use the User type from that module instead
 
 // Xero expense categories for bill line items
 export const expenseCategories = pgTable("expense_categories", {

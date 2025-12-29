@@ -17,7 +17,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Search, Filter, RefreshCw, FileText, CheckCircle2, Check, X, XCircle } from "lucide-react";
+import { Search, Filter, RefreshCw, FileText, CheckCircle2, Check, X, XCircle, Download } from "lucide-react";
 import type { ProcessedEmail } from "@shared/schema";
 
 export default function ReviewQueue() {
@@ -198,6 +198,14 @@ export default function ReviewQueue() {
     selectableEmails.every(email => selectedIds.has(email.id));
   const someSelected = selectedIds.size > 0;
 
+  const handleExportCSV = () => {
+    const params = new URLSearchParams({ format: 'csv' });
+    if (statusFilter !== 'all') {
+      params.set('status', statusFilter);
+    }
+    window.open(`/api/invoices/export?${params.toString()}`, '_blank');
+  };
+
   return (
     <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto overflow-hidden pb-24">
       <div>
@@ -255,6 +263,15 @@ export default function ReviewQueue() {
         >
           <RefreshCw className={`h-4 w-4 mr-2 ${isLoading ? "animate-spin" : ""}`} />
           Refresh
+        </Button>
+
+        <Button
+          variant="outline"
+          onClick={handleExportCSV}
+          data-testid="button-export-csv"
+        >
+          <Download className="h-4 w-4 mr-2" />
+          Export CSV
         </Button>
       </div>
 
