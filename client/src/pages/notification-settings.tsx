@@ -20,11 +20,12 @@ import {
   CheckCircle2,
   XCircle,
   Calendar,
-  Loader2
+  Loader2,
+  DollarSign
 } from "lucide-react";
 import { SiSlack } from "react-icons/si";
 import { MessagesSquare as TeamsIcon } from "lucide-react";
-import type { NotificationSettings } from "@shared/schema";
+import type { NotificationSettings, NotificationPreferences } from "@shared/schema";
 
 const notificationSettingsFormSchema = z.object({
   email: z.string().email("Please enter a valid email address").optional().or(z.literal("")),
@@ -37,13 +38,25 @@ const notificationSettingsFormSchema = z.object({
   teamsWebhookUrl: z.string().url("Please enter a valid URL").optional().or(z.literal("")),
 });
 
+const notificationPreferencesFormSchema = z.object({
+  email: z.string().email("Please enter a valid email address").optional().or(z.literal("")),
+  emailOnNewInvoice: z.boolean(),
+  emailOnHighValue: z.boolean(),
+  highValueThreshold: z.number().min(0),
+});
+
 type NotificationSettingsFormValues = z.infer<typeof notificationSettingsFormSchema>;
+type NotificationPreferencesFormValues = z.infer<typeof notificationPreferencesFormSchema>;
 
 export default function NotificationSettingsPage() {
   const { toast } = useToast();
 
   const { data: settings, isLoading } = useQuery<NotificationSettings>({
     queryKey: ["/api/notification-settings"],
+  });
+
+  const { data: prefs, isLoading: isLoadingPrefs } = useQuery<NotificationPreferences>({
+    queryKey: ["/api/notification-preferences"],
   });
 
   const { register, handleSubmit, setValue, watch, formState: { errors } } = useForm<NotificationSettingsFormValues>({
@@ -120,17 +133,69 @@ export default function NotificationSettingsPage() {
     },
   });
 
+  const {
+    register: registerPrefs,
+    handleSubmit: handleSubmitPrefs,
+    setValue: setValuePrefs,
+    watch: watchPrefs,
+    formState: { errors: errorsPrefs }
+  } = useForm<NotificationPreferencesFormValues>({
+    resolver: zodResolver(notificationPreferencesFormSchema),
+    defaultValues: {
+      email: "",
+      emailOnNewInvoice: true,
+      emailOnHighValue: true,
+      highValueThreshold: 5000,
+    },
+    values: prefs ? {
+      email: prefs.email || "",
+      emailOnNewInvoice: prefs.emailOnNewInvoice ?? true,
+      emailOnHighValue: prefs.emailOnHighValue ?? true,
+      highValueThreshold: prefs.highValueThreshold ?? 5000,
+    } : undefined,
+  });
+
+  const updatePrefsMutation = useMutation({
+    mutationFn: async (data: NotificationPreferencesFormValues) => {
+      const response = await apiRequest("PUT", "/api/notification-preferences", {
+        ...data,
+        email: data.email || null,
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/notification-preferences"] });
+      toast({
+        title: "Preferences saved",
+        description: "Your email notification preferences have been updated.",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error saving preferences",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
   const onSubmit = (data: NotificationSettingsFormValues) => {
     updateSettingsMutation.mutate(data);
   };
 
+  const onSubmitPrefs = (data: NotificationPreferencesFormValues) => {
+    updatePrefsMutation.mutate(data);
+  };
+
+  const emailOnNewInvoice = watchPrefs("emailOnNewInvoice");
+  const emailOnHighValue = watchPrefs("emailOnHighValue");
   const invoicePendingEnabled = watch("invoicePendingEnabled");
   const syncFailedEnabled = watch("syncFailedEnabled");
   const duplicateDetectedEnabled = watch("duplicateDetectedEnabled");
   const approvalRequiredEnabled = watch("approvalRequiredEnabled");
   const dailyDigestEnabled = watch("dailyDigestEnabled");
 
-  if (isLoading) {
+  if (isLoading || isLoadingPrefs) {
     return (
       <div className="p-4 md:p-6 flex items-center justify-center min-h-[400px]">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -178,7 +243,108 @@ export default function NotificationSettingsPage() {
             </div>
           </CardContent>
         </Card>
+      </form>
 
+      <form onSubmit={handleSubmitPrefs(onSubmitPrefs)} className="grid gap-6">
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <DollarSign className="h-5 w-5 text-muted-foreground" />
+              <CardTitle className="text-lg">Invoice Email Notifications</CardTitle>
+            </div>
+            <CardDescription>
+              Configure automatic email notifications for new and high-value invoices
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="space-y-2">
+              <Label htmlFor="prefs-email">Notification Email</Label>
+              <Input
+                id="prefs-email"
+                type="email"
+                placeholder="you@example.com"
+                {...registerPrefs("email")}
+                className="max-w-md"
+                data-testid="input-prefs-email"
+              />
+              {errorsPrefs.email && (
+                <p className="text-sm text-destructive">{errorsPrefs.email.message}</p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                Email address for invoice notification alerts
+              </p>
+            </div>
+            <Separator />
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-md bg-green-500/10 flex items-center justify-center">
+                  <CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-400" />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-sm font-medium">Email on New Invoice</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Send email when a new invoice is processed
+                  </p>
+                </div>
+              </div>
+              <Switch
+                checked={emailOnNewInvoice}
+                onCheckedChange={(checked) => setValuePrefs("emailOnNewInvoice", checked)}
+                data-testid="switch-email-new-invoice"
+              />
+            </div>
+            <Separator />
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-md bg-amber-500/10 flex items-center justify-center">
+                  <DollarSign className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-sm font-medium">Email on High-Value Invoice</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Send email when an invoice exceeds the threshold
+                  </p>
+                </div>
+              </div>
+              <Switch
+                checked={emailOnHighValue}
+                onCheckedChange={(checked) => setValuePrefs("emailOnHighValue", checked)}
+                data-testid="switch-email-high-value"
+              />
+            </div>
+            <div className="space-y-2 pt-2">
+              <Label htmlFor="threshold">High-Value Threshold (AUD)</Label>
+              <Input
+                id="threshold"
+                type="number"
+                min="0"
+                step="100"
+                {...registerPrefs("highValueThreshold", { valueAsNumber: true })}
+                className="max-w-32"
+                data-testid="input-high-value-threshold"
+              />
+              <p className="text-xs text-muted-foreground">
+                Invoices above this amount will trigger high-value notifications
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="flex justify-end">
+          <Button
+            type="submit"
+            disabled={updatePrefsMutation.isPending}
+            data-testid="button-save-prefs"
+          >
+            {updatePrefsMutation.isPending && (
+              <Loader2 className="h-4 w-4 animate-spin mr-2" />
+            )}
+            Save Invoice Preferences
+          </Button>
+        </div>
+      </form>
+
+      <form onSubmit={handleSubmit(onSubmit)} className="grid gap-6">
         <Card>
           <CardHeader>
             <div className="flex items-center gap-2">
@@ -193,7 +359,7 @@ export default function NotificationSettingsPage() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-md bg-blue-500/10 flex items-center justify-center">
-                  <CheckCircle2 className="h-5 w-5 text-blue-600" />
+                  <CheckCircle2 className="h-5 w-5 text-blue-600 dark:text-blue-400" />
                 </div>
                 <div className="space-y-1">
                   <Label className="text-sm font-medium">Invoice Pending Review</Label>
@@ -212,7 +378,7 @@ export default function NotificationSettingsPage() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-md bg-red-500/10 flex items-center justify-center">
-                  <XCircle className="h-5 w-5 text-red-600" />
+                  <XCircle className="h-5 w-5 text-red-600 dark:text-red-400" />
                 </div>
                 <div className="space-y-1">
                   <Label className="text-sm font-medium">Sync Failed</Label>
@@ -231,7 +397,7 @@ export default function NotificationSettingsPage() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-md bg-yellow-500/10 flex items-center justify-center">
-                  <Copy className="h-5 w-5 text-yellow-600" />
+                  <Copy className="h-5 w-5 text-yellow-600 dark:text-yellow-400" />
                 </div>
                 <div className="space-y-1">
                   <Label className="text-sm font-medium">Duplicate Detected</Label>
@@ -250,7 +416,7 @@ export default function NotificationSettingsPage() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-md bg-orange-500/10 flex items-center justify-center">
-                  <AlertTriangle className="h-5 w-5 text-orange-600" />
+                  <AlertTriangle className="h-5 w-5 text-orange-600 dark:text-orange-400" />
                 </div>
                 <div className="space-y-1">
                   <Label className="text-sm font-medium">Approval Required</Label>

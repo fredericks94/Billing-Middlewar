@@ -347,7 +347,7 @@ export function InvoiceDetailDialog({
                         </p>
                       </div>
                       {(email as Record<string, unknown>).jobtreadSynced ? (
-                        <CheckCircle2 className="h-5 w-5 text-green-600" />
+                        <CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-400" />
                       ) : (
                         <Circle className="h-5 w-5 text-muted-foreground" />
                       )}
@@ -361,7 +361,7 @@ export function InvoiceDetailDialog({
                         </p>
                       </div>
                       {(email as Record<string, unknown>).xeroSynced ? (
-                        <CheckCircle2 className="h-5 w-5 text-green-600" />
+                        <CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-400" />
                       ) : (
                         <Circle className="h-5 w-5 text-muted-foreground" />
                       )}

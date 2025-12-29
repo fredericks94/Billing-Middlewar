@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { format } from "date-fns";
 import { InvoiceReviewCard } from "@/components/invoice-review-card";
 import { InvoiceDetailDialog } from "@/components/invoice-detail-dialog";
 import { EditInvoiceDialog } from "@/components/edit-invoice-dialog";
@@ -15,10 +16,24 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import { Calendar } from "@/components/ui/calendar";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Search, Filter, RefreshCw, FileText, CheckCircle2, Check, X, XCircle, Download } from "lucide-react";
+import { Search, Filter, RefreshCw, FileText, CheckCircle2, Check, X, XCircle, Download, ChevronDown, ChevronUp, CalendarIcon, SlidersHorizontal, CalendarClock } from "lucide-react";
+import { cn } from "@/lib/utils";
 import type { ProcessedEmail } from "@shared/schema";
+import { isDueSoon, isOverdue } from "@/lib/due-date-utils";
 
 export default function ReviewQueue() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -28,11 +43,30 @@ export default function ReviewQueue() {
   const [editOpen, setEditOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  
+  // Advanced filter states
+  const [advancedFiltersOpen, setAdvancedFiltersOpen] = useState(false);
+  const [fromDate, setFromDate] = useState<Date | undefined>(undefined);
+  const [toDate, setToDate] = useState<Date | undefined>(undefined);
+  const [minAmount, setMinAmount] = useState<string>("");
+  const [maxAmount, setMaxAmount] = useState<string>("");
+  const [vendorFilter, setVendorFilter] = useState<string>("all");
+  const [dueStatusFilter, setDueStatusFilter] = useState<string>("all");
+  
   const { toast } = useToast();
 
   const { data: emails, isLoading, refetch } = useQuery<ProcessedEmail[]>({
     queryKey: ["/api/emails"],
   });
+
+  // Extract unique vendors from emails for the dropdown
+  const uniqueVendors = useMemo(() => {
+    if (!emails) return [];
+    const vendors = emails
+      .map((email) => email.vendorName)
+      .filter((name): name is string => !!name);
+    return Array.from(new Set(vendors)).sort();
+  }, [emails]);
 
   const invalidateAllEmailQueries = () => {
     queryClient.invalidateQueries({ queryKey: ["/api/emails"] });
@@ -120,8 +154,74 @@ export default function ReviewQueue() {
     const matchesStatus =
       statusFilter === "all" || email.status === statusFilter;
 
-    return matchesSearch && matchesStatus;
+    // Date range filter (invoice date)
+    let matchesDateRange = true;
+    if (fromDate || toDate) {
+      const invoiceDate = email.invoiceDate ? new Date(email.invoiceDate) : null;
+      if (invoiceDate) {
+        if (fromDate && invoiceDate < fromDate) {
+          matchesDateRange = false;
+        }
+        if (toDate) {
+          const toDateEnd = new Date(toDate);
+          toDateEnd.setHours(23, 59, 59, 999);
+          if (invoiceDate > toDateEnd) {
+            matchesDateRange = false;
+          }
+        }
+      } else {
+        // If there's no invoice date but we're filtering by date, exclude it
+        matchesDateRange = false;
+      }
+    }
+
+    // Amount range filter (total)
+    let matchesAmountRange = true;
+    const minAmountNum = minAmount ? parseFloat(minAmount) : null;
+    const maxAmountNum = maxAmount ? parseFloat(maxAmount) : null;
+    if (minAmountNum !== null || maxAmountNum !== null) {
+      const total = email.total;
+      if (total !== null && total !== undefined) {
+        if (minAmountNum !== null && total < minAmountNum) {
+          matchesAmountRange = false;
+        }
+        if (maxAmountNum !== null && total > maxAmountNum) {
+          matchesAmountRange = false;
+        }
+      } else {
+        // If there's no total but we're filtering by amount, exclude it
+        matchesAmountRange = false;
+      }
+    }
+
+    // Vendor filter
+    const matchesVendor =
+      vendorFilter === "all" || email.vendorName === vendorFilter;
+
+    // Due status filter
+    let matchesDueStatus = true;
+    if (dueStatusFilter === "due-soon") {
+      matchesDueStatus = isDueSoon(email.dueDate);
+    } else if (dueStatusFilter === "overdue") {
+      matchesDueStatus = isOverdue(email.dueDate);
+    } else if (dueStatusFilter === "urgent") {
+      matchesDueStatus = isDueSoon(email.dueDate) || isOverdue(email.dueDate);
+    }
+
+    return matchesSearch && matchesStatus && matchesDateRange && matchesAmountRange && matchesVendor && matchesDueStatus;
   });
+
+  // Check if any advanced filters are active
+  const hasActiveAdvancedFilters = fromDate || toDate || minAmount || maxAmount || vendorFilter !== "all" || dueStatusFilter !== "all";
+
+  const handleClearAdvancedFilters = () => {
+    setFromDate(undefined);
+    setToDate(undefined);
+    setMinAmount("");
+    setMaxAmount("");
+    setVendorFilter("all");
+    setDueStatusFilter("all");
+  };
 
   const selectableEmails = filteredEmails?.filter(
     email => email.status === "pending" || email.status === "draft"
@@ -255,6 +355,19 @@ export default function ReviewQueue() {
           </SelectContent>
         </Select>
 
+        <Select value={dueStatusFilter} onValueChange={setDueStatusFilter}>
+          <SelectTrigger className="w-[160px]" data-testid="select-due-status-filter">
+            <CalendarClock className="h-4 w-4 mr-2" />
+            <SelectValue placeholder="Due status" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Due Dates</SelectItem>
+            <SelectItem value="urgent">Urgent</SelectItem>
+            <SelectItem value="due-soon">Due Soon</SelectItem>
+            <SelectItem value="overdue">Overdue</SelectItem>
+          </SelectContent>
+        </Select>
+
         <Button
           variant="outline"
           onClick={() => refetch()}
@@ -274,6 +387,187 @@ export default function ReviewQueue() {
           Export CSV
         </Button>
       </div>
+
+      {/* Advanced Filters Section */}
+      <Collapsible
+        open={advancedFiltersOpen}
+        onOpenChange={setAdvancedFiltersOpen}
+        className="border rounded-lg"
+        data-testid="collapsible-advanced-filters"
+      >
+        <CollapsibleTrigger asChild>
+          <Button
+            variant="ghost"
+            className="w-full justify-between p-4"
+            data-testid="button-toggle-advanced-filters"
+          >
+            <div className="flex items-center gap-2">
+              <SlidersHorizontal className="h-4 w-4" />
+              <span className="font-medium">Advanced Filters</span>
+              {hasActiveAdvancedFilters && (
+                <span className="text-xs bg-primary text-primary-foreground px-2 py-0.5 rounded-full" data-testid="badge-active-filters">
+                  Active
+                </span>
+              )}
+            </div>
+            {advancedFiltersOpen ? (
+              <ChevronUp className="h-4 w-4" />
+            ) : (
+              <ChevronDown className="h-4 w-4" />
+            )}
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent className="px-4 pb-4">
+          <div className="grid gap-6 md:grid-cols-3 pt-2">
+            {/* Date Range Filter */}
+            <div className="space-y-3">
+              <Label className="text-sm font-medium">Invoice Date Range</Label>
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-2">
+                  <Label className="text-xs text-muted-foreground w-10">From</Label>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="outline"
+                        className={cn(
+                          "flex-1 justify-start text-left font-normal",
+                          !fromDate && "text-muted-foreground"
+                        )}
+                        data-testid="button-from-date"
+                      >
+                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        {fromDate ? format(fromDate, "PP") : "Select date"}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="start">
+                      <Calendar
+                        mode="single"
+                        selected={fromDate}
+                        onSelect={setFromDate}
+                        initialFocus
+                        data-testid="calendar-from-date"
+                      />
+                    </PopoverContent>
+                  </Popover>
+                  {fromDate && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setFromDate(undefined)}
+                      data-testid="button-clear-from-date"
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Label className="text-xs text-muted-foreground w-10">To</Label>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="outline"
+                        className={cn(
+                          "flex-1 justify-start text-left font-normal",
+                          !toDate && "text-muted-foreground"
+                        )}
+                        data-testid="button-to-date"
+                      >
+                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        {toDate ? format(toDate, "PP") : "Select date"}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="start">
+                      <Calendar
+                        mode="single"
+                        selected={toDate}
+                        onSelect={setToDate}
+                        initialFocus
+                        data-testid="calendar-to-date"
+                      />
+                    </PopoverContent>
+                  </Popover>
+                  {toDate && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setToDate(undefined)}
+                      data-testid="button-clear-to-date"
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Amount Range Filter */}
+            <div className="space-y-3">
+              <Label className="text-sm font-medium">Invoice Amount Range</Label>
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-2">
+                  <Label className="text-xs text-muted-foreground w-10">Min</Label>
+                  <div className="relative flex-1">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">$</span>
+                    <Input
+                      type="number"
+                      placeholder="0.00"
+                      value={minAmount}
+                      onChange={(e) => setMinAmount(e.target.value)}
+                      className="pl-7"
+                      data-testid="input-min-amount"
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Label className="text-xs text-muted-foreground w-10">Max</Label>
+                  <div className="relative flex-1">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">$</span>
+                    <Input
+                      type="number"
+                      placeholder="No limit"
+                      value={maxAmount}
+                      onChange={(e) => setMaxAmount(e.target.value)}
+                      className="pl-7"
+                      data-testid="input-max-amount"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Vendor Filter */}
+            <div className="space-y-3">
+              <Label className="text-sm font-medium">Vendor</Label>
+              <Select value={vendorFilter} onValueChange={setVendorFilter}>
+                <SelectTrigger data-testid="select-vendor-filter">
+                  <SelectValue placeholder="All vendors" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Vendors</SelectItem>
+                  {uniqueVendors.map((vendor) => (
+                    <SelectItem key={vendor} value={vendor}>
+                      {vendor}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              
+              {hasActiveAdvancedFilters && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleClearAdvancedFilters}
+                  className="w-full mt-2"
+                  data-testid="button-clear-advanced-filters"
+                >
+                  <XCircle className="h-4 w-4 mr-2" />
+                  Clear All Filters
+                </Button>
+              )}
+            </div>
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
 
       {isLoading ? (
         <div className="grid gap-6 md:grid-cols-2">

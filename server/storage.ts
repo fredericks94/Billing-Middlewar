@@ -32,6 +32,12 @@ import {
   type InsertNotification,
   type NotificationSettings,
   type InsertNotificationSettings,
+  type FavoriteJob,
+  type InsertFavoriteJob,
+  type DashboardSettings,
+  type UpdateDashboardSettings,
+  type NotificationPreferences,
+  type InsertNotificationPreferences,
   auditLogs,
   processedEmails,
   expenseCategories,
@@ -48,7 +54,10 @@ import {
   approvalRules,
   approvalActions,
   notifications,
-  notificationSettings
+  notificationSettings,
+  favoriteJobs,
+  dashboardSettings,
+  notificationPreferences
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -233,6 +242,20 @@ export interface IStorage {
   getEmailsByXeroInvoiceId(invoiceId: string): Promise<ProcessedEmail | null>;
   getEmailsByJobtreadBillId(billId: string): Promise<ProcessedEmail | null>;
   updatePaymentStatus(id: number, status: PaymentStatusUpdate): Promise<void>;
+  
+  // Favorite Jobs
+  addFavoriteJob(userId: string, jobId: string): Promise<FavoriteJob>;
+  removeFavoriteJob(userId: string, jobId: string): Promise<void>;
+  getFavoriteJobs(userId: string): Promise<FavoriteJob[]>;
+  isFavoriteJob(userId: string, jobId: string): Promise<boolean>;
+  
+  // Dashboard Settings
+  getDashboardSettings(userId: string): Promise<DashboardSettings | null>;
+  updateDashboardSettings(userId: string, settings: UpdateDashboardSettings): Promise<DashboardSettings>;
+  
+  // Notification Preferences
+  getNotificationPreferences(userId: string): Promise<NotificationPreferences | null>;
+  createOrUpdateNotificationPreferences(prefs: InsertNotificationPreferences): Promise<NotificationPreferences>;
 }
 
 export class MemStorage implements IStorage {
@@ -1536,6 +1559,57 @@ export class MemStorage implements IStorage {
     email.updatedAt = new Date();
     this.processedEmails.set(id, email);
   }
+  
+  // Dashboard Settings - MemStorage implementation (stub)
+  private dashboardSettingsMap: Map<string, DashboardSettings> = new Map();
+  private dashboardSettingsIdCounter = 1;
+  
+  async getDashboardSettings(userId: string): Promise<DashboardSettings | null> {
+    return this.dashboardSettingsMap.get(userId) ?? null;
+  }
+  
+  async updateDashboardSettings(userId: string, settings: UpdateDashboardSettings): Promise<DashboardSettings> {
+    const existing = this.dashboardSettingsMap.get(userId);
+    if (existing) {
+      const updated: DashboardSettings = {
+        ...existing,
+        ...(settings.widgetOrder !== undefined && { widgetOrder: settings.widgetOrder }),
+        ...(settings.hiddenWidgets !== undefined && { hiddenWidgets: settings.hiddenWidgets }),
+        updatedAt: new Date(),
+      };
+      this.dashboardSettingsMap.set(userId, updated);
+      return updated;
+    }
+    const id = this.dashboardSettingsIdCounter++;
+    const newSettings: DashboardSettings = {
+      id,
+      userId,
+      widgetOrder: settings.widgetOrder ?? null,
+      hiddenWidgets: settings.hiddenWidgets ?? null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    this.dashboardSettingsMap.set(userId, newSettings);
+    return newSettings;
+  }
+
+  // Notification Preferences - in-memory stub
+  async getNotificationPreferences(userId: string): Promise<NotificationPreferences | null> {
+    return null;
+  }
+
+  async createOrUpdateNotificationPreferences(prefs: InsertNotificationPreferences): Promise<NotificationPreferences> {
+    return {
+      id: 1,
+      userId: prefs.userId,
+      email: prefs.email ?? null,
+      emailOnNewInvoice: prefs.emailOnNewInvoice ?? true,
+      emailOnHighValue: prefs.emailOnHighValue ?? true,
+      highValueThreshold: prefs.highValueThreshold ?? 5000,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+  }
 }
 
 // Database-backed storage implementation for production use
@@ -2472,6 +2546,106 @@ export class DatabaseStorage implements IStorage {
     await db.update(processedEmails)
       .set(updates)
       .where(eq(processedEmails.id, id));
+  }
+  
+  // Favorite Jobs - database backed
+  async addFavoriteJob(userId: string, jobId: string): Promise<FavoriteJob> {
+    const existing = await db.select().from(favoriteJobs)
+      .where(and(eq(favoriteJobs.userId, userId), eq(favoriteJobs.jobId, jobId)))
+      .limit(1);
+    
+    if (existing.length > 0) {
+      return existing[0];
+    }
+    
+    const [result] = await db.insert(favoriteJobs).values({
+      userId,
+      jobId,
+    }).returning();
+    return result;
+  }
+  
+  async removeFavoriteJob(userId: string, jobId: string): Promise<void> {
+    await db.delete(favoriteJobs)
+      .where(and(eq(favoriteJobs.userId, userId), eq(favoriteJobs.jobId, jobId)));
+  }
+  
+  async getFavoriteJobs(userId: string): Promise<FavoriteJob[]> {
+    return db.select().from(favoriteJobs)
+      .where(eq(favoriteJobs.userId, userId))
+      .orderBy(desc(favoriteJobs.createdAt));
+  }
+  
+  async isFavoriteJob(userId: string, jobId: string): Promise<boolean> {
+    const result = await db.select().from(favoriteJobs)
+      .where(and(eq(favoriteJobs.userId, userId), eq(favoriteJobs.jobId, jobId)))
+      .limit(1);
+    return result.length > 0;
+  }
+  
+  // Dashboard Settings - database backed
+  async getDashboardSettings(userId: string): Promise<DashboardSettings | null> {
+    const results = await db.select().from(dashboardSettings)
+      .where(eq(dashboardSettings.userId, userId))
+      .limit(1);
+    return results[0] ?? null;
+  }
+  
+  async updateDashboardSettings(userId: string, settings: UpdateDashboardSettings): Promise<DashboardSettings> {
+    const existing = await this.getDashboardSettings(userId);
+    
+    if (existing) {
+      const [result] = await db.update(dashboardSettings)
+        .set({
+          ...(settings.widgetOrder !== undefined && { widgetOrder: settings.widgetOrder }),
+          ...(settings.hiddenWidgets !== undefined && { hiddenWidgets: settings.hiddenWidgets }),
+          updatedAt: new Date(),
+        })
+        .where(eq(dashboardSettings.id, existing.id))
+        .returning();
+      return result;
+    }
+    
+    const [result] = await db.insert(dashboardSettings).values({
+      userId,
+      widgetOrder: settings.widgetOrder ?? null,
+      hiddenWidgets: settings.hiddenWidgets ?? null,
+    }).returning();
+    return result;
+  }
+
+  // Notification Preferences
+  async getNotificationPreferences(userId: string): Promise<NotificationPreferences | null> {
+    const [result] = await db.select().from(notificationPreferences)
+      .where(eq(notificationPreferences.userId, userId));
+    return result ?? null;
+  }
+
+  async createOrUpdateNotificationPreferences(prefs: InsertNotificationPreferences): Promise<NotificationPreferences> {
+    const existing = await this.getNotificationPreferences(prefs.userId);
+    
+    if (existing) {
+      const [result] = await db.update(notificationPreferences)
+        .set({
+          email: prefs.email,
+          emailOnNewInvoice: prefs.emailOnNewInvoice,
+          emailOnHighValue: prefs.emailOnHighValue,
+          highValueThreshold: prefs.highValueThreshold,
+          updatedAt: new Date(),
+        })
+        .where(eq(notificationPreferences.id, existing.id))
+        .returning();
+      return result;
+    }
+    
+    const [result] = await db.insert(notificationPreferences).values({
+      userId: prefs.userId,
+      email: prefs.email,
+      emailOnNewInvoice: prefs.emailOnNewInvoice ?? true,
+      emailOnHighValue: prefs.emailOnHighValue ?? true,
+      highValueThreshold: prefs.highValueThreshold ?? 5000,
+    }).returning();
+    return result;
   }
 }
 

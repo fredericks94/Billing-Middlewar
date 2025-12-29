@@ -1,5 +1,14 @@
 import { storage } from "./storage";
-import type { InsertNotification, Notification, ProcessedEmail } from "@shared/schema";
+import type { InsertNotification, Notification, ProcessedEmail, NotificationPreferences } from "@shared/schema";
+
+export interface InvoiceDetails {
+  id: number;
+  vendorName: string | null;
+  invoiceNumber: string | null;
+  total: number | null;
+  dueDate: string | null;
+  jobName: string | null;
+}
 
 export class NotificationService {
   async createNotification(data: InsertNotification): Promise<Notification> {
@@ -253,6 +262,126 @@ Amount: $${amount.toFixed(2)}
 Job: ${jobName}
 
 This invoice exceeds automatic approval thresholds and requires manual approval.`;
+  }
+
+  async sendNewInvoiceNotification(email: string, invoiceDetails: InvoiceDetails): Promise<void> {
+    const vendorName = invoiceDetails.vendorName || "Unknown Vendor";
+    const invoiceNumber = invoiceDetails.invoiceNumber || "No Number";
+    const total = invoiceDetails.total ? `$${invoiceDetails.total.toFixed(2)}` : "N/A";
+    const dueDate = invoiceDetails.dueDate || "Not specified";
+    const jobName = invoiceDetails.jobName || "Unassigned";
+
+    const subject = `New Invoice for Review: ${vendorName} - ${invoiceNumber}`;
+    const message = this.buildNewInvoiceEmailTemplate(invoiceDetails);
+
+    console.log("========================================");
+    console.log("EMAIL NOTIFICATION (console log - email integration pending)");
+    console.log("========================================");
+    console.log(`To: ${email}`);
+    console.log(`Subject: ${subject}`);
+    console.log(`Body:`);
+    console.log(message);
+    console.log("========================================");
+
+    await storage.createNotification({
+      type: "new_invoice",
+      channel: "email",
+      recipientEmail: email,
+      subject,
+      message,
+      relatedEmailId: invoiceDetails.id,
+      status: "pending",
+      payload: {
+        invoiceId: invoiceDetails.id,
+        vendorName,
+        invoiceNumber,
+        total: invoiceDetails.total,
+        dueDate,
+        jobName,
+      },
+    });
+  }
+
+  private buildNewInvoiceEmailTemplate(invoiceDetails: InvoiceDetails): string {
+    const vendorName = invoiceDetails.vendorName || "Unknown Vendor";
+    const invoiceNumber = invoiceDetails.invoiceNumber || "No Number";
+    const total = invoiceDetails.total ? `$${invoiceDetails.total.toFixed(2)}` : "N/A";
+    const dueDate = invoiceDetails.dueDate || "Not specified";
+    const jobName = invoiceDetails.jobName || "Unassigned";
+
+    return `New Invoice Received
+
+A new invoice has been received and is ready for your review.
+
+Invoice Details:
+-----------------
+Vendor: ${vendorName}
+Invoice Number: ${invoiceNumber}
+Amount: ${total}
+Due Date: ${dueDate}
+Job: ${jobName}
+
+Please log in to the DPS Plastering Invoice Manager to review and approve this invoice.
+
+---
+This is an automated notification from DPS Plastering Invoice Manager.`;
+  }
+
+  async checkAndSendInvoiceNotifications(emailId: number): Promise<void> {
+    const email = await storage.getProcessedEmailById(emailId);
+    if (!email) {
+      console.warn(`Cannot check notifications: Email ${emailId} not found`);
+      return;
+    }
+
+    const preferences = await this.getAllNotificationPreferences();
+    
+    for (const pref of preferences) {
+      if (!pref.email) continue;
+
+      const invoiceDetails: InvoiceDetails = {
+        id: email.id,
+        vendorName: email.vendorName,
+        invoiceNumber: email.invoiceNumber,
+        total: email.total,
+        dueDate: email.dueDate,
+        jobName: email.jobName,
+      };
+
+      const shouldNotifyNewInvoice = pref.emailOnNewInvoice;
+      const shouldNotifyHighValue = pref.emailOnHighValue && 
+        email.total !== null && 
+        email.total >= (pref.highValueThreshold ?? 5000);
+
+      if (shouldNotifyNewInvoice || shouldNotifyHighValue) {
+        const reason = shouldNotifyHighValue 
+          ? `High value invoice ($${email.total?.toFixed(2)} >= $${pref.highValueThreshold ?? 5000} threshold)`
+          : "New invoice received";
+        
+        console.log(`Triggering notification for user ${pref.userId}: ${reason}`);
+        await this.sendNewInvoiceNotification(pref.email, invoiceDetails);
+      }
+    }
+  }
+
+  private async getAllNotificationPreferences(): Promise<Array<{
+    userId: string;
+    email: string | null;
+    emailOnNewInvoice: boolean | null;
+    emailOnHighValue: boolean | null;
+    highValueThreshold: number | null;
+  }>> {
+    const prefs = await storage.getNotificationPreferences("default");
+    if (!prefs?.email) {
+      return [];
+    }
+    return [{
+      userId: prefs.userId,
+      email: prefs.email,
+      emailOnNewInvoice: prefs.emailOnNewInvoice ?? true,
+      emailOnHighValue: prefs.emailOnHighValue ?? true,
+      highValueThreshold: prefs.highValueThreshold ?? 5000,
+    }];
   }
 }
 

@@ -283,8 +283,8 @@ export default function UploadInvoicePage() {
 
           {status === "success" && result && (
             <Alert className="border-green-500/50 bg-green-500/10">
-              <CheckCircle className="h-4 w-4 text-green-600" />
-              <AlertTitle className="text-green-600" data-testid="text-success-title">
+              <CheckCircle className="h-4 w-4 text-green-600 dark:text-green-400" />
+              <AlertTitle className="text-green-600 dark:text-green-400" data-testid="text-success-title">
                 Invoice Processed Successfully
               </AlertTitle>
               <AlertDescription className="space-y-3">

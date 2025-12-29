@@ -166,7 +166,7 @@ export default function CustomerInvoicesPage() {
         <Card className="border-yellow-500/50 bg-yellow-500/5">
           <CardContent className="py-4">
             <div className="flex items-center gap-3">
-              <SiXero className="h-5 w-5 text-yellow-600" />
+              <SiXero className="h-5 w-5 text-yellow-600 dark:text-yellow-400" />
               <div className="flex-1">
                 <p className="text-sm font-medium">Xero Not Connected</p>
                 <p className="text-xs text-muted-foreground">

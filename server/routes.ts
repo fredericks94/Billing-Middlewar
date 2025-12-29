@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, type AIResult, type ProcessedEmail } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, type AIResult, type ProcessedEmail } from "@shared/schema";
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
@@ -672,6 +672,13 @@ export async function registerRoutes(
           confidence: aiResult.overallConfidence,
         },
       });
+
+      // Check and send email notifications for new invoice
+      try {
+        await notificationService.checkAndSendInvoiceNotifications(processedEmail.id);
+      } catch (notifError) {
+        console.error("Error sending invoice notification:", notifError);
+      }
 
       res.json({
         success: true,
@@ -1477,6 +1484,13 @@ export async function registerRoutes(
         },
       });
 
+      // Check and send email notifications for new invoice
+      try {
+        await notificationService.checkAndSendInvoiceNotifications(processedEmail.id);
+      } catch (notifError) {
+        console.error("Error sending invoice notification:", notifError);
+      }
+
       res.json({
         status: "processed",
         draft: isDraft,
@@ -1953,6 +1967,13 @@ export async function registerRoutes(
             eventType: "email_processed",
             payload: { emailId: processedEmail.id, outlookId: email.id },
           });
+
+          // Check and send email notifications for new invoice
+          try {
+            await notificationService.checkAndSendInvoiceNotifications(processedEmail.id);
+          } catch (notifError) {
+            console.error("Error sending invoice notification:", notifError);
+          }
           
           results.processed++;
         } catch (err) {
@@ -3021,6 +3042,70 @@ ${lineItemsText}`;
     }
   });
 
+  // ============== FAVORITE JOBS ROUTES ==============
+  
+  // Get user's favorite jobs
+  app.get("/api/jobs/favorites", async (req, res) => {
+    try {
+      const userId = (req as any).user?.id;
+      if (!userId) {
+        return res.status(401).json({ error: "Authentication required" });
+      }
+      
+      const favorites = await storage.getFavoriteJobs(userId);
+      res.json(favorites);
+    } catch (error) {
+      console.error("Error fetching favorite jobs:", error);
+      res.status(500).json({ error: "Failed to fetch favorite jobs" });
+    }
+  });
+  
+  // Add job to favorites
+  app.post("/api/jobs/:jobId/favorite", async (req, res) => {
+    try {
+      const userId = (req as any).user?.id;
+      if (!userId) {
+        return res.status(401).json({ error: "Authentication required" });
+      }
+      
+      const { jobId } = req.params;
+      const favorite = await storage.addFavoriteJob(userId, jobId);
+      
+      await storage.createAuditLog({
+        eventType: "job_favorited",
+        payload: { userId, jobId },
+      });
+      
+      res.json(favorite);
+    } catch (error) {
+      console.error("Error adding favorite job:", error);
+      res.status(500).json({ error: "Failed to add favorite job" });
+    }
+  });
+  
+  // Remove job from favorites
+  app.delete("/api/jobs/:jobId/favorite", async (req, res) => {
+    try {
+      const userId = (req as any).user?.id;
+      if (!userId) {
+        return res.status(401).json({ error: "Authentication required" });
+      }
+      
+      const { jobId } = req.params;
+      await storage.removeFavoriteJob(userId, jobId);
+      
+      await storage.createAuditLog({
+        eventType: "job_unfavorited",
+        payload: { userId, jobId },
+      });
+      
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error removing favorite job:", error);
+      res.status(500).json({ error: "Failed to remove favorite job" });
+    }
+  });
+
   // ============== SCHEDULER ROUTES ==============
   
   // Get scheduler status
@@ -3341,6 +3426,102 @@ ${lineItemsText}`;
     } catch (error) {
       console.error("Error creating test notification:", error);
       res.status(500).json({ error: "Failed to create test notification" });
+    }
+  });
+  
+  // Get notification preferences
+  app.get("/api/notification-preferences", async (req, res) => {
+    try {
+      const userId = (req.query.userId as string) || "default";
+      const prefs = await storage.getNotificationPreferences(userId);
+      
+      if (!prefs) {
+        return res.json({
+          id: null,
+          userId,
+          email: null,
+          emailOnNewInvoice: true,
+          emailOnHighValue: true,
+          highValueThreshold: 5000,
+          createdAt: null,
+          updatedAt: null,
+        });
+      }
+      
+      res.json(prefs);
+    } catch (error) {
+      console.error("Error fetching notification preferences:", error);
+      res.status(500).json({ error: "Failed to fetch notification preferences" });
+    }
+  });
+  
+  // Update notification preferences
+  app.put("/api/notification-preferences", async (req, res) => {
+    try {
+      const prefsData = insertNotificationPreferencesSchema.parse({
+        ...req.body,
+        userId: req.body.userId || "default",
+      });
+      const prefs = await storage.createOrUpdateNotificationPreferences(prefsData);
+      
+      await storage.createAuditLog({
+        eventType: "notification_preferences_updated",
+        payload: { userId: prefs.userId },
+      });
+      
+      res.json(prefs);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid preferences data", details: error.errors });
+      }
+      console.error("Error updating notification preferences:", error);
+      res.status(500).json({ error: "Failed to update notification preferences" });
+    }
+  });
+  
+  // Get dashboard settings
+  app.get("/api/dashboard/settings", async (req, res) => {
+    try {
+      const userId = (req.query.userId as string) || "default";
+      const settings = await storage.getDashboardSettings(userId);
+      
+      if (!settings) {
+        return res.json({
+          id: null,
+          userId,
+          widgetOrder: ["stats", "quick-actions", "pending-bills", "integrations", "activity"],
+          hiddenWidgets: [],
+          createdAt: null,
+          updatedAt: null,
+        });
+      }
+      
+      res.json(settings);
+    } catch (error) {
+      console.error("Error fetching dashboard settings:", error);
+      res.status(500).json({ error: "Failed to fetch dashboard settings" });
+    }
+  });
+  
+  // Update dashboard settings
+  app.put("/api/dashboard/settings", async (req, res) => {
+    try {
+      const userId = (req.body.userId as string) || "default";
+      const settingsData = updateDashboardSettingsSchema.parse(req.body);
+      const settings = await storage.updateDashboardSettings(userId, settingsData);
+      
+      await storage.createAuditLog({
+        eventType: "dashboard_settings_updated",
+        payload: { userId, widgetOrder: settingsData.widgetOrder, hiddenWidgets: settingsData.hiddenWidgets },
+      });
+      
+      res.json(settings);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid settings data", details: error.errors });
+      }
+      console.error("Error updating dashboard settings:", error);
+      res.status(500).json({ error: "Failed to update dashboard settings" });
     }
   });
 

@@ -5,12 +5,13 @@ import { Separator } from "@/components/ui/separator";
 import { ConfidenceBadge } from "./confidence-badge";
 import { RiskFlags } from "./risk-flags";
 import { FieldWithConfidence } from "./field-confidence-indicator";
-import { Check, X, Eye, Building2, Briefcase, FileText, Calendar, DollarSign, Pencil, MessageSquareWarning, Copy, Clock, AlertTriangle, History, CreditCard, RefreshCw, CheckCircle2 } from "lucide-react";
+import { Check, X, Eye, Building2, Briefcase, FileText, Calendar, DollarSign, Pencil, MessageSquareWarning, Copy, Clock, AlertTriangle, History, CreditCard, RefreshCw, CheckCircle2, CalendarClock } from "lucide-react";
 import { SiXero } from "react-icons/si";
 import type { ProcessedEmail, ApprovalAction } from "@shared/schema";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { getDueDateInfo } from "@/lib/due-date-utils";
 
 interface XeroResponseData {
   invoiceId?: string;
@@ -135,6 +136,31 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
                   Potential Duplicate
                 </Badge>
               )}
+              {(() => {
+                const dueDateInfo = getDueDateInfo(email.dueDate);
+                if (dueDateInfo.status === "overdue") {
+                  return (
+                    <Badge 
+                      className="bg-red-500/10 text-red-700 dark:text-red-400 text-xs"
+                      data-testid={`badge-due-status-${email.id}`}
+                    >
+                      <AlertTriangle className="h-3 w-3 mr-1" />
+                      {dueDateInfo.label}
+                    </Badge>
+                  );
+                } else if (dueDateInfo.status === "due-soon") {
+                  return (
+                    <Badge 
+                      className="bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 text-xs"
+                      data-testid={`badge-due-status-${email.id}`}
+                    >
+                      <CalendarClock className="h-3 w-3 mr-1" />
+                      {dueDateInfo.label}
+                    </Badge>
+                  );
+                }
+                return null;
+              })()}
             </div>
             <p className="text-sm text-muted-foreground truncate">{email.vendorEmail || email.fromEmail}</p>
           </div>

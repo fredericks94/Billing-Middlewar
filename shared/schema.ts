@@ -552,3 +552,65 @@ export const insertManualUploadSchema = createInsertSchema(manualUploads).omit({
 
 export type ManualUpload = typeof manualUploads.$inferSelect;
 export type InsertManualUpload = z.infer<typeof insertManualUploadSchema>;
+
+// Favorite Jobs - Pin frequently used jobs for quick access
+export const favoriteJobs = pgTable("favorite_jobs", {
+  id: serial("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  jobId: text("job_id").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertFavoriteJobSchema = createInsertSchema(favoriteJobs).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type FavoriteJob = typeof favoriteJobs.$inferSelect;
+export type InsertFavoriteJob = z.infer<typeof insertFavoriteJobSchema>;
+
+// Dashboard Settings - User preferences for widget order and visibility
+export const dashboardSettings = pgTable("dashboard_settings", {
+  id: serial("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  widgetOrder: jsonb("widget_order").$type<string[]>(),
+  hiddenWidgets: jsonb("hidden_widgets").$type<string[]>(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertDashboardSettingsSchema = createInsertSchema(dashboardSettings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const updateDashboardSettingsSchema = z.object({
+  widgetOrder: z.array(z.string()).optional(),
+  hiddenWidgets: z.array(z.string()).optional(),
+});
+
+export type DashboardSettings = typeof dashboardSettings.$inferSelect;
+export type InsertDashboardSettings = z.infer<typeof insertDashboardSettingsSchema>;
+export type UpdateDashboardSettings = z.infer<typeof updateDashboardSettingsSchema>;
+
+// Notification Preferences - Email notification settings for invoice events
+export const notificationPreferences = pgTable("notification_preferences", {
+  id: serial("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  email: text("email"),
+  emailOnNewInvoice: boolean("email_on_new_invoice").default(true),
+  emailOnHighValue: boolean("email_on_high_value").default(true),
+  highValueThreshold: real("high_value_threshold").default(5000),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertNotificationPreferencesSchema = createInsertSchema(notificationPreferences).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type NotificationPreferences = typeof notificationPreferences.$inferSelect;
+export type InsertNotificationPreferences = z.infer<typeof insertNotificationPreferencesSchema>;
