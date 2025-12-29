@@ -1,49 +1,51 @@
 export function BridgeLogo({ className }: { className?: string }) {
   return (
-    <div className={`flex h-8 w-8 items-center justify-center rounded-lg bg-primary ${className || ""}`}>
+    <div className={`flex items-center justify-center ${className || ""}`}>
       <svg
-        viewBox="0 0 24 24"
+        viewBox="0 0 48 48"
         fill="none"
-        stroke="white"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="h-5 w-5"
+        className="h-8 w-8"
       >
-        {/* Left tower */}
-        <path d="M5 19V7" />
-        <path d="M5 7L5 5" />
-        {/* Right tower */}
-        <path d="M19 19V7" />
-        <path d="M19 7L19 5" />
-        {/* Main cables (catenary curves) */}
-        <path d="M5 5C5 5 8 9 12 9C16 9 19 5 19 5" />
-        {/* Deck */}
-        <path d="M2 19h20" />
-        {/* Suspension cables from left tower */}
-        <path d="M5 7L3 19" />
-        <path d="M5 7L7 19" />
-        {/* Suspension cables from right tower */}
-        <path d="M19 7L17 19" />
-        <path d="M19 7L21 19" />
-        {/* Vertical hangers */}
-        <path d="M9 8.5V19" />
-        <path d="M12 9V19" />
-        <path d="M15 8.5V19" />
+        {/* Orange rounded rectangle background */}
+        <rect x="0" y="0" width="48" height="48" rx="8" fill="#E26B3C" />
+        
+        {/* Bridge structure in white */}
+        <g stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          {/* Left tower */}
+          <path d="M14 38V12" />
+          {/* Right tower */}
+          <path d="M34 38V12" />
+          
+          {/* Main catenary cable */}
+          <path d="M6 14C6 14 14 24 24 24C34 24 42 14 42 14" />
+          
+          {/* Deck */}
+          <path d="M6 38H42" />
+          
+          {/* Left diagonal cable to corner */}
+          <path d="M14 12L6 38" />
+          {/* Right diagonal cable to corner */}
+          <path d="M34 12L42 38" />
+          
+          {/* Vertical hangers from cable to deck */}
+          <path d="M19 22V38" />
+          <path d="M24 24V38" />
+          <path d="M29 22V38" />
+        </g>
       </svg>
     </div>
   );
 }
 
 export function BridgeLogoWithText({ variant = "dark" }: { variant?: "dark" | "light" }) {
-  const textColor = variant === "dark" ? "text-foreground" : "text-sidebar-foreground";
+  const textColor = variant === "dark" ? "text-slate-800 dark:text-slate-200" : "text-white";
   
   return (
     <div className="flex items-center gap-2">
       <BridgeLogo />
       <span className={textColor}>
-        <span className="text-lg font-normal tracking-tight">JT</span>
-        <span className="text-lg font-extrabold tracking-tight">BRIDGE</span>
+        <span className="text-lg font-light tracking-tight">JT</span>
+        <span className="text-lg font-black tracking-tight">BRIDGE</span>
       </span>
     </div>
   );
