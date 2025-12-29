@@ -5,7 +5,7 @@ export function BridgeLogo({ className }: { className?: string }) {
     <img 
       src={logoImage} 
       alt="JT Bridge" 
-      className={`h-8 w-auto object-contain ${className || ""}`}
+      className={`h-10 w-auto object-contain ${className || ""}`}
     />
   );
 }
@@ -16,7 +16,7 @@ export function BridgeLogoWithText({ variant = "dark" }: { variant?: "dark" | "l
       <img 
         src={logoImage} 
         alt="JT Bridge" 
-        className="h-8 w-auto object-contain"
+        className="h-10 w-auto object-contain"
       />
     </div>
   );
