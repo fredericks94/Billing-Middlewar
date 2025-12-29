@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ConfidenceBadge } from "./confidence-badge";
 import { RiskFlags } from "./risk-flags";
-import { Check, X, Eye, Building2, Briefcase, FileText, Calendar, DollarSign, Pencil } from "lucide-react";
+import { Check, X, Eye, Building2, Briefcase, FileText, Calendar, DollarSign, Pencil, MessageSquareWarning } from "lucide-react";
 import type { ProcessedEmail } from "@shared/schema";
 import { cn } from "@/lib/utils";
 
@@ -14,10 +14,11 @@ interface InvoiceReviewCardProps {
   onReject?: (id: number) => void;
   onView?: (id: number) => void;
   onEdit?: (id: number) => void;
+  onFeedback?: (id: number) => void;
   isLoading?: boolean;
 }
 
-export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, isLoading }: InvoiceReviewCardProps) {
+export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, onFeedback, isLoading }: InvoiceReviewCardProps) {
   const formatCurrency = (amount: number | null, currency: string = "AUD") => {
     if (amount === null) return "N/A";
     return new Intl.NumberFormat("en-AU", {
@@ -183,54 +184,67 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
         )}
       </CardContent>
 
-      <CardFooter className="flex gap-3 pt-4">
+      <CardFooter className="flex flex-col gap-2 pt-4">
+        <div className="flex gap-3 w-full">
+          <Button
+            variant="outline"
+            size="sm"
+            className="flex-1"
+            onClick={() => onView?.(email.id)}
+            disabled={isLoading}
+            data-testid={`button-view-${email.id}`}
+          >
+            <Eye className="h-4 w-4 mr-1.5" />
+            View
+          </Button>
+          {(email.status === "pending" || email.status === "draft") && (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                className="flex-1"
+                onClick={() => onEdit?.(email.id)}
+                disabled={isLoading}
+                data-testid={`button-edit-${email.id}`}
+              >
+                <Pencil className="h-4 w-4 mr-1.5" />
+                Edit
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                className="flex-1"
+                onClick={() => onReject?.(email.id)}
+                disabled={isLoading}
+                data-testid={`button-reject-${email.id}`}
+              >
+                <X className="h-4 w-4 mr-1.5" />
+                Reject
+              </Button>
+              <Button
+                size="sm"
+                className="flex-1"
+                onClick={() => onApprove?.(email.id)}
+                disabled={isLoading}
+                data-testid={`button-approve-${email.id}`}
+              >
+                <Check className="h-4 w-4 mr-1.5" />
+                Approve
+              </Button>
+            </>
+          )}
+        </div>
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
-          className="flex-1"
-          onClick={() => onView?.(email.id)}
+          className="w-full text-muted-foreground"
+          onClick={() => onFeedback?.(email.id)}
           disabled={isLoading}
-          data-testid={`button-view-${email.id}`}
+          data-testid={`button-feedback-${email.id}`}
         >
-          <Eye className="h-4 w-4 mr-1.5" />
-          View
+          <MessageSquareWarning className="h-4 w-4 mr-1.5" />
+          Report Extraction Issue
         </Button>
-        {(email.status === "pending" || email.status === "draft") && (
-          <>
-            <Button
-              variant="outline"
-              size="sm"
-              className="flex-1"
-              onClick={() => onEdit?.(email.id)}
-              disabled={isLoading}
-              data-testid={`button-edit-${email.id}`}
-            >
-              <Pencil className="h-4 w-4 mr-1.5" />
-              Edit
-            </Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              className="flex-1"
-              onClick={() => onReject?.(email.id)}
-              disabled={isLoading}
-              data-testid={`button-reject-${email.id}`}
-            >
-              <X className="h-4 w-4 mr-1.5" />
-              Reject
-            </Button>
-            <Button
-              size="sm"
-              className="flex-1"
-              onClick={() => onApprove?.(email.id)}
-              disabled={isLoading}
-              data-testid={`button-approve-${email.id}`}
-            >
-              <Check className="h-4 w-4 mr-1.5" />
-              Approve
-            </Button>
-          </>
-        )}
       </CardFooter>
     </Card>
   );
