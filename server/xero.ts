@@ -278,7 +278,15 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
     throw new Error("Not connected to Xero");
   }
 
-  const contactResponse = await fetch(`${XERO_API_URL}/Contacts?where=Name=="${encodeURIComponent(bill.vendorName)}"`, {
+  // Validate line items
+  if (!bill.lineItems || bill.lineItems.length === 0) {
+    throw new Error("Cannot create bill with no line items");
+  }
+
+  // Escape double quotes in name for OData filter (OData uses "" to escape quotes)
+  const escapedName = bill.vendorName.replace(/"/g, '""');
+  const whereClause = encodeURIComponent(`Name=="${escapedName}"`);
+  const contactResponse = await fetch(`${XERO_API_URL}/Contacts?where=${whereClause}`, {
     headers: {
       Authorization: `Bearer ${auth.accessToken}`,
       "Xero-tenant-id": auth.tenantId,
@@ -304,7 +312,15 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
       }),
     });
 
+    if (!newContactResponse.ok) {
+      const error = await newContactResponse.text();
+      throw new Error(`Failed to create vendor contact: ${error}`);
+    }
+
     const newContactData = await newContactResponse.json();
+    if (!newContactData.Contacts?.[0]?.ContactID) {
+      throw new Error("Failed to create vendor contact in Xero");
+    }
     contactId = newContactData.Contacts[0].ContactID;
   }
 
@@ -542,8 +558,16 @@ export async function createSalesInvoice(invoice: XeroSalesInvoicePayload): Prom
     throw new Error("Not connected to Xero");
   }
 
+  // Validate line items
+  if (!invoice.lineItems || invoice.lineItems.length === 0) {
+    throw new Error("Cannot create invoice with no line items");
+  }
+
   // Find or create the customer contact
-  const contactResponse = await fetch(`${XERO_API_URL}/Contacts?where=Name=="${encodeURIComponent(invoice.customerName)}"`, {
+  // Escape double quotes in name for OData filter (OData uses "" to escape quotes)
+  const escapedName = invoice.customerName.replace(/"/g, '""');
+  const whereClause = encodeURIComponent(`Name=="${escapedName}"`);
+  const contactResponse = await fetch(`${XERO_API_URL}/Contacts?where=${whereClause}`, {
     headers: {
       Authorization: `Bearer ${auth.accessToken}`,
       "Xero-tenant-id": auth.tenantId,
@@ -570,7 +594,15 @@ export async function createSalesInvoice(invoice: XeroSalesInvoicePayload): Prom
       }),
     });
 
+    if (!newContactResponse.ok) {
+      const error = await newContactResponse.text();
+      throw new Error(`Failed to create contact: ${error}`);
+    }
+
     const newContactData = await newContactResponse.json();
+    if (!newContactData.Contacts?.[0]?.ContactID) {
+      throw new Error("Failed to create contact in Xero");
+    }
     contactId = newContactData.Contacts[0].ContactID;
   }
 

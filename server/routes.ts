@@ -1878,6 +1878,28 @@ ${lineItemsText}`;
         return res.status(400).json({ error: "This invoice already exists in Xero" });
       }
 
+      // Build line items - if empty, create a single line item from invoice total
+      let lineItems: Array<{ description: string; quantity: number; unitAmount: number; accountCode?: string }>;
+      
+      if (invoice.lineItems && invoice.lineItems.length > 0) {
+        lineItems = invoice.lineItems.map((item) => ({
+          description: item.description || item.name || "Line item",
+          quantity: item.quantity || 1,
+          unitAmount: item.unitPrice || item.total || 0,
+          accountCode: req.body.accountCode || "200",
+        }));
+      } else if (invoice.total && invoice.total > 0) {
+        // Fallback: create single line item from invoice total
+        lineItems = [{
+          description: invoice.name || `Invoice ${invoice.number || invoice.id}`,
+          quantity: 1,
+          unitAmount: invoice.total,
+          accountCode: req.body.accountCode || "200",
+        }];
+      } else {
+        return res.status(400).json({ error: "Invoice has no line items or total amount" });
+      }
+
       // Map JobTread invoice to Xero sales invoice format
       const xeroPayload: xero.XeroSalesInvoicePayload = {
         customerName: invoice.customerName || "Unknown Customer",
@@ -1885,12 +1907,7 @@ ${lineItemsText}`;
         invoiceDate: invoice.date || new Date().toISOString().split("T")[0],
         dueDate: invoice.dueDate,
         reference: invoice.jobNumber ? `Job: ${invoice.jobNumber}` : undefined,
-        lineItems: invoice.lineItems.map((item) => ({
-          description: item.description || item.name || "Line item",
-          quantity: item.quantity || 1,
-          unitAmount: item.unitPrice || item.total || 0,
-          accountCode: req.body.accountCode || "200",
-        })),
+        lineItems,
       };
 
       const result = await xero.createSalesInvoice(xeroPayload);

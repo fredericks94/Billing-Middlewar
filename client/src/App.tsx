@@ -17,6 +17,7 @@ import JobsPage from "@/pages/jobs";
 import XeroPage from "@/pages/xero";
 import JobTreadPage from "@/pages/jobtread";
 import SafetyPage from "@/pages/safety";
+import CustomerInvoicesPage from "@/pages/customer-invoices";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -28,6 +29,7 @@ function Router() {
       <Route path="/review" component={ReviewQueue} />
       <Route path="/xero" component={XeroPage} />
       <Route path="/jobtread" component={JobTreadPage} />
+      <Route path="/customer-invoices" component={CustomerInvoicesPage} />
       <Route path="/safety" component={SafetyPage} />
       <Route path="/chat" component={ChatPage} />
       <Route path="/audit" component={AuditLogPage} />

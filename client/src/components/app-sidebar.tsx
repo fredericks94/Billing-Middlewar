@@ -7,7 +7,8 @@ import {
   Mail,
   Briefcase,
   Shield,
-  Receipt
+  Receipt,
+  FileText
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { SiXero } from "react-icons/si";
@@ -50,9 +51,15 @@ const mainNavItems: NavItem[] = [
 
 const financeNavItems: NavItem[] = [
   {
-    title: "Bills & Invoices",
+    title: "Vendor Bills",
     url: "/review",
     icon: Receipt,
+  },
+  {
+    title: "Customer Invoices",
+    url: "/customer-invoices",
+    icon: FileText,
+    badge: "New",
   },
   {
     title: "Email Inbox",
@@ -63,7 +70,6 @@ const financeNavItems: NavItem[] = [
     title: "JobTread Sync",
     url: "/jobtread",
     icon: Briefcase,
-    badge: "New",
   },
   {
     title: "Xero Sync",

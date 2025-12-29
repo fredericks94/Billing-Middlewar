@@ -79,7 +79,7 @@ Preferred communication style: Simple, everyday language.
 - **Provider**: JobTread via Pave API (GraphQL-like query language)
 - **Location**: `server/jobtread.ts` contains the JobTread API service
 - **Auth**: Grant key stored as `JOBTREAD_GRANT_KEY` environment secret
-- **Features**: Search jobs/vendors, create vendor bills, find or create vendors automatically
+- **Features**: Search jobs/vendors, create vendor bills, find or create vendors automatically, fetch customer invoices
 - **JobTread endpoints**:
   - `GET /api/jobtread/status`: Check JobTread connection status
   - `POST /api/jobtread/connect`: Test connection and save organization settings
@@ -88,19 +88,26 @@ Preferred communication style: Simple, everyday language.
   - `GET /api/jobtread/vendors`: Search vendors in JobTread
   - `POST /api/jobtread/sync/:id`: Sync approved bill to JobTread
   - `GET /api/jobtread/bills`: Get recent vendor bills from JobTread
+  - `GET /api/jobtread/customer-invoices`: Get customer invoices (sales invoices) from JobTread
+  - `GET /api/jobtread/customer-invoices/:id`: Get single customer invoice by ID
+  - `POST /api/jobtread/customer-invoices/:id/sync-xero`: Push customer invoice to Xero as sales invoice (ACCREC)
 
 ### Xero Integration
 - **Provider**: Xero Accounting via OAuth 2.0
 - **Location**: `server/xero.ts` contains Xero API service
 - **Auth Flow**: OAuth 2.0 with PKCE, 30-min access tokens, 60-day refresh tokens
 - **Token Storage**: PostgreSQL `xero_tokens` table with automatic refresh
-- **Features**: Create bills (ACCPAY invoices), vendor matching/creation, GST handling
+- **Features**: Create bills (ACCPAY invoices), create sales invoices (ACCREC), vendor/customer matching/creation, GST handling, chart of accounts sync
 - **Xero endpoints**:
   - `GET /api/xero/status`: Check Xero connection status
   - `GET /api/xero/authorize`: Start OAuth flow, returns auth URL
   - `GET /api/xero/callback`: OAuth callback handler
   - `POST /api/xero/disconnect`: Revoke Xero connection
   - `POST /api/xero/sync/:id`: Sync approved bill to Xero
+  - `GET /api/xero/accounts`: Get chart of accounts (expense account codes/cost codes)
+- **Invoice Types**:
+  - ACCPAY: Vendor bills (accounts payable) - for expenses
+  - ACCREC: Sales invoices (accounts receivable) - for customer invoices from JobTread
 
 ### PDF Attachment Storage
 - **Provider**: Replit Object Storage (Google Cloud Storage backend)
