@@ -9,6 +9,14 @@ export interface DuplicateDetectionResult {
   existingDuplicates: ProcessedEmail[];
 }
 
+export interface DuplicateCheckResult {
+  duplicateCheckHash: string;
+  isDuplicate: boolean;
+  duplicateOfId: number | null;
+  originalInvoice: ProcessedEmail | null;
+}
+
+// Original hash: vendor + total + date (for backward compatibility)
 export function generateDuplicateHash(
   vendorName: string | null,
   total: number | null,
@@ -21,6 +29,96 @@ export function generateDuplicateHash(
   const hashInput = `${normalizedVendor}|${roundedTotal.toFixed(2)}|${normalizedDate}`;
   
   return createHash("sha256").update(hashInput).digest("hex").substring(0, 32);
+}
+
+// New improved hash: vendor + invoice number + total (more accurate for duplicate detection)
+export function generateDuplicateCheckHash(
+  vendorName: string | null,
+  invoiceNumber: string | null,
+  total: number | null
+): string {
+  // Normalize vendor name: lowercase, trim, remove common suffixes
+  const normalizedVendor = normalizeVendorName(vendorName || "");
+  // Normalize invoice number: remove spaces, uppercase
+  const normalizedInvoiceNumber = (invoiceNumber || "").replace(/\s+/g, "").toUpperCase().trim();
+  // Round total to 2 decimal places
+  const roundedTotal = total !== null ? Math.round(total * 100) / 100 : 0;
+  
+  const hashInput = `${normalizedVendor}|${normalizedInvoiceNumber}|${roundedTotal.toFixed(2)}`;
+  
+  return createHash("sha256").update(hashInput).digest("hex").substring(0, 32);
+}
+
+// Normalize vendor name for consistent matching
+function normalizeVendorName(name: string): string {
+  return name
+    .toLowerCase()
+    .trim()
+    // Remove common suffixes
+    .replace(/\b(pty\.?\s*ltd\.?|ltd\.?|inc\.?|llc\.?|corp\.?|corporation)\b/gi, "")
+    // Remove special characters except alphanumeric
+    .replace(/[^a-z0-9\s]/g, "")
+    // Collapse multiple spaces
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// Check for duplicates using the new hash (vendor + invoice number + total)
+export async function checkForDuplicate(
+  vendorName: string | null,
+  invoiceNumber: string | null,
+  total: number | null,
+  excludeEmailId?: number
+): Promise<DuplicateCheckResult> {
+  const duplicateCheckHash = generateDuplicateCheckHash(vendorName, invoiceNumber, total);
+  
+  const existingWithSameHash = await storage.findDuplicatesByCheckHash(duplicateCheckHash);
+  
+  // Filter out the current invoice if we're checking for an existing one
+  const potentialDuplicates = excludeEmailId
+    ? existingWithSameHash.filter(e => e.id !== excludeEmailId)
+    : existingWithSameHash;
+  
+  if (potentialDuplicates.length > 0) {
+    // Get the oldest one as the "original"
+    const original = potentialDuplicates.reduce((oldest, current) => 
+      new Date(oldest.receivedAt) < new Date(current.receivedAt) ? oldest : current
+    );
+    
+    return {
+      duplicateCheckHash,
+      isDuplicate: true,
+      duplicateOfId: original.id,
+      originalInvoice: original,
+    };
+  }
+  
+  return {
+    duplicateCheckHash,
+    isDuplicate: false,
+    duplicateOfId: null,
+    originalInvoice: null,
+  };
+}
+
+// Apply duplicate detection to a new invoice and update the database
+export async function applyDuplicateDetection(
+  emailId: number,
+  vendorName: string | null,
+  invoiceNumber: string | null,
+  total: number | null
+): Promise<DuplicateCheckResult> {
+  const result = await checkForDuplicate(vendorName, invoiceNumber, total, emailId);
+  
+  // Update the email with duplicate info
+  await storage.updateEmailDuplicateStatus(
+    emailId,
+    result.isDuplicate,
+    result.duplicateOfId,
+    result.duplicateCheckHash
+  );
+  
+  return result;
 }
 
 export async function detectDuplicates(

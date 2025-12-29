@@ -5,13 +5,14 @@ import { Separator } from "@/components/ui/separator";
 import { ConfidenceBadge } from "./confidence-badge";
 import { RiskFlags } from "./risk-flags";
 import { FieldWithConfidence } from "./field-confidence-indicator";
-import { Check, X, Eye, Building2, Briefcase, FileText, Calendar, DollarSign, Pencil, MessageSquareWarning, Copy, Clock, AlertTriangle, History, CreditCard, RefreshCw, CheckCircle2, CalendarClock } from "lucide-react";
+import { Check, X, Eye, Building2, Briefcase, FileText, Calendar, DollarSign, Pencil, MessageSquareWarning, Copy, Clock, AlertTriangle, History, CreditCard, RefreshCw, CheckCircle2, CalendarClock, ExternalLink, XCircle } from "lucide-react";
 import { SiXero } from "react-icons/si";
 import type { ProcessedEmail, ApprovalAction } from "@shared/schema";
 import { cn } from "@/lib/utils";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getDueDateInfo } from "@/lib/due-date-utils";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 
 interface XeroResponseData {
   invoiceId?: string;
@@ -42,13 +43,29 @@ interface InvoiceReviewCardProps {
   onEdit?: (id: number) => void;
   onFeedback?: (id: number) => void;
   onSyncPayment?: (id: number) => void;
+  onViewOriginal?: (id: number) => void;
   isLoading?: boolean;
 }
 
-export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, onFeedback, onSyncPayment, isLoading }: InvoiceReviewCardProps) {
+export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, onFeedback, onSyncPayment, onViewOriginal, isLoading }: InvoiceReviewCardProps) {
   const { data: approvalHistory } = useQuery<ApprovalAction[]>({
     queryKey: ["/api/emails", email.id, "approval-history"],
     enabled: email.status === "approved" || email.status === "rejected" || email.status === "escalated",
+  });
+
+  const { data: originalInvoice } = useQuery<ProcessedEmail>({
+    queryKey: ["/api/emails", email.id, "original-invoice"],
+    enabled: !!(email.isDuplicate || email.duplicateOfId),
+  });
+
+  const dismissDuplicateMutation = useMutation({
+    mutationFn: async (id: number) => {
+      const response = await apiRequest("POST", `/api/emails/${id}/dismiss-duplicate`);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/emails"] });
+    },
   });
   
   const formatCurrency = (amount: number | null, currency: string = "AUD") => {
@@ -127,14 +144,25 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
                   Escalated
                 </Badge>
               )}
-              {email.duplicateGroupId && (
-                <Badge 
-                  className="bg-amber-500/10 text-amber-700 dark:text-amber-400 text-xs"
-                  data-testid={`badge-duplicate-${email.id}`}
-                >
-                  <Copy className="h-3 w-3 mr-1" />
-                  Potential Duplicate
-                </Badge>
+              {(email.isDuplicate || email.duplicateGroupId || email.duplicateOfId) && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Badge 
+                      className="bg-amber-500/10 text-amber-700 dark:text-amber-400 text-xs cursor-pointer"
+                      data-testid={`badge-duplicate-${email.id}`}
+                    >
+                      <Copy className="h-3 w-3 mr-1" />
+                      Possible Duplicate
+                    </Badge>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <p className="text-sm">
+                      {originalInvoice 
+                        ? `Matches invoice #${originalInvoice.invoiceNumber || originalInvoice.id} from ${originalInvoice.vendorName || 'Unknown'}`
+                        : "This invoice may be a duplicate of another invoice"}
+                    </p>
+                  </TooltipContent>
+                </Tooltip>
               )}
               {(() => {
                 const dueDateInfo = getDueDateInfo(email.dueDate);
@@ -272,6 +300,56 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
             <div className="space-y-2">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Risk Flags</p>
               <RiskFlags flags={email.riskFlags} />
+            </div>
+          </>
+        )}
+
+        {(email.isDuplicate || email.duplicateGroupId || email.duplicateOfId) && (
+          <>
+            <Separator />
+            <div className="space-y-3">
+              <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-amber-700 dark:text-amber-400">
+                <AlertTriangle className="h-3 w-3" />
+                Duplicate Warning
+              </div>
+              <div className="p-3 rounded-md bg-amber-500/5 border border-amber-500/20">
+                <p className="text-sm text-amber-700 dark:text-amber-400 mb-3">
+                  This invoice appears to be a duplicate. Please verify before approving.
+                </p>
+                {originalInvoice && (
+                  <div className="text-xs text-muted-foreground mb-3 p-2 rounded bg-background/50">
+                    <p className="font-medium mb-1">Original Invoice:</p>
+                    <p>Vendor: {originalInvoice.vendorName || "Unknown"}</p>
+                    <p>Invoice #: {originalInvoice.invoiceNumber || "N/A"}</p>
+                    <p>Total: {new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" }).format(originalInvoice.total || 0)}</p>
+                    <p className="capitalize">Status: {originalInvoice.status}</p>
+                  </div>
+                )}
+                <div className="flex gap-2 flex-wrap">
+                  {(email.duplicateOfId || originalInvoice) && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onViewOriginal?.(email.duplicateOfId || originalInvoice?.id || 0)}
+                      disabled={isLoading || dismissDuplicateMutation.isPending}
+                      data-testid={`button-view-original-${email.id}`}
+                    >
+                      <ExternalLink className="h-4 w-4 mr-1.5" />
+                      View Original
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => dismissDuplicateMutation.mutate(email.id)}
+                    disabled={isLoading || dismissDuplicateMutation.isPending}
+                    data-testid={`button-dismiss-duplicate-${email.id}`}
+                  >
+                    <XCircle className="h-4 w-4 mr-1.5" />
+                    Not a Duplicate
+                  </Button>
+                </div>
+              </div>
             </div>
           </>
         )}

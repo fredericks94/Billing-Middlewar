@@ -4,6 +4,15 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Checkbox } from "@/components/ui/checkbox";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Label } from "@/components/ui/label";
+import { 
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { 
   Dialog,
   DialogContent,
@@ -31,11 +40,14 @@ import {
   ChevronUp,
   ChevronDown,
   CalendarClock,
+  LayoutGrid,
+  List,
+  Minimize2,
 } from "lucide-react";
 import { SiXero } from "react-icons/si";
 import { Button } from "@/components/ui/button";
 import { Link, useLocation } from "wouter";
-import type { ProcessedEmail, DashboardSettings } from "@shared/schema";
+import type { ProcessedEmail, DashboardSettings, LayoutMode, WidgetSize } from "@shared/schema";
 import { cn } from "@/lib/utils";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -76,6 +88,8 @@ export default function Dashboard() {
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [tempWidgetOrder, setTempWidgetOrder] = useState<string[]>([]);
   const [tempHiddenWidgets, setTempHiddenWidgets] = useState<string[]>([]);
+  const [tempLayoutMode, setTempLayoutMode] = useState<LayoutMode>("grid");
+  const [tempWidgetSizes, setTempWidgetSizes] = useState<Record<string, WidgetSize>>({});
 
   const { data: dashboardSettings, isLoading: settingsLoading } = useQuery<DashboardSettings>({
     queryKey: ["/api/dashboard/settings"],
@@ -133,7 +147,12 @@ export default function Dashboard() {
   });
 
   const saveSettingsMutation = useMutation({
-    mutationFn: async (data: { widgetOrder: string[]; hiddenWidgets: string[] }) => {
+    mutationFn: async (data: { 
+      widgetOrder: string[]; 
+      hiddenWidgets: string[]; 
+      layoutMode: LayoutMode;
+      widgetSizes: Record<string, WidgetSize>;
+    }) => {
       return await apiRequest("PUT", "/api/dashboard/settings", data);
     },
     onSuccess: () => {
@@ -154,10 +173,24 @@ export default function Dashboard() {
     return dashboardSettings?.hiddenWidgets || [];
   }, [dashboardSettings]);
 
+  const layoutMode = useMemo<LayoutMode>(() => {
+    return (dashboardSettings?.layoutMode as LayoutMode) || "grid";
+  }, [dashboardSettings]);
+
+  const widgetSizes = useMemo<Record<string, WidgetSize>>(() => {
+    return (dashboardSettings?.widgetSizes as Record<string, WidgetSize>) || {};
+  }, [dashboardSettings]);
+
   const openCustomizeDialog = () => {
     setTempWidgetOrder([...widgetOrder]);
     setTempHiddenWidgets([...hiddenWidgets]);
+    setTempLayoutMode(layoutMode);
+    setTempWidgetSizes({ ...widgetSizes });
     setCustomizeOpen(true);
+  };
+
+  const setWidgetSize = (widgetId: string, size: WidgetSize) => {
+    setTempWidgetSizes(prev => ({ ...prev, [widgetId]: size }));
   };
 
   const toggleWidgetVisibility = (widgetId: string) => {
@@ -187,6 +220,8 @@ export default function Dashboard() {
     saveSettingsMutation.mutate({
       widgetOrder: tempWidgetOrder,
       hiddenWidgets: tempHiddenWidgets,
+      layoutMode: tempLayoutMode,
+      widgetSizes: tempWidgetSizes,
     });
   };
 
@@ -238,21 +273,27 @@ export default function Dashboard() {
     return [...overdueInvoices, ...dueSoonInvoices];
   }, [overdueInvoices, dueSoonInvoices]);
 
-  const renderWidget = (widgetId: string) => {
+  const renderWidget = (widgetId: string, mode: LayoutMode = "grid") => {
     if (hiddenWidgets.includes(widgetId)) return null;
+
+    const isCompact = mode === "compact";
+    const cardPadding = isCompact ? "p-3" : "p-4";
+    const sectionPadding = isCompact ? "pt-3" : "pt-6";
+    const headerMargin = isCompact ? "mb-2" : "mb-4";
+    const gapSize = isCompact ? "gap-2" : "gap-4";
 
     switch (widgetId) {
       case "stats":
         return (
-          <div key="stats" className="border-t pt-6">
-            <h2 className="section-header mb-4" data-testid="section-overview">OVERVIEW</h2>
+          <div key="stats" className={cn("border-t", sectionPadding)}>
+            <h2 className={cn("section-header", headerMargin)} data-testid="section-overview">OVERVIEW</h2>
             
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+            <div className={cn("grid md:grid-cols-2 lg:grid-cols-4", gapSize)}>
               {statsLoading ? (
                 <>
                   {[1, 2, 3, 4].map((i) => (
                     <Card key={i} className="border">
-                      <CardContent className="p-4">
+                      <CardContent className={cardPadding}>
                         <Skeleton className="h-4 w-24 mb-2" />
                         <Skeleton className="h-8 w-16" />
                       </CardContent>
@@ -262,46 +303,46 @@ export default function Dashboard() {
               ) : (
                 <>
                   <Card className="border">
-                    <CardContent className="p-4">
+                    <CardContent className={cardPadding}>
                       <div className="flex items-center justify-between gap-2 mb-2">
-                        <span className="text-sm text-muted-foreground">Pending Review</span>
-                        <Clock className="h-4 w-4 text-muted-foreground" />
+                        <span className={cn("text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Pending Review</span>
+                        <Clock className={cn("text-muted-foreground", isCompact ? "h-3 w-3" : "h-4 w-4")} />
                       </div>
-                      <div className="text-2xl font-bold">{stats?.pendingReview || 0}</div>
-                      <p className="text-xs text-muted-foreground">{formatCurrency(totalPendingValue)}</p>
+                      <div className={cn("font-bold", isCompact ? "text-lg" : "text-2xl")}>{stats?.pendingReview || 0}</div>
+                      {!isCompact && <p className="text-xs text-muted-foreground">{formatCurrency(totalPendingValue)}</p>}
                     </CardContent>
                   </Card>
 
                   <Card className="border">
-                    <CardContent className="p-4">
+                    <CardContent className={cardPadding}>
                       <div className="flex items-center justify-between gap-2 mb-2">
-                        <span className="text-sm text-muted-foreground">Approved</span>
-                        <CheckCircle2 className="h-4 w-4 text-green-500" />
+                        <span className={cn("text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Approved</span>
+                        <CheckCircle2 className={cn("text-green-500", isCompact ? "h-3 w-3" : "h-4 w-4")} />
                       </div>
-                      <div className="text-2xl font-bold text-green-600 dark:text-green-400">{approvedEmails?.length || 0}</div>
-                      <p className="text-xs text-green-600 dark:text-green-400">{formatCurrency(totalApprovedValue)}</p>
+                      <div className={cn("font-bold text-green-600 dark:text-green-400", isCompact ? "text-lg" : "text-2xl")}>{approvedEmails?.length || 0}</div>
+                      {!isCompact && <p className="text-xs text-green-600 dark:text-green-400">{formatCurrency(totalApprovedValue)}</p>}
                     </CardContent>
                   </Card>
 
                   <Card className="border">
-                    <CardContent className="p-4">
+                    <CardContent className={cardPadding}>
                       <div className="flex items-center justify-between gap-2 mb-2">
-                        <span className="text-sm text-muted-foreground">Flagged</span>
-                        <AlertTriangle className="h-4 w-4 text-yellow-500" />
+                        <span className={cn("text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Flagged</span>
+                        <AlertTriangle className={cn("text-yellow-500", isCompact ? "h-3 w-3" : "h-4 w-4")} />
                       </div>
-                      <div className="text-2xl font-bold text-yellow-600 dark:text-yellow-400">{stats?.flagged || 0}</div>
-                      <p className="text-xs text-muted-foreground">Need attention</p>
+                      <div className={cn("font-bold text-yellow-600 dark:text-yellow-400", isCompact ? "text-lg" : "text-2xl")}>{stats?.flagged || 0}</div>
+                      {!isCompact && <p className="text-xs text-muted-foreground">Need attention</p>}
                     </CardContent>
                   </Card>
 
                   <Card className="border">
-                    <CardContent className="p-4">
+                    <CardContent className={cardPadding}>
                       <div className="flex items-center justify-between gap-2 mb-2">
-                        <span className="text-sm text-muted-foreground">Total Processed</span>
-                        <Receipt className="h-4 w-4 text-muted-foreground" />
+                        <span className={cn("text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Total Processed</span>
+                        <Receipt className={cn("text-muted-foreground", isCompact ? "h-3 w-3" : "h-4 w-4")} />
                       </div>
-                      <div className="text-2xl font-bold">{stats?.totalProcessed || 0}</div>
-                      <p className="text-xs text-muted-foreground">All time</p>
+                      <div className={cn("font-bold", isCompact ? "text-lg" : "text-2xl")}>{stats?.totalProcessed || 0}</div>
+                      {!isCompact && <p className="text-xs text-muted-foreground">All time</p>}
                     </CardContent>
                   </Card>
                 </>
@@ -312,24 +353,24 @@ export default function Dashboard() {
 
       case "quick-actions":
         return (
-          <div key="quick-actions" className="border-t pt-6">
-            <h2 className="section-header mb-4" data-testid="section-quick-actions">QUICK ACTIONS</h2>
+          <div key="quick-actions" className={cn("border-t", sectionPadding)}>
+            <h2 className={cn("section-header", headerMargin)} data-testid="section-quick-actions">QUICK ACTIONS</h2>
             
-            <div className="grid gap-4 grid-cols-2 md:grid-cols-4">
+            <div className={cn("grid grid-cols-2 md:grid-cols-4", gapSize)}>
               <Card 
                 className="border cursor-pointer hover-elevate"
                 onClick={() => syncEmailsMutation.mutate()}
                 data-testid="button-sync-emails"
               >
-                <CardContent className="p-4 flex flex-col items-center text-center gap-2">
-                  <div className="h-10 w-10 rounded-md bg-primary/10 flex items-center justify-center">
+                <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-1" : "gap-2")}>
+                  <div className={cn("rounded-md bg-primary/10 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
                     {syncEmailsMutation.isPending ? (
-                      <Loader2 className="h-5 w-5 text-primary animate-spin" />
+                      <Loader2 className={cn("text-primary animate-spin", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                     ) : (
-                      <Mail className="h-5 w-5 text-primary" />
+                      <Mail className={cn("text-primary", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                     )}
                   </div>
-                  <span className="text-sm font-medium">Sync Emails</span>
+                  <span className={cn("font-medium", isCompact ? "text-xs" : "text-sm")}>Sync Emails</span>
                 </CardContent>
               </Card>
 
@@ -338,11 +379,11 @@ export default function Dashboard() {
                 onClick={() => setLocation("/upload-invoice")}
                 data-testid="button-upload-invoice"
               >
-                <CardContent className="p-4 flex flex-col items-center text-center gap-2">
-                  <div className="h-10 w-10 rounded-md bg-primary/10 flex items-center justify-center">
-                    <Upload className="h-5 w-5 text-primary" />
+                <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-1" : "gap-2")}>
+                  <div className={cn("rounded-md bg-primary/10 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                    <Upload className={cn("text-primary", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                   </div>
-                  <span className="text-sm font-medium">Upload Invoice</span>
+                  <span className={cn("font-medium", isCompact ? "text-xs" : "text-sm")}>Upload Invoice</span>
                 </CardContent>
               </Card>
 
@@ -351,11 +392,11 @@ export default function Dashboard() {
                 onClick={() => setLocation("/review?status=pending")}
                 data-testid="button-view-pending"
               >
-                <CardContent className="p-4 flex flex-col items-center text-center gap-2">
-                  <div className="h-10 w-10 rounded-md bg-primary/10 flex items-center justify-center">
-                    <Eye className="h-5 w-5 text-primary" />
+                <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-1" : "gap-2")}>
+                  <div className={cn("rounded-md bg-primary/10 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                    <Eye className={cn("text-primary", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                   </div>
-                  <span className="text-sm font-medium">View Pending</span>
+                  <span className={cn("font-medium", isCompact ? "text-xs" : "text-sm")}>View Pending</span>
                 </CardContent>
               </Card>
 
@@ -364,15 +405,15 @@ export default function Dashboard() {
                 onClick={() => syncJobtreadMutation.mutate()}
                 data-testid="button-sync-jobtread"
               >
-                <CardContent className="p-4 flex flex-col items-center text-center gap-2">
-                  <div className="h-10 w-10 rounded-md bg-primary/10 flex items-center justify-center">
+                <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-1" : "gap-2")}>
+                  <div className={cn("rounded-md bg-primary/10 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
                     {syncJobtreadMutation.isPending ? (
-                      <Loader2 className="h-5 w-5 text-primary animate-spin" />
+                      <Loader2 className={cn("text-primary animate-spin", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                     ) : (
-                      <RefreshCw className="h-5 w-5 text-primary" />
+                      <RefreshCw className={cn("text-primary", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                     )}
                   </div>
-                  <span className="text-sm font-medium">Sync JobTread</span>
+                  <span className={cn("font-medium", isCompact ? "text-xs" : "text-sm")}>Sync JobTread</span>
                 </CardContent>
               </Card>
             </div>
@@ -381,8 +422,8 @@ export default function Dashboard() {
 
       case "due-soon":
         return (
-          <div key="due-soon" className="border-t pt-6">
-            <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
+          <div key="due-soon" className={cn("border-t", sectionPadding)}>
+            <div className={cn("flex items-center justify-between gap-2 flex-wrap", headerMargin)}>
               <h2 className="section-header" data-testid="section-due-soon">DUE DATE ALERTS</h2>
               <Button variant="ghost" size="sm" asChild className="text-primary" data-testid="link-view-due-soon">
                 <Link href="/review?dueStatus=due-soon">
@@ -393,10 +434,10 @@ export default function Dashboard() {
             </div>
 
             {emailsLoading ? (
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className={cn("grid md:grid-cols-2", gapSize)}>
                 {[1, 2].map((i) => (
                   <Card key={i} className="border">
-                    <CardContent className="p-4">
+                    <CardContent className={cardPadding}>
                       <Skeleton className="h-4 w-32 mb-2" />
                       <Skeleton className="h-6 w-24" />
                     </CardContent>
@@ -405,95 +446,97 @@ export default function Dashboard() {
               </div>
             ) : allDueDateAlerts.length > 0 ? (
               <>
-                <div className="grid gap-4 md:grid-cols-2 mb-4">
+                <div className={cn("grid md:grid-cols-2", gapSize, headerMargin)}>
                   <Card className="border border-red-200 dark:border-red-900/50 bg-red-50/50 dark:bg-red-950/20">
-                    <CardContent className="p-4">
+                    <CardContent className={cardPadding}>
                       <div className="flex items-center justify-between gap-2 mb-2">
-                        <span className="text-sm text-red-700 dark:text-red-400">Overdue</span>
-                        <AlertTriangle className="h-4 w-4 text-red-500" />
+                        <span className={cn("text-red-700 dark:text-red-400", isCompact ? "text-xs" : "text-sm")}>Overdue</span>
+                        <AlertTriangle className={cn("text-red-500", isCompact ? "h-3 w-3" : "h-4 w-4")} />
                       </div>
-                      <div className="text-2xl font-bold text-red-600 dark:text-red-400">{overdueInvoices.length}</div>
-                      <p className="text-xs text-red-600/70 dark:text-red-400/70">
+                      <div className={cn("font-bold text-red-600 dark:text-red-400", isCompact ? "text-lg" : "text-2xl")}>{overdueInvoices.length}</div>
+                      {!isCompact && <p className="text-xs text-red-600/70 dark:text-red-400/70">
                         {formatCurrency(overdueInvoices.reduce((sum, e) => sum + (e.total || 0), 0))}
-                      </p>
+                      </p>}
                     </CardContent>
                   </Card>
 
                   <Card className="border border-yellow-200 dark:border-yellow-900/50 bg-yellow-50/50 dark:bg-yellow-950/20">
-                    <CardContent className="p-4">
+                    <CardContent className={cardPadding}>
                       <div className="flex items-center justify-between gap-2 mb-2">
-                        <span className="text-sm text-yellow-700 dark:text-yellow-400">Due Soon</span>
-                        <CalendarClock className="h-4 w-4 text-yellow-500" />
+                        <span className={cn("text-yellow-700 dark:text-yellow-400", isCompact ? "text-xs" : "text-sm")}>Due Soon</span>
+                        <CalendarClock className={cn("text-yellow-500", isCompact ? "h-3 w-3" : "h-4 w-4")} />
                       </div>
-                      <div className="text-2xl font-bold text-yellow-600 dark:text-yellow-400">{dueSoonInvoices.length}</div>
-                      <p className="text-xs text-yellow-600/70 dark:text-yellow-400/70">
+                      <div className={cn("font-bold text-yellow-600 dark:text-yellow-400", isCompact ? "text-lg" : "text-2xl")}>{dueSoonInvoices.length}</div>
+                      {!isCompact && <p className="text-xs text-yellow-600/70 dark:text-yellow-400/70">
                         {formatCurrency(dueSoonInvoices.reduce((sum, e) => sum + (e.total || 0), 0))}
-                      </p>
+                      </p>}
                     </CardContent>
                   </Card>
                 </div>
 
-                <Card className="border">
-                  <CardContent className="p-0">
-                    <div className="divide-y">
-                      <div className="grid grid-cols-12 gap-4 px-4 py-2 bg-muted/50 text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                        <div className="col-span-1"></div>
-                        <div className="col-span-3">Vendor</div>
-                        <div className="col-span-3">Invoice #</div>
-                        <div className="col-span-2 text-right">Amount</div>
-                        <div className="col-span-2 text-center">Status</div>
-                        <div className="col-span-1"></div>
-                      </div>
-                      {allDueDateAlerts.slice(0, 5).map((email) => {
-                        const dueDateInfo = getDueDateInfo(email.dueDate);
-                        return (
-                          <Link key={email.id} href={`/review?id=${email.id}`}>
-                            <div
-                              className="grid grid-cols-12 gap-4 px-4 py-3 hover-elevate cursor-pointer items-center"
-                              data-testid={`due-alert-${email.id}`}
-                            >
-                              <div className="col-span-1">
-                                {dueDateInfo.status === "overdue" ? (
-                                  <AlertTriangle className="h-4 w-4 text-red-500" />
-                                ) : (
-                                  <CalendarClock className="h-4 w-4 text-yellow-500" />
-                                )}
-                              </div>
-                              <div className="col-span-3 font-medium truncate">{email.vendorName || "Unknown"}</div>
-                              <div className="col-span-3 text-sm text-muted-foreground truncate">
-                                {email.invoiceNumber || "N/A"}
-                              </div>
-                              <div className="col-span-2 text-right font-semibold">{formatCurrency(email.total)}</div>
-                              <div className="col-span-2 text-center">
-                                <Badge 
-                                  variant="outline"
-                                  className={cn(
-                                    "text-xs",
-                                    dueDateInfo.status === "overdue"
-                                      ? "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20"
-                                      : "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20"
+                {!isCompact && (
+                  <Card className="border">
+                    <CardContent className="p-0">
+                      <div className="divide-y">
+                        <div className="grid grid-cols-12 gap-4 px-4 py-2 bg-muted/50 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                          <div className="col-span-1"></div>
+                          <div className="col-span-3">Vendor</div>
+                          <div className="col-span-3">Invoice #</div>
+                          <div className="col-span-2 text-right">Amount</div>
+                          <div className="col-span-2 text-center">Status</div>
+                          <div className="col-span-1"></div>
+                        </div>
+                        {allDueDateAlerts.slice(0, 5).map((email) => {
+                          const dueDateInfo = getDueDateInfo(email.dueDate);
+                          return (
+                            <Link key={email.id} href={`/review?id=${email.id}`}>
+                              <div
+                                className="grid grid-cols-12 gap-4 px-4 py-3 hover-elevate cursor-pointer items-center"
+                                data-testid={`due-alert-${email.id}`}
+                              >
+                                <div className="col-span-1">
+                                  {dueDateInfo.status === "overdue" ? (
+                                    <AlertTriangle className="h-4 w-4 text-red-500" />
+                                  ) : (
+                                    <CalendarClock className="h-4 w-4 text-yellow-500" />
                                   )}
-                                >
-                                  {dueDateInfo.label}
-                                </Badge>
+                                </div>
+                                <div className="col-span-3 font-medium truncate">{email.vendorName || "Unknown"}</div>
+                                <div className="col-span-3 text-sm text-muted-foreground truncate">
+                                  {email.invoiceNumber || "N/A"}
+                                </div>
+                                <div className="col-span-2 text-right font-semibold">{formatCurrency(email.total)}</div>
+                                <div className="col-span-2 text-center">
+                                  <Badge 
+                                    variant="outline"
+                                    className={cn(
+                                      "text-xs",
+                                      dueDateInfo.status === "overdue"
+                                        ? "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20"
+                                        : "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20"
+                                    )}
+                                  >
+                                    {dueDateInfo.label}
+                                  </Badge>
+                                </div>
+                                <div className="col-span-1 flex justify-end">
+                                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                                </div>
                               </div>
-                              <div className="col-span-1 flex justify-end">
-                                <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                              </div>
-                            </div>
-                          </Link>
-                        );
-                      })}
-                    </div>
-                  </CardContent>
-                </Card>
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
               </>
             ) : (
               <Card className="border">
-                <CardContent className="flex flex-col items-center justify-center py-12 text-center">
-                  <CheckCircle2 className="h-12 w-12 text-green-500/30 mb-3" />
-                  <p className="text-muted-foreground font-medium">No urgent invoices</p>
-                  <p className="text-sm text-muted-foreground/70">All invoices are within normal due date range</p>
+                <CardContent className={cn("flex flex-col items-center justify-center text-center", isCompact ? "py-6" : "py-12")}>
+                  <CheckCircle2 className={cn("text-green-500/30 mb-3", isCompact ? "h-8 w-8" : "h-12 w-12")} />
+                  <p className={cn("text-muted-foreground font-medium", isCompact && "text-sm")}>No urgent invoices</p>
+                  {!isCompact && <p className="text-sm text-muted-foreground/70">All invoices are within normal due date range</p>}
                 </CardContent>
               </Card>
             )}
@@ -502,8 +545,8 @@ export default function Dashboard() {
 
       case "pending-bills":
         return (
-          <div key="pending-bills" className="border-t pt-6">
-            <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
+          <div key="pending-bills" className={cn("border-t", sectionPadding)}>
+            <div className={cn("flex items-center justify-between gap-2 flex-wrap", headerMargin)}>
               <h2 className="section-header" data-testid="section-pending">PENDING BILLS</h2>
               <Button variant="ghost" size="sm" asChild className="text-primary" data-testid="link-view-all-pending">
                 <Link href="/review">
@@ -516,7 +559,7 @@ export default function Dashboard() {
             <Card className="border">
               <CardContent className="p-0">
                 {emailsLoading ? (
-                  <div className="p-4 space-y-3">
+                  <div className={cn("space-y-3", cardPadding)}>
                     {[1, 2, 3].map((i) => (
                       <div key={i} className="flex items-center gap-4">
                         <Skeleton className="h-4 w-32" />
@@ -527,41 +570,57 @@ export default function Dashboard() {
                   </div>
                 ) : pendingEmails && pendingEmails.length > 0 ? (
                   <div className="divide-y">
-                    <div className="grid grid-cols-12 gap-4 px-4 py-2 bg-muted/50 text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                      <div className="col-span-4">Vendor</div>
-                      <div className="col-span-3">Invoice #</div>
-                      <div className="col-span-2 text-right">Amount</div>
-                      <div className="col-span-2 text-center">Confidence</div>
-                      <div className="col-span-1"></div>
-                    </div>
-                    {pendingEmails.slice(0, 5).map((email) => (
+                    {!isCompact && (
+                      <div className="grid grid-cols-12 gap-4 px-4 py-2 bg-muted/50 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                        <div className="col-span-4">Vendor</div>
+                        <div className="col-span-3">Invoice #</div>
+                        <div className="col-span-2 text-right">Amount</div>
+                        <div className="col-span-2 text-center">Confidence</div>
+                        <div className="col-span-1"></div>
+                      </div>
+                    )}
+                    {pendingEmails.slice(0, isCompact ? 3 : 5).map((email) => (
                       <Link key={email.id} href={`/review?id=${email.id}`}>
                         <div
-                          className="grid grid-cols-12 gap-4 px-4 py-3 hover-elevate cursor-pointer items-center"
+                          className={cn(
+                            "hover-elevate cursor-pointer items-center",
+                            isCompact 
+                              ? "flex justify-between gap-2 px-3 py-2" 
+                              : "grid grid-cols-12 gap-4 px-4 py-3"
+                          )}
                           data-testid={`pending-bill-${email.id}`}
                         >
-                          <div className="col-span-4 font-medium truncate">{email.vendorName || "Unknown Vendor"}</div>
-                          <div className="col-span-3 text-sm text-muted-foreground truncate">
-                            {email.invoiceNumber || "N/A"}
-                          </div>
-                          <div className="col-span-2 text-right font-semibold">{formatCurrency(email.total)}</div>
-                          <div className="col-span-2 text-center">
-                            <Badge variant="secondary" className="text-xs">
-                              {Math.round((email.overallConfidence || 0) * 100)}%
-                            </Badge>
-                          </div>
-                          <div className="col-span-1 flex justify-end">
-                            <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                          </div>
+                          {isCompact ? (
+                            <>
+                              <span className="font-medium truncate text-sm">{email.vendorName || "Unknown"}</span>
+                              <span className="font-semibold text-sm">{formatCurrency(email.total)}</span>
+                            </>
+                          ) : (
+                            <>
+                              <div className="col-span-4 font-medium truncate">{email.vendorName || "Unknown Vendor"}</div>
+                              <div className="col-span-3 text-sm text-muted-foreground truncate">
+                                {email.invoiceNumber || "N/A"}
+                              </div>
+                              <div className="col-span-2 text-right font-semibold">{formatCurrency(email.total)}</div>
+                              <div className="col-span-2 text-center">
+                                <Badge variant="secondary" className="text-xs">
+                                  {Math.round((email.overallConfidence || 0) * 100)}%
+                                </Badge>
+                              </div>
+                              <div className="col-span-1 flex justify-end">
+                                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                              </div>
+                            </>
+                          )}
                         </div>
                       </Link>
                     ))}
                   </div>
                 ) : (
-                  <div className="flex flex-col items-center justify-center py-12 text-center">
-                    <CheckCircle2 className="h-12 w-12 text-green-500/30 mb-3" />
-                    <p className="text-muted-foreground font-medium">All caught up!</p>
-                    <p className="text-sm text-muted-foreground/70">No pending reviews</p>
+                  <div className={cn("flex flex-col items-center justify-center text-center", isCompact ? "py-6" : "py-12")}>
+                    <CheckCircle2 className={cn("text-green-500/30 mb-3", isCompact ? "h-8 w-8" : "h-12 w-12")} />
+                    <p className={cn("text-muted-foreground font-medium", isCompact && "text-sm")}>All caught up!</p>
+                    {!isCompact && <p className="text-sm text-muted-foreground/70">No pending reviews</p>}
                   </div>
                 )}
               </CardContent>
@@ -571,13 +630,13 @@ export default function Dashboard() {
 
       case "activity":
         return (
-          <div key="activity" className="border-t pt-6">
-            <h2 className="section-header mb-4" data-testid="section-approvals">RECENT APPROVALS</h2>
+          <div key="activity" className={cn("border-t", sectionPadding)}>
+            <h2 className={cn("section-header", headerMargin)} data-testid="section-approvals">RECENT APPROVALS</h2>
             
             <Card className="border">
               <CardContent className="p-0">
                 {approvedLoading ? (
-                  <div className="p-4 space-y-3">
+                  <div className={cn("space-y-3", cardPadding)}>
                     {[1, 2, 3].map((i) => (
                       <div key={i} className="flex items-center gap-4">
                         <Skeleton className="h-4 w-32" />
@@ -588,51 +647,74 @@ export default function Dashboard() {
                   </div>
                 ) : recentApprovals.length > 0 ? (
                   <div className="divide-y">
-                    <div className="grid grid-cols-12 gap-4 px-4 py-2 bg-muted/50 text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                      <div className="col-span-1"></div>
-                      <div className="col-span-4">Vendor</div>
-                      <div className="col-span-3">Invoice #</div>
-                      <div className="col-span-2 text-right">Amount</div>
-                      <div className="col-span-2 text-center">Status</div>
-                    </div>
-                    {recentApprovals.map((invoice) => (
+                    {!isCompact && (
+                      <div className="grid grid-cols-12 gap-4 px-4 py-2 bg-muted/50 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                        <div className="col-span-1"></div>
+                        <div className="col-span-4">Vendor</div>
+                        <div className="col-span-3">Invoice #</div>
+                        <div className="col-span-2 text-right">Amount</div>
+                        <div className="col-span-2 text-center">Status</div>
+                      </div>
+                    )}
+                    {recentApprovals.slice(0, isCompact ? 3 : 5).map((invoice) => (
                       <div
                         key={invoice.id}
-                        className="grid grid-cols-12 gap-4 px-4 py-3 items-center"
+                        className={cn(
+                          "items-center",
+                          isCompact 
+                            ? "flex justify-between gap-2 px-3 py-2" 
+                            : "grid grid-cols-12 gap-4 px-4 py-3"
+                        )}
                         data-testid={`approval-status-${invoice.id}`}
                       >
-                        <div className="col-span-1">
-                          {invoice.approvalStatus === "approved" ? (
-                            <CheckCircle2 className="h-4 w-4 text-green-500" />
-                          ) : (
-                            <XCircle className="h-4 w-4 text-red-500" />
-                          )}
-                        </div>
-                        <div className="col-span-4 font-medium truncate">{invoice.vendorName || "Unknown"}</div>
-                        <div className="col-span-3 text-sm text-muted-foreground truncate">
-                          {invoice.invoiceNumber || "N/A"}
-                        </div>
-                        <div className="col-span-2 text-right font-semibold">{formatCurrency(invoice.total)}</div>
-                        <div className="col-span-2 text-center">
-                          <Badge 
-                            variant="outline" 
-                            className={cn(
-                              "text-xs",
-                              invoice.approvalStatus === "approved"
-                                ? "bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20"
-                                : "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20"
-                            )}
-                          >
-                            {invoice.approvalStatus === "approved" ? "Approved" : "Rejected"}
-                          </Badge>
-                        </div>
+                        {isCompact ? (
+                          <>
+                            <div className="flex items-center gap-2">
+                              {invoice.approvalStatus === "approved" ? (
+                                <CheckCircle2 className="h-3 w-3 text-green-500" />
+                              ) : (
+                                <XCircle className="h-3 w-3 text-red-500" />
+                              )}
+                              <span className="font-medium truncate text-sm">{invoice.vendorName || "Unknown"}</span>
+                            </div>
+                            <span className="font-semibold text-sm">{formatCurrency(invoice.total)}</span>
+                          </>
+                        ) : (
+                          <>
+                            <div className="col-span-1">
+                              {invoice.approvalStatus === "approved" ? (
+                                <CheckCircle2 className="h-4 w-4 text-green-500" />
+                              ) : (
+                                <XCircle className="h-4 w-4 text-red-500" />
+                              )}
+                            </div>
+                            <div className="col-span-4 font-medium truncate">{invoice.vendorName || "Unknown"}</div>
+                            <div className="col-span-3 text-sm text-muted-foreground truncate">
+                              {invoice.invoiceNumber || "N/A"}
+                            </div>
+                            <div className="col-span-2 text-right font-semibold">{formatCurrency(invoice.total)}</div>
+                            <div className="col-span-2 text-center">
+                              <Badge 
+                                variant="outline" 
+                                className={cn(
+                                  "text-xs",
+                                  invoice.approvalStatus === "approved"
+                                    ? "bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20"
+                                    : "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20"
+                                )}
+                              >
+                                {invoice.approvalStatus === "approved" ? "Approved" : "Rejected"}
+                              </Badge>
+                            </div>
+                          </>
+                        )}
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <div className="flex flex-col items-center justify-center py-12 text-center">
-                    <FileText className="h-12 w-12 text-muted-foreground/30 mb-3" />
-                    <p className="text-muted-foreground">No recent approvals</p>
+                  <div className={cn("flex flex-col items-center justify-center text-center", isCompact ? "py-6" : "py-12")}>
+                    <FileText className={cn("text-muted-foreground/30 mb-3", isCompact ? "h-8 w-8" : "h-12 w-12")} />
+                    <p className={cn("text-muted-foreground", isCompact && "text-sm")}>No recent approvals</p>
                   </div>
                 )}
               </CardContent>
@@ -642,19 +724,19 @@ export default function Dashboard() {
 
       case "integrations":
         return (
-          <div key="integrations" className="border-t pt-6">
-            <h2 className="section-header mb-4" data-testid="section-integrations">INTEGRATIONS</h2>
+          <div key="integrations" className={cn("border-t", sectionPadding)}>
+            <h2 className={cn("section-header", headerMargin)} data-testid="section-integrations">INTEGRATIONS</h2>
             
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className={cn("grid md:grid-cols-3", gapSize)}>
               <Card className="border">
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-3 mb-3">
-                    <div className="h-10 w-10 rounded-md bg-blue-500/10 flex items-center justify-center">
-                      <Mail className="h-5 w-5 text-blue-500" />
+                <CardContent className={cardPadding}>
+                  <div className={cn("flex items-center gap-3", isCompact ? "mb-2" : "mb-3")}>
+                    <div className={cn("rounded-md bg-blue-500/10 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                      <Mail className={cn("text-blue-500", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                     </div>
                     <div>
-                      <p className="font-medium">Outlook</p>
-                      <p className="text-xs text-muted-foreground">Email sync</p>
+                      <p className={cn("font-medium", isCompact && "text-sm")}>Outlook</p>
+                      {!isCompact && <p className="text-xs text-muted-foreground">Email sync</p>}
                     </div>
                   </div>
                   <Badge variant="outline" className="bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20">
@@ -664,16 +746,16 @@ export default function Dashboard() {
               </Card>
 
               <Card className="border">
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-3 mb-3">
-                    <div className="h-10 w-10 rounded-md bg-[#13B5EA]/10 flex items-center justify-center">
-                      <SiXero className="h-5 w-5 text-[#13B5EA]" />
+                <CardContent className={cardPadding}>
+                  <div className={cn("flex items-center gap-3", isCompact ? "mb-2" : "mb-3")}>
+                    <div className={cn("rounded-md bg-[#13B5EA]/10 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                      <SiXero className={cn("text-[#13B5EA]", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                     </div>
                     <div>
-                      <p className="font-medium">Xero</p>
-                      <p className="text-xs text-muted-foreground">
+                      <p className={cn("font-medium", isCompact && "text-sm")}>Xero</p>
+                      {!isCompact && <p className="text-xs text-muted-foreground">
                         {xeroStatus?.connected ? xeroStatus.tenantName || "Accounting" : "Accounting"}
-                      </p>
+                      </p>}
                     </div>
                   </div>
                   <Badge 
@@ -690,16 +772,16 @@ export default function Dashboard() {
               </Card>
 
               <Card className="border">
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-3 mb-3">
-                    <div className="h-10 w-10 rounded-md bg-purple-500/10 flex items-center justify-center">
-                      <Briefcase className="h-5 w-5 text-purple-500" />
+                <CardContent className={cardPadding}>
+                  <div className={cn("flex items-center gap-3", isCompact ? "mb-2" : "mb-3")}>
+                    <div className={cn("rounded-md bg-purple-500/10 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                      <Briefcase className={cn("text-purple-500", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                     </div>
                     <div>
-                      <p className="font-medium">JobTread</p>
-                      <p className="text-xs text-muted-foreground">
+                      <p className={cn("font-medium", isCompact && "text-sm")}>JobTread</p>
+                      {!isCompact && <p className="text-xs text-muted-foreground">
                         {jobtreadStatus?.connected ? jobtreadStatus.organizationName || "Jobs" : "Project management"}
-                      </p>
+                      </p>}
                     </div>
                   </div>
                   <Badge 
@@ -753,74 +835,171 @@ export default function Dashboard() {
           ))}
         </div>
       ) : (
-        widgetOrder.map(widgetId => renderWidget(widgetId))
+        <div className={cn(
+          layoutMode === "grid" && "grid gap-6 md:grid-cols-2 lg:grid-cols-3",
+          layoutMode === "list" && "flex flex-col gap-4",
+          layoutMode === "compact" && "grid gap-3 md:grid-cols-2 lg:grid-cols-3"
+        )}>
+          {widgetOrder.map(widgetId => {
+            if (hiddenWidgets.includes(widgetId)) return null;
+            const size = widgetSizes[widgetId] || "medium";
+            
+            return (
+              <div 
+                key={widgetId}
+                className={cn(
+                  layoutMode === "grid" && size === "small" && "col-span-1",
+                  layoutMode === "grid" && size === "medium" && "col-span-1 lg:col-span-1",
+                  layoutMode === "grid" && size === "large" && "col-span-1 md:col-span-2 lg:col-span-2",
+                  layoutMode === "list" && "w-full",
+                  layoutMode === "compact" && size === "small" && "col-span-1",
+                  layoutMode === "compact" && size === "medium" && "col-span-1",
+                  layoutMode === "compact" && size === "large" && "col-span-1 md:col-span-2 lg:col-span-2",
+                )}
+              >
+                {renderWidget(widgetId, layoutMode)}
+              </div>
+            );
+          })}
+        </div>
       )}
 
       <Dialog open={customizeOpen} onOpenChange={setCustomizeOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Customize Dashboard</DialogTitle>
             <DialogDescription>
-              Show or hide widgets and change their order.
+              Choose layout mode, widget visibility, and arrangement.
             </DialogDescription>
           </DialogHeader>
           
-          <div className="space-y-2 py-4">
-            {tempWidgetOrder.map((widgetId, index) => {
-              const widget = WIDGET_DEFINITIONS.find(w => w.id === widgetId);
-              if (!widget) return null;
-              
-              const isHidden = tempHiddenWidgets.includes(widgetId);
-              const isFirst = index === 0;
-              const isLast = index === tempWidgetOrder.length - 1;
-              
-              return (
-                <div 
-                  key={widgetId}
+          <div className="space-y-6 py-4">
+            <div className="space-y-3">
+              <Label className="text-sm font-medium">Layout Mode</Label>
+              <RadioGroup 
+                value={tempLayoutMode} 
+                onValueChange={(value) => setTempLayoutMode(value as LayoutMode)}
+                className="flex gap-2 flex-wrap"
+                data-testid="radio-layout-mode"
+              >
+                <Label 
+                  htmlFor="layout-grid"
                   className={cn(
-                    "flex items-center gap-3 p-3 rounded-md border",
-                    isHidden && "opacity-50"
+                    "flex items-center gap-2 p-3 rounded-md border cursor-pointer transition-colors",
+                    tempLayoutMode === "grid" 
+                      ? "border-primary bg-primary/5" 
+                      : "border-border"
                   )}
-                  data-testid={`widget-item-${widgetId}`}
                 >
-                  <Checkbox
-                    id={`widget-${widgetId}`}
-                    checked={!isHidden}
-                    onCheckedChange={() => toggleWidgetVisibility(widgetId)}
-                    data-testid={`checkbox-widget-${widgetId}`}
-                  />
-                  <div className="flex-1 min-w-0">
-                    <label 
-                      htmlFor={`widget-${widgetId}`}
-                      className="text-sm font-medium cursor-pointer"
+                  <RadioGroupItem value="grid" id="layout-grid" data-testid="radio-layout-grid" />
+                  <LayoutGrid className="h-4 w-4" />
+                  <span className="text-sm">Grid</span>
+                </Label>
+                <Label 
+                  htmlFor="layout-list"
+                  className={cn(
+                    "flex items-center gap-2 p-3 rounded-md border cursor-pointer transition-colors",
+                    tempLayoutMode === "list" 
+                      ? "border-primary bg-primary/5" 
+                      : "border-border"
+                  )}
+                >
+                  <RadioGroupItem value="list" id="layout-list" data-testid="radio-layout-list" />
+                  <List className="h-4 w-4" />
+                  <span className="text-sm">List</span>
+                </Label>
+                <Label 
+                  htmlFor="layout-compact"
+                  className={cn(
+                    "flex items-center gap-2 p-3 rounded-md border cursor-pointer transition-colors",
+                    tempLayoutMode === "compact" 
+                      ? "border-primary bg-primary/5" 
+                      : "border-border"
+                  )}
+                >
+                  <RadioGroupItem value="compact" id="layout-compact" data-testid="radio-layout-compact" />
+                  <Minimize2 className="h-4 w-4" />
+                  <span className="text-sm">Compact</span>
+                </Label>
+              </RadioGroup>
+            </div>
+
+            <div className="space-y-3">
+              <Label className="text-sm font-medium">Widgets</Label>
+              <div className="space-y-2">
+                {tempWidgetOrder.map((widgetId, index) => {
+                  const widget = WIDGET_DEFINITIONS.find(w => w.id === widgetId);
+                  if (!widget) return null;
+                  
+                  const isHidden = tempHiddenWidgets.includes(widgetId);
+                  const isFirst = index === 0;
+                  const isLast = index === tempWidgetOrder.length - 1;
+                  const currentSize = tempWidgetSizes[widgetId] || "medium";
+                  
+                  return (
+                    <div 
+                      key={widgetId}
+                      className={cn(
+                        "flex items-center gap-3 p-3 rounded-md border",
+                        isHidden && "opacity-50"
+                      )}
+                      data-testid={`widget-item-${widgetId}`}
                     >
-                      {widget.label}
-                    </label>
-                    <p className="text-xs text-muted-foreground truncate">{widget.description}</p>
-                  </div>
-                  <div className="flex gap-1">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => moveWidget(widgetId, "up")}
-                      disabled={isFirst}
-                      data-testid={`button-move-up-${widgetId}`}
-                    >
-                      <ChevronUp className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => moveWidget(widgetId, "down")}
-                      disabled={isLast}
-                      data-testid={`button-move-down-${widgetId}`}
-                    >
-                      <ChevronDown className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-              );
-            })}
+                      <Checkbox
+                        id={`widget-${widgetId}`}
+                        checked={!isHidden}
+                        onCheckedChange={() => toggleWidgetVisibility(widgetId)}
+                        data-testid={`checkbox-widget-${widgetId}`}
+                      />
+                      <div className="flex-1 min-w-0">
+                        <label 
+                          htmlFor={`widget-${widgetId}`}
+                          className="text-sm font-medium cursor-pointer"
+                        >
+                          {widget.label}
+                        </label>
+                        <p className="text-xs text-muted-foreground truncate">{widget.description}</p>
+                      </div>
+                      {tempLayoutMode === "grid" && !isHidden && (
+                        <Select
+                          value={currentSize}
+                          onValueChange={(value) => setWidgetSize(widgetId, value as WidgetSize)}
+                        >
+                          <SelectTrigger className="w-24" data-testid={`select-size-${widgetId}`}>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="small">Small</SelectItem>
+                            <SelectItem value="medium">Medium</SelectItem>
+                            <SelectItem value="large">Large</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      )}
+                      <div className="flex gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => moveWidget(widgetId, "up")}
+                          disabled={isFirst}
+                          data-testid={`button-move-up-${widgetId}`}
+                        >
+                          <ChevronUp className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => moveWidget(widgetId, "down")}
+                          disabled={isLast}
+                          data-testid={`button-move-down-${widgetId}`}
+                        >
+                          <ChevronDown className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
           
           <DialogFooter className="gap-2">

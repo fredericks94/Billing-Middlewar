@@ -15,7 +15,7 @@ import { execSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
-import { detectDuplicates, markEmailAsDuplicate } from "./duplicateDetection";
+import { detectDuplicates, markEmailAsDuplicate, checkForDuplicate, applyDuplicateDetection, generateDuplicateCheckHash } from "./duplicateDetection";
 import multer from "multer";
 import { approvalService } from "./approvalService";
 import { notificationService } from "./notificationService";
@@ -977,6 +977,273 @@ export async function registerRoutes(
     }
   });
 
+  // Configure multer for attachment uploads (allows more file types)
+  const attachmentUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: {
+      fileSize: 25 * 1024 * 1024, // 25MB limit
+    },
+    fileFilter: (_req, file, cb) => {
+      const allowedMimes = [
+        'application/pdf',
+        'image/jpeg',
+        'image/png',
+        'image/gif',
+        'image/webp',
+        'image/heic',
+        'image/heif',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'text/plain',
+        'text/csv',
+      ];
+      if (allowedMimes.includes(file.mimetype)) {
+        cb(null, true);
+      } else {
+        cb(new Error('File type not allowed. Allowed: PDF, images, Word, Excel, CSV, text files.'));
+      }
+    },
+  });
+
+  // Get attachments for an invoice
+  app.get("/api/emails/:id/attachments", async (req, res) => {
+    try {
+      const emailId = parseInt(req.params.id);
+      const email = await storage.getProcessedEmailById(emailId);
+      if (!email) {
+        return res.status(404).json({ error: "Email not found" });
+      }
+      const attachments = await storage.getAttachmentsByEmailId(emailId);
+      res.json(attachments);
+    } catch (error) {
+      console.error("Error fetching attachments:", error);
+      res.status(500).json({ error: "Failed to fetch attachments" });
+    }
+  });
+
+  // Upload attachment to an invoice
+  app.post("/api/emails/:id/attachments", attachmentUpload.single('file'), async (req, res) => {
+    try {
+      const emailId = parseInt(req.params.id);
+      const email = await storage.getProcessedEmailById(emailId);
+      if (!email) {
+        return res.status(404).json({ error: "Email not found" });
+      }
+
+      const file = req.file;
+      if (!file) {
+        return res.status(400).json({ error: "No file uploaded" });
+      }
+
+      // Save to object storage
+      const saveResult = await saveEmailAttachment({
+        name: file.originalname,
+        contentType: file.mimetype,
+        contentBytes: file.buffer.toString('base64'),
+      }, emailId);
+
+      // Create database record
+      const attachment = await storage.createAttachment({
+        emailId,
+        fileName: file.originalname,
+        filePath: saveResult.objectPath,
+        fileType: file.mimetype,
+        fileSize: file.size,
+        uploadedBy: req.user?.id || null,
+      });
+
+      await storage.createAuditLog({
+        eventType: "attachment_uploaded",
+        payload: {
+          attachmentId: attachment.id,
+          emailId,
+          fileName: file.originalname,
+          fileSize: file.size,
+          userId: req.user?.id || "anonymous",
+        },
+      });
+
+      res.status(201).json(attachment);
+    } catch (error) {
+      console.error("Error uploading attachment:", error);
+      res.status(500).json({ error: "Failed to upload attachment" });
+    }
+  });
+
+  // Delete an attachment
+  app.delete("/api/attachments/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const attachment = await storage.getAttachmentById(id);
+      if (!attachment) {
+        return res.status(404).json({ error: "Attachment not found" });
+      }
+
+      await storage.deleteAttachment(id);
+
+      await storage.createAuditLog({
+        eventType: "attachment_deleted",
+        payload: {
+          attachmentId: id,
+          emailId: attachment.emailId,
+          fileName: attachment.fileName,
+          userId: req.user?.id || "anonymous",
+        },
+      });
+
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting attachment:", error);
+      res.status(500).json({ error: "Failed to delete attachment" });
+    }
+  });
+
+  // Get signed download URL for an attachment
+  app.get("/api/attachments/:id/download", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const attachment = await storage.getAttachmentById(id);
+      if (!attachment) {
+        return res.status(404).json({ error: "Attachment not found" });
+      }
+
+      const signedUrl = await getAttachmentDownloadUrl(attachment.filePath);
+      res.json({ url: signedUrl, fileName: attachment.fileName });
+    } catch (error) {
+      console.error("Error getting download URL:", error);
+      res.status(500).json({ error: "Failed to get download URL" });
+    }
+  });
+
+  // ==========================================
+  // Invoice Splits API
+  // ==========================================
+  
+  // Get splits for an invoice
+  app.get("/api/emails/:id/splits", async (req, res) => {
+    try {
+      const emailId = parseInt(req.params.id);
+      const email = await storage.getProcessedEmailById(emailId);
+      if (!email) {
+        return res.status(404).json({ error: "Email not found" });
+      }
+
+      const splits = await storage.getInvoiceSplits(emailId);
+      res.json(splits);
+    } catch (error) {
+      console.error("Error getting invoice splits:", error);
+      res.status(500).json({ error: "Failed to get invoice splits" });
+    }
+  });
+
+  // Create or update splits for an invoice (replaces all existing splits)
+  app.post("/api/emails/:id/splits", async (req, res) => {
+    try {
+      const emailId = parseInt(req.params.id);
+      const email = await storage.getProcessedEmailById(emailId);
+      if (!email) {
+        return res.status(404).json({ error: "Email not found" });
+      }
+
+      const splitSchema = z.object({
+        jobId: z.string().min(1),
+        jobName: z.string().min(1),
+        amount: z.number().positive(),
+        percentage: z.number().min(0).max(100).optional(),
+        notes: z.string().optional(),
+      });
+
+      const bodySchema = z.object({
+        splits: z.array(splitSchema).min(1),
+      });
+
+      const result = bodySchema.safeParse(req.body);
+      if (!result.success) {
+        return res.status(400).json({ 
+          error: "Invalid split data", 
+          details: result.error.errors 
+        });
+      }
+
+      const { splits } = result.data;
+
+      // Validate that splits add up to total (with tolerance for floating point)
+      const totalAmount = email.total || 0;
+      const splitsTotal = splits.reduce((sum, s) => sum + s.amount, 0);
+      const tolerance = 0.01;
+      
+      if (Math.abs(splitsTotal - totalAmount) > tolerance) {
+        return res.status(400).json({ 
+          error: `Split amounts ($${splitsTotal.toFixed(2)}) must equal invoice total ($${totalAmount.toFixed(2)})` 
+        });
+      }
+
+      // Clear existing splits and create new ones
+      await storage.clearInvoiceSplits(emailId);
+      
+      const createdSplits = [];
+      for (const split of splits) {
+        const created = await storage.createInvoiceSplit({
+          emailId,
+          jobId: split.jobId,
+          jobName: split.jobName,
+          amount: split.amount,
+          percentage: split.percentage || null,
+          notes: split.notes || null,
+          createdBy: req.user?.id || null,
+        });
+        createdSplits.push(created);
+      }
+
+      // Mark invoice as split
+      await storage.setInvoiceSplitStatus(emailId, true);
+
+      await storage.createAuditLog({
+        eventType: "invoice_split_created",
+        payload: {
+          emailId,
+          splitCount: createdSplits.length,
+          totalAmount,
+          userId: req.user?.id || "anonymous",
+        },
+      });
+
+      res.status(201).json(createdSplits);
+    } catch (error) {
+      console.error("Error creating invoice splits:", error);
+      res.status(500).json({ error: "Failed to create invoice splits" });
+    }
+  });
+
+  // Clear all splits for an invoice
+  app.delete("/api/emails/:id/splits", async (req, res) => {
+    try {
+      const emailId = parseInt(req.params.id);
+      const email = await storage.getProcessedEmailById(emailId);
+      if (!email) {
+        return res.status(404).json({ error: "Email not found" });
+      }
+
+      await storage.clearInvoiceSplits(emailId);
+      await storage.setInvoiceSplitStatus(emailId, false);
+
+      await storage.createAuditLog({
+        eventType: "invoice_splits_cleared",
+        payload: {
+          emailId,
+          userId: req.user?.id || "anonymous",
+        },
+      });
+
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error clearing invoice splits:", error);
+      res.status(500).json({ error: "Failed to clear invoice splits" });
+    }
+  });
+
   // Approve email/bill - sends to both JobTread and Xero
   app.post("/api/emails/:id/approve", async (req, res) => {
     try {
@@ -1035,7 +1302,7 @@ export async function registerRoutes(
         });
       }
 
-      let jobtreadResult: { success: boolean; billId?: string; error?: string } = { success: false };
+      let jobtreadResult: { success: boolean; billId?: string; billIds?: string[]; error?: string } = { success: false };
       let xeroResult: { success: boolean; invoiceId?: string; error?: string } = { success: false };
 
       // Sync to JobTread if configured
@@ -1045,11 +1312,59 @@ export async function registerRoutes(
           const jobtreadSettings = await storage.getJobtreadSettings();
           const jobtreadService = new JobTreadService(jobtreadGrantKey, jobtreadSettings?.organizationId ?? undefined);
           
-          // Use jobtreadJobId from email if available
-          const emailWithJobtread = email as typeof email & { jobtreadJobId?: string };
-          const jobId = emailWithJobtread.jobtreadJobId || email.jobId;
+          // Check if invoice is split
+          const splits = await storage.getInvoiceSplits(id);
           
-          jobtreadResult = await jobtreadService.createVendorBill(email, jobId || undefined);
+          if (splits.length > 0) {
+            // Create separate vendor bills for each split
+            const billResults: { success: boolean; billId?: string; jobName: string; error?: string }[] = [];
+            
+            for (const split of splits) {
+              // Create a modified invoice with the split amount
+              const splitInvoice = {
+                ...email,
+                total: split.amount,
+                invoiceNumber: email.invoiceNumber ? `${email.invoiceNumber}-${split.jobId.slice(-4)}` : undefined,
+                // Proportionally allocate line items if they exist
+                lineItems: email.lineItems ? (email.lineItems as Array<{ description: string; amount: number; category?: string }>).map(item => ({
+                  ...item,
+                  amount: item.amount * (split.amount / (email.total || split.amount)),
+                })) : [],
+              };
+              
+              const result = await jobtreadService.createVendorBill(splitInvoice as typeof email, split.jobId);
+              billResults.push({ ...result, jobName: split.jobName });
+            }
+            
+            const successfulBills = billResults.filter(r => r.success);
+            const failedBills = billResults.filter(r => !r.success);
+            
+            if (successfulBills.length === splits.length) {
+              jobtreadResult = { 
+                success: true, 
+                billIds: successfulBills.map(r => r.billId!),
+                billId: successfulBills[0]?.billId,
+              };
+            } else if (successfulBills.length > 0) {
+              jobtreadResult = { 
+                success: true, 
+                billIds: successfulBills.map(r => r.billId!),
+                billId: successfulBills[0]?.billId,
+                error: `Partial sync: ${failedBills.length} of ${splits.length} bills failed`,
+              };
+            } else {
+              jobtreadResult = { 
+                success: false, 
+                error: failedBills.map(r => `${r.jobName}: ${r.error}`).join('; '),
+              };
+            }
+          } else {
+            // Standard single-job sync
+            const emailWithJobtread = email as typeof email & { jobtreadJobId?: string };
+            const jobId = emailWithJobtread.jobtreadJobId || email.jobId;
+            
+            jobtreadResult = await jobtreadService.createVendorBill(email, jobId || undefined);
+          }
           
           if (jobtreadResult.success) {
             await storage.updateJobtreadSettings({ lastSyncAt: new Date() });
@@ -1383,6 +1698,95 @@ export async function registerRoutes(
     }
   });
 
+  // Check for duplicate invoice
+  app.post("/api/invoices/check-duplicate", async (req, res) => {
+    try {
+      const { vendorName, invoiceNumber, total, excludeEmailId } = req.body;
+      
+      const result = await checkForDuplicate(
+        vendorName || null,
+        invoiceNumber || null,
+        total !== undefined ? total : null,
+        excludeEmailId
+      );
+      
+      res.json({
+        isDuplicate: result.isDuplicate,
+        duplicateCheckHash: result.duplicateCheckHash,
+        duplicateOfId: result.duplicateOfId,
+        originalInvoice: result.originalInvoice ? {
+          id: result.originalInvoice.id,
+          vendorName: result.originalInvoice.vendorName,
+          invoiceNumber: result.originalInvoice.invoiceNumber,
+          total: result.originalInvoice.total,
+          invoiceDate: result.originalInvoice.invoiceDate,
+          status: result.originalInvoice.status,
+          receivedAt: result.originalInvoice.receivedAt,
+        } : null,
+      });
+    } catch (error) {
+      console.error("Error checking for duplicate:", error);
+      res.status(500).json({ error: "Failed to check for duplicate" });
+    }
+  });
+
+  // Dismiss duplicate warning for an invoice
+  app.post("/api/emails/:id/dismiss-duplicate", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const email = await storage.getProcessedEmailById(id);
+      
+      if (!email) {
+        return res.status(404).json({ error: "Invoice not found" });
+      }
+      
+      await storage.dismissDuplicateWarning(id);
+      
+      await storage.createAuditLog({
+        eventType: "duplicate_warning_dismissed",
+        payload: { 
+          emailId: id, 
+          originalDuplicateOfId: email.duplicateOfId,
+          vendorName: email.vendorName,
+          invoiceNumber: email.invoiceNumber,
+        },
+      });
+      
+      const updatedEmail = await storage.getProcessedEmailById(id);
+      res.json(updatedEmail);
+    } catch (error) {
+      console.error("Error dismissing duplicate warning:", error);
+      res.status(500).json({ error: "Failed to dismiss duplicate warning" });
+    }
+  });
+
+  // Get original invoice for a duplicate
+  app.get("/api/emails/:id/original-invoice", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const email = await storage.getProcessedEmailById(id);
+      
+      if (!email) {
+        return res.status(404).json({ error: "Invoice not found" });
+      }
+      
+      if (!email.duplicateOfId) {
+        return res.status(404).json({ error: "No original invoice linked" });
+      }
+      
+      const originalInvoice = await storage.getProcessedEmailById(email.duplicateOfId);
+      
+      if (!originalInvoice) {
+        return res.status(404).json({ error: "Original invoice not found" });
+      }
+      
+      res.json(originalInvoice);
+    } catch (error) {
+      console.error("Error fetching original invoice:", error);
+      res.status(500).json({ error: "Failed to fetch original invoice" });
+    }
+  });
+
   // Get audit logs
   app.get("/api/audit-logs", async (req, res) => {
     try {
@@ -1484,6 +1888,34 @@ export async function registerRoutes(
         },
       });
 
+      // Check for duplicate invoices using the new improved hash
+      let duplicateResult = null;
+      try {
+        duplicateResult = await applyDuplicateDetection(
+          processedEmail.id,
+          processedEmail.vendorName,
+          processedEmail.invoiceNumber,
+          processedEmail.total
+        );
+        
+        if (duplicateResult.isDuplicate) {
+          // Add duplicate flag to risk flags
+          const updatedFlags = [...flags, "POSSIBLE_DUPLICATE"];
+          await storage.createAuditLog({
+            eventType: "duplicate_detected",
+            payload: { 
+              emailId: processedEmail.id, 
+              duplicateOfId: duplicateResult.duplicateOfId,
+              vendorName: processedEmail.vendorName,
+              invoiceNumber: processedEmail.invoiceNumber,
+              total: processedEmail.total,
+            },
+          });
+        }
+      } catch (dupError) {
+        console.error("Error checking for duplicates:", dupError);
+      }
+
       // Check and send email notifications for new invoice
       try {
         await notificationService.checkAndSendInvoiceNotifications(processedEmail.id);
@@ -1494,8 +1926,10 @@ export async function registerRoutes(
       res.json({
         status: "processed",
         draft: isDraft,
-        flags,
+        flags: duplicateResult?.isDuplicate ? [...flags, "POSSIBLE_DUPLICATE"] : flags,
         emailId: processedEmail.id,
+        isDuplicate: duplicateResult?.isDuplicate || false,
+        duplicateOfId: duplicateResult?.duplicateOfId || null,
       });
     } catch (error) {
       console.error("Error processing email:", error);
@@ -2265,6 +2699,105 @@ ${lineItemsText}`;
     }
   });
 
+  // Sync payment status from Xero for all synced invoices
+  app.post("/api/xero/sync-payments", async (req, res) => {
+    try {
+      const xeroSyncedEmails = await storage.getXeroSyncedEmails();
+      
+      if (xeroSyncedEmails.length === 0) {
+        return res.json({ 
+          success: true, 
+          message: "No invoices synced to Xero",
+          updated: 0,
+          results: []
+        });
+      }
+
+      const invoiceIdToEmailMap = new Map<string, typeof xeroSyncedEmails[0]>();
+      
+      for (const email of xeroSyncedEmails) {
+        const xeroResponse = email.xeroResponse as { 
+          invoiceId?: string; 
+          InvoiceID?: string; 
+          Invoices?: Array<{ InvoiceID?: string }> 
+        } | null;
+        
+        if (xeroResponse) {
+          const invoiceId = xeroResponse.invoiceId || 
+                           xeroResponse.InvoiceID || 
+                           xeroResponse.Invoices?.[0]?.InvoiceID;
+          if (invoiceId) {
+            invoiceIdToEmailMap.set(invoiceId, email);
+          }
+        }
+        
+        if (email.xeroInvoiceId) {
+          invoiceIdToEmailMap.set(email.xeroInvoiceId, email);
+        }
+      }
+
+      const invoiceIds = Array.from(invoiceIdToEmailMap.keys());
+      
+      if (invoiceIds.length === 0) {
+        return res.json({
+          success: true,
+          message: "No valid Xero invoice IDs found",
+          updated: 0,
+          results: []
+        });
+      }
+
+      const paymentStatuses = await xero.getMultipleInvoicesPaymentStatus(invoiceIds);
+      
+      const results: Array<{
+        emailId: number;
+        invoiceNumber: string;
+        paymentStatus: 'unpaid' | 'paid' | 'partial';
+        paidAmount: number;
+        paidDate: string | null;
+      }> = [];
+
+      for (const status of paymentStatuses) {
+        const email = invoiceIdToEmailMap.get(status.invoiceId);
+        if (email) {
+          await storage.updatePaymentStatus(email.id, {
+            paymentStatus: status.paymentStatus,
+            paidAmount: status.amountPaid,
+            paidDate: status.fullyPaidOnDate ? new Date(status.fullyPaidOnDate) : undefined,
+            xeroInvoiceId: status.invoiceId,
+          });
+
+          results.push({
+            emailId: email.id,
+            invoiceNumber: email.invoiceNumber || status.invoiceNumber,
+            paymentStatus: status.paymentStatus,
+            paidAmount: status.amountPaid,
+            paidDate: status.fullyPaidOnDate,
+          });
+        }
+      }
+
+      await storage.createAuditLog({
+        eventType: "xero_payments_synced",
+        payload: { 
+          totalSynced: results.length, 
+          paidCount: results.filter(r => r.paymentStatus === 'paid').length,
+          partialCount: results.filter(r => r.paymentStatus === 'partial').length,
+        },
+      });
+
+      res.json({
+        success: true,
+        message: `Successfully synced payment status for ${results.length} invoices`,
+        updated: results.length,
+        results,
+      });
+    } catch (error) {
+      console.error("Xero payment sync error:", error);
+      res.status(500).json({ error: "Failed to sync payment status from Xero" });
+    }
+  });
+
   // Get attachment download URL
   // NOTE: When user authentication is implemented, add auth middleware here
   // to ensure only authorized users can access invoice attachments
@@ -2765,10 +3298,83 @@ ${lineItemsText}`;
       const settings = await storage.getJobtreadSettings();
       const service = new JobTreadService(grantKey, settings?.organizationId ?? undefined);
       
-      // Use jobId from the invoice if available, or from request body
-      const jobId = req.body.jobId || email.jobId;
+      // Check if invoice is split across multiple jobs
+      const splits = await storage.getInvoiceSplits(id);
       
-      const result = await service.createVendorBill(email, jobId || undefined);
+      let result: { success: boolean; billId?: string; billIds?: string[]; billNumber?: string; error?: string };
+      
+      if (splits.length > 0 && email.isSplit) {
+        // Create separate vendor bills for each split
+        const billResults: { success: boolean; billId?: string; billNumber?: string; jobName: string; amount: number; error?: string }[] = [];
+        
+        for (const split of splits) {
+          // Create a modified invoice with the split amount
+          const splitInvoice = {
+            ...email,
+            total: split.amount,
+            invoiceNumber: email.invoiceNumber ? `${email.invoiceNumber}-${split.jobId.slice(-4)}` : undefined,
+            // Proportionally allocate line items if they exist
+            lineItems: email.lineItems ? (email.lineItems as Array<{ description: string; amount: number; category?: string }>).map(item => ({
+              ...item,
+              amount: item.amount * (split.amount / (email.total || split.amount)),
+            })) : [],
+          };
+          
+          const splitResult = await service.createVendorBill(splitInvoice as typeof email, split.jobId);
+          billResults.push({ ...splitResult, jobName: split.jobName, amount: split.amount });
+          
+          // Log each split bill creation
+          if (splitResult.success) {
+            await storage.createAuditLog({
+              eventType: "jobtread_split_bill_synced",
+              payload: { 
+                emailId: id, 
+                jobtreadBillId: splitResult.billId, 
+                billNumber: splitResult.billNumber,
+                jobId: split.jobId,
+                jobName: split.jobName,
+                amount: split.amount,
+              },
+            });
+          }
+        }
+        
+        const successfulBills = billResults.filter(r => r.success);
+        const failedBills = billResults.filter(r => !r.success);
+        
+        if (successfulBills.length === splits.length) {
+          result = { 
+            success: true, 
+            billIds: successfulBills.map(r => r.billId!),
+            billId: successfulBills[0]?.billId,
+            billNumber: successfulBills[0]?.billNumber,
+          };
+        } else if (successfulBills.length > 0) {
+          result = { 
+            success: true, 
+            billIds: successfulBills.map(r => r.billId!),
+            billId: successfulBills[0]?.billId,
+            billNumber: successfulBills[0]?.billNumber,
+            error: `Partial sync: ${failedBills.length} of ${splits.length} bills failed`,
+          };
+        } else {
+          result = { 
+            success: false, 
+            error: failedBills.map(r => `${r.jobName}: ${r.error}`).join('; '),
+          };
+        }
+      } else {
+        // Standard single-job sync
+        const jobId = req.body.jobId || email.jobId;
+        result = await service.createVendorBill(email, jobId || undefined);
+        
+        if (result.success) {
+          await storage.createAuditLog({
+            eventType: "jobtread_bill_synced",
+            payload: { emailId: id, jobtreadBillId: result.billId, billNumber: result.billNumber },
+          });
+        }
+      }
 
       if (!result.success) {
         return res.status(400).json({ error: result.error || "Failed to create vendor bill in JobTread" });
@@ -2782,11 +3388,6 @@ ${lineItemsText}`;
       // Update last sync time
       await storage.updateJobtreadSettings({
         lastSyncAt: new Date(),
-      });
-
-      await storage.createAuditLog({
-        eventType: "jobtread_bill_synced",
-        payload: { emailId: id, jobtreadBillId: result.billId, billNumber: result.billNumber },
       });
 
       res.json({ success: true, result });
@@ -3489,8 +4090,10 @@ ${lineItemsText}`;
         return res.json({
           id: null,
           userId,
-          widgetOrder: ["stats", "quick-actions", "pending-bills", "integrations", "activity"],
+          widgetOrder: ["stats", "quick-actions", "due-soon", "pending-bills", "integrations", "activity"],
           hiddenWidgets: [],
+          layoutMode: "grid",
+          widgetSizes: {},
           createdAt: null,
           updatedAt: null,
         });
@@ -3512,7 +4115,13 @@ ${lineItemsText}`;
       
       await storage.createAuditLog({
         eventType: "dashboard_settings_updated",
-        payload: { userId, widgetOrder: settingsData.widgetOrder, hiddenWidgets: settingsData.hiddenWidgets },
+        payload: { 
+          userId, 
+          widgetOrder: settingsData.widgetOrder, 
+          hiddenWidgets: settingsData.hiddenWidgets,
+          layoutMode: settingsData.layoutMode,
+          widgetSizes: settingsData.widgetSizes,
+        },
       });
       
       res.json(settings);
@@ -3522,6 +4131,78 @@ ${lineItemsText}`;
       }
       console.error("Error updating dashboard settings:", error);
       res.status(500).json({ error: "Failed to update dashboard settings" });
+    }
+  });
+
+  // Export invoices to CSV
+  app.get("/api/export/invoices/csv", async (req, res) => {
+    try {
+      const { generateInvoicesCSV } = await import("./exportService");
+      const status = req.query.status as string | undefined;
+      const startDate = req.query.startDate as string | undefined;
+      const endDate = req.query.endDate as string | undefined;
+      
+      let invoices = await storage.getProcessedEmails(status === "all" ? undefined : status);
+      
+      if (startDate || endDate) {
+        invoices = invoices.filter(inv => {
+          if (!inv.invoiceDate) return false;
+          const invDate = new Date(inv.invoiceDate);
+          if (startDate && invDate < new Date(startDate)) return false;
+          if (endDate) {
+            const end = new Date(endDate);
+            end.setHours(23, 59, 59, 999);
+            if (invDate > end) return false;
+          }
+          return true;
+        });
+      }
+      
+      const csv = generateInvoicesCSV(invoices);
+      const filename = `invoices-export-${new Date().toISOString().split('T')[0]}.csv`;
+      
+      res.setHeader('Content-Type', 'text/csv');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(csv);
+    } catch (error) {
+      console.error("Error exporting invoices to CSV:", error);
+      res.status(500).json({ error: "Failed to export invoices to CSV" });
+    }
+  });
+
+  // Export invoices to PDF
+  app.get("/api/export/invoices/pdf", async (req, res) => {
+    try {
+      const { generateInvoicesPDF } = await import("./exportService");
+      const status = req.query.status as string | undefined;
+      const startDate = req.query.startDate as string | undefined;
+      const endDate = req.query.endDate as string | undefined;
+      
+      let invoices = await storage.getProcessedEmails(status === "all" ? undefined : status);
+      
+      if (startDate || endDate) {
+        invoices = invoices.filter(inv => {
+          if (!inv.invoiceDate) return false;
+          const invDate = new Date(inv.invoiceDate);
+          if (startDate && invDate < new Date(startDate)) return false;
+          if (endDate) {
+            const end = new Date(endDate);
+            end.setHours(23, 59, 59, 999);
+            if (invDate > end) return false;
+          }
+          return true;
+        });
+      }
+      
+      const pdfBuffer = await generateInvoicesPDF(invoices, { startDate, endDate });
+      const filename = `invoices-export-${new Date().toISOString().split('T')[0]}.pdf`;
+      
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(pdfBuffer);
+    } catch (error) {
+      console.error("Error exporting invoices to PDF:", error);
+      res.status(500).json({ error: "Failed to export invoices to PDF" });
     }
   });
 

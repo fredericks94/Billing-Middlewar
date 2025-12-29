@@ -17,7 +17,16 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import type { AuditLog } from "@shared/schema";
+import type { AuditLog, ProcessedEmail } from "@shared/schema";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { DollarSign, Calendar } from "lucide-react";
 
 interface PaymentSyncStatus {
   pendingXeroToJobtread: number;
@@ -48,6 +57,19 @@ interface AuditLogPayload {
   completedAt?: string;
 }
 
+interface XeroPaymentSyncResult {
+  success: boolean;
+  message: string;
+  updated: number;
+  results: Array<{
+    emailId: number;
+    invoiceNumber: string;
+    paymentStatus: 'unpaid' | 'paid' | 'partial';
+    paidAmount: number;
+    paidDate: string | null;
+  }>;
+}
+
 export default function PaymentSyncPage() {
   const { toast } = useToast();
 
@@ -58,6 +80,49 @@ export default function PaymentSyncPage() {
 
   const { data: auditLogs, isLoading: logsLoading } = useQuery<AuditLog[]>({
     queryKey: ["/api/audit-logs"],
+  });
+
+  const { data: xeroSyncedEmails, isLoading: emailsLoading, refetch: refetchEmails } = useQuery<ProcessedEmail[]>({
+    queryKey: ["/api/emails", "xero-synced"],
+    queryFn: async () => {
+      const res = await fetch("/api/emails?xeroSynced=true");
+      if (!res.ok) throw new Error("Failed to fetch emails");
+      return res.json();
+    },
+  });
+
+  const syncXeroPaymentsMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", "/api/xero/sync-payments");
+      return res.json() as Promise<XeroPaymentSyncResult>;
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/emails"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/audit-logs"] });
+      refetchEmails();
+      
+      const paidCount = data.results.filter(r => r.paymentStatus === 'paid').length;
+      const partialCount = data.results.filter(r => r.paymentStatus === 'partial').length;
+      
+      if (data.updated > 0) {
+        toast({
+          title: "Xero payment sync completed",
+          description: `Updated ${data.updated} invoice(s): ${paidCount} paid, ${partialCount} partial`,
+        });
+      } else {
+        toast({
+          title: "No payment updates",
+          description: data.message,
+        });
+      }
+    },
+    onError: () => {
+      toast({
+        title: "Xero sync failed",
+        description: "Failed to sync payment status from Xero. Please try again.",
+        variant: "destructive",
+      });
+    },
   });
 
   const syncMutation = useMutation({
@@ -222,7 +287,22 @@ export default function PaymentSyncPage() {
     return null;
   };
 
-  const isSyncing = syncMutation.isPending || syncXeroToJobtreadMutation.isPending || syncJobtreadToXeroMutation.isPending;
+  const isSyncing = syncMutation.isPending || syncXeroToJobtreadMutation.isPending || syncJobtreadToXeroMutation.isPending || syncXeroPaymentsMutation.isPending;
+
+  const paidInvoices = xeroSyncedEmails?.filter(e => e.paymentStatus === 'paid') || [];
+  const partialInvoices = xeroSyncedEmails?.filter(e => e.paymentStatus === 'partial') || [];
+  const unpaidInvoices = xeroSyncedEmails?.filter(e => !e.paymentStatus || e.paymentStatus === 'unpaid') || [];
+
+  const getPaymentStatusBadge = (status: string | null) => {
+    switch (status) {
+      case 'paid':
+        return <Badge className="bg-green-500/10 text-green-700 dark:text-green-400">Paid</Badge>;
+      case 'partial':
+        return <Badge className="bg-yellow-500/10 text-yellow-700 dark:text-yellow-400">Partial</Badge>;
+      default:
+        return <Badge variant="secondary">Unpaid</Badge>;
+    }
+  };
 
   return (
     <div className="p-6 space-y-6">
@@ -235,18 +315,33 @@ export default function PaymentSyncPage() {
             Synchronize payment status between Xero and JobTread
           </p>
         </div>
-        <Button 
-          onClick={() => syncMutation.mutate()}
-          disabled={isSyncing}
-          data-testid="button-sync-all"
-        >
-          {isSyncing ? (
-            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-          ) : (
-            <RefreshCw className="h-4 w-4 mr-2" />
-          )}
-          Sync All Payments
-        </Button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button 
+            variant="outline"
+            onClick={() => syncXeroPaymentsMutation.mutate()}
+            disabled={isSyncing}
+            data-testid="button-sync-xero-payments"
+          >
+            {syncXeroPaymentsMutation.isPending ? (
+              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+            ) : (
+              <SiXero className="h-4 w-4 mr-2" />
+            )}
+            Sync Xero Payments
+          </Button>
+          <Button 
+            onClick={() => syncMutation.mutate()}
+            disabled={isSyncing}
+            data-testid="button-sync-all"
+          >
+            {isSyncing && !syncXeroPaymentsMutation.isPending ? (
+              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+            ) : (
+              <RefreshCw className="h-4 w-4 mr-2" />
+            )}
+            Sync All Payments
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -394,6 +489,102 @@ export default function PaymentSyncPage() {
                   </div>
                 );
               })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card data-testid="card-xero-payment-status">
+        <CardHeader>
+          <div className="flex items-center justify-between gap-4 flex-wrap">
+            <div>
+              <CardTitle className="text-lg flex items-center gap-2">
+                <SiXero className="h-5 w-5" />
+                Xero Invoice Payment Status
+              </CardTitle>
+              <CardDescription>Track payment status for invoices synced to Xero</CardDescription>
+            </div>
+            <div className="flex items-center gap-3 text-sm text-muted-foreground flex-wrap">
+              <span className="flex items-center gap-1">
+                <CheckCircle2 className="h-4 w-4 text-green-600 dark:text-green-400" />
+                {paidInvoices.length} Paid
+              </span>
+              <span className="flex items-center gap-1">
+                <Clock className="h-4 w-4 text-yellow-600 dark:text-yellow-400" />
+                {partialInvoices.length} Partial
+              </span>
+              <span className="flex items-center gap-1">
+                <AlertCircle className="h-4 w-4 text-muted-foreground" />
+                {unpaidInvoices.length} Unpaid
+              </span>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {emailsLoading ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : !xeroSyncedEmails || xeroSyncedEmails.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              <SiXero className="h-8 w-8 mx-auto mb-2 opacity-50" />
+              <p>No invoices synced to Xero yet</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Invoice</TableHead>
+                    <TableHead>Vendor</TableHead>
+                    <TableHead>Total</TableHead>
+                    <TableHead>Paid Amount</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Paid Date</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {xeroSyncedEmails.map((email) => (
+                    <TableRow key={email.id} data-testid={`row-invoice-${email.id}`}>
+                      <TableCell className="font-medium" data-testid={`text-invoice-number-${email.id}`}>
+                        {email.invoiceNumber || "-"}
+                      </TableCell>
+                      <TableCell data-testid={`text-vendor-${email.id}`}>
+                        {email.vendorName || "-"}
+                      </TableCell>
+                      <TableCell data-testid={`text-total-${email.id}`}>
+                        <span className="flex items-center gap-1">
+                          <DollarSign className="h-3 w-3" />
+                          {email.total?.toFixed(2) || "0.00"}
+                        </span>
+                      </TableCell>
+                      <TableCell data-testid={`text-paid-amount-${email.id}`}>
+                        {email.paidAmount ? (
+                          <span className="flex items-center gap-1 text-green-600 dark:text-green-400">
+                            <DollarSign className="h-3 w-3" />
+                            {email.paidAmount.toFixed(2)}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">-</span>
+                        )}
+                      </TableCell>
+                      <TableCell data-testid={`status-payment-${email.id}`}>
+                        {getPaymentStatusBadge(email.paymentStatus)}
+                      </TableCell>
+                      <TableCell data-testid={`text-paid-date-${email.id}`}>
+                        {email.paidDate ? (
+                          <span className="flex items-center gap-1 text-sm">
+                            <Calendar className="h-3 w-3" />
+                            {formatDate(email.paidDate.toString())}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">-</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
             </div>
           )}
         </CardContent>

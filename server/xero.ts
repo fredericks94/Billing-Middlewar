@@ -837,3 +837,149 @@ export async function recordPayment(
 
   return payment.PaymentID;
 }
+
+// Interface for invoice payment status
+export interface InvoicePaymentStatus {
+  invoiceId: string;
+  invoiceNumber: string;
+  status: string;
+  total: number;
+  amountPaid: number;
+  amountDue: number;
+  fullyPaidOnDate: string | null;
+  payments: XeroPaymentDetail[];
+  paymentStatus: 'unpaid' | 'paid' | 'partial';
+}
+
+// Fetch payment status for a specific invoice by ID
+export async function getInvoicePaymentStatus(invoiceId: string): Promise<InvoicePaymentStatus | null> {
+  const auth = await getValidAccessToken();
+  if (!auth) {
+    throw new Error("Not connected to Xero");
+  }
+
+  const response = await fetch(
+    `${XERO_API_URL}/Invoices/${invoiceId}`,
+    {
+      headers: {
+        Authorization: `Bearer ${auth.accessToken}`,
+        "Xero-tenant-id": auth.tenantId,
+        "Content-Type": "application/json",
+      },
+    }
+  );
+
+  if (!response.ok) {
+    if (response.status === 404) {
+      return null;
+    }
+    const error = await response.text();
+    throw new Error(`Failed to fetch invoice: ${error}`);
+  }
+
+  const data = await response.json();
+  const invoice = data.Invoices?.[0];
+  
+  if (!invoice) {
+    return null;
+  }
+
+  const amountPaid = invoice.AmountPaid || 0;
+  const total = invoice.Total || 0;
+  const amountDue = invoice.AmountDue || 0;
+  
+  let paymentStatus: 'unpaid' | 'paid' | 'partial' = 'unpaid';
+  if (invoice.Status === 'PAID' || (amountPaid >= total && total > 0)) {
+    paymentStatus = 'paid';
+  } else if (amountPaid > 0) {
+    paymentStatus = 'partial';
+  }
+
+  return {
+    invoiceId: invoice.InvoiceID,
+    invoiceNumber: invoice.InvoiceNumber || "",
+    status: invoice.Status,
+    total,
+    amountPaid,
+    amountDue,
+    fullyPaidOnDate: invoice.FullyPaidOnDate || null,
+    payments: (invoice.Payments || []).map((p: any) => ({
+      paymentId: p.PaymentID,
+      amount: p.Amount,
+      date: p.Date,
+      reference: p.Reference,
+    })),
+    paymentStatus,
+  };
+}
+
+// Fetch payment status for multiple invoices by their IDs
+export async function getMultipleInvoicesPaymentStatus(invoiceIds: string[]): Promise<InvoicePaymentStatus[]> {
+  if (invoiceIds.length === 0) {
+    return [];
+  }
+
+  const auth = await getValidAccessToken();
+  if (!auth) {
+    throw new Error("Not connected to Xero");
+  }
+
+  // Xero API allows filtering by IDs (up to 100 at a time)
+  const results: InvoicePaymentStatus[] = [];
+  
+  // Process in batches of 100
+  for (let i = 0; i < invoiceIds.length; i += 100) {
+    const batch = invoiceIds.slice(i, i + 100);
+    const idsFilter = batch.map(id => `InvoiceID=Guid("${id}")`).join(' OR ');
+    
+    const response = await fetch(
+      `${XERO_API_URL}/Invoices?where=${encodeURIComponent(idsFilter)}`,
+      {
+        headers: {
+          Authorization: `Bearer ${auth.accessToken}`,
+          "Xero-tenant-id": auth.tenantId,
+          "Content-Type": "application/json",
+        },
+      }
+    );
+
+    if (!response.ok) {
+      const error = await response.text();
+      console.error(`Failed to fetch invoices batch: ${error}`);
+      continue;
+    }
+
+    const data = await response.json();
+    
+    for (const invoice of data.Invoices || []) {
+      const amountPaid = invoice.AmountPaid || 0;
+      const total = invoice.Total || 0;
+      
+      let paymentStatus: 'unpaid' | 'paid' | 'partial' = 'unpaid';
+      if (invoice.Status === 'PAID' || (amountPaid >= total && total > 0)) {
+        paymentStatus = 'paid';
+      } else if (amountPaid > 0) {
+        paymentStatus = 'partial';
+      }
+
+      results.push({
+        invoiceId: invoice.InvoiceID,
+        invoiceNumber: invoice.InvoiceNumber || "",
+        status: invoice.Status,
+        total,
+        amountPaid,
+        amountDue: invoice.AmountDue || 0,
+        fullyPaidOnDate: invoice.FullyPaidOnDate || null,
+        payments: (invoice.Payments || []).map((p: any) => ({
+          paymentId: p.PaymentID,
+          amount: p.Amount,
+          date: p.Date,
+          reference: p.Reference,
+        })),
+        paymentStatus,
+      });
+    }
+  }
+
+  return results;
+}

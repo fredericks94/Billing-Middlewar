@@ -38,6 +38,10 @@ import {
   type UpdateDashboardSettings,
   type NotificationPreferences,
   type InsertNotificationPreferences,
+  type InvoiceAttachment,
+  type InsertInvoiceAttachment,
+  type InvoiceSplit,
+  type InsertInvoiceSplit,
   auditLogs,
   processedEmails,
   expenseCategories,
@@ -57,7 +61,9 @@ import {
   notificationSettings,
   favoriteJobs,
   dashboardSettings,
-  notificationPreferences
+  notificationPreferences,
+  invoiceAttachments,
+  invoiceSplits
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -125,6 +131,10 @@ export interface PaymentStatusUpdate {
   xeroPaymentId?: string;
   jobtreadPaymentSyncedAt?: string;
   xeroPaymentSyncedAt?: string;
+  paymentStatus?: 'unpaid' | 'paid' | 'partial';
+  paidDate?: Date;
+  paidAmount?: number;
+  xeroInvoiceId?: string;
 }
 
 export interface IStorage {
@@ -185,6 +195,9 @@ export interface IStorage {
   createDuplicateGroup(hash: string): Promise<DuplicateGroup>;
   findDuplicatesByHash(hash: string): Promise<ProcessedEmail[]>;
   updateEmailDuplicateInfo(id: number, hash: string, groupId?: number): Promise<void>;
+  findDuplicatesByCheckHash(checkHash: string): Promise<ProcessedEmail[]>;
+  updateEmailDuplicateStatus(id: number, isDuplicate: boolean, duplicateOfId: number | null, checkHash: string): Promise<void>;
+  dismissDuplicateWarning(id: number): Promise<void>;
   
   // Vendor Rules
   createVendorRule(rule: InsertVendorRule): Promise<VendorRule>;
@@ -242,6 +255,7 @@ export interface IStorage {
   getEmailsByXeroInvoiceId(invoiceId: string): Promise<ProcessedEmail | null>;
   getEmailsByJobtreadBillId(billId: string): Promise<ProcessedEmail | null>;
   updatePaymentStatus(id: number, status: PaymentStatusUpdate): Promise<void>;
+  getXeroSyncedEmails(): Promise<ProcessedEmail[]>;
   
   // Favorite Jobs
   addFavoriteJob(userId: string, jobId: string): Promise<FavoriteJob>;
@@ -256,6 +270,20 @@ export interface IStorage {
   // Notification Preferences
   getNotificationPreferences(userId: string): Promise<NotificationPreferences | null>;
   createOrUpdateNotificationPreferences(prefs: InsertNotificationPreferences): Promise<NotificationPreferences>;
+  
+  // Invoice Attachments
+  createAttachment(data: InsertInvoiceAttachment): Promise<InvoiceAttachment>;
+  getAttachmentsByEmailId(emailId: number): Promise<InvoiceAttachment[]>;
+  getAttachmentById(id: number): Promise<InvoiceAttachment | undefined>;
+  deleteAttachment(id: number): Promise<void>;
+  
+  // Invoice Splits
+  createInvoiceSplit(data: InsertInvoiceSplit): Promise<InvoiceSplit>;
+  getInvoiceSplits(emailId: number): Promise<InvoiceSplit[]>;
+  updateInvoiceSplit(id: number, data: Partial<InsertInvoiceSplit>): Promise<InvoiceSplit | undefined>;
+  deleteInvoiceSplit(id: number): Promise<void>;
+  clearInvoiceSplits(emailId: number): Promise<void>;
+  setInvoiceSplitStatus(emailId: number, isSplit: boolean): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
@@ -992,6 +1020,30 @@ export class MemStorage implements IStorage {
       this.processedEmails.set(id, email);
     }
   }
+
+  async findDuplicatesByCheckHash(checkHash: string): Promise<ProcessedEmail[]> {
+    return Array.from(this.processedEmails.values()).filter(e => e.duplicateCheckHash === checkHash);
+  }
+
+  async updateEmailDuplicateStatus(id: number, isDuplicate: boolean, duplicateOfId: number | null, checkHash: string): Promise<void> {
+    const email = this.processedEmails.get(id);
+    if (email) {
+      email.isDuplicate = isDuplicate;
+      email.duplicateOfId = duplicateOfId;
+      email.duplicateCheckHash = checkHash;
+      this.processedEmails.set(id, email);
+    }
+  }
+
+  async dismissDuplicateWarning(id: number): Promise<void> {
+    const email = this.processedEmails.get(id);
+    if (email) {
+      email.isDuplicate = false;
+      email.duplicateOfId = null;
+      email.duplicateGroupId = null;
+      this.processedEmails.set(id, email);
+    }
+  }
   
   // Vendor Rules - MemStorage implementation
   async createVendorRule(rule: InsertVendorRule): Promise<VendorRule> {
@@ -1556,8 +1608,31 @@ export class MemStorage implements IStorage {
       };
     }
     
+    if (status.paymentStatus !== undefined) {
+      email.paymentStatus = status.paymentStatus;
+    }
+    if (status.paidDate !== undefined) {
+      email.paidDate = status.paidDate;
+    }
+    if (status.paidAmount !== undefined) {
+      email.paidAmount = status.paidAmount;
+    }
+    if (status.xeroInvoiceId !== undefined) {
+      email.xeroInvoiceId = status.xeroInvoiceId;
+    }
+    
     email.updatedAt = new Date();
     this.processedEmails.set(id, email);
+  }
+  
+  async getXeroSyncedEmails(): Promise<ProcessedEmail[]> {
+    const results: ProcessedEmail[] = [];
+    for (const email of this.processedEmails.values()) {
+      if (email.xeroSynced) {
+        results.push(email);
+      }
+    }
+    return results;
   }
   
   // Dashboard Settings - MemStorage implementation (stub)
@@ -1609,6 +1684,32 @@ export class MemStorage implements IStorage {
       createdAt: new Date(),
       updatedAt: new Date(),
     };
+  }
+
+  // Invoice Attachments - in-memory stub
+  async createAttachment(data: InsertInvoiceAttachment): Promise<InvoiceAttachment> {
+    return {
+      id: 1,
+      emailId: data.emailId,
+      fileName: data.fileName,
+      filePath: data.filePath,
+      fileType: data.fileType,
+      fileSize: data.fileSize,
+      uploadedAt: new Date(),
+      uploadedBy: data.uploadedBy ?? null,
+    };
+  }
+
+  async getAttachmentsByEmailId(_emailId: number): Promise<InvoiceAttachment[]> {
+    return [];
+  }
+
+  async getAttachmentById(_id: number): Promise<InvoiceAttachment | undefined> {
+    return undefined;
+  }
+
+  async deleteAttachment(_id: number): Promise<void> {
+    return;
   }
 }
 
@@ -1986,6 +2087,34 @@ export class DatabaseStorage implements IStorage {
       .set({
         duplicateHash: hash,
         duplicateGroupId: groupId ?? null,
+        updatedAt: new Date(),
+      })
+      .where(eq(processedEmails.id, id));
+  }
+
+  async findDuplicatesByCheckHash(checkHash: string): Promise<ProcessedEmail[]> {
+    return db.select().from(processedEmails)
+      .where(eq(processedEmails.duplicateCheckHash, checkHash))
+      .orderBy(desc(processedEmails.receivedAt));
+  }
+
+  async updateEmailDuplicateStatus(id: number, isDuplicate: boolean, duplicateOfId: number | null, checkHash: string): Promise<void> {
+    await db.update(processedEmails)
+      .set({
+        isDuplicate,
+        duplicateOfId,
+        duplicateCheckHash: checkHash,
+        updatedAt: new Date(),
+      })
+      .where(eq(processedEmails.id, id));
+  }
+
+  async dismissDuplicateWarning(id: number): Promise<void> {
+    await db.update(processedEmails)
+      .set({
+        isDuplicate: false,
+        duplicateOfId: null,
+        duplicateGroupId: null,
         updatedAt: new Date(),
       })
       .where(eq(processedEmails.id, id));
@@ -2543,9 +2672,27 @@ export class DatabaseStorage implements IStorage {
       };
     }
     
+    if (status.paymentStatus !== undefined) {
+      updates.paymentStatus = status.paymentStatus;
+    }
+    if (status.paidDate !== undefined) {
+      updates.paidDate = status.paidDate;
+    }
+    if (status.paidAmount !== undefined) {
+      updates.paidAmount = status.paidAmount;
+    }
+    if (status.xeroInvoiceId !== undefined) {
+      updates.xeroInvoiceId = status.xeroInvoiceId;
+    }
+    
     await db.update(processedEmails)
       .set(updates)
       .where(eq(processedEmails.id, id));
+  }
+  
+  async getXeroSyncedEmails(): Promise<ProcessedEmail[]> {
+    return await db.select().from(processedEmails)
+      .where(eq(processedEmails.xeroSynced, true));
   }
   
   // Favorite Jobs - database backed
@@ -2646,6 +2793,84 @@ export class DatabaseStorage implements IStorage {
       highValueThreshold: prefs.highValueThreshold ?? 5000,
     }).returning();
     return result;
+  }
+
+  // Invoice Attachments
+  async createAttachment(data: InsertInvoiceAttachment): Promise<InvoiceAttachment> {
+    const [result] = await db.insert(invoiceAttachments).values({
+      emailId: data.emailId,
+      fileName: data.fileName,
+      filePath: data.filePath,
+      fileType: data.fileType,
+      fileSize: data.fileSize,
+      uploadedBy: data.uploadedBy ?? null,
+    }).returning();
+    return result;
+  }
+
+  async getAttachmentsByEmailId(emailId: number): Promise<InvoiceAttachment[]> {
+    return db.select().from(invoiceAttachments)
+      .where(eq(invoiceAttachments.emailId, emailId))
+      .orderBy(desc(invoiceAttachments.uploadedAt));
+  }
+
+  async getAttachmentById(id: number): Promise<InvoiceAttachment | undefined> {
+    const results = await db.select().from(invoiceAttachments)
+      .where(eq(invoiceAttachments.id, id))
+      .limit(1);
+    return results[0];
+  }
+
+  async deleteAttachment(id: number): Promise<void> {
+    await db.delete(invoiceAttachments).where(eq(invoiceAttachments.id, id));
+  }
+
+  // Invoice Splits
+  async createInvoiceSplit(data: InsertInvoiceSplit): Promise<InvoiceSplit> {
+    const [result] = await db.insert(invoiceSplits).values({
+      emailId: data.emailId,
+      jobId: data.jobId,
+      jobName: data.jobName,
+      amount: data.amount,
+      percentage: data.percentage ?? null,
+      notes: data.notes ?? null,
+      createdBy: data.createdBy ?? null,
+    }).returning();
+    return result;
+  }
+
+  async getInvoiceSplits(emailId: number): Promise<InvoiceSplit[]> {
+    return db.select().from(invoiceSplits)
+      .where(eq(invoiceSplits.emailId, emailId))
+      .orderBy(invoiceSplits.createdAt);
+  }
+
+  async updateInvoiceSplit(id: number, data: Partial<InsertInvoiceSplit>): Promise<InvoiceSplit | undefined> {
+    const [result] = await db.update(invoiceSplits)
+      .set({
+        ...(data.jobId !== undefined && { jobId: data.jobId }),
+        ...(data.jobName !== undefined && { jobName: data.jobName }),
+        ...(data.amount !== undefined && { amount: data.amount }),
+        ...(data.percentage !== undefined && { percentage: data.percentage }),
+        ...(data.notes !== undefined && { notes: data.notes }),
+      })
+      .where(eq(invoiceSplits.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteInvoiceSplit(id: number): Promise<void> {
+    await db.delete(invoiceSplits).where(eq(invoiceSplits.id, id));
+  }
+
+  async clearInvoiceSplits(emailId: number): Promise<void> {
+    await db.delete(invoiceSplits).where(eq(invoiceSplits.emailId, emailId));
+  }
+
+  async setInvoiceSplitStatus(emailId: number, isSplit: boolean): Promise<void> {
+    await db.update(processedEmails)
+      .set({ isSplit, updatedAt: new Date() })
+      .where(eq(processedEmails.id, emailId));
   }
 }
 

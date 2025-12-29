@@ -109,6 +109,7 @@ export const processedEmails = pgTable("processed_emails", {
   // Processing status
   status: text("status").notNull().default("pending"), // pending, draft, approved, rejected
   isDraft: boolean("is_draft").default(true),
+  isSplit: boolean("is_split").default(false), // indicates if invoice is split across multiple jobs
   
   // JobTread matching - links to cached data
   jobtreadJobId: text("jobtread_job_id"), // ID from JobTread API
@@ -128,6 +129,9 @@ export const processedEmails = pgTable("processed_emails", {
   // Duplicate detection
   duplicateHash: text("duplicate_hash"), // Hash of vendor+amount+invoiceDate for duplicate detection
   duplicateGroupId: integer("duplicate_group_id"), // References duplicate_groups.id
+  duplicateCheckHash: text("duplicate_check_hash"), // Hash of vendor+invoiceNumber+total for improved detection
+  isDuplicate: boolean("is_duplicate").default(false), // Flag indicating this is a duplicate
+  duplicateOfId: integer("duplicate_of_id"), // Reference to the original invoice ID
   
   // Field-level AI confidence scores (for OCR confidence display)
   fieldConfidences: jsonb("field_confidences").$type<Record<string, number>>(),
@@ -140,6 +144,12 @@ export const processedEmails = pgTable("processed_emails", {
   approvedAt: timestamp("approved_at"),
   rejectedBy: varchar("rejected_by"),
   rejectedAt: timestamp("rejected_at"),
+  
+  // Payment tracking (synced from Xero)
+  paymentStatus: text("payment_status").default("unpaid"), // unpaid, paid, partial
+  paidDate: timestamp("paid_date"),
+  paidAmount: real("paid_amount"),
+  xeroInvoiceId: text("xero_invoice_id"), // Xero invoice ID for payment sync
   
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
@@ -569,12 +579,18 @@ export const insertFavoriteJobSchema = createInsertSchema(favoriteJobs).omit({
 export type FavoriteJob = typeof favoriteJobs.$inferSelect;
 export type InsertFavoriteJob = z.infer<typeof insertFavoriteJobSchema>;
 
+// Widget size type for dashboard customization
+export type WidgetSize = 'small' | 'medium' | 'large';
+export type LayoutMode = 'grid' | 'list' | 'compact';
+
 // Dashboard Settings - User preferences for widget order and visibility
 export const dashboardSettings = pgTable("dashboard_settings", {
   id: serial("id").primaryKey(),
   userId: text("user_id").notNull(),
   widgetOrder: jsonb("widget_order").$type<string[]>(),
   hiddenWidgets: jsonb("hidden_widgets").$type<string[]>(),
+  layoutMode: text("layout_mode").default("grid"), // 'grid' | 'list' | 'compact'
+  widgetSizes: jsonb("widget_sizes").$type<Record<string, WidgetSize>>(), // map of widgetId to size
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -588,6 +604,8 @@ export const insertDashboardSettingsSchema = createInsertSchema(dashboardSetting
 export const updateDashboardSettingsSchema = z.object({
   widgetOrder: z.array(z.string()).optional(),
   hiddenWidgets: z.array(z.string()).optional(),
+  layoutMode: z.enum(['grid', 'list', 'compact']).optional(),
+  widgetSizes: z.record(z.string(), z.enum(['small', 'medium', 'large'])).optional(),
 });
 
 export type DashboardSettings = typeof dashboardSettings.$inferSelect;
@@ -614,3 +632,44 @@ export const insertNotificationPreferencesSchema = createInsertSchema(notificati
 
 export type NotificationPreferences = typeof notificationPreferences.$inferSelect;
 export type InsertNotificationPreferences = z.infer<typeof insertNotificationPreferencesSchema>;
+
+// Invoice Attachments - Additional documents/photos attached to invoices
+export const invoiceAttachments = pgTable("invoice_attachments", {
+  id: serial("id").primaryKey(),
+  emailId: integer("email_id").notNull().references(() => processedEmails.id),
+  fileName: text("file_name").notNull(),
+  filePath: text("file_path").notNull(),
+  fileType: text("file_type").notNull(),
+  fileSize: integer("file_size").notNull(),
+  uploadedAt: timestamp("uploaded_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  uploadedBy: text("uploaded_by"),
+});
+
+export const insertInvoiceAttachmentSchema = createInsertSchema(invoiceAttachments).omit({
+  id: true,
+  uploadedAt: true,
+});
+
+export type InvoiceAttachment = typeof invoiceAttachments.$inferSelect;
+export type InsertInvoiceAttachment = z.infer<typeof insertInvoiceAttachmentSchema>;
+
+// Invoice Splits - Split invoices across multiple jobs
+export const invoiceSplits = pgTable("invoice_splits", {
+  id: serial("id").primaryKey(),
+  emailId: integer("email_id").notNull().references(() => processedEmails.id),
+  jobId: text("job_id").notNull(),
+  jobName: text("job_name").notNull(),
+  amount: real("amount").notNull(),
+  percentage: real("percentage"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  createdBy: text("created_by"),
+});
+
+export const insertInvoiceSplitSchema = createInsertSchema(invoiceSplits).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InvoiceSplit = typeof invoiceSplits.$inferSelect;
+export type InsertInvoiceSplit = z.infer<typeof insertInvoiceSplitSchema>;

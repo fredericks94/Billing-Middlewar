@@ -299,11 +299,27 @@ export default function ReviewQueue() {
   const someSelected = selectedIds.size > 0;
 
   const handleExportCSV = () => {
-    const params = new URLSearchParams({ format: 'csv' });
-    if (statusFilter !== 'all') {
-      params.set('status', statusFilter);
+    const params = new URLSearchParams();
+    params.set('status', statusFilter);
+    if (fromDate) {
+      params.set('startDate', fromDate.toISOString().split('T')[0]);
     }
-    window.open(`/api/invoices/export?${params.toString()}`, '_blank');
+    if (toDate) {
+      params.set('endDate', toDate.toISOString().split('T')[0]);
+    }
+    window.open(`/api/export/invoices/csv?${params.toString()}`, '_blank');
+  };
+
+  const handleExportPDF = () => {
+    const params = new URLSearchParams();
+    params.set('status', statusFilter);
+    if (fromDate) {
+      params.set('startDate', fromDate.toISOString().split('T')[0]);
+    }
+    if (toDate) {
+      params.set('endDate', toDate.toISOString().split('T')[0]);
+    }
+    window.open(`/api/export/invoices/pdf?${params.toString()}`, '_blank');
   };
 
   return (
@@ -385,6 +401,15 @@ export default function ReviewQueue() {
         >
           <Download className="h-4 w-4 mr-2" />
           Export CSV
+        </Button>
+
+        <Button
+          variant="outline"
+          onClick={handleExportPDF}
+          data-testid="button-export-pdf"
+        >
+          <FileText className="h-4 w-4 mr-2" />
+          Export PDF
         </Button>
       </div>
 
