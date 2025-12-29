@@ -20,6 +20,7 @@ import multer from "multer";
 import { approvalService } from "./approvalService";
 import { notificationService } from "./notificationService";
 import { insertNotificationSettingsSchema } from "@shared/schema";
+import { paymentSyncService } from './paymentSyncService';
 
 async function applyVendorAlias(aiResult: AIResult): Promise<{
   updatedResult: AIResult;
@@ -3058,6 +3059,52 @@ ${lineItemsText}`;
     } catch (error) {
       console.error("Manual JobTread sync error:", error);
       res.status(500).json({ error: "Failed to trigger JobTread sync" });
+    }
+  });
+
+  // ============== PAYMENT SYNC ROUTES ==============
+  
+  // Get payment sync status
+  app.get("/api/payment-sync/status", async (_req, res) => {
+    try {
+      const status = await paymentSyncService.getPaymentSyncStatus();
+      res.json(status);
+    } catch (error) {
+      console.error("Error fetching payment sync status:", error);
+      res.status(500).json({ error: "Failed to fetch payment sync status" });
+    }
+  });
+
+  // Trigger manual payment sync (both directions)
+  app.post("/api/payment-sync/sync", async (_req, res) => {
+    try {
+      const result = await paymentSyncService.syncPayments();
+      res.json(result);
+    } catch (error) {
+      console.error("Payment sync error:", error);
+      res.status(500).json({ error: "Failed to sync payments" });
+    }
+  });
+
+  // Sync only Xero payments to JobTread
+  app.post("/api/payment-sync/xero-to-jobtread", async (_req, res) => {
+    try {
+      const result = await paymentSyncService.syncXeroToJobtread();
+      res.json(result);
+    } catch (error) {
+      console.error("Xero to JobTread sync error:", error);
+      res.status(500).json({ error: "Failed to sync payments from Xero to JobTread" });
+    }
+  });
+
+  // Sync only JobTread payments to Xero
+  app.post("/api/payment-sync/jobtread-to-xero", async (_req, res) => {
+    try {
+      const result = await paymentSyncService.syncJobtreadToXero();
+      res.json(result);
+    } catch (error) {
+      console.error("JobTread to Xero sync error:", error);
+      res.status(500).json({ error: "Failed to sync payments from JobTread to Xero" });
     }
   });
 

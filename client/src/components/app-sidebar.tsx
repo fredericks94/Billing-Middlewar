@@ -15,7 +15,8 @@ import {
   CalendarClock,
   Tags,
   ShieldCheck,
-  Bell
+  Bell,
+  ArrowLeftRight
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { SiXero } from "react-icons/si";
@@ -137,6 +138,11 @@ const settingsNavItems: NavItem[] = [
     title: "Notifications",
     url: "/notification-settings",
     icon: Bell,
+  },
+  {
+    title: "Payment Sync",
+    url: "/payment-sync",
+    icon: ArrowLeftRight,
   },
   {
     title: "Vendor Rules",

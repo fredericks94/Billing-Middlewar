@@ -26,6 +26,7 @@ import InvoiceAgingPage from "@/pages/invoice-aging";
 import UserManagementPage from "@/pages/user-management";
 import ApprovalSettingsPage from "@/pages/approval-settings";
 import NotificationSettingsPage from "@/pages/notification-settings";
+import PaymentSyncPage from "@/pages/payment-sync";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -50,6 +51,7 @@ function Router() {
       <Route path="/user-management" component={UserManagementPage} />
       <Route path="/approval-settings" component={ApprovalSettingsPage} />
       <Route path="/notification-settings" component={NotificationSettingsPage} />
+      <Route path="/payment-sync" component={PaymentSyncPage} />
       <Route component={NotFound} />
     </Switch>
   );

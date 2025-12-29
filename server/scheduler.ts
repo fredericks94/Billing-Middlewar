@@ -1,24 +1,31 @@
-// Automatic sync scheduler for emails, JobTread, and Xero
+// Automatic sync scheduler for emails, JobTread, Xero, and Payment Sync
 import * as outlook from "./outlook";
 import { JobTreadService } from "./jobtread";
 import { storage } from "./storage";
+import { paymentSyncService } from "./paymentSyncService";
 
 interface SchedulerState {
   emailSyncInterval: ReturnType<typeof setInterval> | null;
   jobtreadSyncInterval: ReturnType<typeof setInterval> | null;
+  paymentSyncInterval: ReturnType<typeof setInterval> | null;
   lastEmailSync: Date | null;
   lastJobtreadSync: Date | null;
+  lastPaymentSync: Date | null;
   isEmailSyncing: boolean;
   isJobtreadSyncing: boolean;
+  isPaymentSyncing: boolean;
 }
 
 const state: SchedulerState = {
   emailSyncInterval: null,
   jobtreadSyncInterval: null,
+  paymentSyncInterval: null,
   lastEmailSync: null,
   lastJobtreadSync: null,
+  lastPaymentSync: null,
   isEmailSyncing: false,
   isJobtreadSyncing: false,
+  isPaymentSyncing: false,
 };
 
 // Email sync interval: 30 minutes
@@ -26,6 +33,9 @@ const EMAIL_SYNC_INTERVAL_MS = 30 * 60 * 1000;
 
 // JobTread sync interval: 24 hours (daily)
 const JOBTREAD_SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+// Payment sync interval: 1 hour
+const PAYMENT_SYNC_INTERVAL_MS = 60 * 60 * 1000;
 
 export function getSchedulerStatus() {
   return {
@@ -40,6 +50,12 @@ export function getSchedulerStatus() {
       intervalHours: JOBTREAD_SYNC_INTERVAL_MS / 3600000,
       lastSync: state.lastJobtreadSync,
       isSyncing: state.isJobtreadSyncing,
+    },
+    paymentSync: {
+      enabled: state.paymentSyncInterval !== null,
+      intervalHours: PAYMENT_SYNC_INTERVAL_MS / 3600000,
+      lastSync: state.lastPaymentSync,
+      isSyncing: state.isPaymentSyncing,
     },
   };
 }
@@ -161,6 +177,39 @@ async function performJobtreadSync() {
   }
 }
 
+async function performPaymentSync() {
+  if (state.isPaymentSyncing) {
+    console.log("[Scheduler] Payment sync already in progress, skipping");
+    return { skipped: true, reason: "already syncing" };
+  }
+
+  state.isPaymentSyncing = true;
+  console.log("[Scheduler] Starting automatic payment sync...");
+
+  try {
+    const result = await paymentSyncService.syncPayments();
+
+    state.lastPaymentSync = new Date();
+
+    await storage.createAuditLog({
+      eventType: "auto_payment_sync",
+      payload: { 
+        xeroToJobtread: result.xeroToJobtread,
+        jobtreadToXero: result.jobtreadToXero,
+        timestamp: state.lastPaymentSync.toISOString() 
+      },
+    });
+
+    console.log(`[Scheduler] Payment sync complete: Xero->JobTread: ${result.xeroToJobtread.synced} synced, ${result.xeroToJobtread.failed} failed | JobTread->Xero: ${result.jobtreadToXero.synced} synced, ${result.jobtreadToXero.failed} failed`);
+    return { success: true, ...result };
+  } catch (error) {
+    console.error("[Scheduler] Payment sync error:", error);
+    return { success: false, error: String(error) };
+  } finally {
+    state.isPaymentSyncing = false;
+  }
+}
+
 export function startEmailScheduler() {
   if (state.emailSyncInterval) {
     console.log("[Scheduler] Email scheduler already running");
@@ -207,15 +256,40 @@ export function stopJobtreadScheduler() {
   }
 }
 
+export function startPaymentSyncScheduler() {
+  if (state.paymentSyncInterval) {
+    console.log("[Scheduler] Payment sync scheduler already running");
+    return;
+  }
+
+  console.log(`[Scheduler] Starting payment sync scheduler (every ${PAYMENT_SYNC_INTERVAL_MS / 3600000} hours)`);
+  
+  // Run immediately on start
+  performPaymentSync();
+
+  // Then schedule regular syncs
+  state.paymentSyncInterval = setInterval(performPaymentSync, PAYMENT_SYNC_INTERVAL_MS);
+}
+
+export function stopPaymentSyncScheduler() {
+  if (state.paymentSyncInterval) {
+    clearInterval(state.paymentSyncInterval);
+    state.paymentSyncInterval = null;
+    console.log("[Scheduler] Payment sync scheduler stopped");
+  }
+}
+
 export function startAllSchedulers() {
   console.log("[Scheduler] Starting all automatic sync schedulers...");
   startEmailScheduler();
   startJobtreadScheduler();
+  startPaymentSyncScheduler();
 }
 
 export function stopAllSchedulers() {
   stopEmailScheduler();
   stopJobtreadScheduler();
+  stopPaymentSyncScheduler();
 }
 
 // Manual trigger functions for API endpoints
@@ -225,4 +299,8 @@ export async function triggerEmailSync() {
 
 export async function triggerJobtreadSync() {
   return performJobtreadSync();
+}
+
+export async function triggerPaymentSync() {
+  return performPaymentSync();
 }

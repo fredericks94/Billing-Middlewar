@@ -109,6 +109,15 @@ export interface InvoiceAgingResult {
   };
 }
 
+export interface PaymentStatusUpdate {
+  paymentSyncedToJobtread?: boolean;
+  paymentSyncedToXero?: boolean;
+  jobtreadPaymentId?: string;
+  xeroPaymentId?: string;
+  jobtreadPaymentSyncedAt?: string;
+  xeroPaymentSyncedAt?: string;
+}
+
 export interface IStorage {
   // Audit Logs
   createAuditLog(log: InsertAuditLog): Promise<AuditLog>;
@@ -219,6 +228,11 @@ export interface IStorage {
   // Notification Settings
   getNotificationSettings(userId?: string): Promise<NotificationSettings | null>;
   createOrUpdateNotificationSettings(settings: InsertNotificationSettings): Promise<NotificationSettings>;
+  
+  // Payment Sync
+  getEmailsByXeroInvoiceId(invoiceId: string): Promise<ProcessedEmail | null>;
+  getEmailsByJobtreadBillId(billId: string): Promise<ProcessedEmail | null>;
+  updatePaymentStatus(id: number, status: PaymentStatusUpdate): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
@@ -1470,6 +1484,58 @@ export class MemStorage implements IStorage {
     this.notificationSettingsMap.set(key, newSettings);
     return newSettings;
   }
+  
+  // Payment Sync - MemStorage implementation
+  async getEmailsByXeroInvoiceId(invoiceId: string): Promise<ProcessedEmail | null> {
+    for (const email of this.processedEmails.values()) {
+      const xeroResponse = email.xeroResponse as { invoiceId?: string; InvoiceID?: string; Invoices?: Array<{ InvoiceID?: string }> } | null;
+      if (xeroResponse) {
+        const id = xeroResponse.invoiceId || xeroResponse.InvoiceID || xeroResponse.Invoices?.[0]?.InvoiceID;
+        if (id === invoiceId) {
+          return email;
+        }
+      }
+    }
+    return null;
+  }
+  
+  async getEmailsByJobtreadBillId(billId: string): Promise<ProcessedEmail | null> {
+    for (const email of this.processedEmails.values()) {
+      const jobtreadResponse = email.jobtreadResponse as { billId?: string } | null;
+      if (jobtreadResponse?.billId === billId) {
+        return email;
+      }
+    }
+    return null;
+  }
+  
+  async updatePaymentStatus(id: number, status: PaymentStatusUpdate): Promise<void> {
+    const email = this.processedEmails.get(id);
+    if (!email) return;
+    
+    if (status.paymentSyncedToJobtread !== undefined || status.jobtreadPaymentId || status.jobtreadPaymentSyncedAt) {
+      const existingXeroResponse = (email.xeroResponse || {}) as Record<string, unknown>;
+      email.xeroResponse = {
+        ...existingXeroResponse,
+        ...(status.paymentSyncedToJobtread !== undefined && { paymentSyncedToJobtread: status.paymentSyncedToJobtread }),
+        ...(status.jobtreadPaymentId && { jobtreadPaymentId: status.jobtreadPaymentId }),
+        ...(status.jobtreadPaymentSyncedAt && { paymentSyncedAt: status.jobtreadPaymentSyncedAt }),
+      };
+    }
+    
+    if (status.paymentSyncedToXero !== undefined || status.xeroPaymentId || status.xeroPaymentSyncedAt) {
+      const existingJobtreadResponse = (email.jobtreadResponse || {}) as Record<string, unknown>;
+      email.jobtreadResponse = {
+        ...existingJobtreadResponse,
+        ...(status.paymentSyncedToXero !== undefined && { paymentSyncedToXero: status.paymentSyncedToXero }),
+        ...(status.xeroPaymentId && { xeroPaymentId: status.xeroPaymentId }),
+        ...(status.xeroPaymentSyncedAt && { paymentSyncedAt: status.xeroPaymentSyncedAt }),
+      };
+    }
+    
+    email.updatedAt = new Date();
+    this.processedEmails.set(id, email);
+  }
 }
 
 // Database-backed storage implementation for production use
@@ -2345,6 +2411,67 @@ export class DatabaseStorage implements IStorage {
       teamsWebhookUrl: settings.teamsWebhookUrl ?? null,
     }).returning();
     return result;
+  }
+  
+  // Payment Sync - database backed
+  async getEmailsByXeroInvoiceId(invoiceId: string): Promise<ProcessedEmail | null> {
+    const allEmails = await db.select().from(processedEmails)
+      .where(eq(processedEmails.xeroSynced, true));
+    
+    for (const email of allEmails) {
+      const xeroResponse = email.xeroResponse as { invoiceId?: string; InvoiceID?: string; Invoices?: Array<{ InvoiceID?: string }> } | null;
+      if (xeroResponse) {
+        const id = xeroResponse.invoiceId || xeroResponse.InvoiceID || xeroResponse.Invoices?.[0]?.InvoiceID;
+        if (id === invoiceId) {
+          return email;
+        }
+      }
+    }
+    return null;
+  }
+  
+  async getEmailsByJobtreadBillId(billId: string): Promise<ProcessedEmail | null> {
+    const allEmails = await db.select().from(processedEmails)
+      .where(eq(processedEmails.jobtreadSynced, true));
+    
+    for (const email of allEmails) {
+      const jobtreadResponse = email.jobtreadResponse as { billId?: string } | null;
+      if (jobtreadResponse?.billId === billId) {
+        return email;
+      }
+    }
+    return null;
+  }
+  
+  async updatePaymentStatus(id: number, status: PaymentStatusUpdate): Promise<void> {
+    const email = await this.getProcessedEmailById(id);
+    if (!email) return;
+    
+    const updates: Record<string, unknown> = { updatedAt: new Date() };
+    
+    if (status.paymentSyncedToJobtread !== undefined || status.jobtreadPaymentId || status.jobtreadPaymentSyncedAt) {
+      const existingXeroResponse = (email.xeroResponse || {}) as Record<string, unknown>;
+      updates.xeroResponse = {
+        ...existingXeroResponse,
+        ...(status.paymentSyncedToJobtread !== undefined && { paymentSyncedToJobtread: status.paymentSyncedToJobtread }),
+        ...(status.jobtreadPaymentId && { jobtreadPaymentId: status.jobtreadPaymentId }),
+        ...(status.jobtreadPaymentSyncedAt && { paymentSyncedAt: status.jobtreadPaymentSyncedAt }),
+      };
+    }
+    
+    if (status.paymentSyncedToXero !== undefined || status.xeroPaymentId || status.xeroPaymentSyncedAt) {
+      const existingJobtreadResponse = (email.jobtreadResponse || {}) as Record<string, unknown>;
+      updates.jobtreadResponse = {
+        ...existingJobtreadResponse,
+        ...(status.paymentSyncedToXero !== undefined && { paymentSyncedToXero: status.paymentSyncedToXero }),
+        ...(status.xeroPaymentId && { xeroPaymentId: status.xeroPaymentId }),
+        ...(status.xeroPaymentSyncedAt && { paymentSyncedAt: status.xeroPaymentSyncedAt }),
+      };
+    }
+    
+    await db.update(processedEmails)
+      .set(updates)
+      .where(eq(processedEmails.id, id));
   }
 }
 

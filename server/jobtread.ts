@@ -628,7 +628,7 @@ export class JobTreadService {
     const whereConditions: unknown[] = [["type", "=", "vendorBill"]];
     
     if (since) {
-      whereConditions.push(["updatedAt", ">=", since.toISOString()]);
+      whereConditions.push(["createdAt", ">=", since.toISOString()]);
     }
 
     const response = await this.executeQuery({
@@ -641,7 +641,7 @@ export class JobTreadService {
             where: {
               and: whereConditions,
             },
-            sortBy: [{ field: "updatedAt", order: "desc" }],
+            sortBy: [{ field: "createdAt", order: "desc" }],
           },
           nodes: {
             id: {},
@@ -649,19 +649,9 @@ export class JobTreadService {
             number: {},
             type: {},
             status: {},
-            total: {},
-            date: {},
             account: {
               id: {},
               name: {},
-            },
-            transactions: {
-              nodes: {
-                id: {},
-                amount: {},
-                date: {},
-                status: {},
-              },
             },
           },
         },
@@ -670,26 +660,20 @@ export class JobTreadService {
 
     const docs = (response as any)?.organization?.documents?.nodes || [];
     
+    // Filter for paid bills based on status
     return docs
       .filter((doc: any) => {
-        const isPaid = doc.status === "paid";
-        const hasPayments = (doc.transactions?.nodes || []).length > 0;
-        return isPaid || hasPayments;
+        const status = doc.status?.toLowerCase();
+        return status === "paid" || status === "complete" || status === "completed";
       })
       .map((doc: any) => {
-        const payments = doc.transactions?.nodes || [];
-        const amountPaid = payments.reduce((sum: number, p: any) => sum + (p.amount || 0), 0);
-        const latestPayment = payments.sort((a: any, b: any) => 
-          new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime()
-        )[0];
-
         return {
           billId: doc.id,
           billNumber: doc.number || doc.name,
           vendorName: doc.account?.name || "Unknown Vendor",
-          total: doc.total || 0,
-          amountPaid,
-          paidDate: latestPayment?.date,
+          total: 0, // Total not available in basic document query
+          amountPaid: 0, // Payment amount not available without transactions
+          paidDate: undefined, // Date not available in API
         };
       });
   }

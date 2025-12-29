@@ -5,10 +5,33 @@ import { Separator } from "@/components/ui/separator";
 import { ConfidenceBadge } from "./confidence-badge";
 import { RiskFlags } from "./risk-flags";
 import { FieldWithConfidence } from "./field-confidence-indicator";
-import { Check, X, Eye, Building2, Briefcase, FileText, Calendar, DollarSign, Pencil, MessageSquareWarning, Copy, Clock, AlertTriangle, History } from "lucide-react";
+import { Check, X, Eye, Building2, Briefcase, FileText, Calendar, DollarSign, Pencil, MessageSquareWarning, Copy, Clock, AlertTriangle, History, CreditCard, RefreshCw, CheckCircle2 } from "lucide-react";
+import { SiXero } from "react-icons/si";
 import type { ProcessedEmail, ApprovalAction } from "@shared/schema";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+
+interface XeroResponseData {
+  invoiceId?: string;
+  InvoiceID?: string;
+  paymentSyncedToJobtread?: boolean;
+  paymentSyncedAt?: string;
+  paidDate?: string;
+  amountPaid?: number;
+  status?: string;
+  Status?: string;
+}
+
+interface JobtreadResponseData {
+  billId?: string;
+  success?: boolean;
+  paymentSyncedToXero?: boolean;
+  paymentSyncedAt?: string;
+  paidDate?: string;
+  amountPaid?: number;
+  isPaid?: boolean;
+}
 
 interface InvoiceReviewCardProps {
   email: ProcessedEmail;
@@ -17,10 +40,11 @@ interface InvoiceReviewCardProps {
   onView?: (id: number) => void;
   onEdit?: (id: number) => void;
   onFeedback?: (id: number) => void;
+  onSyncPayment?: (id: number) => void;
   isLoading?: boolean;
 }
 
-export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, onFeedback, isLoading }: InvoiceReviewCardProps) {
+export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, onFeedback, onSyncPayment, isLoading }: InvoiceReviewCardProps) {
   const { data: approvalHistory } = useQuery<ApprovalAction[]>({
     queryKey: ["/api/emails", email.id, "approval-history"],
     enabled: email.status === "approved" || email.status === "rejected" || email.status === "escalated",
@@ -48,6 +72,21 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
   };
 
   const fieldConfidences = email.fieldConfidences as Record<string, number> | null | undefined;
+  
+  const xeroResponse = email.xeroResponse as XeroResponseData | null;
+  const jobtreadResponse = email.jobtreadResponse as JobtreadResponseData | null;
+  
+  const isPaid = xeroResponse?.status === "PAID" || 
+                 xeroResponse?.Status === "PAID" || 
+                 jobtreadResponse?.isPaid === true ||
+                 (xeroResponse?.amountPaid && xeroResponse.amountPaid > 0);
+  
+  const paidDate = xeroResponse?.paidDate || jobtreadResponse?.paidDate;
+  
+  const isPaymentSyncedToJobtread = xeroResponse?.paymentSyncedToJobtread === true;
+  const isPaymentSyncedToXero = jobtreadResponse?.paymentSyncedToXero === true;
+  
+  const showPaymentSection = email.status === "approved" && (email.xeroSynced || email.jobtreadSynced);
 
   return (
     <Card 
@@ -219,6 +258,104 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
               <p className="text-sm text-muted-foreground italic" data-testid="text-ai-summary">
                 {email.aiSummary}
               </p>
+            </div>
+          </>
+        )}
+
+        {showPaymentSection && (
+          <>
+            <Separator />
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                <CreditCard className="h-3 w-3" />
+                Payment Status
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-3">
+                  <Badge 
+                    className={cn(
+                      "text-xs",
+                      isPaid 
+                        ? "bg-green-500/10 text-green-700 dark:text-green-400" 
+                        : "bg-muted text-muted-foreground"
+                    )}
+                    data-testid={`badge-payment-status-${email.id}`}
+                  >
+                    {isPaid ? (
+                      <>
+                        <CheckCircle2 className="h-3 w-3 mr-1" />
+                        Paid
+                      </>
+                    ) : "Unpaid"}
+                  </Badge>
+                  {paidDate && (
+                    <span className="text-xs text-muted-foreground" data-testid={`text-paid-date-${email.id}`}>
+                      {formatDate(paidDate)}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  {email.xeroSynced && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <div 
+                          className={cn(
+                            "flex items-center gap-1 text-xs",
+                            isPaymentSyncedToJobtread 
+                              ? "text-green-600 dark:text-green-400" 
+                              : "text-muted-foreground"
+                          )}
+                          data-testid={`status-xero-payment-sync-${email.id}`}
+                        >
+                          <SiXero className="h-3 w-3" />
+                          {isPaymentSyncedToJobtread && <Check className="h-3 w-3" />}
+                        </div>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {isPaymentSyncedToJobtread 
+                          ? "Payment synced from Xero to JobTread" 
+                          : "Payment not yet synced to JobTread"}
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
+                  {email.jobtreadSynced && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <div 
+                          className={cn(
+                            "flex items-center gap-1 text-xs",
+                            isPaymentSyncedToXero 
+                              ? "text-green-600 dark:text-green-400" 
+                              : "text-muted-foreground"
+                          )}
+                          data-testid={`status-jobtread-payment-sync-${email.id}`}
+                        >
+                          <Briefcase className="h-3 w-3" />
+                          {isPaymentSyncedToXero && <Check className="h-3 w-3" />}
+                        </div>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {isPaymentSyncedToXero 
+                          ? "Payment synced from JobTread to Xero" 
+                          : "Payment not yet synced to Xero"}
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
+                </div>
+              </div>
+              {isPaid && (!isPaymentSyncedToJobtread || !isPaymentSyncedToXero) && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => onSyncPayment?.(email.id)}
+                  disabled={isLoading}
+                  data-testid={`button-sync-payment-${email.id}`}
+                >
+                  <RefreshCw className="h-4 w-4 mr-1.5" />
+                  Sync Payment
+                </Button>
+              )}
             </div>
           </>
         )}
