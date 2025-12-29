@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
+import { MobileNav } from "@/components/mobile-nav";
 import Dashboard from "@/pages/dashboard";
 import ReviewQueue from "@/pages/review-queue";
 import AuditLogPage from "@/pages/audit-log";
@@ -69,17 +70,21 @@ function App() {
         <TooltipProvider>
           <SidebarProvider style={sidebarStyle as React.CSSProperties}>
             <div className="flex h-screen w-full overflow-x-hidden">
-              <AppSidebar />
+              <div className="hidden md:block">
+                <AppSidebar />
+              </div>
               <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
                 <header className="flex h-14 items-center justify-between gap-4 border-b px-4 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-                  <SidebarTrigger data-testid="button-sidebar-toggle" />
+                  <SidebarTrigger data-testid="button-sidebar-toggle" className="hidden md:flex" />
+                  <div className="md:hidden font-semibold text-primary">JT BRIDGE</div>
                   <ThemeToggle />
                 </header>
-                <main className="flex-1 overflow-y-auto bg-muted/30">
+                <main className="flex-1 overflow-y-auto bg-muted/30 pb-16 md:pb-0">
                   <Router />
                 </main>
               </div>
             </div>
+            <MobileNav />
           </SidebarProvider>
           <Toaster />
         </TooltipProvider>
