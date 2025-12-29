@@ -93,6 +93,17 @@ export const processedEmails = pgTable("processed_emails", {
   jobMatchReason: text("job_match_reason"),
   jobConfidence: real("job_confidence"),
   
+  // Extracted job address - saved even if no job match found (for manual assignment)
+  extractedJobAddress: text("extracted_job_address"),
+  extractedReferences: jsonb("extracted_references").$type<{
+    poNumber?: string | null;
+    jobNumber?: string | null;
+    quoteNumber?: string | null;
+    customerRef?: string | null;
+    deliveryAddress?: string | null;
+    otherRefs?: string[];
+  }>(),
+  
   invoiceNumber: text("invoice_number"),
   invoiceDate: text("invoice_date"),
   dueDate: text("due_date"),
