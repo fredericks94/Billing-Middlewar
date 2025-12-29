@@ -319,21 +319,12 @@ export function InvoiceDetailDialog({
     
     setIsDownloading(true);
     try {
-      const response = await fetch(`/api/emails/${email.id}/attachment-url`);
-      if (!response.ok) throw new Error("Failed to get download URL");
-      
-      const { downloadUrl, fileName } = await response.json();
-      
-      // Open download in new tab
-      const link = document.createElement("a");
-      link.href = downloadUrl;
-      link.download = fileName || "attachment.pdf";
-      link.target = "_blank";
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      // Use direct streaming endpoint - opens PDF in new tab
+      const downloadUrl = `/api/emails/${email.id}/attachment`;
+      window.open(downloadUrl, "_blank");
     } catch (error) {
       console.error("Download failed:", error);
+      toast({ title: "Failed to open attachment", variant: "destructive" });
     } finally {
       setIsDownloading(false);
     }

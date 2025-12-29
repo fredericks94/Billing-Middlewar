@@ -9,7 +9,7 @@ import * as xero from "./xero";
 import { JobTreadService } from "./jobtread";
 import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 import { setupAuth, registerAuthRoutes } from "./replit_integrations/auth";
-import { saveEmailAttachment, getAttachmentDownloadUrl } from "./attachmentStorage";
+import { saveEmailAttachment, getAttachmentDownloadUrl, getAttachmentFile } from "./attachmentStorage";
 import * as scheduler from "./scheduler";
 import { execSync } from "child_process";
 import * as fs from "fs";
@@ -2842,6 +2842,62 @@ ${lineItemsText}`;
     } catch (error) {
       console.error("Error getting attachment URL:", error);
       res.status(500).json({ error: "Failed to get attachment URL" });
+    }
+  });
+
+  // Direct attachment download (streams file directly)
+  app.get("/api/emails/:id/attachment", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      
+      if (isNaN(id) || id <= 0) {
+        return res.status(400).json({ error: "Invalid email ID" });
+      }
+      
+      const email = await storage.getProcessedEmailById(id);
+      
+      if (!email) {
+        return res.status(404).json({ error: "Email not found" });
+      }
+      
+      if (!email.attachmentPath) {
+        return res.status(404).json({ error: "No attachment available" });
+      }
+      
+      // Get the file from object storage
+      const file = await getAttachmentFile(email.attachmentPath);
+      
+      // Get file metadata for headers
+      const [metadata] = await file.getMetadata();
+      
+      // Set response headers
+      res.set({
+        "Content-Type": email.attachmentContentType || metadata.contentType || "application/pdf",
+        "Content-Disposition": `inline; filename="${email.attachmentName || 'attachment.pdf'}"`,
+        "Content-Length": metadata.size,
+        "Cache-Control": "private, max-age=3600",
+      });
+      
+      // Log access for audit trail
+      await storage.createAuditLog({
+        eventType: "attachment_downloaded",
+        payload: { emailId: id, fileName: email.attachmentName },
+      });
+      
+      // Stream the file to response
+      const stream = file.createReadStream();
+      stream.on("error", (err) => {
+        console.error("Stream error:", err);
+        if (!res.headersSent) {
+          res.status(500).json({ error: "Error streaming file" });
+        }
+      });
+      stream.pipe(res);
+    } catch (error) {
+      console.error("Error downloading attachment:", error);
+      if (!res.headersSent) {
+        res.status(500).json({ error: "Failed to download attachment" });
+      }
     }
   });
 

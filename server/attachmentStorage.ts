@@ -58,8 +58,10 @@ export async function saveEmailAttachment(
   };
 }
 
+const REPLIT_SIDECAR_ENDPOINT = "http://127.0.0.1:1106";
+
 /**
- * Get a signed download URL for an attachment
+ * Get a signed download URL for an attachment using Replit's sidecar API
  */
 export async function getAttachmentDownloadUrl(
   objectPath: string,
@@ -82,14 +84,55 @@ export async function getAttachmentDownloadUrl(
     throw new Error("Attachment not found");
   }
   
-  // Generate signed URL for download
-  const [signedUrl] = await file.getSignedUrl({
-    version: "v4",
-    action: "read",
-    expires: Date.now() + ttlSeconds * 1000,
-  });
+  // Use Replit sidecar API to sign the URL
+  const request = {
+    bucket_name: bucketName,
+    object_name: objectNameParsed,
+    method: "GET",
+    expires_at: new Date(Date.now() + ttlSeconds * 1000).toISOString(),
+  };
   
+  const response = await fetch(
+    `${REPLIT_SIDECAR_ENDPOINT}/object-storage/signed-object-url`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(request),
+    }
+  );
+  
+  if (!response.ok) {
+    throw new Error(`Failed to sign URL: ${response.status}`);
+  }
+  
+  const { signed_url: signedUrl } = await response.json();
   return signedUrl;
+}
+
+/**
+ * Get the file object for streaming
+ */
+export async function getAttachmentFile(objectPath: string) {
+  if (!objectPath.startsWith("/objects/")) {
+    throw new Error("Invalid object path");
+  }
+  
+  const privateDir = objectStorageService.getPrivateObjectDir();
+  const entityId = objectPath.slice("/objects/".length);
+  const fullPath = `${privateDir}/${entityId}`;
+  
+  const { bucketName, objectNameParsed } = parseObjectPath(fullPath);
+  const bucket = objectStorageClient.bucket(bucketName);
+  const file = bucket.file(objectNameParsed);
+  
+  const [exists] = await file.exists();
+  if (!exists) {
+    throw new Error("Attachment not found");
+  }
+  
+  return file;
 }
 
 function parseObjectPath(path: string): {

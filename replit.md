@@ -130,8 +130,9 @@ Preferred communication style: Simple, everyday language.
 - **Provider**: Replit Object Storage (Google Cloud Storage backend)
 - **Location**: `server/attachmentStorage.ts` - attachment save/download service
 - **Storage Path**: Private object directory for invoice PDFs
-- **Features**: Save PDF from email, generate signed download URLs (1-hour expiry)
+- **Features**: Save PDF from email, stream PDFs directly for viewing, signed download URLs
 - **Attachment endpoints**:
+  - `GET /api/emails/:id/attachment`: Stream PDF directly (opens in browser) - primary method
   - `GET /api/emails/:id/attachment-url`: Get signed download URL for PDF attachment
   - `POST /api/uploads/request-url`: Request presigned URL for file upload
 - **Security Note**: Currently uses audit logging for access tracking. User authentication should be added when implementing login functionality.
