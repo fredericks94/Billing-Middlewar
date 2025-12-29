@@ -16,7 +16,17 @@ import {
   Tags,
   ShieldCheck,
   Bell,
-  ArrowLeftRight
+  ArrowLeftRight,
+  User,
+  HelpCircle,
+  Store,
+  LogOut,
+  ChevronLeft,
+  Calendar,
+  Clock,
+  FileStack,
+  BookOpen,
+  Truck
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { SiXero } from "react-icons/si";
@@ -25,14 +35,13 @@ import {
   SidebarContent,
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarFooter,
+  useSidebar,
 } from "@/components/ui/sidebar";
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { ComponentType } from "react";
 
@@ -40,156 +49,85 @@ interface NavItem {
   title: string;
   url: string;
   icon: ComponentType<{ className?: string }>;
-  badge?: string;
 }
 
-const mainNavItems: NavItem[] = [
-  {
-    title: "Dashboard",
-    url: "/",
-    icon: LayoutDashboard,
-  },
-  {
-    title: "Jobs",
-    url: "/jobs",
-    icon: Briefcase,
-    badge: "Soon",
-  },
+const navItems: NavItem[] = [
+  { title: "Home", url: "/", icon: LayoutDashboard },
+  { title: "Messages", url: "/chat", icon: MessageSquare },
+  { title: "Schedule", url: "/schedule", icon: Calendar },
+  { title: "To-Dos", url: "/todos", icon: Clock },
+  { title: "Time", url: "/time", icon: Clock },
+  { title: "Jobs", url: "/jobs", icon: Briefcase },
+  { title: "Daily Logs", url: "/daily-logs", icon: ScrollText },
+  { title: "Documents", url: "/review", icon: FileStack },
+  { title: "Catalog", url: "/catalog", icon: BookOpen },
+  { title: "Customers", url: "/customers", icon: Users },
+  { title: "Vendors", url: "/vendor-aliases", icon: Truck },
+  { title: "Files", url: "/files", icon: FileText },
+  { title: "Reports", url: "/reports", icon: BarChart3 },
+  { title: "Settings", url: "/settings", icon: Settings },
 ];
 
-const financeNavItems: NavItem[] = [
-  {
-    title: "Vendor Bills",
-    url: "/review",
-    icon: Receipt,
-  },
-  {
-    title: "Invoice Aging",
-    url: "/invoice-aging",
-    icon: CalendarClock,
-  },
-  {
-    title: "Upload Invoice",
-    url: "/upload-invoice",
-    icon: Upload,
-  },
-  {
-    title: "Reports",
-    url: "/reports",
-    icon: BarChart3,
-  },
-  {
-    title: "Customer Invoices",
-    url: "/customer-invoices",
-    icon: FileText,
-    badge: "New",
-  },
-  {
-    title: "Email Inbox",
-    url: "/inbox",
-    icon: Mail,
-  },
-  {
-    title: "JobTread Sync",
-    url: "/jobtread",
-    icon: Briefcase,
-  },
-  {
-    title: "Xero Sync",
-    url: "/xero",
-    icon: SiXero,
-  },
-];
-
-const safetyNavItems: NavItem[] = [
-  {
-    title: "Safety Documents",
-    url: "/safety",
-    icon: Shield,
-    badge: "Soon",
-  },
-];
-
-const toolsNavItems: NavItem[] = [
-  {
-    title: "AI Assistant",
-    url: "/chat",
-    icon: MessageSquare,
-  },
-  {
-    title: "Audit Log",
-    url: "/audit",
-    icon: ScrollText,
-  },
-];
-
-const settingsNavItems: NavItem[] = [
-  {
-    title: "User Management",
-    url: "/user-management",
-    icon: Users,
-  },
-  {
-    title: "Approval Settings",
-    url: "/approval-settings",
-    icon: ShieldCheck,
-  },
-  {
-    title: "Notifications",
-    url: "/notification-settings",
-    icon: Bell,
-  },
-  {
-    title: "Payment Sync",
-    url: "/payment-sync",
-    icon: ArrowLeftRight,
-  },
-  {
-    title: "Vendor Rules",
-    url: "/vendor-rules",
-    icon: Shield,
-  },
-  {
-    title: "Vendor Aliases",
-    url: "/vendor-aliases",
-    icon: Tags,
-  },
-  {
-    title: "Settings",
-    url: "/settings",
-    icon: Settings,
-  },
+const footerItems: NavItem[] = [
+  { title: "Profile", url: "/profile", icon: User },
+  { title: "Help Desk", url: "/help", icon: HelpCircle },
+  { title: "Marketplace", url: "/marketplace", icon: Store },
+  { title: "Sign Out", url: "/signout", icon: LogOut },
 ];
 
 export function AppSidebar() {
   const [location] = useLocation();
+  const { toggleSidebar } = useSidebar();
 
   const renderNavItem = (item: NavItem) => {
-    const isActive = location === item.url;
+    const isActive = location === item.url || 
+      (item.url === "/review" && location.startsWith("/review")) ||
+      (item.url === "/" && location === "/");
     const IconComponent = item.icon;
+    
+    return (
+      <SidebarMenuItem key={item.title} className="relative">
+        {isActive && (
+          <div className="absolute left-0 top-0 bottom-0 w-1 bg-primary rounded-r" />
+        )}
+        <SidebarMenuButton
+          asChild
+          isActive={isActive}
+          className={cn(
+            "w-full justify-start gap-3 px-4 py-2.5 text-sidebar-foreground/80 hover:text-sidebar-foreground hover:bg-sidebar-accent rounded-none",
+            isActive && "text-sidebar-foreground bg-sidebar-accent"
+          )}
+          data-testid={`nav-${item.title.toLowerCase().replace(/\s+/g, "-")}`}
+        >
+          <Link href={item.url}>
+            <IconComponent className="h-5 w-5" />
+            <span className="text-sm">{item.title}</span>
+          </Link>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    );
+  };
+
+  const renderFooterItem = (item: NavItem) => {
+    const IconComponent = item.icon;
+    const isProfile = item.title === "Profile";
     
     return (
       <SidebarMenuItem key={item.title}>
         <SidebarMenuButton
           asChild
-          isActive={isActive}
+          className="w-full justify-start gap-3 px-4 py-2.5 text-sidebar-foreground/80 hover:text-sidebar-foreground hover:bg-sidebar-accent rounded-none"
           data-testid={`nav-${item.title.toLowerCase().replace(/\s+/g, "-")}`}
         >
           <Link href={item.url}>
-            <IconComponent className="h-4 w-4" />
-            <span className="flex-1">{item.title}</span>
-            {item.badge && (
-              <Badge 
-                variant="secondary" 
-                className={cn(
-                  "text-[10px] px-1.5 py-0",
-                  item.badge === "New" && "bg-primary/10 text-primary border-primary/20",
-                  item.badge === "Soon" && "bg-muted text-muted-foreground"
-                )}
-              >
-                {item.badge}
-              </Badge>
+            {isProfile ? (
+              <div className="flex h-5 w-5 items-center justify-center rounded bg-primary text-[10px] font-bold text-primary-foreground">
+                DP
+              </div>
+            ) : (
+              <IconComponent className="h-5 w-5" />
             )}
+            <span className="text-sm">{item.title}</span>
           </Link>
         </SidebarMenuButton>
       </SidebarMenuItem>
@@ -197,82 +135,40 @@ export function AppSidebar() {
   };
 
   return (
-    <Sidebar>
-      <SidebarHeader className="p-4 border-b">
+    <Sidebar className="border-r-0">
+      <SidebarHeader className="p-4 border-b border-sidebar-border">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-md bg-[#e69d00]">
-            <Building2 className="h-5 w-5 text-primary-foreground" />
+          <div className="flex h-8 w-8 items-center justify-center">
+            <Building2 className="h-6 w-6 text-primary" />
           </div>
-          <div className="flex flex-col">
-            <span className="text-sm font-semibold">DPS Plastering</span>
-            <span className="text-xs text-muted-foreground">JobTread Extension</span>
-          </div>
+          <span className="text-lg font-bold text-sidebar-foreground tracking-tight">JOBTREAD</span>
         </div>
       </SidebarHeader>
-      <SidebarContent className="px-2">
+      
+      <SidebarContent className="py-2">
         <SidebarGroup>
-          <SidebarGroupLabel className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-            Overview
-          </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {mainNavItems.map(renderNavItem)}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-
-        <SidebarGroup>
-          <SidebarGroupLabel className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-            Finance
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {financeNavItems.map(renderNavItem)}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-
-        <SidebarGroup>
-          <SidebarGroupLabel className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-            Compliance
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {safetyNavItems.map(renderNavItem)}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-
-        <SidebarGroup>
-          <SidebarGroupLabel className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-            Tools
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {toolsNavItems.map(renderNavItem)}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-
-        <SidebarGroup>
-          <SidebarGroupLabel className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-            Settings
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {settingsNavItems.map(renderNavItem)}
+              {navItems.map(renderNavItem)}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarFooter className="p-4 border-t">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <div className="h-2 w-2 rounded-full bg-green-500" />
-            <span>Connected</span>
-          </div>
-          <Badge variant="outline" className="text-[10px]">v1.0</Badge>
-        </div>
+      
+      <SidebarFooter className="border-t border-sidebar-border py-2">
+        <SidebarMenu>
+          {footerItems.map(renderFooterItem)}
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              onClick={toggleSidebar}
+              className="w-full justify-start gap-3 px-4 py-2.5 text-sidebar-foreground/80 hover:text-sidebar-foreground hover:bg-sidebar-accent rounded-none"
+              data-testid="nav-collapse"
+            >
+              <ChevronLeft className="h-5 w-5" />
+              <span className="text-sm">Collapse</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
       </SidebarFooter>
     </Sidebar>
   );
