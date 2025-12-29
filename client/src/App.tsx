@@ -8,6 +8,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { MobileNav } from "@/components/mobile-nav";
+import { BridgeLogo } from "@/components/bridge-logo";
 import { ChevronRight } from "lucide-react";
 import Dashboard from "@/pages/dashboard";
 import ReviewQueue from "@/pages/review-queue";
@@ -119,11 +120,8 @@ function App() {
                 <header className="flex h-12 items-center justify-between gap-4 border-b border-border px-4 bg-background">
                   <div className="flex items-center gap-3">
                     <SidebarTrigger data-testid="button-sidebar-toggle" className="hidden md:flex h-8 w-8 text-muted-foreground hover:text-foreground" />
-                    <div className="md:hidden flex items-center gap-2">
-                      <div className="flex items-center justify-center w-6 h-6 rounded bg-primary">
-                        <span className="text-[10px] font-bold text-primary-foreground">JT</span>
-                      </div>
-                      <span className="text-sm font-semibold">JTBRIDGE</span>
+                    <div className="md:hidden">
+                      <BridgeLogo className="h-8 w-auto" />
                     </div>
                     <div className="hidden md:block">
                       <Breadcrumb />
