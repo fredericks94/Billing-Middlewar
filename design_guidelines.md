@@ -1,234 +1,133 @@
-# Design Guidelines: DPS Plastering - Invoice Processing System
+# Design Guidelines: JobTread-Style Invoice Processing System
 
 ## Design Approach
 
 **Brand:** DPS Plastering (www.dpsplastering.com.au)
-**Selected System:** Material Design with DPS Plastering brand colors
-**Rationale:** Enterprise invoice processing application requiring efficient review workflows, clear information hierarchy, and confident decision-making interfaces.
+**Selected System:** JobTread-inspired design system
+**Rationale:** Match the JobTread application interface for familiarity and consistency with the project management tool.
 
-## Brand Colors
+## Core Color Palette
 
-**Primary Color:** Teal/Cyan (#0078A8) - HSL: 197 100% 33%
-**Accent Color:** Bright Blue (#3388FF) - HSL: 215 100% 60%
-**Theme:** Supports both light (white) and dark (black) mode toggle
+**Primary Color:** Orange/Coral (#E26B3C) - HSL: 17 80% 55%
+**Accent Color:** Teal (#2BA3A3) - HSL: 187 70% 42%
+**Sidebar:** Dark Charcoal (#2D3748) - HSL: 220 15% 20%
 
-## Core Principles
+## Theme Configuration
 
-1. **Data-First Transparency:** Surface confidence scores, risk flags, and AI reasoning prominently
-2. **Actionable Clarity:** Every element guides toward approve/reject decisions
-3. **Audit Trail Visibility:** Complete traceability at a glance
-4. **Density Control:** Dense data tables with breathing room for critical review cards
-5. **Brand Consistency:** Teal primary color throughout, matching DPS Plastering website
+### Light Mode
+- Background: White (#FFFFFF)
+- Foreground: Dark gray (#1A202C)
+- Cards: White with subtle borders
+- Sidebar: Dark charcoal with white text
 
----
+### Dark Mode
+- Background: Dark (#141A21)
+- Foreground: Light gray (#F5F5F5)
+- Cards: Slightly elevated dark surfaces
+- Sidebar: Darker charcoal
 
 ## Typography System
 
-**Font Family:** 
-- Primary: Inter (matching DPS Plastering website)
-- Monospace: JetBrains Mono (for IDs, amounts, dates)
+**Font Family:** Inter, system fonts fallback
 
 **Hierarchy:**
-- Page Titles: text-2xl font-semibold
-- Section Headers: text-lg font-medium
-- Data Labels: text-sm font-medium uppercase tracking-wide
-- Body Text: text-base
-- Table Content: text-sm
-- Metadata/Timestamps: text-xs
-- Financial Amounts: text-lg font-semibold (monospace)
-- Confidence Scores: text-base font-bold
+- Page Headers: text-xl font-semibold
+- Section Headers: text-sm font-semibold uppercase tracking-wide text-primary
+- Card Titles: text-sm font-medium
+- Body Text: text-sm
+- Table Headers: text-xs font-medium uppercase tracking-wide text-muted-foreground
+- Metadata: text-xs text-muted-foreground
 
----
+## Layout Components
 
-## Layout System
+### Sidebar (JobTread Style)
+- Dark background (--sidebar: 220 15% 20%)
+- White/light gray text
+- Orange accent bar on left of active item (w-1 bg-primary rounded-r)
+- Logo with app name at top
+- Footer with Profile, Help, Collapse options
+- No group labels visible (clean list)
 
-**Spacing Primitives:** Use Tailwind units of 2, 4, 6, and 8 consistently
-- Component padding: p-6
-- Card spacing: gap-6
-- Section margins: mb-8
-- Tight groupings: gap-2
-- Table cell padding: px-4 py-3
+### Page Headers
+- "HOME" breadcrumb link in primary color
+- Company/page name as main heading
+- Horizontal dividers between sections
 
-**Grid Structure:**
-- Main container: max-w-7xl mx-auto px-6
-- Dashboard layout: 2-column grid on lg+, single column mobile
-- Cards: Flexible grid with min-w-[320px]
+### Section Headers
+- Uppercase text
+- Primary (orange) color
+- Small font size with letter-spacing
+- CSS class: section-header
 
----
-
-## Component Library
-
-### Navigation
-**Top Navigation Bar:**
-- Fixed header with logo left, system status indicators right
-- Height: h-16
-- Navigation links: inline horizontal with px-4 spacing
-- User profile dropdown: right-aligned
-
-**Sidebar (Optional Secondary Nav):**
-- Fixed left sidebar: w-64
-- Items: py-3 px-4 with icon + label
-- Active state: Distinct border-left treatment
-
-### Dashboard Cards
-
-**Invoice Review Card (Primary Component):**
-```
-Structure:
-- Header: Vendor name + confidence badge (right-aligned)
-- 3-column info grid: Invoice #, Date, Total (monospace)
-- Job match section with match_reason
-- Line items table (condensed)
-- Risk flags: Inline tag chips
-- Footer: AI summary (text-sm italic) + action buttons
-
-Layout: p-6, rounded-lg border, hover:shadow-lg transition
+```css
+.section-header {
+  @apply text-sm font-semibold uppercase tracking-wide text-primary;
+}
 ```
 
-**Confidence Badge:**
-- High (≥80%): Prominent visual treatment
-- Medium (60-79%): Cautionary treatment  
-- Low (<60%): Warning treatment
-- Display: Percentage with descriptive label
-
-**Risk Flag Chips:**
-- Inline flex-wrap gap-2
-- Individual flags: px-3 py-1 rounded-full text-xs font-medium
-- Icons from Heroicons (exclamation-triangle for warnings)
+### Cards
+- Light bordered style (not heavy shadows)
+- Clean white backgrounds
+- Consistent padding (p-4)
 
 ### Data Tables
+- Header row with muted background
+- Dividers between rows
+- Grid-based column layout
+- Hover states on interactive rows
 
-**Audit Log Table:**
-- Full-width with horizontal scroll on mobile
-- Sticky header row
-- Columns: Timestamp (w-48), Event Type (w-40), Status (w-32), Details (flex-1), Actions (w-24)
-- Row height: py-3
-- Alternating row treatment for scannability
-- Expandable rows for full payload JSON
+## Component Patterns
 
-**Table Typography:**
-- Headers: text-xs font-semibold uppercase
-- Cell content: text-sm
-- Timestamps: font-mono text-xs
-- Status badges: Inline with text-xs
+### Stat Cards
+- 4-column grid on large screens
+- Icon in top-right corner
+- Large number display
+- Subtitle/description below
 
-### Forms & Inputs
+### List Tables
+- Header row with uppercase labels
+- Consistent column widths using grid
+- Chevron indicator for clickable rows
+- Status badges in rightmost columns
 
-**Review Actions:**
-- Button group: flex gap-3
-- Primary action: px-6 py-2.5 rounded-md font-medium
-- Secondary action: px-6 py-2.5 rounded-md font-medium (outlined style)
-- Destructive action: Similar sizing with distinct treatment
+### Status Badges
+- Green for connected/approved
+- Yellow for pending/warning
+- Red for error/rejected
+- Outline style with background tint
 
-**Filter Controls:**
-- Compact horizontal layout: flex gap-4
-- Dropdowns: h-10 px-3 rounded-md
-- Date pickers: Similar sizing
-- Search: w-64 with icon prefix
+## Spacing
 
-### Status Indicators
+- Page padding: p-6
+- Section margins: border-t pt-6
+- Card padding: p-4
+- Table cell padding: px-4 py-3
+- Gap between cards: gap-4
 
-**Processing Status:**
-- Visual indicator types: Success, Warning, Error, Processing
-- Icon + text combinations from Heroicons
-- Size: 20x20 icons with text-sm label
+## Navigation
 
-**System Health:**
-- Top-right dashboard widget
-- Compact metrics: API status, last sync time, queue depth
-- Traffic light system for quick health check
+### Sidebar Items
+- py-2.5 px-4 vertical spacing
+- 5x5 icon size
+- No rounded corners (rounded-none)
+- Active state: left border bar + background highlight
 
-### Data Visualization
+### Breadcrumbs
+- Primary color for links
+- Chevron separator
+- Small text size
 
-**Confidence Score Display:**
-- Progress bar or radial indicator
-- Numerical percentage prominent
-- Visual threshold markers (80% line)
+## Charts
 
-**Amount Display:**
-- Always right-aligned in tables
-- Monospace font
-- Thousand separators
-- Currency prefix (AUD)
+When implementing charts, use these colors:
+- Chart 1 (Teal): HSL 187 70% 42%
+- Chart 2 (Yellow): HSL 47 80% 65%
+- Chart 3 (Pink): HSL 0 60% 75%
+- Chart 4 (Orange): HSL 17 80% 55%
+- Chart 5 (Green): HSL 140 50% 50%
 
----
+## Responsive Design
 
-## Page Layouts
-
-### Dashboard Home
-```
-Layout:
-1. Stats Overview: 4-column grid (Total Processed, Pending Review, Auto-Approved, Flagged)
-2. Recent Activity Feed: 2-column grid (Pending Reviews | Audit Stream)
-3. Quick Actions: Centered action cards
-```
-
-### Invoice Review Queue
-```
-Layout:
-1. Filter bar: Horizontal with search, status dropdown, date range
-2. Card grid: 2-column on lg+, single on mobile
-3. Pagination: Bottom-center
-```
-
-### Audit Log
-```
-Layout:
-1. Filter controls: Top horizontal bar
-2. Full-width data table with sticky header
-3. Export actions: Top-right
-```
-
-### System Settings
-```
-Layout:
-1. 2-column: Settings nav sidebar (w-56) + content area
-2. Settings forms: max-w-2xl with clear section breaks
-```
-
----
-
-## Responsive Breakpoints
-
-- Mobile: Single column, stacked cards, collapsible tables
-- Tablet (md): 2-column grids, horizontal nav
-- Desktop (lg+): Full layout with sidebars, 3-4 column grids
-
----
-
-## Icons
-
-**Library:** Heroicons (CDN)
-**Usage:**
-- Navigation: 24x24 outline icons
-- Table actions: 20x20 outline
-- Status indicators: 16x16 solid
-- Form inputs: 20x20 outline (prefix/suffix)
-
-**Key Icons:**
-- document-text (invoices)
-- check-circle (approved)
-- exclamation-triangle (warnings)
-- clock (pending)
-- eye (review)
-- download (export)
-
----
-
-## Animations
-
-**Minimal Motion:**
-- Card hover: shadow-lg transition-shadow duration-200
-- Button hover: Standard transform/opacity
-- Page transitions: None (instant)
-- Loading states: Simple spinner, no skeleton screens
-
----
-
-## Accessibility
-
-- All interactive elements: min-h-[44px] touch targets
-- Form labels: Always visible, not placeholder-dependent
-- Keyboard navigation: Full support with visible focus states
-- ARIA labels: All icon-only buttons
-- Table headers: Properly associated with data cells
+- Mobile: Single column, collapsible sidebar
+- Tablet (md): 2-column grids
+- Desktop (lg+): 4-column stat grids, full sidebar visible

@@ -19,13 +19,8 @@ import {
   ArrowLeftRight,
   User,
   HelpCircle,
-  Store,
   LogOut,
   ChevronLeft,
-  Calendar,
-  Clock,
-  FileStack,
-  BookOpen,
   Truck
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
@@ -35,6 +30,7 @@ import {
   SidebarContent,
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -51,82 +47,68 @@ interface NavItem {
   icon: ComponentType<{ className?: string }>;
 }
 
-const navItems: NavItem[] = [
+const mainNavItems: NavItem[] = [
   { title: "Home", url: "/", icon: LayoutDashboard },
   { title: "Messages", url: "/chat", icon: MessageSquare },
-  { title: "Schedule", url: "/schedule", icon: Calendar },
-  { title: "To-Dos", url: "/todos", icon: Clock },
-  { title: "Time", url: "/time", icon: Clock },
   { title: "Jobs", url: "/jobs", icon: Briefcase },
-  { title: "Daily Logs", url: "/daily-logs", icon: ScrollText },
-  { title: "Documents", url: "/review", icon: FileStack },
-  { title: "Catalog", url: "/catalog", icon: BookOpen },
-  { title: "Customers", url: "/customers", icon: Users },
+  { title: "Documents", url: "/review", icon: FileText },
   { title: "Vendors", url: "/vendor-aliases", icon: Truck },
-  { title: "Files", url: "/files", icon: FileText },
   { title: "Reports", url: "/reports", icon: BarChart3 },
   { title: "Settings", url: "/settings", icon: Settings },
 ];
 
+const financeNavItems: NavItem[] = [
+  { title: "Email Inbox", url: "/inbox", icon: Mail },
+  { title: "Upload Invoice", url: "/upload-invoice", icon: Upload },
+  { title: "Invoice Aging", url: "/invoice-aging", icon: CalendarClock },
+  { title: "Customer Invoices", url: "/customer-invoices", icon: Receipt },
+  { title: "JobTread Sync", url: "/jobtread", icon: Briefcase },
+  { title: "Xero Sync", url: "/xero", icon: SiXero },
+];
+
+const adminNavItems: NavItem[] = [
+  { title: "User Management", url: "/user-management", icon: Users },
+  { title: "Approval Settings", url: "/approval-settings", icon: ShieldCheck },
+  { title: "Notifications", url: "/notification-settings", icon: Bell },
+  { title: "Payment Sync", url: "/payment-sync", icon: ArrowLeftRight },
+  { title: "Vendor Rules", url: "/vendor-rules", icon: Shield },
+  { title: "Audit Log", url: "/audit", icon: ScrollText },
+];
+
 const footerItems: NavItem[] = [
-  { title: "Profile", url: "/profile", icon: User },
-  { title: "Help Desk", url: "/help", icon: HelpCircle },
-  { title: "Marketplace", url: "/marketplace", icon: Store },
-  { title: "Sign Out", url: "/signout", icon: LogOut },
+  { title: "Profile", url: "/user-management", icon: User },
+  { title: "Help", url: "/chat", icon: HelpCircle },
 ];
 
 export function AppSidebar() {
   const [location] = useLocation();
   const { toggleSidebar } = useSidebar();
 
+  const isActive = (url: string) => {
+    if (url === "/") return location === "/";
+    return location.startsWith(url);
+  };
+
   const renderNavItem = (item: NavItem) => {
-    const isActive = location === item.url || 
-      (item.url === "/review" && location.startsWith("/review")) ||
-      (item.url === "/" && location === "/");
+    const active = isActive(item.url);
     const IconComponent = item.icon;
     
     return (
       <SidebarMenuItem key={item.title} className="relative">
-        {isActive && (
+        {active && (
           <div className="absolute left-0 top-0 bottom-0 w-1 bg-primary rounded-r" />
         )}
         <SidebarMenuButton
           asChild
-          isActive={isActive}
+          isActive={active}
           className={cn(
             "w-full justify-start gap-3 px-4 py-2.5 text-sidebar-foreground/80 hover:text-sidebar-foreground hover:bg-sidebar-accent rounded-none",
-            isActive && "text-sidebar-foreground bg-sidebar-accent"
+            active && "text-sidebar-foreground bg-sidebar-accent"
           )}
           data-testid={`nav-${item.title.toLowerCase().replace(/\s+/g, "-")}`}
         >
           <Link href={item.url}>
             <IconComponent className="h-5 w-5" />
-            <span className="text-sm">{item.title}</span>
-          </Link>
-        </SidebarMenuButton>
-      </SidebarMenuItem>
-    );
-  };
-
-  const renderFooterItem = (item: NavItem) => {
-    const IconComponent = item.icon;
-    const isProfile = item.title === "Profile";
-    
-    return (
-      <SidebarMenuItem key={item.title}>
-        <SidebarMenuButton
-          asChild
-          className="w-full justify-start gap-3 px-4 py-2.5 text-sidebar-foreground/80 hover:text-sidebar-foreground hover:bg-sidebar-accent rounded-none"
-          data-testid={`nav-${item.title.toLowerCase().replace(/\s+/g, "-")}`}
-        >
-          <Link href={item.url}>
-            {isProfile ? (
-              <div className="flex h-5 w-5 items-center justify-center rounded bg-primary text-[10px] font-bold text-primary-foreground">
-                DP
-              </div>
-            ) : (
-              <IconComponent className="h-5 w-5" />
-            )}
             <span className="text-sm">{item.title}</span>
           </Link>
         </SidebarMenuButton>
@@ -149,7 +131,29 @@ export function AppSidebar() {
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
-              {navItems.map(renderNavItem)}
+              {mainNavItems.map(renderNavItem)}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        <SidebarGroup>
+          <SidebarGroupLabel className="px-4 text-xs font-medium text-sidebar-foreground/50 uppercase tracking-wider">
+            Finance
+          </SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {financeNavItems.map(renderNavItem)}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        <SidebarGroup>
+          <SidebarGroupLabel className="px-4 text-xs font-medium text-sidebar-foreground/50 uppercase tracking-wider">
+            Admin
+          </SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {adminNavItems.map(renderNavItem)}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -157,7 +161,31 @@ export function AppSidebar() {
       
       <SidebarFooter className="border-t border-sidebar-border py-2">
         <SidebarMenu>
-          {footerItems.map(renderFooterItem)}
+          {footerItems.map((item) => {
+            const IconComponent = item.icon;
+            const isProfileItem = item.title === "Profile";
+            
+            return (
+              <SidebarMenuItem key={item.title}>
+                <SidebarMenuButton
+                  asChild
+                  className="w-full justify-start gap-3 px-4 py-2.5 text-sidebar-foreground/80 hover:text-sidebar-foreground hover:bg-sidebar-accent rounded-none"
+                  data-testid={`nav-${item.title.toLowerCase().replace(/\s+/g, "-")}`}
+                >
+                  <Link href={item.url}>
+                    {isProfileItem ? (
+                      <div className="flex h-5 w-5 items-center justify-center rounded bg-primary text-[10px] font-bold text-primary-foreground">
+                        DP
+                      </div>
+                    ) : (
+                      <IconComponent className="h-5 w-5" />
+                    )}
+                    <span className="text-sm">{item.title}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            );
+          })}
           <SidebarMenuItem>
             <SidebarMenuButton
               onClick={toggleSidebar}
