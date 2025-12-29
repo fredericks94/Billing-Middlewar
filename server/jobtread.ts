@@ -86,6 +86,22 @@ export interface JobTreadCustomerInvoice {
   }>;
 }
 
+export interface JobTreadPayment {
+  id: string;
+  amount: number;
+  date: string;
+  status: string;
+}
+
+export interface JobTreadPaidVendorBill {
+  billId: string;
+  billNumber?: string;
+  vendorName: string;
+  total: number;
+  amountPaid: number;
+  paidDate?: string;
+}
+
 export class JobTreadService {
   private grantKey: string;
   private organizationId: string | null = null;
@@ -569,6 +585,184 @@ export class JobTreadService {
       };
     } catch {
       return null;
+    }
+  }
+
+  async getVendorBillPayments(billId: string): Promise<JobTreadPayment[]> {
+    try {
+      const response = await this.executeQuery({
+        document: {
+          $: { id: billId },
+          id: {},
+          transactions: {
+            nodes: {
+              id: {},
+              amount: {},
+              date: {},
+              status: {},
+              type: {},
+            },
+          },
+        },
+      });
+
+      const transactions = (response as any)?.document?.transactions?.nodes || [];
+      return transactions
+        .filter((t: any) => t.type === "payment" || t.amount > 0)
+        .map((t: any) => ({
+          id: t.id,
+          amount: t.amount || 0,
+          date: t.date || "",
+          status: t.status || "completed",
+        }));
+    } catch (error) {
+      console.error("[JobTread] Error fetching vendor bill payments:", error);
+      return [];
+    }
+  }
+
+  async getPaidVendorBills(since?: Date): Promise<JobTreadPaidVendorBill[]> {
+    const orgId = await this.getOrganizationId();
+    if (!orgId) throw new Error("Organization ID not available");
+
+    const whereConditions: unknown[] = [["type", "=", "vendorBill"]];
+    
+    if (since) {
+      whereConditions.push(["updatedAt", ">=", since.toISOString()]);
+    }
+
+    const response = await this.executeQuery({
+      organization: {
+        $: { id: orgId },
+        id: {},
+        documents: {
+          $: {
+            size: 100,
+            where: {
+              and: whereConditions,
+            },
+            sortBy: [{ field: "updatedAt", order: "desc" }],
+          },
+          nodes: {
+            id: {},
+            name: {},
+            number: {},
+            type: {},
+            status: {},
+            total: {},
+            date: {},
+            account: {
+              id: {},
+              name: {},
+            },
+            transactions: {
+              nodes: {
+                id: {},
+                amount: {},
+                date: {},
+                status: {},
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const docs = (response as any)?.organization?.documents?.nodes || [];
+    
+    return docs
+      .filter((doc: any) => {
+        const isPaid = doc.status === "paid";
+        const hasPayments = (doc.transactions?.nodes || []).length > 0;
+        return isPaid || hasPayments;
+      })
+      .map((doc: any) => {
+        const payments = doc.transactions?.nodes || [];
+        const amountPaid = payments.reduce((sum: number, p: any) => sum + (p.amount || 0), 0);
+        const latestPayment = payments.sort((a: any, b: any) => 
+          new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime()
+        )[0];
+
+        return {
+          billId: doc.id,
+          billNumber: doc.number || doc.name,
+          vendorName: doc.account?.name || "Unknown Vendor",
+          total: doc.total || 0,
+          amountPaid,
+          paidDate: latestPayment?.date,
+        };
+      });
+  }
+
+  async recordVendorBillPayment(
+    billId: string,
+    amount: number,
+    date: string
+  ): Promise<{ success: boolean; paymentId?: string; error?: string }> {
+    try {
+      const response = await this.executeQuery({
+        createTransaction: {
+          $: {
+            documentId: billId,
+            amount: amount,
+            date: date,
+            type: "payment",
+          },
+          createdTransaction: {
+            id: {},
+            amount: {},
+            date: {},
+            status: {},
+          },
+        },
+      });
+
+      const created = (response as any)?.createTransaction?.createdTransaction;
+      if (!created) {
+        throw new Error("Failed to create payment transaction");
+      }
+
+      return {
+        success: true,
+        paymentId: created.id,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error recording payment",
+      };
+    }
+  }
+
+  async updateBillStatus(
+    billId: string,
+    status: string
+  ): Promise<{ success: boolean; error?: string }> {
+    try {
+      const response = await this.executeQuery({
+        updateDocument: {
+          $: {
+            id: billId,
+            status: status,
+          },
+          updatedDocument: {
+            id: {},
+            status: {},
+          },
+        },
+      });
+
+      const updated = (response as any)?.updateDocument?.updatedDocument;
+      if (!updated) {
+        throw new Error("Failed to update document status");
+      }
+
+      return { success: true };
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error updating bill status",
+      };
     }
   }
 }

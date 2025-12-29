@@ -407,6 +407,14 @@ export async function getChartOfAccounts(): Promise<XeroAccount[]> {
   }));
 }
 
+// Payment detail interface for invoice payments
+export interface XeroPaymentDetail {
+  paymentId: string;
+  amount: number;
+  date: string;
+  reference?: string;
+}
+
 // Fetch existing bills (ACCPAY invoices) from Xero
 export interface XeroBillSummary {
   invoiceId: string;
@@ -417,6 +425,9 @@ export interface XeroBillSummary {
   total: number;
   status: string;
   currencyCode: string;
+  amountPaid: number;
+  amountDue: number;
+  payments: XeroPaymentDetail[];
 }
 
 export async function getBills(modifiedSince?: Date): Promise<XeroBillSummary[]> {
@@ -456,6 +467,14 @@ export async function getBills(modifiedSince?: Date): Promise<XeroBillSummary[]>
     total: inv.Total,
     status: inv.Status,
     currencyCode: inv.CurrencyCode,
+    amountPaid: inv.AmountPaid || 0,
+    amountDue: inv.AmountDue || 0,
+    payments: (inv.Payments || []).map((p: any) => ({
+      paymentId: p.PaymentID,
+      amount: p.Amount,
+      date: p.Date,
+      reference: p.Reference,
+    })),
   }));
 }
 
@@ -675,4 +694,146 @@ export async function checkSalesInvoiceExists(invoiceNumber: string): Promise<bo
   } catch {
     return false;
   }
+}
+
+// Interface for paid bill with payment date
+export interface XeroPaidBill {
+  invoiceId: string;
+  invoiceNumber: string;
+  vendorName: string;
+  total: number;
+  amountPaid: number;
+  paidDate: string;
+  payments: XeroPaymentDetail[];
+}
+
+// Get bills that have been paid in Xero
+export async function getPaidBills(since?: Date): Promise<XeroPaidBill[]> {
+  const auth = await getValidAccessToken();
+  if (!auth) {
+    throw new Error("Not connected to Xero");
+  }
+
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${auth.accessToken}`,
+    "Xero-tenant-id": auth.tenantId,
+    "Content-Type": "application/json",
+  };
+
+  // Add If-Modified-Since header for incremental sync
+  if (since) {
+    headers["If-Modified-Since"] = since.toISOString();
+  }
+
+  const response = await fetch(
+    `${XERO_API_URL}/Invoices?where=Type=="ACCPAY"&&Status=="PAID"&order=UpdatedDateUTC DESC`,
+    { headers }
+  );
+
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(`Failed to fetch paid bills: ${error}`);
+  }
+
+  const data = await response.json();
+  return (data.Invoices || []).map((inv: any) => ({
+    invoiceId: inv.InvoiceID,
+    invoiceNumber: inv.InvoiceNumber || "",
+    vendorName: inv.Contact?.Name || "",
+    total: inv.Total,
+    amountPaid: inv.AmountPaid || 0,
+    paidDate: inv.FullyPaidOnDate || inv.Date,
+    payments: (inv.Payments || []).map((p: any) => ({
+      paymentId: p.PaymentID,
+      amount: p.Amount,
+      date: p.Date,
+      reference: p.Reference,
+    })),
+  }));
+}
+
+// Get payment details for a specific invoice
+export async function getInvoicePayments(invoiceId: string): Promise<XeroPaymentDetail[]> {
+  const auth = await getValidAccessToken();
+  if (!auth) {
+    throw new Error("Not connected to Xero");
+  }
+
+  const response = await fetch(
+    `${XERO_API_URL}/Invoices/${invoiceId}`,
+    {
+      headers: {
+        Authorization: `Bearer ${auth.accessToken}`,
+        "Xero-tenant-id": auth.tenantId,
+        "Content-Type": "application/json",
+      },
+    }
+  );
+
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(`Failed to fetch invoice payments: ${error}`);
+  }
+
+  const data = await response.json();
+  const invoice = data.Invoices?.[0];
+  
+  if (!invoice) {
+    throw new Error(`Invoice ${invoiceId} not found`);
+  }
+
+  return (invoice.Payments || []).map((p: any) => ({
+    paymentId: p.PaymentID,
+    amount: p.Amount,
+    date: p.Date,
+    reference: p.Reference,
+  }));
+}
+
+// Record a payment on an invoice
+export async function recordPayment(
+  invoiceId: string,
+  amount: number,
+  date: string,
+  reference?: string
+): Promise<string> {
+  const auth = await getValidAccessToken();
+  if (!auth) {
+    throw new Error("Not connected to Xero");
+  }
+
+  const paymentPayload: any = {
+    Invoice: { InvoiceID: invoiceId },
+    Account: { Code: "090" }, // Default bank account code - may need configuration
+    Amount: amount,
+    Date: date,
+  };
+
+  if (reference) {
+    paymentPayload.Reference = reference;
+  }
+
+  const response = await fetch(`${XERO_API_URL}/Payments`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${auth.accessToken}`,
+      "Xero-tenant-id": auth.tenantId,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ Payments: [paymentPayload] }),
+  });
+
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(`Failed to record payment: ${error}`);
+  }
+
+  const data = await response.json();
+  const payment = data.Payments?.[0];
+  
+  if (!payment?.PaymentID) {
+    throw new Error("Failed to create payment in Xero");
+  }
+
+  return payment.PaymentID;
 }
