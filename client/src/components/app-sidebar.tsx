@@ -38,7 +38,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
-import { BridgeLogo } from "@/components/bridge-logo";
+import { BridgeLogoWithText } from "@/components/bridge-logo";
 import type { ComponentType } from "react";
 
 interface NavItem {
@@ -119,10 +119,7 @@ export function AppSidebar() {
   return (
     <Sidebar className="border-r-0">
       <SidebarHeader className="p-4 border-b border-sidebar-border">
-        <div className="flex items-center gap-3">
-          <BridgeLogo />
-          <span className="text-lg font-extrabold text-sidebar-foreground tracking-tight uppercase">JT BRIDGE</span>
-        </div>
+        <BridgeLogoWithText variant="light" />
       </SidebarHeader>
       
       <SidebarContent className="py-2">
