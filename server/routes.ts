@@ -202,7 +202,7 @@ VENDOR IDENTIFICATION:
 - Common plastering suppliers: CSR, Boral, Knauf, USG, BGC
 - Check for trading names vs company names
 
-JOB/PROJECT MATCHING (USE FLEXIBLE MATCHING):
+JOB/PROJECT MATCHING (USE FLEXIBLE BUT ACCURATE MATCHING):
 When matching to a job, use FLEXIBLE keyword matching:
 - Match partial address words (street name, suburb name, postcode)
 - Match reference numbers even if format differs slightly
@@ -210,6 +210,15 @@ When matching to a job, use FLEXIBLE keyword matching:
 - If "Lot 5 Smith Street" is on invoice, match job "5 Smith St, Melbourne"
 - If "PO: DPS-2024-001" is on invoice, try matching "DPS-2024-001" or "2024-001"
 - Australian addresses: Street, Suburb VIC/NSW/QLD POSTCODE
+
+CRITICAL - WHEN NOT TO MATCH A JOB:
+- If delivery shows "COLLECTED", "PICKUP", "PICK UP", "COUNTER SALE" or similar - there is NO delivery address, so DO NOT match to a job based on address
+- The "Invoice To" or "Bill To" address (often DPS's office at 14 Jacana Way, Armstrong Creek) is NOT a job site address
+- If the only address is the customer's billing address, set job to null
+- If there's no clear job number, PO number, or job-site delivery address, set jobId to null
+- DO NOT guess or force a job match - a wrong match causes more work than no match
+- Only match if you have HIGH confidence (0.8+) based on address, job number, or PO reference
+- If confidence would be below 0.7, set jobId to null and explain in matchReason
 
 INVOICE DETAILS:
 - Australian invoices: look for "Tax Invoice", ABN, GST amounts
