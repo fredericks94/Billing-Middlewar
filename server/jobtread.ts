@@ -35,6 +35,19 @@ const EXCLUDED_JOB_STATUSES = [
   "waiting for approval",
 ];
 
+// Check if a job should be excluded from sync
+function shouldExcludeJob(job: JobTreadJob): boolean {
+  const status = job.status?.trim().toLowerCase();
+  
+  // Exclude jobs with no status (empty or null)
+  if (!status) {
+    return true;
+  }
+  
+  // Exclude jobs with specific statuses
+  return EXCLUDED_JOB_STATUSES.includes(status);
+}
+
 interface JobTreadVendor {
   id: string;
   name: string;
@@ -231,17 +244,7 @@ export class JobTreadService {
 
     // Filter out unwanted jobs unless includeFiltered is true
     if (!includeFiltered) {
-      mappedJobs = mappedJobs.filter(job => {
-        // Filter out jobs with excluded statuses (case-insensitive)
-        if (job.status) {
-          const normalizedStatus = job.status.toLowerCase().trim();
-          if (EXCLUDED_JOB_STATUSES.some(excluded => normalizedStatus === excluded.toLowerCase())) {
-            return false;
-          }
-        }
-
-        return true;
-      });
+      mappedJobs = mappedJobs.filter(job => !shouldExcludeJob(job));
     }
 
     // Return up to the requested limit
