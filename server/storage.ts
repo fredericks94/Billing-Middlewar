@@ -12,12 +12,15 @@ import {
   type InsertJobtreadJob,
   type JobtreadVendorCached,
   type InsertJobtreadVendor,
+  type ExtractionFeedback,
+  type InsertExtractionFeedback,
   auditLogs,
   processedEmails,
   expenseCategories,
   jobtreadSettings,
   jobtreadJobs,
-  jobtreadVendors
+  jobtreadVendors,
+  extractionFeedback
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -85,6 +88,11 @@ export interface IStorage {
   getCachedJobtreadVendors(): Promise<JobtreadVendorCached[]>;
   upsertJobtreadVendor(vendor: InsertJobtreadVendor): Promise<JobtreadVendorCached>;
   clearCachedJobtreadVendors(): Promise<void>;
+  
+  // Extraction Feedback
+  createExtractionFeedback(feedback: InsertExtractionFeedback): Promise<ExtractionFeedback>;
+  getExtractionFeedback(emailId?: number): Promise<ExtractionFeedback[]>;
+  getExtractionFeedbackById(id: number): Promise<ExtractionFeedback | undefined>;
 }
 
 export class MemStorage implements IStorage {
@@ -764,6 +772,19 @@ export class MemStorage implements IStorage {
   async clearCachedJobtreadVendors(): Promise<void> {
     await db.delete(jobtreadVendors);
   }
+  
+  // Extraction Feedback - database backed (MemStorage stubs)
+  async createExtractionFeedback(feedback: InsertExtractionFeedback): Promise<ExtractionFeedback> {
+    throw new Error("Not implemented in MemStorage");
+  }
+  
+  async getExtractionFeedback(emailId?: number): Promise<ExtractionFeedback[]> {
+    return [];
+  }
+  
+  async getExtractionFeedbackById(id: number): Promise<ExtractionFeedback | undefined> {
+    return undefined;
+  }
 }
 
 // Database-backed storage implementation for production use
@@ -1075,6 +1096,26 @@ export class DatabaseStorage implements IStorage {
 
   async clearCachedJobtreadVendors(): Promise<void> {
     await db.delete(jobtreadVendors);
+  }
+  
+  // Extraction Feedback - database backed
+  async createExtractionFeedback(feedback: InsertExtractionFeedback): Promise<ExtractionFeedback> {
+    const [result] = await db.insert(extractionFeedback).values(feedback).returning();
+    return result;
+  }
+  
+  async getExtractionFeedback(emailId?: number): Promise<ExtractionFeedback[]> {
+    if (emailId) {
+      return db.select().from(extractionFeedback)
+        .where(eq(extractionFeedback.emailId, emailId))
+        .orderBy(desc(extractionFeedback.createdAt));
+    }
+    return db.select().from(extractionFeedback).orderBy(desc(extractionFeedback.createdAt));
+  }
+  
+  async getExtractionFeedbackById(id: number): Promise<ExtractionFeedback | undefined> {
+    const results = await db.select().from(extractionFeedback).where(eq(extractionFeedback.id, id)).limit(1);
+    return results[0];
   }
 }
 
