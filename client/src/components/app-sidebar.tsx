@@ -3,7 +3,6 @@ import {
   ScrollText, 
   Settings, 
   MessageSquare, 
-  Building2, 
   Mail,
   Briefcase,
   Shield,
@@ -39,6 +38,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
+import { BridgeLogo } from "@/components/bridge-logo";
 import type { ComponentType } from "react";
 
 interface NavItem {
@@ -120,10 +120,8 @@ export function AppSidebar() {
     <Sidebar className="border-r-0">
       <SidebarHeader className="p-4 border-b border-sidebar-border">
         <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center">
-            <Building2 className="h-6 w-6 text-primary" />
-          </div>
-          <span className="text-lg font-bold text-sidebar-foreground tracking-tight">JT BRIDGE</span>
+          <BridgeLogo />
+          <span className="text-lg font-extrabold text-sidebar-foreground tracking-tight uppercase">JT BRIDGE</span>
         </div>
       </SidebarHeader>
       
