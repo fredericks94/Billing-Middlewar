@@ -67,7 +67,7 @@ import {
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
-import { eq, desc, like, or, sql, count, inArray, and } from "drizzle-orm";
+import { eq, desc, like, or, sql, count, inArray, and, lt } from "drizzle-orm";
 
 export interface SyncStatusUpdate {
   jobtreadResponse?: unknown;
@@ -1755,8 +1755,17 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateProcessedEmailStatus(id: number, status: string, isDraft: boolean): Promise<ProcessedEmail | undefined> {
+    const updateData: Record<string, unknown> = { status, isDraft, updatedAt: new Date() };
+    
+    // Set rejectedAt timestamp when rejecting, clear it when restoring
+    if (status === "rejected") {
+      updateData.rejectedAt = new Date();
+    } else if (status === "draft" || status === "pending") {
+      updateData.rejectedAt = null;
+    }
+    
     const [result] = await db.update(processedEmails)
-      .set({ status, isDraft, updatedAt: new Date() })
+      .set(updateData)
       .where(eq(processedEmails.id, id))
       .returning();
     return result;
@@ -1801,12 +1810,19 @@ export class DatabaseStorage implements IStorage {
   async bulkUpdateStatus(ids: number[], status: string): Promise<number> {
     if (ids.length === 0) return 0;
     
+    const updateData: Record<string, unknown> = { 
+      status, 
+      isDraft: false, 
+      updatedAt: new Date() 
+    };
+    
+    // Set rejectedAt timestamp when bulk rejecting
+    if (status === "rejected") {
+      updateData.rejectedAt = new Date();
+    }
+    
     const result = await db.update(processedEmails)
-      .set({ 
-        status, 
-        isDraft: false, 
-        updatedAt: new Date() 
-      })
+      .set(updateData)
       .where(
         and(
           inArray(processedEmails.id, ids),
@@ -1824,6 +1840,23 @@ export class DatabaseStorage implements IStorage {
   async deleteProcessedEmail(id: number): Promise<boolean> {
     const result = await db.delete(processedEmails).where(eq(processedEmails.id, id)).returning();
     return result.length > 0;
+  }
+
+  // Delete rejected emails older than specified days (default 30 days)
+  async deleteOldRejectedEmails(daysOld: number = 30): Promise<number> {
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - daysOld);
+    
+    const result = await db.delete(processedEmails)
+      .where(
+        and(
+          eq(processedEmails.status, "rejected"),
+          lt(processedEmails.rejectedAt, cutoffDate)
+        )
+      )
+      .returning();
+    
+    return result.length;
   }
 
   // Query helpers for chatbot

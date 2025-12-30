@@ -8,24 +8,30 @@ interface SchedulerState {
   emailSyncInterval: ReturnType<typeof setInterval> | null;
   jobtreadSyncInterval: ReturnType<typeof setInterval> | null;
   paymentSyncInterval: ReturnType<typeof setInterval> | null;
+  cleanupInterval: ReturnType<typeof setInterval> | null;
   lastEmailSync: Date | null;
   lastJobtreadSync: Date | null;
   lastPaymentSync: Date | null;
+  lastCleanup: Date | null;
   isEmailSyncing: boolean;
   isJobtreadSyncing: boolean;
   isPaymentSyncing: boolean;
+  isCleaningUp: boolean;
 }
 
 const state: SchedulerState = {
   emailSyncInterval: null,
   jobtreadSyncInterval: null,
   paymentSyncInterval: null,
+  cleanupInterval: null,
   lastEmailSync: null,
   lastJobtreadSync: null,
   lastPaymentSync: null,
+  lastCleanup: null,
   isEmailSyncing: false,
   isJobtreadSyncing: false,
   isPaymentSyncing: false,
+  isCleaningUp: false,
 };
 
 // Email sync interval: 30 minutes
@@ -36,6 +42,12 @@ const JOBTREAD_SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 // Payment sync interval: 1 hour
 const PAYMENT_SYNC_INTERVAL_MS = 60 * 60 * 1000;
+
+// Rejected invoice cleanup interval: 24 hours (daily)
+const CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+// Days after which rejected invoices are auto-deleted
+const REJECTED_INVOICE_RETENTION_DAYS = 30;
 
 export function getSchedulerStatus() {
   return {
@@ -56,6 +68,13 @@ export function getSchedulerStatus() {
       intervalHours: PAYMENT_SYNC_INTERVAL_MS / 3600000,
       lastSync: state.lastPaymentSync,
       isSyncing: state.isPaymentSyncing,
+    },
+    rejectedCleanup: {
+      enabled: state.cleanupInterval !== null,
+      intervalHours: CLEANUP_INTERVAL_MS / 3600000,
+      retentionDays: REJECTED_INVOICE_RETENTION_DAYS,
+      lastCleanup: state.lastCleanup,
+      isCleaningUp: state.isCleaningUp,
     },
   };
 }
@@ -215,6 +234,41 @@ async function performPaymentSync() {
   }
 }
 
+async function performRejectedCleanup() {
+  if (state.isCleaningUp) {
+    console.log("[Scheduler] Rejected invoice cleanup already in progress, skipping");
+    return { skipped: true, reason: "already cleaning up" };
+  }
+
+  state.isCleaningUp = true;
+  console.log("[Scheduler] Starting automatic rejected invoice cleanup...");
+
+  try {
+    const deletedCount = await storage.deleteOldRejectedEmails(REJECTED_INVOICE_RETENTION_DAYS);
+
+    state.lastCleanup = new Date();
+
+    if (deletedCount > 0) {
+      await storage.createAuditLog({
+        eventType: "auto_rejected_cleanup",
+        payload: { 
+          deletedCount,
+          retentionDays: REJECTED_INVOICE_RETENTION_DAYS,
+          timestamp: state.lastCleanup.toISOString() 
+        },
+      });
+    }
+
+    console.log(`[Scheduler] Rejected invoice cleanup complete: ${deletedCount} invoices deleted (older than ${REJECTED_INVOICE_RETENTION_DAYS} days)`);
+    return { success: true, deletedCount };
+  } catch (error) {
+    console.error("[Scheduler] Rejected cleanup error:", error);
+    return { success: false, error: String(error) };
+  } finally {
+    state.isCleaningUp = false;
+  }
+}
+
 export function startEmailScheduler() {
   if (state.emailSyncInterval) {
     console.log("[Scheduler] Email scheduler already running");
@@ -288,22 +342,51 @@ export function stopPaymentSyncScheduler() {
   }
 }
 
+export function startCleanupScheduler() {
+  if (state.cleanupInterval) {
+    console.log("[Scheduler] Cleanup scheduler already running");
+    return;
+  }
+
+  console.log(`[Scheduler] Starting rejected invoice cleanup scheduler (every ${CLEANUP_INTERVAL_MS / 3600000} hours, ${REJECTED_INVOICE_RETENTION_DAYS} day retention)`);
+  
+  // Run immediately on start
+  performRejectedCleanup();
+
+  // Then schedule regular cleanups
+  state.cleanupInterval = setInterval(performRejectedCleanup, CLEANUP_INTERVAL_MS);
+}
+
+export function stopCleanupScheduler() {
+  if (state.cleanupInterval) {
+    clearInterval(state.cleanupInterval);
+    state.cleanupInterval = null;
+    console.log("[Scheduler] Cleanup scheduler stopped");
+  }
+}
+
 export function startAllSchedulers() {
   console.log("[Scheduler] Starting all automatic sync schedulers...");
   startEmailScheduler();
   startJobtreadScheduler();
   startPaymentSyncScheduler();
+  startCleanupScheduler();
 }
 
 export function stopAllSchedulers() {
   stopEmailScheduler();
   stopJobtreadScheduler();
   stopPaymentSyncScheduler();
+  stopCleanupScheduler();
 }
 
 // Manual trigger functions for API endpoints
 export async function triggerEmailSync() {
   return performEmailSync();
+}
+
+export async function triggerCleanup() {
+  return performRejectedCleanup();
 }
 
 export async function triggerJobtreadSync() {
