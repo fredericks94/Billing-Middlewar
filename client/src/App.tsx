@@ -9,7 +9,9 @@ import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { MobileNav } from "@/components/mobile-nav";
 import { BridgeLogo } from "@/components/bridge-logo";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Loader2 } from "lucide-react";
+import { useAuth } from "@/hooks/use-auth";
+import LandingPage from "@/pages/landing";
 import Dashboard from "@/pages/dashboard";
 import ReviewQueue from "@/pages/review-queue";
 import AuditLogPage from "@/pages/audit-log";
@@ -108,44 +110,75 @@ function Router() {
   );
 }
 
-function App() {
+function AuthenticatedApp() {
   const sidebarStyle = {
     "--sidebar-width": "14rem",
     "--sidebar-width-icon": "3rem",
   };
 
   return (
+    <SidebarProvider style={sidebarStyle as React.CSSProperties}>
+      <div className="flex h-screen w-full overflow-x-hidden">
+        <div className="hidden md:block">
+          <AppSidebar />
+        </div>
+        <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
+          <header className="flex h-12 items-center justify-between gap-4 border-b border-border px-4 bg-background">
+            <div className="flex items-center gap-3">
+              <SidebarTrigger data-testid="button-sidebar-toggle" className="hidden md:flex h-8 w-8 text-muted-foreground hover:text-foreground" />
+              <div className="md:hidden">
+                <BridgeLogo className="h-8 w-auto" />
+              </div>
+              <div className="hidden md:block">
+                <Breadcrumb />
+              </div>
+            </div>
+            <div className="flex items-center gap-1">
+              <InstallAppButton />
+              <ThemeToggle />
+            </div>
+          </header>
+          <main className="flex-1 overflow-y-auto bg-background pb-16 md:pb-0">
+            <Router />
+          </main>
+        </div>
+      </div>
+      <MobileNav />
+    </SidebarProvider>
+  );
+}
+
+function LoadingScreen() {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-background">
+      <div className="text-center">
+        <BridgeLogo className="h-16 mx-auto mb-4" />
+        <Loader2 className="h-8 w-8 animate-spin text-primary mx-auto" />
+      </div>
+    </div>
+  );
+}
+
+function AppContent() {
+  const { user, isLoading } = useAuth();
+
+  if (isLoading) {
+    return <LoadingScreen />;
+  }
+
+  if (!user) {
+    return <LandingPage />;
+  }
+
+  return <AuthenticatedApp />;
+}
+
+function App() {
+  return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider defaultTheme="dark" storageKey="jobtread-ui-theme">
         <TooltipProvider>
-          <SidebarProvider style={sidebarStyle as React.CSSProperties}>
-            <div className="flex h-screen w-full overflow-x-hidden">
-              <div className="hidden md:block">
-                <AppSidebar />
-              </div>
-              <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-                <header className="flex h-12 items-center justify-between gap-4 border-b border-border px-4 bg-background">
-                  <div className="flex items-center gap-3">
-                    <SidebarTrigger data-testid="button-sidebar-toggle" className="hidden md:flex h-8 w-8 text-muted-foreground hover:text-foreground" />
-                    <div className="md:hidden">
-                      <BridgeLogo className="h-8 w-auto" />
-                    </div>
-                    <div className="hidden md:block">
-                      <Breadcrumb />
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <InstallAppButton />
-                    <ThemeToggle />
-                  </div>
-                </header>
-                <main className="flex-1 overflow-y-auto bg-background pb-16 md:pb-0">
-                  <Router />
-                </main>
-              </div>
-            </div>
-            <MobileNav />
-          </SidebarProvider>
+          <AppContent />
           <Toaster />
         </TooltipProvider>
       </ThemeProvider>

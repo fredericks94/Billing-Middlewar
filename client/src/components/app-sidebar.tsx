@@ -15,16 +15,18 @@ import {
   ShieldCheck,
   Bell,
   ArrowLeftRight,
-  User,
   HelpCircle,
   ChevronLeft,
   Truck,
   Clock,
   Trash2,
-  Rocket
+  Rocket,
+  LogOut
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { SiXero } from "react-icons/si";
+import { useAuth } from "@/hooks/use-auth";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Sidebar,
   SidebarContent,
@@ -76,14 +78,26 @@ const adminNavItems: NavItem[] = [
   { title: "Audit Log", url: "/audit", icon: ScrollText },
 ];
 
-const footerItems: NavItem[] = [
-  { title: "Profile", url: "/user-management", icon: User },
-  { title: "Help Desk", url: "/chat", icon: HelpCircle },
-];
 
 export function AppSidebar() {
   const [location] = useLocation();
   const { toggleSidebar } = useSidebar();
+  const { user } = useAuth();
+
+  const getUserInitials = () => {
+    if (!user) return "??";
+    const first = user.firstName?.charAt(0) || "";
+    const last = user.lastName?.charAt(0) || "";
+    if (first || last) return `${first}${last}`.toUpperCase();
+    return user.email?.charAt(0)?.toUpperCase() || "U";
+  };
+
+  const getUserDisplayName = () => {
+    if (!user) return "User";
+    if (user.firstName && user.lastName) return `${user.firstName} ${user.lastName}`;
+    if (user.firstName) return user.firstName;
+    return user.email?.split("@")[0] || "User";
+  };
 
   const isActive = (url: string) => {
     if (url === "/") return location === "/";
@@ -148,33 +162,48 @@ export function AppSidebar() {
         </SidebarGroup>
       </SidebarContent>
       
-      <SidebarFooter className="border-t border-sidebar-border py-1 mt-auto">
+      <SidebarFooter className="border-t border-sidebar-border py-2 mt-auto">
+        <div className="px-4 py-2 flex items-center gap-3">
+          <Avatar className="h-8 w-8">
+            <AvatarImage src={user?.profileImageUrl || undefined} alt={getUserDisplayName()} />
+            <AvatarFallback className="bg-primary text-primary-foreground text-xs font-semibold">
+              {getUserInitials()}
+            </AvatarFallback>
+          </Avatar>
+          <div className="flex-1 min-w-0">
+            <div className="text-sm font-medium text-sidebar-foreground truncate">
+              {getUserDisplayName()}
+            </div>
+            <div className="text-xs text-sidebar-foreground/50 truncate">
+              {user?.email || ""}
+            </div>
+          </div>
+        </div>
         <SidebarMenu className="gap-0">
-          {footerItems.map((item) => {
-            const IconComponent = item.icon;
-            const isProfileItem = item.title === "Profile";
-            
-            return (
-              <SidebarMenuItem key={item.title}>
-                <SidebarMenuButton
-                  asChild
-                  className="w-full justify-start gap-3 pl-5 pr-4 py-2 text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent rounded-none transition-colors"
-                  data-testid={`nav-${item.title.toLowerCase().replace(/\s+/g, "-")}`}
-                >
-                  <Link href={item.url}>
-                    {isProfileItem ? (
-                      <div className="flex h-4 w-4 items-center justify-center rounded bg-primary text-[9px] font-bold text-primary-foreground">
-                        DP
-                      </div>
-                    ) : (
-                      <IconComponent className="h-4 w-4 shrink-0" />
-                    )}
-                    <span className="text-sm font-normal">{item.title}</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            );
-          })}
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              asChild
+              className="w-full justify-start gap-3 pl-5 pr-4 py-2 text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent rounded-none transition-colors"
+              data-testid="nav-help"
+            >
+              <Link href="/chat">
+                <HelpCircle className="h-4 w-4 shrink-0" />
+                <span className="text-sm font-normal">Help Desk</span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              asChild
+              className="w-full justify-start gap-3 pl-5 pr-4 py-2 text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent rounded-none transition-colors"
+              data-testid="nav-logout"
+            >
+              <a href="/api/logout">
+                <LogOut className="h-4 w-4 shrink-0" />
+                <span className="text-sm font-normal">Log Out</span>
+              </a>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton
               onClick={toggleSidebar}
