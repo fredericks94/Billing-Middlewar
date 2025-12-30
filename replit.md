@@ -19,6 +19,15 @@ This is an AI-powered email intake and billing middleware for DPS Plastering. Th
   - Timesheets page with filtering by employee, date range, and approval status
   - Approval workflow for supervisors/office staff
   - Payroll export functionality
+  - **Travel Time/Mileage Tracking** (completely separate from work hours):
+    - Dual-mode Time Clock: "Travel" button vs "Start Work" button
+    - GPS distance calculation using Haversine formula (start → end coordinates)
+    - Travel status display with live timer and destination job
+    - "Arrived - Start Work" flow: completes travel AND starts work in one action
+    - Timesheets shows Travel entries (amber badges) separate from Work entries
+    - Travel summary cards: Travel Hours, Travel KM
+    - Type filter: All / Work Only / Travel Only
+    - Separate approval workflow for travel segments
 - **Enhanced Job Management**:
   - Jobs page with list view, search, status filters, and favorites toggle
   - Job Details page showing job info, linked time entries, linked invoices, and cost summary
