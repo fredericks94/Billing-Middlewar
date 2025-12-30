@@ -23,7 +23,9 @@ import {
   Rocket,
   LogOut,
   GitCompare,
-  Database
+  Database,
+  UserCheck,
+  ClipboardList
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { SiXero } from "react-icons/si";
@@ -75,6 +77,12 @@ const financialComparisonNavItems: NavItem[] = [
   { title: "JobTread Data", url: "/jobtread-data", icon: Database },
   { title: "Xero Financials", url: "/xero-financials", icon: SiXero as ComponentType<{ className?: string }> },
   { title: "Compare Systems", url: "/financial-comparison", icon: GitCompare },
+];
+
+const timeTrackingNavItems: NavItem[] = [
+  { title: "Employees", url: "/employees", icon: UserCheck },
+  { title: "Time Clock", url: "/time-clock", icon: Clock },
+  { title: "Timesheets", url: "/timesheets", icon: ClipboardList },
 ];
 
 const adminNavItems: NavItem[] = [
@@ -178,6 +186,19 @@ export function AppSidebar() {
           <SidebarGroupContent>
             <SidebarMenu className="gap-0">
               {financialComparisonNavItems.map(renderNavItem)}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        <div className="mx-4 my-2 border-t border-sidebar-border" />
+        
+        <SidebarGroup className="py-0">
+          <div className="px-5 py-2 text-[10px] font-medium text-sidebar-foreground/40 uppercase tracking-wider">
+            Time Tracking
+          </div>
+          <SidebarGroupContent>
+            <SidebarMenu className="gap-0">
+              {timeTrackingNavItems.map(renderNavItem)}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
