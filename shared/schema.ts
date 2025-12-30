@@ -1716,3 +1716,372 @@ export const insertOverheadItemSchema = createInsertSchema(overheadItems).omit({
 
 export type OverheadItem = typeof overheadItems.$inferSelect;
 export type InsertOverheadItem = z.infer<typeof insertOverheadItemSchema>;
+
+// ========================================
+// EMPLOYEE ALLOWANCES & BENEFITS MODULE
+// ========================================
+
+// Allowance Types - Standard allowance categories
+export const allowanceTypes = pgTable("allowance_types", {
+  id: serial("id").primaryKey(),
+  
+  // Type details
+  name: text("name").notNull(), // Travel and Fares, Leading Hand, Tool Allowance, Industry Allowance
+  code: text("code").notNull().unique(), // travel_fares, leading_hand, tool, industry
+  description: text("description"),
+  
+  // Default rate (can be overridden per employee)
+  defaultRate: real("default_rate").default(0),
+  defaultRateType: text("default_rate_type").notNull().default("hourly"), // hourly, daily, weekly, per_shift
+  
+  // Taxable and super
+  isTaxable: boolean("is_taxable").default(true),
+  includeInSuper: boolean("include_in_super").default(false),
+  
+  // Status
+  isActive: boolean("is_active").default(true),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertAllowanceTypeSchema = createInsertSchema(allowanceTypes).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type AllowanceType = typeof allowanceTypes.$inferSelect;
+export type InsertAllowanceType = z.infer<typeof insertAllowanceTypeSchema>;
+
+// Employee Allowances - Allowances assigned to specific employees
+export const employeeAllowances = pgTable("employee_allowances", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id").notNull(),
+  allowanceTypeId: integer("allowance_type_id").notNull(),
+  
+  // Rate configuration (overrides allowance type defaults)
+  rate: real("rate").notNull(),
+  rateType: text("rate_type").notNull().default("hourly"), // hourly, daily, weekly, per_shift
+  
+  // Effective period
+  effectiveStart: timestamp("effective_start").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  effectiveEnd: timestamp("effective_end"),
+  
+  // Optional cost code for accounting
+  costCode: text("cost_code"),
+  
+  // Status
+  isActive: boolean("is_active").default(true),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertEmployeeAllowanceSchema = createInsertSchema(employeeAllowances).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type EmployeeAllowance = typeof employeeAllowances.$inferSelect;
+export type InsertEmployeeAllowance = z.infer<typeof insertEmployeeAllowanceSchema>;
+
+// Fuel Cards - Assigned to employees
+export const fuelCards = pgTable("fuel_cards", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id"),
+  
+  // Card details
+  cardNumber: text("card_number").notNull().unique(),
+  provider: text("provider"), // Shell, BP, Caltex, etc.
+  
+  // Limits
+  monthlyLimit: real("monthly_limit"),
+  perTransactionLimit: real("per_transaction_limit"),
+  
+  // Vehicle assignment
+  vehicleRego: text("vehicle_rego"),
+  vehicleDescription: text("vehicle_description"),
+  
+  // Status
+  status: text("status").notNull().default("active"), // active, suspended, cancelled
+  
+  // Dates
+  issuedDate: timestamp("issued_date"),
+  expiryDate: timestamp("expiry_date"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertFuelCardSchema = createInsertSchema(fuelCards).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type FuelCard = typeof fuelCards.$inferSelect;
+export type InsertFuelCard = z.infer<typeof insertFuelCardSchema>;
+
+// Fuel Transactions - Individual fuel card swipes
+export const fuelTransactions = pgTable("fuel_transactions", {
+  id: serial("id").primaryKey(),
+  fuelCardId: integer("fuel_card_id").notNull(),
+  employeeId: integer("employee_id"),
+  
+  // Transaction details
+  transactionDate: timestamp("transaction_date").notNull(),
+  amount: real("amount").notNull(),
+  litres: real("litres"),
+  pricePerLitre: real("price_per_litre"),
+  fuelType: text("fuel_type"), // diesel, unleaded, premium
+  
+  // Location
+  merchantName: text("merchant_name"),
+  merchantLocation: text("merchant_location"),
+  
+  // Vehicle info at time of transaction
+  odometerReading: real("odometer_reading"),
+  
+  // Optional job link (if fuel was for a specific job)
+  jobId: text("job_id"),
+  jobName: text("job_name"),
+  
+  // Receipt
+  receiptNumber: text("receipt_number"),
+  receiptPath: text("receipt_path"), // Object storage path
+  
+  // Notes
+  notes: text("notes"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertFuelTransactionSchema = createInsertSchema(fuelTransactions).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type FuelTransaction = typeof fuelTransactions.$inferSelect;
+export type InsertFuelTransaction = z.infer<typeof insertFuelTransactionSchema>;
+
+// Reimbursements - Ad-hoc expense claims
+export const reimbursements = pgTable("reimbursements", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id").notNull(),
+  
+  // Claim details
+  description: text("description").notNull(),
+  category: text("category").notNull(), // fuel, tools, materials, parking, other
+  amount: real("amount").notNull(),
+  
+  // Receipt/proof
+  receiptPath: text("receipt_path"),
+  receiptDate: timestamp("receipt_date"),
+  
+  // Optional job link
+  jobId: text("job_id"),
+  jobName: text("job_name"),
+  
+  // Status workflow
+  status: text("status").notNull().default("pending"), // pending, approved, rejected, paid
+  
+  // Approval
+  submittedAt: timestamp("submitted_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  reviewedBy: text("reviewed_by"),
+  reviewedAt: timestamp("reviewed_at"),
+  rejectionReason: text("rejection_reason"),
+  paidAt: timestamp("paid_at"),
+  
+  // Notes
+  notes: text("notes"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertReimbursementSchema = createInsertSchema(reimbursements).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type Reimbursement = typeof reimbursements.$inferSelect;
+export type InsertReimbursement = z.infer<typeof insertReimbursementSchema>;
+
+// ========================================
+// EMPLOYEE DISCIPLINE & DEFECT TRACKING
+// ========================================
+
+// Strike Categories - Types of infractions
+export const strikeCategories = pgTable("strike_categories", {
+  id: serial("id").primaryKey(),
+  
+  // Category details
+  name: text("name").notNull(),
+  description: text("description"),
+  defaultPoints: integer("default_points").default(1), // How many "points" this category adds
+  
+  // Severity
+  severity: text("severity").notNull().default("minor"), // minor, moderate, major, critical
+  
+  // Status
+  isActive: boolean("is_active").default(true),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertStrikeCategorySchema = createInsertSchema(strikeCategories).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type StrikeCategory = typeof strikeCategories.$inferSelect;
+export type InsertStrikeCategory = z.infer<typeof insertStrikeCategorySchema>;
+
+// Employee Strikes - Individual strike/warning records
+export const employeeStrikes = pgTable("employee_strikes", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id").notNull(),
+  categoryId: integer("category_id"),
+  
+  // Strike details
+  incidentDate: timestamp("incident_date").notNull(),
+  description: text("description").notNull(),
+  
+  // Type of action
+  actionType: text("action_type").notNull().default("warning"), // verbal_warning, written_warning, final_warning, strike, termination
+  
+  // Points/severity
+  points: integer("points").default(1),
+  
+  // Optional job link
+  jobId: text("job_id"),
+  jobName: text("job_name"),
+  
+  // Associated defect (if this strike is related to a defect)
+  defectId: integer("defect_id"),
+  
+  // Documentation
+  documentPath: text("document_path"), // Signed warning letter, etc.
+  
+  // Acknowledgment
+  acknowledged: boolean("acknowledged").default(false),
+  acknowledgedAt: timestamp("acknowledged_at"),
+  employeeSignaturePath: text("employee_signature_path"),
+  
+  // Issued by
+  issuedBy: text("issued_by"),
+  issuedAt: timestamp("issued_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  
+  // Expiry (some warnings expire after a period)
+  expiryDate: timestamp("expiry_date"),
+  
+  // Notes
+  notes: text("notes"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertEmployeeStrikeSchema = createInsertSchema(employeeStrikes).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type EmployeeStrike = typeof employeeStrikes.$inferSelect;
+export type InsertEmployeeStrike = z.infer<typeof insertEmployeeStrikeSchema>;
+
+// Job Defects - Defects/issues found on jobs
+export const jobDefects = pgTable("job_defects", {
+  id: serial("id").primaryKey(),
+  
+  // Job link
+  jobId: text("job_id"),
+  jobName: text("job_name"),
+  
+  // Defect details
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  location: text("location"), // Where on the job site
+  
+  // Severity
+  severity: text("severity").notNull().default("minor"), // minor, moderate, major, critical
+  
+  // Status workflow
+  status: text("status").notNull().default("reported"), // reported, assigned, in_progress, fixed, verified, closed
+  
+  // Responsible employee(s)
+  responsibleEmployeeId: integer("responsible_employee_id"),
+  
+  // Fix tracking
+  assignedTo: integer("assigned_to"), // Employee assigned to fix
+  fixStartedAt: timestamp("fix_started_at"),
+  fixCompletedAt: timestamp("fix_completed_at"),
+  fixHours: real("fix_hours"), // Time taken to fix
+  
+  // Cost tracking
+  materialsCost: real("materials_cost").default(0),
+  laborCost: real("labor_cost").default(0),
+  otherCosts: real("other_costs").default(0),
+  totalCost: real("total_cost").default(0),
+  
+  // Verification
+  verifiedBy: text("verified_by"),
+  verifiedAt: timestamp("verified_at"),
+  
+  // Reported by
+  reportedBy: text("reported_by"),
+  reportedAt: timestamp("reported_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  
+  // Notes
+  rootCause: text("root_cause"),
+  preventiveMeasures: text("preventive_measures"),
+  notes: text("notes"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobDefectSchema = createInsertSchema(jobDefects).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type JobDefect = typeof jobDefects.$inferSelect;
+export type InsertJobDefect = z.infer<typeof insertJobDefectSchema>;
+
+// Defect Photos - Photos associated with defects
+export const defectPhotos = pgTable("defect_photos", {
+  id: serial("id").primaryKey(),
+  defectId: integer("defect_id").notNull(),
+  
+  // Photo details
+  photoPath: text("photo_path").notNull(), // Object storage path
+  photoType: text("photo_type").notNull().default("before"), // before, during, after
+  caption: text("caption"),
+  
+  // Metadata
+  takenAt: timestamp("taken_at"),
+  takenBy: text("taken_by"),
+  
+  // GPS (if captured)
+  lat: real("lat"),
+  lng: real("lng"),
+  
+  // Sort order
+  sortOrder: integer("sort_order").default(0),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertDefectPhotoSchema = createInsertSchema(defectPhotos).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type DefectPhoto = typeof defectPhotos.$inferSelect;
+export type InsertDefectPhoto = z.infer<typeof insertDefectPhotoSchema>;
