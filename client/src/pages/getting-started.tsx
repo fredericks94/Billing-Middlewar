@@ -14,6 +14,11 @@ import {
 } from "lucide-react";
 import { SiXero } from "react-icons/si";
 
+interface EmailStatus {
+  connected: boolean;
+  error?: string;
+}
+
 interface JobTreadStatus {
   configured: boolean;
   connected: boolean;
@@ -38,6 +43,7 @@ interface StepProps {
   actionLabel: string;
   actionUrl?: string;
   isExternal?: boolean;
+  helpText?: string;
 }
 
 function OnboardingStep({ 
@@ -50,7 +56,8 @@ function OnboardingStep({
   connectionLabel,
   actionLabel, 
   actionUrl,
-  isExternal
+  isExternal,
+  helpText
 }: StepProps) {
   return (
     <Card className="shadow-premium">
@@ -118,6 +125,12 @@ function OnboardingStep({
                 </Link>
               )}
             </div>
+            
+            {helpText && (
+              <p className="text-xs text-muted-foreground mt-3 italic">
+                {helpText}
+              </p>
+            )}
           </div>
         </div>
       </CardContent>
@@ -126,6 +139,10 @@ function OnboardingStep({
 }
 
 export default function GettingStartedPage() {
+  const { data: emailStatus, isLoading: emailLoading } = useQuery<EmailStatus>({
+    queryKey: ["/api/email/status"],
+  });
+
   const { data: jobtreadStatus, isLoading: jobtreadLoading } = useQuery<JobTreadStatus>({
     queryKey: ["/api/jobtread/status"],
   });
@@ -134,7 +151,7 @@ export default function GettingStartedPage() {
     queryKey: ["/api/xero/status"],
   });
 
-  const outlookConnected = true;
+  const outlookConnected = emailStatus?.connected ?? false;
 
   const completedSteps = [
     outlookConnected,
@@ -174,12 +191,14 @@ export default function GettingStartedPage() {
         <OnboardingStep
           stepNumber={1}
           title="Connect Outlook"
-          description="Receive invoices directly from your email inbox"
+          description="Receive invoices directly from your Microsoft 365 inbox"
           icon={<Mail className="h-5 w-5" />}
           isConnected={outlookConnected}
+          isLoading={emailLoading}
           connectionLabel="Email Connected"
-          actionLabel="Configure"
+          actionLabel="View Inbox"
           actionUrl="/inbox"
+          helpText={!outlookConnected && !emailLoading ? "Contact your administrator to connect the Microsoft 365 email account" : undefined}
         />
 
         <OnboardingStep
