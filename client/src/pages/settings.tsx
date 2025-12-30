@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -5,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import { SiXero } from "react-icons/si";
+import { Link } from "wouter";
 import { 
   Zap, 
   Bell, 
@@ -13,10 +16,32 @@ import {
   Server,
   CheckCircle2,
   AlertCircle,
-  Briefcase
+  Briefcase,
+  ExternalLink
 } from "lucide-react";
 
+interface JobTreadStatus {
+  configured: boolean;
+  connected: boolean;
+  organizationId?: string;
+  organizationName?: string;
+}
+
+interface XeroStatus {
+  connected: boolean;
+  tenantId?: string;
+  tenantName?: string;
+}
+
 export default function Settings() {
+  const { data: jobtreadStatus, isLoading: jobtreadLoading } = useQuery<JobTreadStatus>({
+    queryKey: ["/api/jobtread/status"],
+  });
+
+  const { data: xeroStatus, isLoading: xeroLoading } = useQuery<XeroStatus>({
+    queryKey: ["/api/xero/status"],
+  });
+
   return (
     <div className="p-4 md:p-6 space-y-6 max-w-4xl mx-auto overflow-hidden">
       <div>
@@ -43,13 +68,33 @@ export default function Settings() {
                 </div>
                 <div className="space-y-1">
                   <Label className="text-sm font-medium">JobTread API</Label>
-                  <p className="text-xs text-muted-foreground">Construction project management</p>
+                  <p className="text-xs text-muted-foreground">
+                    {jobtreadStatus?.connected 
+                      ? jobtreadStatus.organizationName || "Construction project management"
+                      : "Construction project management"}
+                  </p>
                 </div>
               </div>
-              <Badge variant="outline" className="gap-1.5 bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20">
-                <AlertCircle className="h-3 w-3" />
-                Needs Setup
-              </Badge>
+              <div className="flex items-center gap-2">
+                {jobtreadLoading ? (
+                  <Skeleton className="h-6 w-24" />
+                ) : jobtreadStatus?.connected ? (
+                  <Badge variant="outline" className="gap-1.5 bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20">
+                    <CheckCircle2 className="h-3 w-3" />
+                    Connected
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="gap-1.5 bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20">
+                    <AlertCircle className="h-3 w-3" />
+                    {jobtreadStatus?.configured ? "Ready" : "Needs Setup"}
+                  </Badge>
+                )}
+                <Link href="/jobtread">
+                  <Button variant="ghost" size="icon" data-testid="button-jobtread-settings">
+                    <ExternalLink className="h-4 w-4" />
+                  </Button>
+                </Link>
+              </div>
             </div>
             <Separator />
             <div className="flex items-center justify-between">
@@ -59,13 +104,33 @@ export default function Settings() {
                 </div>
                 <div className="space-y-1">
                   <Label className="text-sm font-medium">Xero Accounting</Label>
-                  <p className="text-xs text-muted-foreground">Send approved bills to Xero</p>
+                  <p className="text-xs text-muted-foreground">
+                    {xeroStatus?.connected 
+                      ? xeroStatus.tenantName || "Send approved bills to Xero"
+                      : "Send approved bills to Xero"}
+                  </p>
                 </div>
               </div>
-              <Badge variant="outline" className="gap-1.5 bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20">
-                <AlertCircle className="h-3 w-3" />
-                Needs Setup
-              </Badge>
+              <div className="flex items-center gap-2">
+                {xeroLoading ? (
+                  <Skeleton className="h-6 w-24" />
+                ) : xeroStatus?.connected ? (
+                  <Badge variant="outline" className="gap-1.5 bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20">
+                    <CheckCircle2 className="h-3 w-3" />
+                    Connected
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="gap-1.5 bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20">
+                    <AlertCircle className="h-3 w-3" />
+                    Needs Setup
+                  </Badge>
+                )}
+                <Link href="/xero">
+                  <Button variant="ghost" size="icon" data-testid="button-xero-settings">
+                    <ExternalLink className="h-4 w-4" />
+                  </Button>
+                </Link>
+              </div>
             </div>
             <Separator />
             <div className="flex items-center justify-between">
@@ -175,45 +240,35 @@ export default function Settings() {
             <CardDescription>Security and access settings</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
-            <div className="space-y-2">
-              <Label htmlFor="webhook-secret">Webhook Secret</Label>
-              <div className="flex gap-2">
-                <Input
-                  id="webhook-secret"
-                  type="password"
-                  defaultValue="••••••••••••••••"
-                  className="font-mono"
-                  data-testid="input-webhook-secret"
-                />
-                <Button variant="outline" data-testid="button-regenerate-secret">
-                  Regenerate
-                </Button>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Used to verify incoming webhook requests
-              </p>
-            </div>
-            <Separator />
             <div className="flex items-center justify-between">
               <div className="space-y-1">
-                <Label className="text-sm font-medium">Audit logging</Label>
+                <Label className="text-sm font-medium">Require approval for high value</Label>
                 <p className="text-xs text-muted-foreground">
-                  Log all API requests and responses
+                  Bills over $10,000 require manager approval
                 </p>
               </div>
-              <Switch defaultChecked data-testid="switch-audit-logging" />
+              <Switch defaultChecked data-testid="switch-high-value-approval" />
+            </div>
+            <Separator />
+            <div className="space-y-2">
+              <Label htmlFor="retention">Data retention (days)</Label>
+              <div className="flex items-center gap-4">
+                <Input
+                  id="retention"
+                  type="number"
+                  defaultValue="365"
+                  min="30"
+                  max="3650"
+                  className="w-24 font-mono"
+                  data-testid="input-data-retention"
+                />
+                <span className="text-sm text-muted-foreground">
+                  How long to keep processed emails
+                </span>
+              </div>
             </div>
           </CardContent>
         </Card>
-
-        <div className="flex justify-end gap-4">
-          <Button variant="outline" data-testid="button-cancel">
-            Cancel
-          </Button>
-          <Button data-testid="button-save-settings">
-            Save Changes
-          </Button>
-        </div>
       </div>
     </div>
   );
