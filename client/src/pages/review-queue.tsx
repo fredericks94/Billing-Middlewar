@@ -734,26 +734,86 @@ export default function ReviewQueue() {
         ) : (
           <motion.div 
             key="empty"
-            className="flex flex-col items-center justify-center py-16 text-center"
+            className="flex flex-col items-center justify-center py-20 text-center"
             variants={tabContentVariant}
             initial="initial"
             animate="animate"
             exit="exit"
           >
-            {statusFilter === "pending" || statusFilter === "all" ? (
+            {statusFilter === "pending" ? (
               <>
-                <CheckCircle2 className="h-16 w-16 text-muted-foreground/30 mb-4" />
-                <h3 className="text-lg font-medium">No pending reviews</h3>
-                <p className="text-sm text-muted-foreground mt-1 max-w-md">
-                  All vendor bills have been reviewed. New bills will appear here when they're processed.
+                <motion.div 
+                  className="relative mb-6"
+                  initial={{ scale: 0.8, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ delay: 0.1, type: "spring", stiffness: 200 }}
+                >
+                  <div className="h-20 w-20 rounded-full bg-gradient-to-br from-green-500/20 to-emerald-500/10 flex items-center justify-center">
+                    <CheckCircle2 className="h-10 w-10 text-green-500" />
+                  </div>
+                  <motion.div 
+                    className="absolute -top-1 -right-1 h-6 w-6 rounded-full bg-green-500 flex items-center justify-center"
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    transition={{ delay: 0.3, type: "spring", stiffness: 400 }}
+                  >
+                    <Check className="h-3.5 w-3.5 text-white" />
+                  </motion.div>
+                </motion.div>
+                <h3 className="text-xl font-semibold mb-2">All Caught Up</h3>
+                <p className="text-muted-foreground max-w-sm">
+                  Great work! All vendor bills have been reviewed. New invoices will appear here automatically.
+                </p>
+              </>
+            ) : statusFilter === "approved" ? (
+              <>
+                <motion.div 
+                  className="relative mb-6"
+                  initial={{ scale: 0.8, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ delay: 0.1, type: "spring", stiffness: 200 }}
+                >
+                  <div className="h-20 w-20 rounded-full bg-gradient-to-br from-primary/20 to-accent/10 flex items-center justify-center">
+                    <CheckCircle2 className="h-10 w-10 text-primary" />
+                  </div>
+                </motion.div>
+                <h3 className="text-xl font-semibold mb-2">No Approved Bills Yet</h3>
+                <p className="text-muted-foreground max-w-sm">
+                  Bills you approve will appear here. Head to the Pending tab to review incoming invoices.
+                </p>
+              </>
+            ) : statusFilter === "rejected" ? (
+              <>
+                <motion.div 
+                  className="relative mb-6"
+                  initial={{ scale: 0.8, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ delay: 0.1, type: "spring", stiffness: 200 }}
+                >
+                  <div className="h-20 w-20 rounded-full bg-gradient-to-br from-muted/50 to-muted/20 flex items-center justify-center">
+                    <XCircle className="h-10 w-10 text-muted-foreground/50" />
+                  </div>
+                </motion.div>
+                <h3 className="text-xl font-semibold mb-2">No Rejected Bills</h3>
+                <p className="text-muted-foreground max-w-sm">
+                  Rejected invoices appear here and are automatically cleaned up after 30 days.
                 </p>
               </>
             ) : (
               <>
-                <FileText className="h-16 w-16 text-muted-foreground/30 mb-4" />
-                <h3 className="text-lg font-medium">No results found</h3>
-                <p className="text-sm text-muted-foreground mt-1 max-w-md">
-                  Try adjusting your search or filter criteria.
+                <motion.div 
+                  className="relative mb-6"
+                  initial={{ scale: 0.8, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ delay: 0.1, type: "spring", stiffness: 200 }}
+                >
+                  <div className="h-20 w-20 rounded-full bg-gradient-to-br from-muted/50 to-muted/20 flex items-center justify-center">
+                    <FileText className="h-10 w-10 text-muted-foreground/50" />
+                  </div>
+                </motion.div>
+                <h3 className="text-xl font-semibold mb-2">No Results Found</h3>
+                <p className="text-muted-foreground max-w-sm">
+                  Try adjusting your search or filter criteria to find what you're looking for.
                 </p>
               </>
             )}
