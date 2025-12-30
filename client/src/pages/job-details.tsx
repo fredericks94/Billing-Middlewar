@@ -99,9 +99,8 @@ export default function JobDetailsPage() {
     queryKey: ["/api/employees"],
   });
 
-  const { data: timeEntries, isLoading: timeEntriesLoading } = useQuery<TimeEntry[]>({
-    queryKey: ["/api/time-entries", `?jobId=${jobtreadId}`],
-    enabled: !!jobtreadId,
+  const { data: allTimeEntries, isLoading: timeEntriesLoading } = useQuery<TimeEntry[]>({
+    queryKey: ["/api/time-entries"],
   });
 
   const { data: allEmails, isLoading: emailsLoading } = useQuery<ProcessedEmail[]>({
@@ -124,9 +123,11 @@ export default function JobDetailsPage() {
   }, [allEmails, jobtreadId]);
 
   const jobTimeEntries = useMemo(() => {
-    if (!timeEntries) return [];
-    return timeEntries.filter(entry => entry.clockOut);
-  }, [timeEntries]);
+    if (!allTimeEntries || !jobtreadId) return [];
+    return allTimeEntries.filter(entry => 
+      entry.jobId === jobtreadId && entry.clockOut
+    );
+  }, [allTimeEntries, jobtreadId]);
 
   const employeeMap = useMemo(() => {
     if (!employees) return new Map<number, Employee>();
