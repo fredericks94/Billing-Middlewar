@@ -1,6 +1,8 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { format } from "date-fns";
+import { motion, AnimatePresence } from "framer-motion";
+import { staggerContainer, cardVariant, tabContentVariant, fadeInUp } from "@/lib/motion";
 import { InvoiceReviewCard } from "@/components/invoice-review-card";
 import { InvoiceDetailDialog } from "@/components/invoice-detail-dialog";
 import { EditInvoiceDialog } from "@/components/edit-invoice-dialog";
@@ -351,12 +353,16 @@ export default function ReviewQueue() {
 
   return (
     <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto overflow-hidden pb-24">
-      <div>
+      <motion.div
+        variants={fadeInUp}
+        initial="initial"
+        animate="animate"
+      >
         <h1 className="text-2xl font-semibold">Review Queue</h1>
         <p className="text-muted-foreground text-sm mt-1">
           Review and approve vendor bills processed by AI
         </p>
-      </div>
+      </motion.div>
 
       {/* Status Tabs */}
       <Tabs value={statusFilter} onValueChange={setStatusFilter} className="w-full">
@@ -651,76 +657,91 @@ export default function ReviewQueue() {
         </CollapsibleContent>
       </Collapsible>
 
-      {isLoading ? (
-        <div className="grid gap-6 md:grid-cols-2">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="border rounded-lg p-6 space-y-4">
-              <div className="flex justify-between">
-                <Skeleton className="h-6 w-40" />
-                <Skeleton className="h-6 w-20" />
-              </div>
-              <Skeleton className="h-4 w-32" />
-              <div className="grid grid-cols-3 gap-4">
-                <Skeleton className="h-12 w-full" />
-                <Skeleton className="h-12 w-full" />
-                <Skeleton className="h-12 w-full" />
-              </div>
-              <Skeleton className="h-4 w-full" />
-              <div className="flex gap-3">
-                <Skeleton className="h-9 flex-1" />
-                <Skeleton className="h-9 flex-1" />
-                <Skeleton className="h-9 flex-1" />
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : filteredEmails && filteredEmails.length > 0 ? (
-        <div className="grid gap-6 md:grid-cols-2">
-          {filteredEmails.map((email) => (
-            <div key={email.id} className="relative">
-              {(email.status === "pending" || email.status === "draft") && (
-                <div className="absolute top-4 left-4 z-10">
-                  <Checkbox
-                    checked={selectedIds.has(email.id)}
-                    onCheckedChange={(checked) => handleSelectEmail(email.id, checked as boolean)}
-                    data-testid={`checkbox-select-${email.id}`}
-                    className="bg-background border-2"
-                  />
+      <AnimatePresence mode="wait">
+        {isLoading ? (
+          <div key="loading" className="grid gap-6 md:grid-cols-2">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="border rounded-lg p-6 space-y-4">
+                <div className="flex justify-between">
+                  <Skeleton className="h-6 w-40" />
+                  <Skeleton className="h-6 w-20" />
                 </div>
-              )}
-              <InvoiceReviewCard
-                email={email}
-                onApprove={handleApprove}
-                onReject={handleReject}
-                onView={handleView}
-                onEdit={handleEdit}
-                onFeedback={handleFeedback}
-                isLoading={approveMutation.isPending || rejectMutation.isPending}
-              />
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="flex flex-col items-center justify-center py-16 text-center">
-          {statusFilter === "pending" || statusFilter === "all" ? (
-            <>
-              <CheckCircle2 className="h-16 w-16 text-muted-foreground/30 mb-4" />
-              <h3 className="text-lg font-medium">No pending reviews</h3>
-              <p className="text-sm text-muted-foreground mt-1 max-w-md">
-                All vendor bills have been reviewed. New bills will appear here when they're processed.
-              </p>
-            </>
-          ) : (
-            <>
-              <FileText className="h-16 w-16 text-muted-foreground/30 mb-4" />
-              <h3 className="text-lg font-medium">No results found</h3>
-              <p className="text-sm text-muted-foreground mt-1 max-w-md">
-                Try adjusting your search or filter criteria.
-              </p>
-            </>
-          )}
-        </div>
-      )}
+                <Skeleton className="h-4 w-32" />
+                <div className="grid grid-cols-3 gap-4">
+                  <Skeleton className="h-12 w-full" />
+                  <Skeleton className="h-12 w-full" />
+                  <Skeleton className="h-12 w-full" />
+                </div>
+                <Skeleton className="h-4 w-full" />
+                <div className="flex gap-3">
+                  <Skeleton className="h-9 flex-1" />
+                  <Skeleton className="h-9 flex-1" />
+                  <Skeleton className="h-9 flex-1" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : filteredEmails && filteredEmails.length > 0 ? (
+          <motion.div 
+            key={statusFilter}
+            className="grid gap-6 md:grid-cols-2"
+            variants={staggerContainer}
+            initial="initial"
+            animate="animate"
+          >
+            {filteredEmails.map((email) => (
+              <motion.div key={email.id} variants={cardVariant} className="relative">
+                {(email.status === "pending" || email.status === "draft") && (
+                  <div className="absolute top-4 left-4 z-10">
+                    <Checkbox
+                      checked={selectedIds.has(email.id)}
+                      onCheckedChange={(checked) => handleSelectEmail(email.id, checked as boolean)}
+                      data-testid={`checkbox-select-${email.id}`}
+                      className="bg-background border-2"
+                    />
+                  </div>
+                )}
+                <InvoiceReviewCard
+                  email={email}
+                  onApprove={handleApprove}
+                  onReject={handleReject}
+                  onView={handleView}
+                  onEdit={handleEdit}
+                  onFeedback={handleFeedback}
+                  isLoading={approveMutation.isPending || rejectMutation.isPending}
+                />
+              </motion.div>
+            ))}
+          </motion.div>
+        ) : (
+          <motion.div 
+            key="empty"
+            className="flex flex-col items-center justify-center py-16 text-center"
+            variants={tabContentVariant}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+          >
+            {statusFilter === "pending" || statusFilter === "all" ? (
+              <>
+                <CheckCircle2 className="h-16 w-16 text-muted-foreground/30 mb-4" />
+                <h3 className="text-lg font-medium">No pending reviews</h3>
+                <p className="text-sm text-muted-foreground mt-1 max-w-md">
+                  All vendor bills have been reviewed. New bills will appear here when they're processed.
+                </p>
+              </>
+            ) : (
+              <>
+                <FileText className="h-16 w-16 text-muted-foreground/30 mb-4" />
+                <h3 className="text-lg font-medium">No results found</h3>
+                <p className="text-sm text-muted-foreground mt-1 max-w-md">
+                  Try adjusting your search or filter criteria.
+                </p>
+              </>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {someSelected && (
         <div 

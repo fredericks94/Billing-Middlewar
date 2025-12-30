@@ -1,11 +1,14 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { motion } from "framer-motion";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
+import { AnimatedCounter, AnimatedCurrency } from "@/components/animated-counter";
+import { staggerContainer, cardVariant } from "@/lib/motion";
 import { 
   Select,
   SelectContent,
@@ -288,66 +291,72 @@ export default function Dashboard() {
           <div key="stats" className={cn("border-t", sectionPadding)}>
             <h2 className={cn("jt-section-header", headerMargin)} data-testid="section-overview">OVERVIEW</h2>
             
-            <div className={cn("grid md:grid-cols-2 lg:grid-cols-4", gapSize)}>
-              {statsLoading ? (
-                <>
-                  {[1, 2, 3, 4].map((i) => (
-                    <Card key={i} className="border">
-                      <CardContent className={cardPadding}>
-                        <Skeleton className="h-4 w-24 mb-2" />
-                        <Skeleton className="h-8 w-16" />
-                      </CardContent>
-                    </Card>
-                  ))}
-                </>
-              ) : (
-                <>
+            {statsLoading ? (
+              <div className={cn("grid md:grid-cols-2 lg:grid-cols-4", gapSize)}>
+                {[1, 2, 3, 4].map((i) => (
+                  <Card key={i} className="border">
+                    <CardContent className={cardPadding}>
+                      <Skeleton className="h-4 w-24 mb-2" />
+                      <Skeleton className="h-8 w-16" />
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            ) : (
+              <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid md:grid-cols-2 lg:grid-cols-4", gapSize)}>
+                <motion.div variants={cardVariant}>
                   <Card className="border">
                     <CardContent className={cardPadding}>
                       <div className="flex items-center justify-between gap-2 mb-2">
                         <span className={cn("text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Pending Review</span>
                         <Clock className={cn("text-muted-foreground", isCompact ? "h-3 w-3" : "h-4 w-4")} />
                       </div>
-                      <div className={cn("font-bold", isCompact ? "text-lg" : "text-2xl")}>{stats?.pendingReview || 0}</div>
-                      {!isCompact && <p className="text-xs text-muted-foreground">{formatCurrency(totalPendingValue)}</p>}
+                      <div className={cn("font-bold", isCompact ? "text-lg" : "text-2xl")}><AnimatedCounter value={stats?.pendingReview || 0} /></div>
+                      {!isCompact && <p className="text-xs text-muted-foreground"><AnimatedCurrency value={totalPendingValue} /></p>}
                     </CardContent>
                   </Card>
+                </motion.div>
 
+                <motion.div variants={cardVariant}>
                   <Card className="border">
                     <CardContent className={cardPadding}>
                       <div className="flex items-center justify-between gap-2 mb-2">
                         <span className={cn("text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Approved</span>
                         <CheckCircle2 className={cn("text-green-500", isCompact ? "h-3 w-3" : "h-4 w-4")} />
                       </div>
-                      <div className={cn("font-bold text-green-600 dark:text-green-400", isCompact ? "text-lg" : "text-2xl")}>{approvedEmails?.length || 0}</div>
-                      {!isCompact && <p className="text-xs text-green-600 dark:text-green-400">{formatCurrency(totalApprovedValue)}</p>}
+                      <div className={cn("font-bold text-green-600 dark:text-green-400", isCompact ? "text-lg" : "text-2xl")}><AnimatedCounter value={approvedEmails?.length || 0} /></div>
+                      {!isCompact && <p className="text-xs text-green-600 dark:text-green-400"><AnimatedCurrency value={totalApprovedValue} /></p>}
                     </CardContent>
                   </Card>
+                </motion.div>
 
+                <motion.div variants={cardVariant}>
                   <Card className="border">
                     <CardContent className={cardPadding}>
                       <div className="flex items-center justify-between gap-2 mb-2">
                         <span className={cn("text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Flagged</span>
                         <AlertTriangle className={cn("text-yellow-500", isCompact ? "h-3 w-3" : "h-4 w-4")} />
                       </div>
-                      <div className={cn("font-bold text-yellow-600 dark:text-yellow-400", isCompact ? "text-lg" : "text-2xl")}>{stats?.flagged || 0}</div>
+                      <div className={cn("font-bold text-yellow-600 dark:text-yellow-400", isCompact ? "text-lg" : "text-2xl")}><AnimatedCounter value={stats?.flagged || 0} /></div>
                       {!isCompact && <p className="text-xs text-muted-foreground">Need attention</p>}
                     </CardContent>
                   </Card>
+                </motion.div>
 
+                <motion.div variants={cardVariant}>
                   <Card className="border">
                     <CardContent className={cardPadding}>
                       <div className="flex items-center justify-between gap-2 mb-2">
                         <span className={cn("text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Total Processed</span>
                         <Receipt className={cn("text-muted-foreground", isCompact ? "h-3 w-3" : "h-4 w-4")} />
                       </div>
-                      <div className={cn("font-bold", isCompact ? "text-lg" : "text-2xl")}>{stats?.totalProcessed || 0}</div>
+                      <div className={cn("font-bold", isCompact ? "text-lg" : "text-2xl")}><AnimatedCounter value={stats?.totalProcessed || 0} /></div>
                       {!isCompact && <p className="text-xs text-muted-foreground">All time</p>}
                     </CardContent>
                   </Card>
-                </>
-              )}
-            </div>
+                </motion.div>
+              </motion.div>
+            )}
           </div>
         );
 
@@ -356,67 +365,75 @@ export default function Dashboard() {
           <div key="quick-actions" className={cn("border-t", sectionPadding)}>
             <h2 className={cn("jt-section-header", headerMargin)} data-testid="section-quick-actions">QUICK ACTIONS</h2>
             
-            <div className={cn("grid grid-cols-2 md:grid-cols-4", gapSize)}>
-              <Card 
-                className="border cursor-pointer hover-elevate"
-                onClick={() => syncEmailsMutation.mutate()}
-                data-testid="button-sync-emails"
-              >
-                <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-1" : "gap-2")}>
-                  <div className={cn("rounded-md bg-primary/10 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
-                    {syncEmailsMutation.isPending ? (
-                      <Loader2 className={cn("text-primary animate-spin", isCompact ? "h-4 w-4" : "h-5 w-5")} />
-                    ) : (
-                      <Mail className={cn("text-primary", isCompact ? "h-4 w-4" : "h-5 w-5")} />
-                    )}
-                  </div>
-                  <span className={cn("font-medium", isCompact ? "text-xs" : "text-sm")}>Sync Emails</span>
-                </CardContent>
-              </Card>
+            <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid grid-cols-2 md:grid-cols-4", gapSize)}>
+              <motion.div variants={cardVariant}>
+                <Card 
+                  className="border cursor-pointer hover-elevate"
+                  onClick={() => syncEmailsMutation.mutate()}
+                  data-testid="button-sync-emails"
+                >
+                  <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-1" : "gap-2")}>
+                    <div className={cn("rounded-md bg-primary/10 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                      {syncEmailsMutation.isPending ? (
+                        <Loader2 className={cn("text-primary animate-spin", isCompact ? "h-4 w-4" : "h-5 w-5")} />
+                      ) : (
+                        <Mail className={cn("text-primary", isCompact ? "h-4 w-4" : "h-5 w-5")} />
+                      )}
+                    </div>
+                    <span className={cn("font-medium", isCompact ? "text-xs" : "text-sm")}>Sync Emails</span>
+                  </CardContent>
+                </Card>
+              </motion.div>
 
-              <Card 
-                className="border cursor-pointer hover-elevate"
-                onClick={() => setLocation("/upload-invoice")}
-                data-testid="button-upload-invoice"
-              >
-                <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-1" : "gap-2")}>
-                  <div className={cn("rounded-md bg-primary/10 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
-                    <Upload className={cn("text-primary", isCompact ? "h-4 w-4" : "h-5 w-5")} />
-                  </div>
-                  <span className={cn("font-medium", isCompact ? "text-xs" : "text-sm")}>Upload Invoice</span>
-                </CardContent>
-              </Card>
+              <motion.div variants={cardVariant}>
+                <Card 
+                  className="border cursor-pointer hover-elevate"
+                  onClick={() => setLocation("/upload-invoice")}
+                  data-testid="button-upload-invoice"
+                >
+                  <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-1" : "gap-2")}>
+                    <div className={cn("rounded-md bg-primary/10 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                      <Upload className={cn("text-primary", isCompact ? "h-4 w-4" : "h-5 w-5")} />
+                    </div>
+                    <span className={cn("font-medium", isCompact ? "text-xs" : "text-sm")}>Upload Invoice</span>
+                  </CardContent>
+                </Card>
+              </motion.div>
 
-              <Card 
-                className="border cursor-pointer hover-elevate"
-                onClick={() => setLocation("/review?status=pending")}
-                data-testid="button-view-pending"
-              >
-                <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-1" : "gap-2")}>
-                  <div className={cn("rounded-md bg-primary/10 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
-                    <Eye className={cn("text-primary", isCompact ? "h-4 w-4" : "h-5 w-5")} />
-                  </div>
-                  <span className={cn("font-medium", isCompact ? "text-xs" : "text-sm")}>View Pending</span>
-                </CardContent>
-              </Card>
+              <motion.div variants={cardVariant}>
+                <Card 
+                  className="border cursor-pointer hover-elevate"
+                  onClick={() => setLocation("/review?status=pending")}
+                  data-testid="button-view-pending"
+                >
+                  <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-1" : "gap-2")}>
+                    <div className={cn("rounded-md bg-primary/10 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                      <Eye className={cn("text-primary", isCompact ? "h-4 w-4" : "h-5 w-5")} />
+                    </div>
+                    <span className={cn("font-medium", isCompact ? "text-xs" : "text-sm")}>View Pending</span>
+                  </CardContent>
+                </Card>
+              </motion.div>
 
-              <Card 
-                className="border cursor-pointer hover-elevate"
-                onClick={() => syncJobtreadMutation.mutate()}
-                data-testid="button-sync-jobtread"
-              >
-                <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-1" : "gap-2")}>
-                  <div className={cn("rounded-md bg-primary/10 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
-                    {syncJobtreadMutation.isPending ? (
-                      <Loader2 className={cn("text-primary animate-spin", isCompact ? "h-4 w-4" : "h-5 w-5")} />
-                    ) : (
-                      <RefreshCw className={cn("text-primary", isCompact ? "h-4 w-4" : "h-5 w-5")} />
-                    )}
-                  </div>
-                  <span className={cn("font-medium", isCompact ? "text-xs" : "text-sm")}>Sync JobTread</span>
-                </CardContent>
-              </Card>
-            </div>
+              <motion.div variants={cardVariant}>
+                <Card 
+                  className="border cursor-pointer hover-elevate"
+                  onClick={() => syncJobtreadMutation.mutate()}
+                  data-testid="button-sync-jobtread"
+                >
+                  <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-1" : "gap-2")}>
+                    <div className={cn("rounded-md bg-primary/10 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                      {syncJobtreadMutation.isPending ? (
+                        <Loader2 className={cn("text-primary animate-spin", isCompact ? "h-4 w-4" : "h-5 w-5")} />
+                      ) : (
+                        <RefreshCw className={cn("text-primary", isCompact ? "h-4 w-4" : "h-5 w-5")} />
+                      )}
+                    </div>
+                    <span className={cn("font-medium", isCompact ? "text-xs" : "text-sm")}>Sync JobTread</span>
+                  </CardContent>
+                </Card>
+              </motion.div>
+            </motion.div>
           </div>
         );
 
@@ -444,33 +461,37 @@ export default function Dashboard() {
               </div>
             ) : allDueDateAlerts.length > 0 ? (
               <>
-                <div className={cn("grid md:grid-cols-2", gapSize, headerMargin)}>
-                  <Card className="border border-red-200 dark:border-red-900/50 bg-red-50/50 dark:bg-red-950/20">
-                    <CardContent className={cardPadding}>
-                      <div className="flex items-center justify-between gap-2 mb-2">
-                        <span className={cn("text-red-700 dark:text-red-400", isCompact ? "text-xs" : "text-sm")}>Overdue</span>
-                        <AlertTriangle className={cn("text-red-500", isCompact ? "h-3 w-3" : "h-4 w-4")} />
-                      </div>
-                      <div className={cn("font-bold text-red-600 dark:text-red-400", isCompact ? "text-lg" : "text-2xl")}>{overdueInvoices.length}</div>
-                      {!isCompact && <p className="text-xs text-red-600/70 dark:text-red-400/70">
-                        {formatCurrency(overdueInvoices.reduce((sum, e) => sum + (e.total || 0), 0))}
-                      </p>}
-                    </CardContent>
-                  </Card>
+                <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid md:grid-cols-2", gapSize, headerMargin)}>
+                  <motion.div variants={cardVariant}>
+                    <Card className="border border-red-200 dark:border-red-900/50 bg-red-50/50 dark:bg-red-950/20">
+                      <CardContent className={cardPadding}>
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <span className={cn("text-red-700 dark:text-red-400", isCompact ? "text-xs" : "text-sm")}>Overdue</span>
+                          <AlertTriangle className={cn("text-red-500", isCompact ? "h-3 w-3" : "h-4 w-4")} />
+                        </div>
+                        <div className={cn("font-bold text-red-600 dark:text-red-400", isCompact ? "text-lg" : "text-2xl")}><AnimatedCounter value={overdueInvoices.length} /></div>
+                        {!isCompact && <p className="text-xs text-red-600/70 dark:text-red-400/70">
+                          <AnimatedCurrency value={overdueInvoices.reduce((sum, e) => sum + (e.total || 0), 0)} />
+                        </p>}
+                      </CardContent>
+                    </Card>
+                  </motion.div>
 
-                  <Card className="border border-yellow-200 dark:border-yellow-900/50 bg-yellow-50/50 dark:bg-yellow-950/20">
-                    <CardContent className={cardPadding}>
-                      <div className="flex items-center justify-between gap-2 mb-2">
-                        <span className={cn("text-yellow-700 dark:text-yellow-400", isCompact ? "text-xs" : "text-sm")}>Due Soon</span>
-                        <CalendarClock className={cn("text-yellow-500", isCompact ? "h-3 w-3" : "h-4 w-4")} />
-                      </div>
-                      <div className={cn("font-bold text-yellow-600 dark:text-yellow-400", isCompact ? "text-lg" : "text-2xl")}>{dueSoonInvoices.length}</div>
-                      {!isCompact && <p className="text-xs text-yellow-600/70 dark:text-yellow-400/70">
-                        {formatCurrency(dueSoonInvoices.reduce((sum, e) => sum + (e.total || 0), 0))}
-                      </p>}
-                    </CardContent>
-                  </Card>
-                </div>
+                  <motion.div variants={cardVariant}>
+                    <Card className="border border-yellow-200 dark:border-yellow-900/50 bg-yellow-50/50 dark:bg-yellow-950/20">
+                      <CardContent className={cardPadding}>
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <span className={cn("text-yellow-700 dark:text-yellow-400", isCompact ? "text-xs" : "text-sm")}>Due Soon</span>
+                          <CalendarClock className={cn("text-yellow-500", isCompact ? "h-3 w-3" : "h-4 w-4")} />
+                        </div>
+                        <div className={cn("font-bold text-yellow-600 dark:text-yellow-400", isCompact ? "text-lg" : "text-2xl")}><AnimatedCounter value={dueSoonInvoices.length} /></div>
+                        {!isCompact && <p className="text-xs text-yellow-600/70 dark:text-yellow-400/70">
+                          <AnimatedCurrency value={dueSoonInvoices.reduce((sum, e) => sum + (e.total || 0), 0)} />
+                        </p>}
+                      </CardContent>
+                    </Card>
+                  </motion.div>
+                </motion.div>
 
                 {!isCompact && (
                   <Card className="border">
