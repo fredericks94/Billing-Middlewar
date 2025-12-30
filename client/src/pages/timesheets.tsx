@@ -16,9 +16,9 @@ import { Calendar } from "@/components/ui/calendar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Clock, CalendarIcon, CheckCircle, XCircle, Filter, Users, Briefcase, Timer, Download } from "lucide-react";
+import { Clock, CalendarIcon, CheckCircle, XCircle, Filter, Users, Briefcase, Timer, Download, Car, MapPin } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { TimeEntry, Employee, JobtreadJob } from "@shared/schema";
+import type { TimeEntry, Employee, JobtreadJob, TravelSegment } from "@shared/schema";
 
 function getStatusBadgeVariant(status: string): "default" | "secondary" | "destructive" | "outline" {
   switch (status) {
@@ -27,6 +27,7 @@ function getStatusBadgeVariant(status: string): "default" | "secondary" | "destr
     case "rejected":
       return "destructive";
     case "pending":
+    case "completed":
     default:
       return "outline";
   }
@@ -38,7 +39,10 @@ function getStatusLabel(status: string): string {
       return "Approved";
     case "rejected":
       return "Rejected";
+    case "completed":
+      return "Pending";
     case "pending":
+    case "in_progress":
     default:
       return "Pending";
   }
@@ -65,16 +69,43 @@ function formatDateDisplay(date: Date | string | null): string {
   });
 }
 
+function formatTravelHours(hours: number | null): string {
+  if (!hours) return "-";
+  const totalMinutes = Math.round(hours * 60);
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
+  return `${h}:${m.toString().padStart(2, "0")}`;
+}
+
+function formatDistance(km: number | null): string {
+  if (!km) return "-";
+  return `${km.toFixed(1)} km`;
+}
+
+type UnifiedEntry = {
+  type: "work" | "travel";
+  id: number;
+  employeeId: number;
+  jobName: string | null;
+  date: Date | string;
+  status: string;
+  workData?: TimeEntry;
+  travelData?: TravelSegment;
+};
+
 export default function TimesheetsPage() {
   const { toast } = useToast();
   
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>("__all__");
   const [selectedJobId, setSelectedJobId] = useState<string>("__all__");
   const [selectedStatus, setSelectedStatus] = useState<string>("__all__");
+  const [selectedType, setSelectedType] = useState<string>("__all__");
   const [startDate, setStartDate] = useState<Date | undefined>();
   const [endDate, setEndDate] = useState<Date | undefined>();
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [selectedWorkIds, setSelectedWorkIds] = useState<Set<number>>(new Set());
+  const [selectedTravelIds, setSelectedTravelIds] = useState<Set<number>>(new Set());
   const [rejectingEntry, setRejectingEntry] = useState<TimeEntry | null>(null);
+  const [rejectingTravel, setRejectingTravel] = useState<TravelSegment | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
 
   const { data: employees, isLoading: isLoadingEmployees } = useQuery<Employee[]>({
@@ -99,6 +130,10 @@ export default function TimesheetsPage() {
     queryKey: ["/api/time-entries", queryParams ? `?${queryParams}` : ""],
   });
 
+  const { data: travelSegments, isLoading: isLoadingTravel } = useQuery<TravelSegment[]>({
+    queryKey: ["/api/travel-segments"],
+  });
+
   const approveMutation = useMutation({
     mutationFn: async (ids: number[]) => {
       const response = await apiRequest("POST", "/api/time-entries/approve", { ids });
@@ -106,7 +141,7 @@ export default function TimesheetsPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/time-entries"] });
-      setSelectedIds(new Set());
+      setSelectedWorkIds(new Set());
       toast({
         title: "Entries Approved",
         description: "Selected time entries have been approved.",
@@ -144,6 +179,51 @@ export default function TimesheetsPage() {
     },
   });
 
+  const approveTravelMutation = useMutation({
+    mutationFn: async (id: number) => {
+      const response = await apiRequest("POST", `/api/travel-segments/${id}/approve`, {});
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/travel-segments"] });
+      setSelectedTravelIds(new Set());
+      toast({
+        title: "Travel Approved",
+        description: "Travel segment has been approved.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to approve travel segment.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const rejectTravelMutation = useMutation({
+    mutationFn: async ({ id, reason }: { id: number; reason: string }) => {
+      const response = await apiRequest("POST", `/api/travel-segments/${id}/reject`, { reason });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/travel-segments"] });
+      setRejectingTravel(null);
+      setRejectionReason("");
+      toast({
+        title: "Travel Rejected",
+        description: "Travel segment has been rejected.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to reject travel segment.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const employeeMap = useMemo(() => {
     if (!employees) return new Map<number, Employee>();
     return new Map(employees.map((e) => [e.id, e]));
@@ -155,36 +235,42 @@ export default function TimesheetsPage() {
     return `${employee.firstName} ${employee.lastName}`;
   };
 
-  const handleSelectAll = (checked: boolean) => {
+  const handleSelectAllWork = (checked: boolean) => {
     if (checked && timeEntries) {
       const pendingIds = timeEntries
         .filter((e) => e.status === "pending" && e.clockOut)
         .map((e) => e.id);
-      setSelectedIds(new Set(pendingIds));
+      setSelectedWorkIds(new Set(pendingIds));
     } else {
-      setSelectedIds(new Set());
+      setSelectedWorkIds(new Set());
     }
   };
 
-  const handleSelectOne = (id: number, checked: boolean) => {
-    const newSet = new Set(selectedIds);
+  const handleSelectOneWork = (id: number, checked: boolean) => {
+    const newSet = new Set(selectedWorkIds);
     if (checked) {
       newSet.add(id);
     } else {
       newSet.delete(id);
     }
-    setSelectedIds(newSet);
+    setSelectedWorkIds(newSet);
   };
 
-  const handleApproveSelected = () => {
-    if (selectedIds.size > 0) {
-      approveMutation.mutate(Array.from(selectedIds));
+  const handleApproveSelectedWork = () => {
+    if (selectedWorkIds.size > 0) {
+      approveMutation.mutate(Array.from(selectedWorkIds));
     }
   };
 
-  const handleReject = () => {
+  const handleRejectWork = () => {
     if (rejectingEntry && rejectionReason.trim()) {
       rejectMutation.mutate({ id: rejectingEntry.id, reason: rejectionReason.trim() });
+    }
+  };
+
+  const handleRejectTravel = () => {
+    if (rejectingTravel && rejectionReason.trim()) {
+      rejectTravelMutation.mutate({ id: rejectingTravel.id, reason: rejectionReason.trim() });
     }
   };
 
@@ -192,6 +278,7 @@ export default function TimesheetsPage() {
     setSelectedEmployeeId("__all__");
     setSelectedJobId("__all__");
     setSelectedStatus("__all__");
+    setSelectedType("__all__");
     setStartDate(undefined);
     setEndDate(undefined);
   };
@@ -199,14 +286,80 @@ export default function TimesheetsPage() {
   const hasFilters = (selectedEmployeeId && selectedEmployeeId !== "__all__") || 
     (selectedJobId && selectedJobId !== "__all__") || 
     (selectedStatus && selectedStatus !== "__all__") || 
+    (selectedType && selectedType !== "__all__") ||
     startDate || endDate;
 
-  const completedEntries = timeEntries?.filter((e) => e.clockOut) || [];
-  const pendingApprovalCount = completedEntries.filter((e) => e.status === "pending").length;
-  const totalHours = completedEntries.reduce((sum, e) => sum + (e.totalHours || 0), 0);
+  const completedWorkEntries = timeEntries?.filter((e) => e.clockOut) || [];
+  const completedTravelSegments = travelSegments?.filter((t) => t.endTime && (t.status === "completed" || t.status === "approved" || t.status === "rejected")) || [];
+
+  const pendingWorkCount = completedWorkEntries.filter((e) => e.status === "pending").length;
+  const pendingTravelCount = completedTravelSegments.filter((t) => t.status === "completed").length;
+  const totalWorkHours = completedWorkEntries.reduce((sum, e) => sum + (e.totalHours || 0), 0);
+  const totalTravelHours = completedTravelSegments.reduce((sum, t) => sum + (t.travelHours || 0), 0);
+  const totalTravelKm = completedTravelSegments.reduce((sum, t) => sum + (t.distanceKm || 0), 0);
+
+  const filteredTravelSegments = useMemo(() => {
+    let filtered = completedTravelSegments;
+    
+    if (selectedEmployeeId && selectedEmployeeId !== "__all__") {
+      filtered = filtered.filter((t) => t.employeeId.toString() === selectedEmployeeId);
+    }
+    if (selectedJobId && selectedJobId !== "__all__") {
+      filtered = filtered.filter((t) => t.jobId === selectedJobId);
+    }
+    if (selectedStatus && selectedStatus !== "__all__") {
+      const statusToMatch = selectedStatus === "pending" ? "completed" : selectedStatus;
+      filtered = filtered.filter((t) => t.status === statusToMatch);
+    }
+    if (startDate) {
+      filtered = filtered.filter((t) => new Date(t.startTime) >= startDate);
+    }
+    if (endDate) {
+      const endOfDay = new Date(endDate);
+      endOfDay.setHours(23, 59, 59, 999);
+      filtered = filtered.filter((t) => new Date(t.startTime) <= endOfDay);
+    }
+    
+    return filtered;
+  }, [completedTravelSegments, selectedEmployeeId, selectedJobId, selectedStatus, startDate, endDate]);
+
+  const unifiedEntries = useMemo((): UnifiedEntry[] => {
+    const entries: UnifiedEntry[] = [];
+
+    if (selectedType === "__all__" || selectedType === "work") {
+      completedWorkEntries.forEach((e) => {
+        entries.push({
+          type: "work",
+          id: e.id,
+          employeeId: e.employeeId,
+          jobName: e.jobName,
+          date: e.clockIn,
+          status: e.status,
+          workData: e,
+        });
+      });
+    }
+
+    if (selectedType === "__all__" || selectedType === "travel") {
+      filteredTravelSegments.forEach((t) => {
+        entries.push({
+          type: "travel",
+          id: t.id,
+          employeeId: t.employeeId,
+          jobName: t.jobName,
+          date: t.startTime,
+          status: t.status === "completed" ? "pending" : t.status,
+          travelData: t,
+        });
+      });
+    }
+
+    entries.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    return entries;
+  }, [completedWorkEntries, filteredTravelSegments, selectedType]);
 
   const handleExportPayroll = () => {
-    if (!completedEntries.length) {
+    if (!completedWorkEntries.length) {
       toast({
         title: "No Data",
         description: "There are no entries to export.",
@@ -218,7 +371,7 @@ export default function TimesheetsPage() {
     const csvRows: string[] = [];
     csvRows.push("Employee,Job,Date,Clock In,Clock Out,Break (mins),Hours,Hourly Rate,Total Pay,Status");
     
-    completedEntries.forEach((entry) => {
+    completedWorkEntries.forEach((entry) => {
       const emp = employees?.find((e) => e.id === entry.employeeId);
       const empName = emp ? `${emp.firstName} ${emp.lastName}` : `Employee ${entry.employeeId}`;
       const rate = emp?.hourlyRate || 0;
@@ -254,45 +407,47 @@ export default function TimesheetsPage() {
 
     toast({
       title: "Export Complete",
-      description: `Exported ${completedEntries.length} entries to CSV.`,
+      description: `Exported ${completedWorkEntries.length} entries to CSV.`,
     });
   };
 
-  const selectableEntries = completedEntries.filter((e) => e.status === "pending");
-  const allSelectableSelected = selectableEntries.length > 0 && 
-    selectableEntries.every((e) => selectedIds.has(e.id));
+  const selectableWorkEntries = completedWorkEntries.filter((e) => e.status === "pending");
+  const allSelectableSelected = selectableWorkEntries.length > 0 && 
+    selectableWorkEntries.every((e) => selectedWorkIds.has(e.id));
+
+  const isLoading = isLoadingEntries || isLoadingTravel;
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold" data-testid="text-page-title">Timesheets</h1>
-          <p className="text-muted-foreground">View and manage all time entries</p>
+          <p className="text-muted-foreground">View and manage all time entries and travel segments</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
             onClick={handleExportPayroll}
-            disabled={!completedEntries.length}
+            disabled={!completedWorkEntries.length}
             data-testid="button-export-payroll"
           >
             <Download className="h-4 w-4 mr-2" />
             Export Payroll
           </Button>
-          {selectedIds.size > 0 && (
+          {selectedWorkIds.size > 0 && (
             <Button
-              onClick={handleApproveSelected}
+              onClick={handleApproveSelectedWork}
               disabled={approveMutation.isPending}
               data-testid="button-approve-selected"
             >
               <CheckCircle className="h-4 w-4 mr-2" />
-              {approveMutation.isPending ? "Approving..." : `Approve Selected (${selectedIds.size})`}
+              {approveMutation.isPending ? "Approving..." : `Approve Selected (${selectedWorkIds.size})`}
             </Button>
           )}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Entries</CardTitle>
@@ -300,19 +455,19 @@ export default function TimesheetsPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold" data-testid="text-total-entries">
-              {isLoadingEntries ? <Skeleton className="h-8 w-12" /> : completedEntries.length}
+              {isLoading ? <Skeleton className="h-8 w-12" /> : completedWorkEntries.length}
             </div>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Hours</CardTitle>
+            <CardTitle className="text-sm font-medium">Work Hours</CardTitle>
             <Timer className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold" data-testid="text-total-hours">
-              {isLoadingEntries ? <Skeleton className="h-8 w-16" /> : totalHours.toFixed(1)}
+              {isLoading ? <Skeleton className="h-8 w-16" /> : totalWorkHours.toFixed(1)}
             </div>
           </CardContent>
         </Card>
@@ -324,7 +479,31 @@ export default function TimesheetsPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold" data-testid="text-pending-count">
-              {isLoadingEntries ? <Skeleton className="h-8 w-12" /> : pendingApprovalCount}
+              {isLoading ? <Skeleton className="h-8 w-12" /> : (pendingWorkCount + pendingTravelCount)}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card data-testid="card-travel-hours">
+          <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Travel Hours</CardTitle>
+            <Car className="h-4 w-4 text-amber-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold" data-testid="text-travel-hours">
+              {isLoading ? <Skeleton className="h-8 w-16" /> : totalTravelHours.toFixed(1)}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card data-testid="card-travel-km">
+          <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Travel KM</CardTitle>
+            <MapPin className="h-4 w-4 text-amber-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold" data-testid="text-travel-km">
+              {isLoading ? <Skeleton className="h-8 w-16" /> : `${totalTravelKm.toFixed(1)}`}
             </div>
           </CardContent>
         </Card>
@@ -338,7 +517,7 @@ export default function TimesheetsPage() {
                 <Filter className="h-5 w-5" />
                 Filters
               </CardTitle>
-              <CardDescription>Filter time entries by employee, job, status, or date</CardDescription>
+              <CardDescription>Filter entries by employee, job, status, type, or date</CardDescription>
             </div>
             {hasFilters && (
               <Button variant="ghost" size="sm" onClick={clearFilters} data-testid="button-clear-filters">
@@ -348,7 +527,7 @@ export default function TimesheetsPage() {
           </div>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
             <div className="space-y-2">
               <Label className="flex items-center gap-2">
                 <Users className="h-4 w-4" />
@@ -413,6 +592,20 @@ export default function TimesheetsPage() {
             </div>
 
             <div className="space-y-2">
+              <Label>Type</Label>
+              <Select value={selectedType} onValueChange={setSelectedType}>
+                <SelectTrigger data-testid="select-filter-type">
+                  <SelectValue placeholder="All Types" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">All</SelectItem>
+                  <SelectItem value="work">Work Only</SelectItem>
+                  <SelectItem value="travel">Travel Only</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
               <Label>Start Date</Label>
               <Popover>
                 <PopoverTrigger asChild>
@@ -471,19 +664,19 @@ export default function TimesheetsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Time Entries</CardTitle>
+          <CardTitle>Time Entries & Travel</CardTitle>
           <CardDescription>
-            {completedEntries.length} {completedEntries.length === 1 ? "entry" : "entries"} found
+            {unifiedEntries.length} {unifiedEntries.length === 1 ? "entry" : "entries"} found
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {isLoadingEntries ? (
+          {isLoading ? (
             <div className="space-y-4">
               {[1, 2, 3].map((i) => (
                 <Skeleton key={i} className="h-16 w-full" />
               ))}
             </div>
-          ) : completedEntries.length > 0 ? (
+          ) : unifiedEntries.length > 0 ? (
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
@@ -491,92 +684,181 @@ export default function TimesheetsPage() {
                     <TableHead className="w-12">
                       <Checkbox
                         checked={allSelectableSelected}
-                        onCheckedChange={handleSelectAll}
-                        disabled={selectableEntries.length === 0}
+                        onCheckedChange={handleSelectAllWork}
+                        disabled={selectableWorkEntries.length === 0}
                         data-testid="checkbox-select-all"
                       />
                     </TableHead>
+                    <TableHead>Type</TableHead>
                     <TableHead>Employee</TableHead>
                     <TableHead>Job</TableHead>
                     <TableHead>Date</TableHead>
-                    <TableHead>Clock In</TableHead>
-                    <TableHead>Clock Out</TableHead>
-                    <TableHead>Break</TableHead>
-                    <TableHead>Total Hours</TableHead>
+                    <TableHead>Time/Duration</TableHead>
+                    <TableHead>Distance</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="w-24">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {completedEntries.map((entry) => (
-                    <TableRow key={entry.id} data-testid={`row-time-entry-${entry.id}`}>
-                      <TableCell>
-                        <Checkbox
-                          checked={selectedIds.has(entry.id)}
-                          onCheckedChange={(checked) => handleSelectOne(entry.id, checked as boolean)}
-                          disabled={entry.status !== "pending"}
-                          data-testid={`checkbox-entry-${entry.id}`}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <div className="font-medium" data-testid={`text-employee-${entry.id}`}>
-                          {getEmployeeName(entry.employeeId)}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div 
-                          className={cn("text-sm", !entry.jobName && "text-muted-foreground")}
-                          data-testid={`text-job-${entry.id}`}
-                        >
-                          {entry.jobName || "No job assigned"}
-                        </div>
-                      </TableCell>
-                      <TableCell data-testid={`text-date-${entry.id}`}>
-                        {formatDateDisplay(entry.clockIn)}
-                      </TableCell>
-                      <TableCell data-testid={`text-clock-in-${entry.id}`}>
-                        {formatTimeDisplay(entry.clockIn)}
-                      </TableCell>
-                      <TableCell data-testid={`text-clock-out-${entry.id}`}>
-                        {formatTimeDisplay(entry.clockOut)}
-                      </TableCell>
-                      <TableCell data-testid={`text-break-${entry.id}`}>
-                        {entry.breakMinutes || 0} min
-                      </TableCell>
-                      <TableCell data-testid={`text-hours-${entry.id}`}>
-                        <span className="font-medium">
-                          {entry.totalHours ? entry.totalHours.toFixed(2) : "-"}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={getStatusBadgeVariant(entry.status)}
-                          data-testid={`badge-status-${entry.id}`}
-                        >
-                          {getStatusLabel(entry.status)}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        {entry.status === "pending" && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setRejectingEntry(entry)}
-                            data-testid={`button-reject-${entry.id}`}
-                          >
-                            <XCircle className="h-4 w-4 text-destructive" />
-                          </Button>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {unifiedEntries.map((entry) => {
+                    if (entry.type === "work" && entry.workData) {
+                      const workEntry = entry.workData;
+                      return (
+                        <TableRow key={`work-${workEntry.id}`} data-testid={`row-time-entry-${workEntry.id}`}>
+                          <TableCell>
+                            <Checkbox
+                              checked={selectedWorkIds.has(workEntry.id)}
+                              onCheckedChange={(checked) => handleSelectOneWork(workEntry.id, checked as boolean)}
+                              disabled={workEntry.status !== "pending"}
+                              data-testid={`checkbox-entry-${workEntry.id}`}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <Badge 
+                              variant="secondary"
+                              data-testid="badge-type-work"
+                            >
+                              <Clock className="h-3 w-3 mr-1" />
+                              Work
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <div className="font-medium" data-testid={`text-employee-${workEntry.id}`}>
+                              {getEmployeeName(workEntry.employeeId)}
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div 
+                              className={cn("text-sm", !workEntry.jobName && "text-muted-foreground")}
+                              data-testid={`text-job-${workEntry.id}`}
+                            >
+                              {workEntry.jobName || "No job assigned"}
+                            </div>
+                          </TableCell>
+                          <TableCell data-testid={`text-date-${workEntry.id}`}>
+                            {formatDateDisplay(workEntry.clockIn)}
+                          </TableCell>
+                          <TableCell data-testid={`text-hours-${workEntry.id}`}>
+                            <span className="font-medium">
+                              {workEntry.totalHours ? `${workEntry.totalHours.toFixed(2)} hrs` : "-"}
+                            </span>
+                            <div className="text-xs text-muted-foreground">
+                              {formatTimeDisplay(workEntry.clockIn)} - {formatTimeDisplay(workEntry.clockOut)}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">-</TableCell>
+                          <TableCell>
+                            <Badge
+                              variant={getStatusBadgeVariant(workEntry.status)}
+                              data-testid={`badge-status-${workEntry.id}`}
+                            >
+                              {getStatusLabel(workEntry.status)}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            {workEntry.status === "pending" && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setRejectingEntry(workEntry)}
+                                data-testid={`button-reject-${workEntry.id}`}
+                              >
+                                <XCircle className="h-4 w-4 text-destructive" />
+                              </Button>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    } else if (entry.type === "travel" && entry.travelData) {
+                      const travelEntry = entry.travelData;
+                      const isPending = travelEntry.status === "completed";
+                      return (
+                        <TableRow key={`travel-${travelEntry.id}`} data-testid={`row-travel-entry-${travelEntry.id}`}>
+                          <TableCell>
+                            <Checkbox
+                              disabled={true}
+                              data-testid={`checkbox-travel-${travelEntry.id}`}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <Badge 
+                              className="bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200"
+                              data-testid="badge-type-travel"
+                            >
+                              <Car className="h-3 w-3 mr-1" />
+                              Travel
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <div className="font-medium" data-testid={`text-travel-employee-${travelEntry.id}`}>
+                              {getEmployeeName(travelEntry.employeeId)}
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div 
+                              className={cn("text-sm", !travelEntry.jobName && "text-muted-foreground")}
+                              data-testid={`text-travel-job-${travelEntry.id}`}
+                            >
+                              {travelEntry.jobName || "No destination"}
+                            </div>
+                          </TableCell>
+                          <TableCell data-testid={`text-travel-date-${travelEntry.id}`}>
+                            {formatDateDisplay(travelEntry.startTime)}
+                          </TableCell>
+                          <TableCell data-testid={`text-travel-time-${travelEntry.id}`}>
+                            <span className="font-medium">
+                              {formatTravelHours(travelEntry.travelHours)}
+                            </span>
+                            <div className="text-xs text-muted-foreground">
+                              {formatTimeDisplay(travelEntry.startTime)} - {formatTimeDisplay(travelEntry.endTime)}
+                            </div>
+                          </TableCell>
+                          <TableCell data-testid={`text-travel-distance-${travelEntry.id}`}>
+                            <span className="font-medium">{formatDistance(travelEntry.distanceKm)}</span>
+                          </TableCell>
+                          <TableCell>
+                            <Badge
+                              variant={getStatusBadgeVariant(isPending ? "pending" : travelEntry.status)}
+                              data-testid={`badge-travel-status-${travelEntry.id}`}
+                            >
+                              {getStatusLabel(isPending ? "pending" : travelEntry.status)}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            {isPending && (
+                              <div className="flex gap-1">
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => approveTravelMutation.mutate(travelEntry.id)}
+                                  disabled={approveTravelMutation.isPending}
+                                  data-testid={`button-approve-travel-${travelEntry.id}`}
+                                >
+                                  <CheckCircle className="h-4 w-4 text-green-600" />
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => setRejectingTravel(travelEntry)}
+                                  data-testid={`button-reject-travel-${travelEntry.id}`}
+                                >
+                                  <XCircle className="h-4 w-4 text-destructive" />
+                                </Button>
+                              </div>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    }
+                    return null;
+                  })}
                 </TableBody>
               </Table>
             </div>
           ) : (
             <div className="text-center py-8 text-muted-foreground">
               <Clock className="h-12 w-12 mx-auto mb-4 opacity-50" />
-              <p>No time entries found</p>
+              <p>No entries found</p>
               {hasFilters && (
                 <Button variant="ghost" onClick={clearFilters} className="mt-2" data-testid="button-clear-filters-empty">
                   Clear filters
@@ -624,11 +906,58 @@ export default function TimesheetsPage() {
             </Button>
             <Button
               variant="destructive"
-              onClick={handleReject}
+              onClick={handleRejectWork}
               disabled={!rejectionReason.trim() || rejectMutation.isPending}
               data-testid="button-confirm-reject"
             >
               {rejectMutation.isPending ? "Rejecting..." : "Reject Entry"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!rejectingTravel} onOpenChange={() => setRejectingTravel(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reject Travel Segment</DialogTitle>
+            <DialogDescription>
+              Reject travel segment for {rejectingTravel && getEmployeeName(rejectingTravel.employeeId)} on{" "}
+              {rejectingTravel && formatDateDisplay(rejectingTravel.startTime)}.
+              Please provide a reason for rejection.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="travel-rejection-reason">Rejection Reason</Label>
+              <Textarea
+                id="travel-rejection-reason"
+                placeholder="Enter reason for rejection..."
+                value={rejectionReason}
+                onChange={(e) => setRejectionReason(e.target.value)}
+                rows={3}
+                data-testid="textarea-travel-rejection-reason"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setRejectingTravel(null);
+                setRejectionReason("");
+              }}
+              data-testid="button-cancel-travel-reject"
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleRejectTravel}
+              disabled={!rejectionReason.trim() || rejectTravelMutation.isPending}
+              data-testid="button-confirm-travel-reject"
+            >
+              {rejectTravelMutation.isPending ? "Rejecting..." : "Reject Travel"}
             </Button>
           </DialogFooter>
         </DialogContent>
