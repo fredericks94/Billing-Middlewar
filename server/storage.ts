@@ -89,6 +89,24 @@ import {
   type InsertOverheadItem,
   type WeeklyHoursCompliance,
   type InsertWeeklyHoursCompliance,
+  type AllowanceType,
+  type InsertAllowanceType,
+  type EmployeeAllowance,
+  type InsertEmployeeAllowance,
+  type FuelCard,
+  type InsertFuelCard,
+  type FuelTransaction,
+  type InsertFuelTransaction,
+  type Reimbursement,
+  type InsertReimbursement,
+  type StrikeCategory,
+  type InsertStrikeCategory,
+  type EmployeeStrike,
+  type InsertEmployeeStrike,
+  type JobDefect,
+  type InsertJobDefect,
+  type DefectPhoto,
+  type InsertDefectPhoto,
   auditLogs,
   processedEmails,
   expenseCategories,
@@ -134,7 +152,16 @@ import {
   jobOrderTasks,
   businessCostingSettings,
   overheadItems,
-  weeklyHoursCompliance
+  weeklyHoursCompliance,
+  allowanceTypes,
+  employeeAllowances,
+  fuelCards,
+  fuelTransactions,
+  reimbursements,
+  strikeCategories,
+  employeeStrikes,
+  jobDefects,
+  defectPhotos
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -546,6 +573,63 @@ export interface IStorage {
   createScopeOfWorks(data: InsertScopeOfWorks): Promise<ScopeOfWorks>;
   updateScopeOfWorks(id: number, data: Partial<InsertScopeOfWorks>): Promise<ScopeOfWorks | undefined>;
   deleteScopeOfWorks(id: number): Promise<void>;
+  
+  // Allowance Types
+  getAllowanceTypes(): Promise<AllowanceType[]>;
+  getActiveAllowanceTypes(): Promise<AllowanceType[]>;
+  getAllowanceType(id: number): Promise<AllowanceType | undefined>;
+  createAllowanceType(data: InsertAllowanceType): Promise<AllowanceType>;
+  updateAllowanceType(id: number, data: Partial<InsertAllowanceType>): Promise<AllowanceType | undefined>;
+  
+  // Employee Allowances
+  getEmployeeAllowances(employeeId: number): Promise<EmployeeAllowance[]>;
+  createEmployeeAllowance(data: InsertEmployeeAllowance): Promise<EmployeeAllowance>;
+  updateEmployeeAllowance(id: number, data: Partial<InsertEmployeeAllowance>): Promise<EmployeeAllowance | undefined>;
+  deleteEmployeeAllowance(id: number): Promise<void>;
+  
+  // Fuel Cards
+  getFuelCards(): Promise<FuelCard[]>;
+  getFuelCard(id: number): Promise<FuelCard | undefined>;
+  getEmployeeFuelCards(employeeId: number): Promise<FuelCard[]>;
+  createFuelCard(data: InsertFuelCard): Promise<FuelCard>;
+  updateFuelCard(id: number, data: Partial<InsertFuelCard>): Promise<FuelCard | undefined>;
+  
+  // Fuel Transactions
+  getFuelTransactions(filters?: { employeeId?: number; fuelCardId?: number; startDate?: Date; endDate?: Date }): Promise<FuelTransaction[]>;
+  createFuelTransaction(data: InsertFuelTransaction): Promise<FuelTransaction>;
+  
+  // Reimbursements
+  getReimbursements(filters?: { employeeId?: number; status?: string }): Promise<Reimbursement[]>;
+  getReimbursement(id: number): Promise<Reimbursement | undefined>;
+  createReimbursement(data: InsertReimbursement): Promise<Reimbursement>;
+  updateReimbursement(id: number, data: Partial<InsertReimbursement>): Promise<Reimbursement | undefined>;
+  
+  // Strike Categories
+  getStrikeCategories(): Promise<StrikeCategory[]>;
+  createStrikeCategory(data: InsertStrikeCategory): Promise<StrikeCategory>;
+  
+  // Employee Strikes
+  getEmployeeStrikes(employeeId: number): Promise<EmployeeStrike[]>;
+  getEmployeeStrike(id: number): Promise<EmployeeStrike | undefined>;
+  createEmployeeStrike(data: InsertEmployeeStrike): Promise<EmployeeStrike>;
+  updateEmployeeStrike(id: number, data: Partial<InsertEmployeeStrike>): Promise<EmployeeStrike | undefined>;
+  getActiveStrikesCount(employeeId: number): Promise<number>;
+  
+  // Job Defects
+  getJobDefects(filters?: { jobId?: string; status?: string; responsibleEmployeeId?: number }): Promise<JobDefect[]>;
+  getJobDefect(id: number): Promise<JobDefect | undefined>;
+  createJobDefect(data: InsertJobDefect): Promise<JobDefect>;
+  updateJobDefect(id: number, data: Partial<InsertJobDefect>): Promise<JobDefect | undefined>;
+  getEmployeeDefects(employeeId: number): Promise<JobDefect[]>;
+  getEmployeeDefectStats(employeeId: number): Promise<{ count: number; totalCost: number; totalHours: number }>;
+  
+  // Defect Photos
+  getDefectPhotos(defectId: number): Promise<DefectPhoto[]>;
+  createDefectPhoto(data: InsertDefectPhoto): Promise<DefectPhoto>;
+  deleteDefectPhoto(id: number): Promise<void>;
+  
+  // Weekly Payroll Summary
+  getWeeklyPayrollSummary(weekStart: Date, weekEnd: Date): Promise<Array<{ employeeId: number; employeeName: string; hoursWorked: number; travelHours: number; allowances: Record<string, number>; fuelTotal: number; reimbursementsTotal: number }>>;
 }
 
 export class MemStorage implements IStorage {
@@ -4365,6 +4449,364 @@ export class DatabaseStorage implements IStorage {
 
   async deleteScopeOfWorks(id: number): Promise<void> {
     await db.delete(scopeOfWorks).where(eq(scopeOfWorks.id, id));
+  }
+
+  // ============================================
+  // ALLOWANCE TYPES MODULE
+  // ============================================
+
+  async getAllowanceTypes(): Promise<AllowanceType[]> {
+    return db.select().from(allowanceTypes).orderBy(allowanceTypes.name);
+  }
+
+  async getActiveAllowanceTypes(): Promise<AllowanceType[]> {
+    return db.select().from(allowanceTypes)
+      .where(eq(allowanceTypes.isActive, true))
+      .orderBy(allowanceTypes.name);
+  }
+
+  async getAllowanceType(id: number): Promise<AllowanceType | undefined> {
+    const [result] = await db.select().from(allowanceTypes).where(eq(allowanceTypes.id, id)).limit(1);
+    return result;
+  }
+
+  async createAllowanceType(data: InsertAllowanceType): Promise<AllowanceType> {
+    const [result] = await db.insert(allowanceTypes).values(data).returning();
+    return result;
+  }
+
+  async updateAllowanceType(id: number, data: Partial<InsertAllowanceType>): Promise<AllowanceType | undefined> {
+    const [result] = await db.update(allowanceTypes)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(allowanceTypes.id, id))
+      .returning();
+    return result;
+  }
+
+  // ============================================
+  // EMPLOYEE ALLOWANCES MODULE
+  // ============================================
+
+  async getEmployeeAllowances(employeeId: number): Promise<EmployeeAllowance[]> {
+    return db.select().from(employeeAllowances)
+      .where(eq(employeeAllowances.employeeId, employeeId))
+      .orderBy(desc(employeeAllowances.createdAt));
+  }
+
+  async createEmployeeAllowance(data: InsertEmployeeAllowance): Promise<EmployeeAllowance> {
+    const [result] = await db.insert(employeeAllowances).values(data).returning();
+    return result;
+  }
+
+  async updateEmployeeAllowance(id: number, data: Partial<InsertEmployeeAllowance>): Promise<EmployeeAllowance | undefined> {
+    const [result] = await db.update(employeeAllowances)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(employeeAllowances.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteEmployeeAllowance(id: number): Promise<void> {
+    await db.delete(employeeAllowances).where(eq(employeeAllowances.id, id));
+  }
+
+  // ============================================
+  // FUEL CARDS MODULE
+  // ============================================
+
+  async getFuelCards(): Promise<FuelCard[]> {
+    return db.select().from(fuelCards).orderBy(fuelCards.cardNumber);
+  }
+
+  async getFuelCard(id: number): Promise<FuelCard | undefined> {
+    const [result] = await db.select().from(fuelCards).where(eq(fuelCards.id, id)).limit(1);
+    return result;
+  }
+
+  async getEmployeeFuelCards(employeeId: number): Promise<FuelCard[]> {
+    return db.select().from(fuelCards)
+      .where(eq(fuelCards.employeeId, employeeId))
+      .orderBy(fuelCards.cardNumber);
+  }
+
+  async createFuelCard(data: InsertFuelCard): Promise<FuelCard> {
+    const [result] = await db.insert(fuelCards).values(data).returning();
+    return result;
+  }
+
+  async updateFuelCard(id: number, data: Partial<InsertFuelCard>): Promise<FuelCard | undefined> {
+    const [result] = await db.update(fuelCards)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(fuelCards.id, id))
+      .returning();
+    return result;
+  }
+
+  // ============================================
+  // FUEL TRANSACTIONS MODULE
+  // ============================================
+
+  async getFuelTransactions(filters?: { employeeId?: number; fuelCardId?: number; startDate?: Date; endDate?: Date }): Promise<FuelTransaction[]> {
+    let result = await db.select().from(fuelTransactions).orderBy(desc(fuelTransactions.transactionDate));
+    
+    if (filters?.employeeId) {
+      result = result.filter(t => t.employeeId === filters.employeeId);
+    }
+    if (filters?.fuelCardId) {
+      result = result.filter(t => t.fuelCardId === filters.fuelCardId);
+    }
+    if (filters?.startDate) {
+      result = result.filter(t => t.transactionDate >= filters.startDate!);
+    }
+    if (filters?.endDate) {
+      result = result.filter(t => t.transactionDate <= filters.endDate!);
+    }
+    
+    return result;
+  }
+
+  async createFuelTransaction(data: InsertFuelTransaction): Promise<FuelTransaction> {
+    const [result] = await db.insert(fuelTransactions).values(data).returning();
+    return result;
+  }
+
+  // ============================================
+  // REIMBURSEMENTS MODULE
+  // ============================================
+
+  async getReimbursements(filters?: { employeeId?: number; status?: string }): Promise<Reimbursement[]> {
+    let result = await db.select().from(reimbursements).orderBy(desc(reimbursements.submittedAt));
+    
+    if (filters?.employeeId) {
+      result = result.filter(r => r.employeeId === filters.employeeId);
+    }
+    if (filters?.status) {
+      result = result.filter(r => r.status === filters.status);
+    }
+    
+    return result;
+  }
+
+  async getReimbursement(id: number): Promise<Reimbursement | undefined> {
+    const [result] = await db.select().from(reimbursements).where(eq(reimbursements.id, id)).limit(1);
+    return result;
+  }
+
+  async createReimbursement(data: InsertReimbursement): Promise<Reimbursement> {
+    const [result] = await db.insert(reimbursements).values(data).returning();
+    return result;
+  }
+
+  async updateReimbursement(id: number, data: Partial<InsertReimbursement>): Promise<Reimbursement | undefined> {
+    const [result] = await db.update(reimbursements)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(reimbursements.id, id))
+      .returning();
+    return result;
+  }
+
+  // ============================================
+  // STRIKE CATEGORIES MODULE
+  // ============================================
+
+  async getStrikeCategories(): Promise<StrikeCategory[]> {
+    return db.select().from(strikeCategories).orderBy(strikeCategories.name);
+  }
+
+  async createStrikeCategory(data: InsertStrikeCategory): Promise<StrikeCategory> {
+    const [result] = await db.insert(strikeCategories).values(data).returning();
+    return result;
+  }
+
+  // ============================================
+  // EMPLOYEE STRIKES MODULE
+  // ============================================
+
+  async getEmployeeStrikes(employeeId: number): Promise<EmployeeStrike[]> {
+    return db.select().from(employeeStrikes)
+      .where(eq(employeeStrikes.employeeId, employeeId))
+      .orderBy(desc(employeeStrikes.incidentDate));
+  }
+
+  async getEmployeeStrike(id: number): Promise<EmployeeStrike | undefined> {
+    const [result] = await db.select().from(employeeStrikes).where(eq(employeeStrikes.id, id)).limit(1);
+    return result;
+  }
+
+  async createEmployeeStrike(data: InsertEmployeeStrike): Promise<EmployeeStrike> {
+    const [result] = await db.insert(employeeStrikes).values(data).returning();
+    return result;
+  }
+
+  async updateEmployeeStrike(id: number, data: Partial<InsertEmployeeStrike>): Promise<EmployeeStrike | undefined> {
+    const [result] = await db.update(employeeStrikes)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(employeeStrikes.id, id))
+      .returning();
+    return result;
+  }
+
+  async getActiveStrikesCount(employeeId: number): Promise<number> {
+    const now = new Date();
+    const strikes = await db.select().from(employeeStrikes)
+      .where(eq(employeeStrikes.employeeId, employeeId));
+    
+    return strikes.filter(s => !s.expiryDate || s.expiryDate > now).length;
+  }
+
+  // ============================================
+  // JOB DEFECTS MODULE
+  // ============================================
+
+  async getJobDefects(filters?: { jobId?: string; status?: string; responsibleEmployeeId?: number }): Promise<JobDefect[]> {
+    let result = await db.select().from(jobDefects).orderBy(desc(jobDefects.reportedAt));
+    
+    if (filters?.jobId) {
+      result = result.filter(d => d.jobId === filters.jobId);
+    }
+    if (filters?.status) {
+      result = result.filter(d => d.status === filters.status);
+    }
+    if (filters?.responsibleEmployeeId) {
+      result = result.filter(d => d.responsibleEmployeeId === filters.responsibleEmployeeId);
+    }
+    
+    return result;
+  }
+
+  async getJobDefect(id: number): Promise<JobDefect | undefined> {
+    const [result] = await db.select().from(jobDefects).where(eq(jobDefects.id, id)).limit(1);
+    return result;
+  }
+
+  async createJobDefect(data: InsertJobDefect): Promise<JobDefect> {
+    const [result] = await db.insert(jobDefects).values(data).returning();
+    return result;
+  }
+
+  async updateJobDefect(id: number, data: Partial<InsertJobDefect>): Promise<JobDefect | undefined> {
+    const [result] = await db.update(jobDefects)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(jobDefects.id, id))
+      .returning();
+    return result;
+  }
+
+  async getEmployeeDefects(employeeId: number): Promise<JobDefect[]> {
+    return db.select().from(jobDefects)
+      .where(eq(jobDefects.responsibleEmployeeId, employeeId))
+      .orderBy(desc(jobDefects.reportedAt));
+  }
+
+  async getEmployeeDefectStats(employeeId: number): Promise<{ count: number; totalCost: number; totalHours: number }> {
+    const defects = await db.select().from(jobDefects)
+      .where(eq(jobDefects.responsibleEmployeeId, employeeId));
+    
+    return {
+      count: defects.length,
+      totalCost: defects.reduce((sum, d) => sum + (d.totalCost || 0), 0),
+      totalHours: defects.reduce((sum, d) => sum + (d.fixHours || 0), 0),
+    };
+  }
+
+  // ============================================
+  // DEFECT PHOTOS MODULE
+  // ============================================
+
+  async getDefectPhotos(defectId: number): Promise<DefectPhoto[]> {
+    return db.select().from(defectPhotos)
+      .where(eq(defectPhotos.defectId, defectId))
+      .orderBy(defectPhotos.sortOrder);
+  }
+
+  async createDefectPhoto(data: InsertDefectPhoto): Promise<DefectPhoto> {
+    const [result] = await db.insert(defectPhotos).values(data).returning();
+    return result;
+  }
+
+  async deleteDefectPhoto(id: number): Promise<void> {
+    await db.delete(defectPhotos).where(eq(defectPhotos.id, id));
+  }
+
+  // ============================================
+  // WEEKLY PAYROLL SUMMARY
+  // ============================================
+
+  async getWeeklyPayrollSummary(weekStart: Date, weekEnd: Date): Promise<Array<{ employeeId: number; employeeName: string; hoursWorked: number; travelHours: number; allowances: Record<string, number>; fuelTotal: number; reimbursementsTotal: number }>> {
+    const allEmployees = await this.getActiveEmployees();
+    const allTimeEntries = await this.getTimeEntries({ startDate: weekStart, endDate: weekEnd });
+    const allTravelSegments = await this.getTravelSegments({});
+    const allFuelTransactions = await this.getFuelTransactions({ startDate: weekStart, endDate: weekEnd });
+    const allReimbursements = await this.getReimbursements({ status: 'approved' });
+    const allAllowanceTypes = await this.getAllowanceTypes();
+    
+    const results: Array<{ employeeId: number; employeeName: string; hoursWorked: number; travelHours: number; allowances: Record<string, number>; fuelTotal: number; reimbursementsTotal: number }> = [];
+    
+    for (const employee of allEmployees) {
+      const employeeTimeEntries = allTimeEntries.filter(te => te.employeeId === employee.id);
+      const employeeTravelSegments = allTravelSegments.filter(ts => 
+        ts.employeeId === employee.id && 
+        ts.startTime >= weekStart && 
+        ts.startTime <= weekEnd &&
+        ts.status === 'approved'
+      );
+      const employeeFuelTransactions = allFuelTransactions.filter(ft => ft.employeeId === employee.id);
+      const employeeReimbursements = allReimbursements.filter(r => 
+        r.employeeId === employee.id &&
+        r.submittedAt >= weekStart &&
+        r.submittedAt <= weekEnd
+      );
+      
+      let hoursWorked = 0;
+      for (const entry of employeeTimeEntries) {
+        if (entry.startTime && entry.endTime) {
+          const hours = (new Date(entry.endTime).getTime() - new Date(entry.startTime).getTime()) / (1000 * 60 * 60);
+          hoursWorked += hours;
+        }
+      }
+      
+      let travelHours = 0;
+      for (const segment of employeeTravelSegments) {
+        if (segment.startTime && segment.endTime) {
+          const hours = (new Date(segment.endTime).getTime() - new Date(segment.startTime).getTime()) / (1000 * 60 * 60);
+          travelHours += hours;
+        }
+      }
+      
+      const employeeAllowances = await this.getEmployeeAllowances(employee.id);
+      const allowances: Record<string, number> = {};
+      for (const allowance of employeeAllowances) {
+        if (allowance.isActive) {
+          const allowanceType = allAllowanceTypes.find(at => at.id === allowance.allowanceTypeId);
+          if (allowanceType) {
+            let amount = 0;
+            if (allowance.rateType === 'hourly') {
+              amount = allowance.rate * hoursWorked;
+            } else if (allowance.rateType === 'daily') {
+              amount = allowance.rate * Math.ceil(hoursWorked / 8);
+            } else if (allowance.rateType === 'weekly') {
+              amount = allowance.rate;
+            }
+            allowances[allowanceType.name] = amount;
+          }
+        }
+      }
+      
+      const fuelTotal = employeeFuelTransactions.reduce((sum, ft) => sum + (ft.amount || 0), 0);
+      const reimbursementsTotal = employeeReimbursements.reduce((sum, r) => sum + (r.amount || 0), 0);
+      
+      results.push({
+        employeeId: employee.id,
+        employeeName: employee.name,
+        hoursWorked,
+        travelHours,
+        allowances,
+        fuelTotal,
+        reimbursementsTotal,
+      });
+    }
+    
+    return results;
   }
 }
 
