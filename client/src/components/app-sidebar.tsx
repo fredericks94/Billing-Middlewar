@@ -27,7 +27,10 @@ import {
   UserCheck,
   ClipboardList,
   Calculator,
-  Ruler
+  Ruler,
+  ShoppingCart,
+  ClipboardCheck,
+  Variable
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { SiXero } from "react-icons/si";
@@ -90,6 +93,12 @@ const timeTrackingNavItems: NavItem[] = [
 const estimatingNavItems: NavItem[] = [
   { title: "Quotes", url: "/quotes", icon: Calculator },
   { title: "Digital Takeoffs", url: "/takeoffs", icon: Ruler },
+  { title: "Parameters", url: "/parameters", icon: Variable },
+];
+
+const operationsNavItems: NavItem[] = [
+  { title: "Purchase Orders", url: "/purchase-orders", icon: ShoppingCart },
+  { title: "Work Orders", url: "/work-orders", icon: ClipboardCheck },
 ];
 
 const adminNavItems: NavItem[] = [
@@ -227,6 +236,19 @@ export function AppSidebar() {
           <SidebarGroupContent>
             <SidebarMenu className="gap-0">
               {estimatingNavItems.map(renderNavItem)}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        <div className="mx-4 my-3 border-t border-sidebar-border/50" />
+        
+        <SidebarGroup className="py-0">
+          <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest">
+            Operations
+          </div>
+          <SidebarGroupContent>
+            <SidebarMenu className="gap-0">
+              {operationsNavItems.map(renderNavItem)}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

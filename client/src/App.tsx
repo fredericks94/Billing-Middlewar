@@ -45,6 +45,9 @@ import QuotesPage from "@/pages/quotes";
 import QuoteDetailsPage from "@/pages/quote-details";
 import TakeoffsPage from "@/pages/takeoffs";
 import TakeoffDetailsPage from "@/pages/takeoff-details";
+import ParametersPage from "@/pages/parameters";
+import PurchaseOrdersPage from "@/pages/purchase-orders";
+import WorkOrdersPage from "@/pages/work-orders";
 import NotFound from "@/pages/not-found";
 import { InstallAppButton } from "@/components/install-app-button";
 
@@ -79,6 +82,9 @@ const routeTitles: Record<string, string> = {
   "/timesheets": "Timesheets",
   "/quotes": "Quotes",
   "/takeoffs": "Takeoffs",
+  "/parameters": "Parameters",
+  "/purchase-orders": "Purchase Orders",
+  "/work-orders": "Work Orders",
 };
 
 function Breadcrumb() {
@@ -134,6 +140,9 @@ function Router() {
       <Route path="/quotes/:id" component={QuoteDetailsPage} />
       <Route path="/takeoffs" component={TakeoffsPage} />
       <Route path="/takeoffs/:id" component={TakeoffDetailsPage} />
+      <Route path="/parameters" component={ParametersPage} />
+      <Route path="/purchase-orders" component={PurchaseOrdersPage} />
+      <Route path="/work-orders" component={WorkOrdersPage} />
       <Route path="/jobs/:jobtreadId" component={JobDetailsPage} />
       <Route component={NotFound} />
     </Switch>

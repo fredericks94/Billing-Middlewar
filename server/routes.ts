@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask } from "@shared/schema";
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
@@ -6696,6 +6696,593 @@ Keep the tone professional but clear.`;
     } catch (error) {
       console.error("Error deleting takeoff page:", error);
       res.status(500).json({ error: "Failed to delete page" });
+    }
+  });
+
+  // ============================================
+  // JOB BUDGETS API ROUTES
+  // ============================================
+
+  app.get("/api/job-budgets", async (req, res) => {
+    try {
+      const budgets = await storage.getAllJobBudgets();
+      res.json(budgets);
+    } catch (error) {
+      console.error("Error fetching job budgets:", error);
+      res.status(500).json({ error: "Failed to fetch job budgets" });
+    }
+  });
+
+  app.post("/api/job-budgets", async (req, res) => {
+    try {
+      const data = insertJobBudgetSchema.parse(req.body);
+      const budget = await storage.createJobBudget(data);
+      res.status(201).json(budget);
+    } catch (error) {
+      console.error("Error creating job budget:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid job budget data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create job budget" });
+    }
+  });
+
+  app.get("/api/job-budgets/job/:jobId", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const budget = await storage.getJobBudgetByJobId(jobId);
+      if (!budget) {
+        return res.status(404).json({ error: "Job budget not found" });
+      }
+      res.json(budget);
+    } catch (error) {
+      console.error("Error fetching job budget:", error);
+      res.status(500).json({ error: "Failed to fetch job budget" });
+    }
+  });
+
+  app.get("/api/job-budgets/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid budget ID" });
+      }
+      const budget = await storage.getJobBudget(id);
+      if (!budget) {
+        return res.status(404).json({ error: "Job budget not found" });
+      }
+      res.json(budget);
+    } catch (error) {
+      console.error("Error fetching job budget:", error);
+      res.status(500).json({ error: "Failed to fetch job budget" });
+    }
+  });
+
+  app.patch("/api/job-budgets/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid budget ID" });
+      }
+      const data = insertJobBudgetSchema.partial().parse(req.body);
+      const budget = await storage.updateJobBudget(id, data);
+      if (!budget) {
+        return res.status(404).json({ error: "Job budget not found" });
+      }
+      res.json(budget);
+    } catch (error) {
+      console.error("Error updating job budget:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid job budget data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update job budget" });
+    }
+  });
+
+  app.delete("/api/job-budgets/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid budget ID" });
+      }
+      const existing = await storage.getJobBudget(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Job budget not found" });
+      }
+      await storage.deleteJobBudget(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting job budget:", error);
+      res.status(500).json({ error: "Failed to delete job budget" });
+    }
+  });
+
+  // ============================================
+  // PARAMETER DEFINITIONS API ROUTES
+  // ============================================
+
+  app.get("/api/parameters", async (req, res) => {
+    try {
+      const parameters = await storage.getAllParameterDefinitions();
+      res.json(parameters);
+    } catch (error) {
+      console.error("Error fetching parameters:", error);
+      res.status(500).json({ error: "Failed to fetch parameters" });
+    }
+  });
+
+  app.post("/api/parameters", async (req, res) => {
+    try {
+      const data = insertParameterDefinitionSchema.parse(req.body);
+      const parameter = await storage.createParameterDefinition(data);
+      res.status(201).json(parameter);
+    } catch (error) {
+      console.error("Error creating parameter:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid parameter data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create parameter" });
+    }
+  });
+
+  app.get("/api/parameters/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid parameter ID" });
+      }
+      const parameter = await storage.getParameterDefinition(id);
+      if (!parameter) {
+        return res.status(404).json({ error: "Parameter not found" });
+      }
+      res.json(parameter);
+    } catch (error) {
+      console.error("Error fetching parameter:", error);
+      res.status(500).json({ error: "Failed to fetch parameter" });
+    }
+  });
+
+  app.patch("/api/parameters/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid parameter ID" });
+      }
+      const data = insertParameterDefinitionSchema.partial().parse(req.body);
+      const parameter = await storage.updateParameterDefinition(id, data);
+      if (!parameter) {
+        return res.status(404).json({ error: "Parameter not found" });
+      }
+      res.json(parameter);
+    } catch (error) {
+      console.error("Error updating parameter:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid parameter data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update parameter" });
+    }
+  });
+
+  app.delete("/api/parameters/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid parameter ID" });
+      }
+      const existing = await storage.getParameterDefinition(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Parameter not found" });
+      }
+      await storage.deleteParameterDefinition(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting parameter:", error);
+      res.status(500).json({ error: "Failed to delete parameter" });
+    }
+  });
+
+  app.get("/api/parameters/:id/variables", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid parameter ID" });
+      }
+      const parameter = await storage.getParameterDefinition(id);
+      if (!parameter) {
+        return res.status(404).json({ error: "Parameter not found" });
+      }
+      const variables = await storage.getParameterVariablesByParameterId(id);
+      res.json(variables);
+    } catch (error) {
+      console.error("Error fetching parameter variables:", error);
+      res.status(500).json({ error: "Failed to fetch parameter variables" });
+    }
+  });
+
+  app.post("/api/parameters/:id/variables", async (req, res) => {
+    try {
+      const parameterId = parseInt(req.params.id);
+      if (isNaN(parameterId)) {
+        return res.status(400).json({ error: "Invalid parameter ID" });
+      }
+      const parameter = await storage.getParameterDefinition(parameterId);
+      if (!parameter) {
+        return res.status(404).json({ error: "Parameter not found" });
+      }
+      const data = insertParameterVariableSchema.parse({ ...req.body, parameterId });
+      const variable = await storage.createParameterVariable(data);
+      res.status(201).json(variable);
+    } catch (error) {
+      console.error("Error creating parameter variable:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid variable data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create parameter variable" });
+    }
+  });
+
+  app.delete("/api/parameters/:id/variables/:variableId", async (req, res) => {
+    try {
+      const parameterId = parseInt(req.params.id);
+      const variableId = parseInt(req.params.variableId);
+      if (isNaN(parameterId) || isNaN(variableId)) {
+        return res.status(400).json({ error: "Invalid ID" });
+      }
+      const variable = await storage.getParameterVariable(variableId);
+      if (!variable || variable.parameterId !== parameterId) {
+        return res.status(404).json({ error: "Variable not found" });
+      }
+      await storage.deleteParameterVariable(variableId);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting parameter variable:", error);
+      res.status(500).json({ error: "Failed to delete parameter variable" });
+    }
+  });
+
+  // ============================================
+  // PURCHASE ORDERS API ROUTES
+  // ============================================
+
+  app.get("/api/purchase-orders", async (req, res) => {
+    try {
+      const { jobId } = req.query;
+      let orders;
+      if (jobId && typeof jobId === 'string') {
+        orders = await storage.getPurchaseOrdersByJob(jobId);
+      } else {
+        orders = await storage.getAllPurchaseOrders();
+      }
+      res.json(orders);
+    } catch (error) {
+      console.error("Error fetching purchase orders:", error);
+      res.status(500).json({ error: "Failed to fetch purchase orders" });
+    }
+  });
+
+  app.post("/api/purchase-orders", async (req, res) => {
+    try {
+      const data = insertPurchaseOrderSchema.parse(req.body);
+      const order = await storage.createPurchaseOrder(data);
+      res.status(201).json(order);
+    } catch (error) {
+      console.error("Error creating purchase order:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid purchase order data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create purchase order" });
+    }
+  });
+
+  app.get("/api/purchase-orders/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid purchase order ID" });
+      }
+      const order = await storage.getPurchaseOrder(id);
+      if (!order) {
+        return res.status(404).json({ error: "Purchase order not found" });
+      }
+      res.json(order);
+    } catch (error) {
+      console.error("Error fetching purchase order:", error);
+      res.status(500).json({ error: "Failed to fetch purchase order" });
+    }
+  });
+
+  app.patch("/api/purchase-orders/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid purchase order ID" });
+      }
+      const data = insertPurchaseOrderSchema.partial().parse(req.body);
+      const order = await storage.updatePurchaseOrder(id, data);
+      if (!order) {
+        return res.status(404).json({ error: "Purchase order not found" });
+      }
+      res.json(order);
+    } catch (error) {
+      console.error("Error updating purchase order:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid purchase order data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update purchase order" });
+    }
+  });
+
+  app.delete("/api/purchase-orders/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid purchase order ID" });
+      }
+      const existing = await storage.getPurchaseOrder(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Purchase order not found" });
+      }
+      await storage.deletePurchaseOrder(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting purchase order:", error);
+      res.status(500).json({ error: "Failed to delete purchase order" });
+    }
+  });
+
+  app.get("/api/purchase-orders/:id/items", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid purchase order ID" });
+      }
+      const order = await storage.getPurchaseOrder(id);
+      if (!order) {
+        return res.status(404).json({ error: "Purchase order not found" });
+      }
+      const items = await storage.getItemsByPurchaseOrder(id);
+      res.json(items);
+    } catch (error) {
+      console.error("Error fetching purchase order items:", error);
+      res.status(500).json({ error: "Failed to fetch purchase order items" });
+    }
+  });
+
+  app.post("/api/purchase-orders/:id/items", async (req, res) => {
+    try {
+      const purchaseOrderId = parseInt(req.params.id);
+      if (isNaN(purchaseOrderId)) {
+        return res.status(400).json({ error: "Invalid purchase order ID" });
+      }
+      const order = await storage.getPurchaseOrder(purchaseOrderId);
+      if (!order) {
+        return res.status(404).json({ error: "Purchase order not found" });
+      }
+      const data = insertPurchaseOrderItemSchema.parse({ ...req.body, purchaseOrderId });
+      const item = await storage.createPurchaseOrderItem(data);
+      res.status(201).json(item);
+    } catch (error) {
+      console.error("Error creating purchase order item:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid item data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create purchase order item" });
+    }
+  });
+
+  app.patch("/api/purchase-orders/:id/items/:itemId", async (req, res) => {
+    try {
+      const purchaseOrderId = parseInt(req.params.id);
+      const itemId = parseInt(req.params.itemId);
+      if (isNaN(purchaseOrderId) || isNaN(itemId)) {
+        return res.status(400).json({ error: "Invalid ID" });
+      }
+      const item = await storage.getPurchaseOrderItem(itemId);
+      if (!item || item.purchaseOrderId !== purchaseOrderId) {
+        return res.status(404).json({ error: "Item not found" });
+      }
+      const data = insertPurchaseOrderItemSchema.partial().parse(req.body);
+      const updated = await storage.updatePurchaseOrderItem(itemId, data);
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating purchase order item:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid item data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update purchase order item" });
+    }
+  });
+
+  app.delete("/api/purchase-orders/:id/items/:itemId", async (req, res) => {
+    try {
+      const purchaseOrderId = parseInt(req.params.id);
+      const itemId = parseInt(req.params.itemId);
+      if (isNaN(purchaseOrderId) || isNaN(itemId)) {
+        return res.status(400).json({ error: "Invalid ID" });
+      }
+      const item = await storage.getPurchaseOrderItem(itemId);
+      if (!item || item.purchaseOrderId !== purchaseOrderId) {
+        return res.status(404).json({ error: "Item not found" });
+      }
+      await storage.deletePurchaseOrderItem(itemId);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting purchase order item:", error);
+      res.status(500).json({ error: "Failed to delete purchase order item" });
+    }
+  });
+
+  // ============================================
+  // JOB ORDERS API ROUTES
+  // ============================================
+
+  app.get("/api/job-orders", async (req, res) => {
+    try {
+      const { jobId, employeeId } = req.query;
+      let orders;
+      if (jobId && typeof jobId === 'string') {
+        orders = await storage.getJobOrdersByJob(jobId);
+      } else if (employeeId && typeof employeeId === 'string') {
+        orders = await storage.getJobOrdersByEmployee(parseInt(employeeId));
+      } else {
+        orders = await storage.getAllJobOrders();
+      }
+      res.json(orders);
+    } catch (error) {
+      console.error("Error fetching job orders:", error);
+      res.status(500).json({ error: "Failed to fetch job orders" });
+    }
+  });
+
+  app.post("/api/job-orders", async (req, res) => {
+    try {
+      const data = insertJobOrderSchema.parse(req.body);
+      const order = await storage.createJobOrder(data);
+      res.status(201).json(order);
+    } catch (error) {
+      console.error("Error creating job order:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid job order data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create job order" });
+    }
+  });
+
+  app.get("/api/job-orders/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid job order ID" });
+      }
+      const order = await storage.getJobOrder(id);
+      if (!order) {
+        return res.status(404).json({ error: "Job order not found" });
+      }
+      res.json(order);
+    } catch (error) {
+      console.error("Error fetching job order:", error);
+      res.status(500).json({ error: "Failed to fetch job order" });
+    }
+  });
+
+  app.patch("/api/job-orders/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid job order ID" });
+      }
+      const data = insertJobOrderSchema.partial().parse(req.body);
+      const order = await storage.updateJobOrder(id, data);
+      if (!order) {
+        return res.status(404).json({ error: "Job order not found" });
+      }
+      res.json(order);
+    } catch (error) {
+      console.error("Error updating job order:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid job order data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update job order" });
+    }
+  });
+
+  app.delete("/api/job-orders/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid job order ID" });
+      }
+      const existing = await storage.getJobOrder(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Job order not found" });
+      }
+      await storage.deleteJobOrder(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting job order:", error);
+      res.status(500).json({ error: "Failed to delete job order" });
+    }
+  });
+
+  app.get("/api/job-orders/:id/tasks", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid job order ID" });
+      }
+      const order = await storage.getJobOrder(id);
+      if (!order) {
+        return res.status(404).json({ error: "Job order not found" });
+      }
+      const tasks = await storage.getTasksByJobOrder(id);
+      res.json(tasks);
+    } catch (error) {
+      console.error("Error fetching job order tasks:", error);
+      res.status(500).json({ error: "Failed to fetch job order tasks" });
+    }
+  });
+
+  app.post("/api/job-orders/:id/tasks", async (req, res) => {
+    try {
+      const jobOrderId = parseInt(req.params.id);
+      if (isNaN(jobOrderId)) {
+        return res.status(400).json({ error: "Invalid job order ID" });
+      }
+      const order = await storage.getJobOrder(jobOrderId);
+      if (!order) {
+        return res.status(404).json({ error: "Job order not found" });
+      }
+      const data = insertJobOrderTaskSchema.parse({ ...req.body, jobOrderId });
+      const task = await storage.createJobOrderTask(data);
+      res.status(201).json(task);
+    } catch (error) {
+      console.error("Error creating job order task:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid task data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create job order task" });
+    }
+  });
+
+  app.patch("/api/job-orders/:id/tasks/:taskId", async (req, res) => {
+    try {
+      const jobOrderId = parseInt(req.params.id);
+      const taskId = parseInt(req.params.taskId);
+      if (isNaN(jobOrderId) || isNaN(taskId)) {
+        return res.status(400).json({ error: "Invalid ID" });
+      }
+      const task = await storage.getJobOrderTask(taskId);
+      if (!task || task.jobOrderId !== jobOrderId) {
+        return res.status(404).json({ error: "Task not found" });
+      }
+      const data = insertJobOrderTaskSchema.partial().parse(req.body);
+      const updated = await storage.updateJobOrderTask(taskId, data);
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating job order task:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid task data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update job order task" });
+    }
+  });
+
+  app.delete("/api/job-orders/:id/tasks/:taskId", async (req, res) => {
+    try {
+      const jobOrderId = parseInt(req.params.id);
+      const taskId = parseInt(req.params.taskId);
+      if (isNaN(jobOrderId) || isNaN(taskId)) {
+        return res.status(400).json({ error: "Invalid ID" });
+      }
+      const task = await storage.getJobOrderTask(taskId);
+      if (!task || task.jobOrderId !== jobOrderId) {
+        return res.status(404).json({ error: "Task not found" });
+      }
+      await storage.deleteJobOrderTask(taskId);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting job order task:", error);
+      res.status(500).json({ error: "Failed to delete job order task" });
     }
   });
 

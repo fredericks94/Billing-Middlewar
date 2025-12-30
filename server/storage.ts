@@ -67,6 +67,20 @@ import {
   type InsertTravelSegment,
   type TakeoffPage,
   type InsertTakeoffPage,
+  type JobBudget,
+  type InsertJobBudget,
+  type ParameterDefinition,
+  type InsertParameterDefinition,
+  type ParameterVariable,
+  type InsertParameterVariable,
+  type PurchaseOrder,
+  type InsertPurchaseOrder,
+  type PurchaseOrderItem,
+  type InsertPurchaseOrderItem,
+  type JobOrder,
+  type InsertJobOrder,
+  type JobOrderTask,
+  type InsertJobOrderTask,
   auditLogs,
   processedEmails,
   expenseCategories,
@@ -101,7 +115,14 @@ import {
   takeoffs,
   takeoffMeasurements,
   takeoffPages,
-  travelSegments
+  travelSegments,
+  jobBudgets,
+  parameterDefinitions,
+  parameterVariables,
+  purchaseOrders,
+  purchaseOrderItems,
+  jobOrders,
+  jobOrderTasks
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -425,6 +446,61 @@ export interface IStorage {
   createTakeoffPage(data: InsertTakeoffPage): Promise<TakeoffPage>;
   updateTakeoffPage(id: number, data: Partial<InsertTakeoffPage>): Promise<TakeoffPage | undefined>;
   deleteTakeoffPage(id: number): Promise<void>;
+  
+  // Job Budgets
+  getJobBudget(id: number): Promise<JobBudget | undefined>;
+  getJobBudgetByJobId(jobId: string): Promise<JobBudget | undefined>;
+  getAllJobBudgets(): Promise<JobBudget[]>;
+  createJobBudget(data: InsertJobBudget): Promise<JobBudget>;
+  updateJobBudget(id: number, data: Partial<InsertJobBudget>): Promise<JobBudget | undefined>;
+  deleteJobBudget(id: number): Promise<void>;
+  
+  // Parameter Definitions
+  getParameterDefinition(id: number): Promise<ParameterDefinition | undefined>;
+  getParameterDefinitionByCode(code: string): Promise<ParameterDefinition | undefined>;
+  getAllParameterDefinitions(): Promise<ParameterDefinition[]>;
+  createParameterDefinition(data: InsertParameterDefinition): Promise<ParameterDefinition>;
+  updateParameterDefinition(id: number, data: Partial<InsertParameterDefinition>): Promise<ParameterDefinition | undefined>;
+  deleteParameterDefinition(id: number): Promise<void>;
+  
+  // Parameter Variables
+  getParameterVariable(id: number): Promise<ParameterVariable | undefined>;
+  getParameterVariablesByParameterId(parameterId: number): Promise<ParameterVariable[]>;
+  createParameterVariable(data: InsertParameterVariable): Promise<ParameterVariable>;
+  deleteParameterVariable(id: number): Promise<void>;
+  
+  // Purchase Orders
+  getPurchaseOrder(id: number): Promise<PurchaseOrder | undefined>;
+  getAllPurchaseOrders(): Promise<PurchaseOrder[]>;
+  getPurchaseOrdersByJob(jobId: string): Promise<PurchaseOrder[]>;
+  createPurchaseOrder(data: InsertPurchaseOrder): Promise<PurchaseOrder>;
+  updatePurchaseOrder(id: number, data: Partial<InsertPurchaseOrder>): Promise<PurchaseOrder | undefined>;
+  deletePurchaseOrder(id: number): Promise<void>;
+  generateNextPONumber(): Promise<string>;
+  
+  // Purchase Order Items
+  getPurchaseOrderItem(id: number): Promise<PurchaseOrderItem | undefined>;
+  getItemsByPurchaseOrder(purchaseOrderId: number): Promise<PurchaseOrderItem[]>;
+  createPurchaseOrderItem(data: InsertPurchaseOrderItem): Promise<PurchaseOrderItem>;
+  updatePurchaseOrderItem(id: number, data: Partial<InsertPurchaseOrderItem>): Promise<PurchaseOrderItem | undefined>;
+  deletePurchaseOrderItem(id: number): Promise<void>;
+  
+  // Job Orders
+  getJobOrder(id: number): Promise<JobOrder | undefined>;
+  getAllJobOrders(): Promise<JobOrder[]>;
+  getJobOrdersByJob(jobId: string): Promise<JobOrder[]>;
+  getJobOrdersByEmployee(employeeId: number): Promise<JobOrder[]>;
+  createJobOrder(data: InsertJobOrder): Promise<JobOrder>;
+  updateJobOrder(id: number, data: Partial<InsertJobOrder>): Promise<JobOrder | undefined>;
+  deleteJobOrder(id: number): Promise<void>;
+  generateNextJobOrderNumber(): Promise<string>;
+  
+  // Job Order Tasks
+  getJobOrderTask(id: number): Promise<JobOrderTask | undefined>;
+  getTasksByJobOrder(jobOrderId: number): Promise<JobOrderTask[]>;
+  createJobOrderTask(data: InsertJobOrderTask): Promise<JobOrderTask>;
+  updateJobOrderTask(id: number, data: Partial<InsertJobOrderTask>): Promise<JobOrderTask | undefined>;
+  deleteJobOrderTask(id: number): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
@@ -3799,6 +3875,259 @@ export class DatabaseStorage implements IStorage {
 
   async deleteTakeoffPage(id: number): Promise<void> {
     await db.delete(takeoffPages).where(eq(takeoffPages.id, id));
+  }
+
+  // ============================================
+  // JOB BUDGETS MODULE
+  // ============================================
+
+  async getJobBudget(id: number): Promise<JobBudget | undefined> {
+    const [result] = await db.select().from(jobBudgets).where(eq(jobBudgets.id, id)).limit(1);
+    return result;
+  }
+
+  async getJobBudgetByJobId(jobId: string): Promise<JobBudget | undefined> {
+    const [result] = await db.select().from(jobBudgets).where(eq(jobBudgets.jobId, jobId)).limit(1);
+    return result;
+  }
+
+  async getAllJobBudgets(): Promise<JobBudget[]> {
+    return db.select().from(jobBudgets).orderBy(desc(jobBudgets.createdAt));
+  }
+
+  async createJobBudget(data: InsertJobBudget): Promise<JobBudget> {
+    const [result] = await db.insert(jobBudgets).values(data).returning();
+    return result;
+  }
+
+  async updateJobBudget(id: number, data: Partial<InsertJobBudget>): Promise<JobBudget | undefined> {
+    const [result] = await db.update(jobBudgets)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(jobBudgets.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteJobBudget(id: number): Promise<void> {
+    await db.delete(jobBudgets).where(eq(jobBudgets.id, id));
+  }
+
+  // ============================================
+  // PARAMETER DEFINITIONS MODULE
+  // ============================================
+
+  async getParameterDefinition(id: number): Promise<ParameterDefinition | undefined> {
+    const [result] = await db.select().from(parameterDefinitions).where(eq(parameterDefinitions.id, id)).limit(1);
+    return result;
+  }
+
+  async getParameterDefinitionByCode(code: string): Promise<ParameterDefinition | undefined> {
+    const [result] = await db.select().from(parameterDefinitions).where(eq(parameterDefinitions.code, code)).limit(1);
+    return result;
+  }
+
+  async getAllParameterDefinitions(): Promise<ParameterDefinition[]> {
+    return db.select().from(parameterDefinitions).orderBy(parameterDefinitions.name);
+  }
+
+  async createParameterDefinition(data: InsertParameterDefinition): Promise<ParameterDefinition> {
+    const [result] = await db.insert(parameterDefinitions).values(data).returning();
+    return result;
+  }
+
+  async updateParameterDefinition(id: number, data: Partial<InsertParameterDefinition>): Promise<ParameterDefinition | undefined> {
+    const [result] = await db.update(parameterDefinitions)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(parameterDefinitions.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteParameterDefinition(id: number): Promise<void> {
+    await db.delete(parameterVariables).where(eq(parameterVariables.parameterId, id));
+    await db.delete(parameterDefinitions).where(eq(parameterDefinitions.id, id));
+  }
+
+  // ============================================
+  // PARAMETER VARIABLES MODULE
+  // ============================================
+
+  async getParameterVariable(id: number): Promise<ParameterVariable | undefined> {
+    const [result] = await db.select().from(parameterVariables).where(eq(parameterVariables.id, id)).limit(1);
+    return result;
+  }
+
+  async getParameterVariablesByParameterId(parameterId: number): Promise<ParameterVariable[]> {
+    return db.select().from(parameterVariables)
+      .where(eq(parameterVariables.parameterId, parameterId))
+      .orderBy(parameterVariables.name);
+  }
+
+  async createParameterVariable(data: InsertParameterVariable): Promise<ParameterVariable> {
+    const [result] = await db.insert(parameterVariables).values(data).returning();
+    return result;
+  }
+
+  async deleteParameterVariable(id: number): Promise<void> {
+    await db.delete(parameterVariables).where(eq(parameterVariables.id, id));
+  }
+
+  // ============================================
+  // PURCHASE ORDERS MODULE
+  // ============================================
+
+  async getPurchaseOrder(id: number): Promise<PurchaseOrder | undefined> {
+    const [result] = await db.select().from(purchaseOrders).where(eq(purchaseOrders.id, id)).limit(1);
+    return result;
+  }
+
+  async getAllPurchaseOrders(): Promise<PurchaseOrder[]> {
+    return db.select().from(purchaseOrders).orderBy(desc(purchaseOrders.createdAt));
+  }
+
+  async getPurchaseOrdersByJob(jobId: string): Promise<PurchaseOrder[]> {
+    return db.select().from(purchaseOrders)
+      .where(eq(purchaseOrders.jobId, jobId))
+      .orderBy(desc(purchaseOrders.createdAt));
+  }
+
+  async createPurchaseOrder(data: InsertPurchaseOrder): Promise<PurchaseOrder> {
+    const poNumber = data.poNumber || await this.generateNextPONumber();
+    const [result] = await db.insert(purchaseOrders).values({ ...data, poNumber }).returning();
+    return result;
+  }
+
+  async updatePurchaseOrder(id: number, data: Partial<InsertPurchaseOrder>): Promise<PurchaseOrder | undefined> {
+    const [result] = await db.update(purchaseOrders)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(purchaseOrders.id, id))
+      .returning();
+    return result;
+  }
+
+  async deletePurchaseOrder(id: number): Promise<void> {
+    await db.delete(purchaseOrderItems).where(eq(purchaseOrderItems.purchaseOrderId, id));
+    await db.delete(purchaseOrders).where(eq(purchaseOrders.id, id));
+  }
+
+  async generateNextPONumber(): Promise<string> {
+    const [result] = await db.select({ count: count() }).from(purchaseOrders);
+    const nextNumber = (result?.count || 0) + 1;
+    return `PO-${String(nextNumber).padStart(4, '0')}`;
+  }
+
+  // ============================================
+  // PURCHASE ORDER ITEMS MODULE
+  // ============================================
+
+  async getPurchaseOrderItem(id: number): Promise<PurchaseOrderItem | undefined> {
+    const [result] = await db.select().from(purchaseOrderItems).where(eq(purchaseOrderItems.id, id)).limit(1);
+    return result;
+  }
+
+  async getItemsByPurchaseOrder(purchaseOrderId: number): Promise<PurchaseOrderItem[]> {
+    return db.select().from(purchaseOrderItems)
+      .where(eq(purchaseOrderItems.purchaseOrderId, purchaseOrderId))
+      .orderBy(purchaseOrderItems.id);
+  }
+
+  async createPurchaseOrderItem(data: InsertPurchaseOrderItem): Promise<PurchaseOrderItem> {
+    const [result] = await db.insert(purchaseOrderItems).values(data).returning();
+    return result;
+  }
+
+  async updatePurchaseOrderItem(id: number, data: Partial<InsertPurchaseOrderItem>): Promise<PurchaseOrderItem | undefined> {
+    const [result] = await db.update(purchaseOrderItems)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(purchaseOrderItems.id, id))
+      .returning();
+    return result;
+  }
+
+  async deletePurchaseOrderItem(id: number): Promise<void> {
+    await db.delete(purchaseOrderItems).where(eq(purchaseOrderItems.id, id));
+  }
+
+  // ============================================
+  // JOB ORDERS MODULE
+  // ============================================
+
+  async getJobOrder(id: number): Promise<JobOrder | undefined> {
+    const [result] = await db.select().from(jobOrders).where(eq(jobOrders.id, id)).limit(1);
+    return result;
+  }
+
+  async getAllJobOrders(): Promise<JobOrder[]> {
+    return db.select().from(jobOrders).orderBy(desc(jobOrders.createdAt));
+  }
+
+  async getJobOrdersByJob(jobId: string): Promise<JobOrder[]> {
+    return db.select().from(jobOrders)
+      .where(eq(jobOrders.jobId, jobId))
+      .orderBy(desc(jobOrders.createdAt));
+  }
+
+  async getJobOrdersByEmployee(employeeId: number): Promise<JobOrder[]> {
+    return db.select().from(jobOrders)
+      .where(eq(jobOrders.assignedEmployeeId, employeeId))
+      .orderBy(desc(jobOrders.createdAt));
+  }
+
+  async createJobOrder(data: InsertJobOrder): Promise<JobOrder> {
+    const orderNumber = data.orderNumber || await this.generateNextJobOrderNumber();
+    const [result] = await db.insert(jobOrders).values({ ...data, orderNumber }).returning();
+    return result;
+  }
+
+  async updateJobOrder(id: number, data: Partial<InsertJobOrder>): Promise<JobOrder | undefined> {
+    const [result] = await db.update(jobOrders)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(jobOrders.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteJobOrder(id: number): Promise<void> {
+    await db.delete(jobOrderTasks).where(eq(jobOrderTasks.jobOrderId, id));
+    await db.delete(jobOrders).where(eq(jobOrders.id, id));
+  }
+
+  async generateNextJobOrderNumber(): Promise<string> {
+    const [result] = await db.select({ count: count() }).from(jobOrders);
+    const nextNumber = (result?.count || 0) + 1;
+    return `WO-${String(nextNumber).padStart(4, '0')}`;
+  }
+
+  // ============================================
+  // JOB ORDER TASKS MODULE
+  // ============================================
+
+  async getJobOrderTask(id: number): Promise<JobOrderTask | undefined> {
+    const [result] = await db.select().from(jobOrderTasks).where(eq(jobOrderTasks.id, id)).limit(1);
+    return result;
+  }
+
+  async getTasksByJobOrder(jobOrderId: number): Promise<JobOrderTask[]> {
+    return db.select().from(jobOrderTasks)
+      .where(eq(jobOrderTasks.jobOrderId, jobOrderId))
+      .orderBy(jobOrderTasks.sortOrder, jobOrderTasks.id);
+  }
+
+  async createJobOrderTask(data: InsertJobOrderTask): Promise<JobOrderTask> {
+    const [result] = await db.insert(jobOrderTasks).values(data).returning();
+    return result;
+  }
+
+  async updateJobOrderTask(id: number, data: Partial<InsertJobOrderTask>): Promise<JobOrderTask | undefined> {
+    const [result] = await db.update(jobOrderTasks)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(jobOrderTasks.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteJobOrderTask(id: number): Promise<void> {
+    await db.delete(jobOrderTasks).where(eq(jobOrderTasks.id, id));
   }
 }
 
