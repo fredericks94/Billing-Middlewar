@@ -16,7 +16,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Clock, CalendarIcon, CheckCircle, XCircle, Filter, Users, Briefcase, Timer, Download, Car, MapPin } from "lucide-react";
+import { Clock, CalendarIcon, CheckCircle, XCircle, Filter, Users, Briefcase, Timer, Download, Car, MapPin, Edit, Coffee, Plus, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { TimeEntry, Employee, JobtreadJob, TravelSegment } from "@shared/schema";
 
@@ -107,6 +107,8 @@ export default function TimesheetsPage() {
   const [rejectingEntry, setRejectingEntry] = useState<TimeEntry | null>(null);
   const [rejectingTravel, setRejectingTravel] = useState<TravelSegment | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
+  const [editingEntry, setEditingEntry] = useState<TimeEntry | null>(null);
+  const [breakDuration, setBreakDuration] = useState(30);
 
   const { data: employees, isLoading: isLoadingEmployees } = useQuery<Employee[]>({
     queryKey: ["/api/employees"],
@@ -224,6 +226,28 @@ export default function TimesheetsPage() {
     },
   });
 
+  const updateBreakMutation = useMutation({
+    mutationFn: async ({ id, breakMinutes }: { id: number; breakMinutes: number }) => {
+      const response = await apiRequest("PATCH", `/api/time-entries/${id}`, { breakMinutes });
+      return response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/time-entries"] });
+      setEditingEntry(data);
+      toast({
+        title: "Break Updated",
+        description: "Lunch break has been added to the time entry.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update break time.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const employeeMap = useMemo(() => {
     if (!employees) return new Map<number, Employee>();
     return new Map(employees.map((e) => [e.id, e]));
@@ -272,6 +296,26 @@ export default function TimesheetsPage() {
     if (rejectingTravel && rejectionReason.trim()) {
       rejectTravelMutation.mutate({ id: rejectingTravel.id, reason: rejectionReason.trim() });
     }
+  };
+
+  const handleApplyBreak = () => {
+    if (editingEntry && breakDuration > 0) {
+      const currentBreak = editingEntry.breakMinutes || 0;
+      const newBreakMinutes = currentBreak + breakDuration;
+      updateBreakMutation.mutate({ id: editingEntry.id, breakMinutes: newBreakMinutes });
+      setBreakDuration(30);
+    }
+  };
+
+  const handleRemoveBreak = () => {
+    if (editingEntry) {
+      updateBreakMutation.mutate({ id: editingEntry.id, breakMinutes: 0 });
+    }
+  };
+
+  const handleOpenEditDialog = (entry: TimeEntry) => {
+    setEditingEntry(entry);
+    setBreakDuration(30);
   };
 
   const clearFilters = () => {
@@ -771,16 +815,26 @@ export default function TimesheetsPage() {
                             </Badge>
                           </TableCell>
                           <TableCell>
-                            {workEntry.status === "pending" && (
+                            <div className="flex gap-1">
                               <Button
                                 size="sm"
                                 variant="ghost"
-                                onClick={() => setRejectingEntry(workEntry)}
-                                data-testid={`button-reject-${workEntry.id}`}
+                                onClick={() => handleOpenEditDialog(workEntry)}
+                                data-testid={`button-edit-${workEntry.id}`}
                               >
-                                <XCircle className="h-4 w-4 text-destructive" />
+                                <Edit className="h-4 w-4" />
                               </Button>
-                            )}
+                              {workEntry.status === "pending" && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => setRejectingEntry(workEntry)}
+                                  data-testid={`button-reject-${workEntry.id}`}
+                                >
+                                  <XCircle className="h-4 w-4 text-destructive" />
+                                </Button>
+                              )}
+                            </div>
                           </TableCell>
                         </TableRow>
                       );
@@ -973,6 +1027,181 @@ export default function TimesheetsPage() {
               data-testid="button-confirm-travel-reject"
             >
               {rejectTravelMutation.isPending ? "Rejecting..." : "Reject Travel"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!editingEntry} onOpenChange={() => setEditingEntry(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Clock className="h-5 w-5" />
+              Time Entry Details
+            </DialogTitle>
+            <DialogDescription>
+              {editingEntry && getEmployeeName(editingEntry.employeeId)} - {editingEntry && formatDateDisplay(editingEntry.clockIn)}
+            </DialogDescription>
+          </DialogHeader>
+          {editingEntry && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <Label className="text-muted-foreground text-xs">Job</Label>
+                  <p className="font-medium" data-testid="text-dialog-job">
+                    {editingEntry.jobName || "No job assigned"}
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-muted-foreground text-xs">Date</Label>
+                  <p className="font-medium" data-testid="text-dialog-date">
+                    {formatDateDisplay(editingEntry.clockIn)}
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-muted-foreground text-xs">Clock In</Label>
+                  <p className="font-medium" data-testid="text-dialog-clock-in">
+                    {formatTimeDisplay(editingEntry.clockIn)}
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-muted-foreground text-xs">Clock Out</Label>
+                  <p className="font-medium" data-testid="text-dialog-clock-out">
+                    {formatTimeDisplay(editingEntry.clockOut)}
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-muted-foreground text-xs">Total Hours</Label>
+                  <p className="font-medium text-lg" data-testid="text-dialog-total-hours">
+                    {editingEntry.totalHours?.toFixed(2) || "0.00"} hrs
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-muted-foreground text-xs">Status</Label>
+                  <div>
+                    <Badge className={getStatusBadgeClass(editingEntry.status)} data-testid="badge-dialog-status">
+                      {getStatusLabel(editingEntry.status)}
+                    </Badge>
+                  </div>
+                </div>
+              </div>
+
+              {editingEntry.notes && (
+                <div className="space-y-1">
+                  <Label className="text-muted-foreground text-xs">Notes</Label>
+                  <p className="text-sm" data-testid="text-dialog-notes">{editingEntry.notes}</p>
+                </div>
+              )}
+
+              <div className="border-t pt-4">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-2">
+                    <Coffee className="h-4 w-4 text-muted-foreground" />
+                    <Label className="font-medium">Break Time</Label>
+                  </div>
+                  {(editingEntry.breakMinutes || 0) > 0 && (
+                    <Badge variant="secondary" data-testid="badge-current-break">
+                      {editingEntry.breakMinutes} min break
+                    </Badge>
+                  )}
+                </div>
+
+                {(editingEntry.breakMinutes || 0) > 0 ? (
+                  <div className="flex items-center justify-between p-3 bg-muted/50 rounded-md">
+                    <div className="flex items-center gap-3">
+                      <Coffee className="h-5 w-5 text-orange-500" />
+                      <div>
+                        <p className="font-medium">{editingEntry.breakMinutes} minute break</p>
+                        <p className="text-sm text-muted-foreground">
+                          Deducted from total hours
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={handleRemoveBreak}
+                      disabled={updateBreakMutation.isPending}
+                      data-testid="button-remove-break"
+                    >
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="space-y-3 p-3 border rounded-md">
+                    <p className="text-sm text-muted-foreground">
+                      Add a lunch break to deduct time from this entry
+                    </p>
+                    <div className="flex flex-wrap gap-2 mb-3">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setBreakDuration(30)}
+                        className={cn(breakDuration === 30 && "bg-accent")}
+                        data-testid="button-30min-break"
+                      >
+                        30 min
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setBreakDuration(45)}
+                        className={cn(breakDuration === 45 && "bg-accent")}
+                        data-testid="button-45min-break"
+                      >
+                        45 min
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setBreakDuration(60)}
+                        className={cn(breakDuration === 60 && "bg-accent")}
+                        data-testid="button-60min-break"
+                      >
+                        60 min
+                      </Button>
+                    </div>
+                    <div className="flex flex-wrap items-end gap-3">
+                      <div className="space-y-1 flex-1 min-w-24">
+                        <Label htmlFor="break-duration" className="text-xs">Duration (minutes)</Label>
+                        <Input
+                          id="break-duration"
+                          type="number"
+                          min={1}
+                          max={120}
+                          value={breakDuration}
+                          onChange={(e) => setBreakDuration(Number(e.target.value))}
+                          data-testid="input-break-duration"
+                        />
+                      </div>
+                      <Button
+                        size="default"
+                        onClick={handleApplyBreak}
+                        disabled={breakDuration <= 0 || updateBreakMutation.isPending}
+                        data-testid="button-apply-break"
+                      >
+                        {updateBreakMutation.isPending ? (
+                          "Applying..."
+                        ) : (
+                          <>
+                            <Plus className="h-4 w-4 mr-1" />
+                            Apply
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setEditingEntry(null)}
+              data-testid="button-close-edit-dialog"
+            >
+              Close
             </Button>
           </DialogFooter>
         </DialogContent>
