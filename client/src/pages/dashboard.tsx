@@ -9,6 +9,10 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { AnimatedCounter, AnimatedCurrency } from "@/components/animated-counter";
 import { staggerContainer, cardVariant } from "@/lib/motion";
+import FieldWorkerDashboard from "./field-worker-dashboard";
+import ProjectManagerDashboard from "./project-manager-dashboard";
+import AdminDashboard from "./admin-dashboard";
+import DirectorDashboard from "./director-dashboard";
 import { 
   Select,
   SelectContent,
@@ -74,6 +78,12 @@ interface XeroStatus {
   tenantName: string | null;
 }
 
+interface UserRoleData {
+  role: "field_worker" | "project_manager" | "admin" | "director";
+  permissions: string[];
+  employeeId?: number;
+}
+
 const WIDGET_DEFINITIONS = [
   { id: "stats", label: "Overview Stats", description: "Pending, approved, flagged, and total counts" },
   { id: "quick-actions", label: "Quick Actions", description: "Sync emails, upload invoices, and more" },
@@ -93,6 +103,10 @@ export default function Dashboard() {
   const [tempHiddenWidgets, setTempHiddenWidgets] = useState<string[]>([]);
   const [tempLayoutMode, setTempLayoutMode] = useState<LayoutMode>("grid");
   const [tempWidgetSizes, setTempWidgetSizes] = useState<Record<string, WidgetSize>>({});
+
+  const { data: roleData, isLoading: roleLoading } = useQuery<UserRoleData>({
+    queryKey: ["/api/dashboard/role"],
+  });
 
   const { data: dashboardSettings, isLoading: settingsLoading } = useQuery<DashboardSettings>({
     queryKey: ["/api/dashboard/settings"],
@@ -275,6 +289,42 @@ export default function Dashboard() {
   const allDueDateAlerts = useMemo(() => {
     return [...overdueInvoices, ...dueSoonInvoices];
   }, [overdueInvoices, dueSoonInvoices]);
+
+  if (roleLoading) {
+    return (
+      <div className="p-6">
+        <div className="space-y-4">
+          <Skeleton className="h-8 w-64" />
+          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {[1, 2, 3, 4].map((i) => (
+              <Card key={i} className="border shadow-premium">
+                <CardContent className="p-4">
+                  <Skeleton className="h-4 w-24 mb-3" />
+                  <Skeleton className="h-10 w-20" />
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (roleData?.role === "field_worker") {
+    return <FieldWorkerDashboard />;
+  }
+
+  if (roleData?.role === "project_manager") {
+    return <ProjectManagerDashboard />;
+  }
+
+  if (roleData?.role === "director") {
+    return <DirectorDashboard />;
+  }
+
+  if (roleData?.role === "admin") {
+    return <AdminDashboard />;
+  }
 
   const renderWidget = (widgetId: string, mode: LayoutMode = "grid") => {
     if (hiddenWidgets.includes(widgetId)) return null;

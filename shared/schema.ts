@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, serial, integer, real, timestamp, jsonb, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, serial, integer, real, timestamp, jsonb, boolean, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -872,7 +872,7 @@ export const employees = pgTable("employees", {
   email: text("email").unique(),
   phone: text("phone"),
   hourlyRate: real("hourly_rate").notNull().default(0),
-  role: text("role").notNull().default("field"), // field, office, manager
+  role: text("role").notNull().default("field_worker"), // field_worker, project_manager, admin, director
   status: text("status").notNull().default("active"), // active, inactive
   userId: text("user_id"), // Link to auth user if they have app access
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
@@ -936,6 +936,30 @@ export const insertTimeEntrySchema = createInsertSchema(timeEntries).omit({
 
 export type TimeEntry = typeof timeEntries.$inferSelect;
 export type InsertTimeEntry = z.infer<typeof insertTimeEntrySchema>;
+
+// Weekly Hours Compliance table - track employee hours against 38-hour target
+export const weeklyHoursCompliance = pgTable("weekly_hours_compliance", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id").notNull(),
+  weekStart: timestamp("week_start").notNull(), // Monday of the week
+  weekEnd: timestamp("week_end").notNull(), // Sunday of the week
+  totalHours: real("total_hours").notNull().default(0),
+  targetHours: real("target_hours").notNull().default(38),
+  monthlyRollingAverage: real("monthly_rolling_average"), // Average of last 4 weeks
+  isCompliant: boolean("is_compliant").default(false), // true if >= 38 or monthly avg >= 38
+  notificationSent: boolean("notification_sent").default(false),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => ({
+  employeeWeekUnique: uniqueIndex("employee_week_unique_idx").on(table.employeeId, table.weekStart),
+}));
+
+export const insertWeeklyHoursComplianceSchema = createInsertSchema(weeklyHoursCompliance).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type WeeklyHoursCompliance = typeof weeklyHoursCompliance.$inferSelect;
+export type InsertWeeklyHoursCompliance = z.infer<typeof insertWeeklyHoursComplianceSchema>;
 
 // Travel Segments table - separate from work time entries
 export const travelSegments = pgTable("travel_segments", {

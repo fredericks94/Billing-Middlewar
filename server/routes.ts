@@ -4530,6 +4530,358 @@ ${lineItemsText}`;
     }
   });
 
+  // Get user's role and permissions for role-based dashboard
+  app.get("/api/dashboard/role", async (req, res) => {
+    try {
+      const user = req.user as any;
+      if (!user) {
+        return res.json({ role: "field_worker", permissions: ["view_own_data"] });
+      }
+      
+      // Try to get employee record by user ID
+      const employee = await storage.getEmployeeByUserId(user.id);
+      const role = employee?.role || user.role || "field_worker";
+      
+      const permissionsByRole: Record<string, string[]> = {
+        field_worker: ["view_own_data", "clock_in_out", "view_own_timesheets"],
+        project_manager: ["view_own_data", "clock_in_out", "view_own_timesheets", "view_projects", "manage_jobs"],
+        admin: ["view_own_data", "clock_in_out", "view_own_timesheets", "view_projects", "manage_jobs", "approve_timesheets", "manage_invoices", "export_payroll"],
+        director: ["view_own_data", "clock_in_out", "view_own_timesheets", "view_projects", "manage_jobs", "approve_timesheets", "manage_invoices", "export_payroll", "view_all_data", "manage_settings"],
+      };
+      
+      res.json({ 
+        role, 
+        permissions: permissionsByRole[role] || permissionsByRole.field_worker,
+        employeeId: employee?.id,
+      });
+    } catch (error) {
+      console.error("Error fetching user role:", error);
+      res.status(500).json({ error: "Failed to fetch user role" });
+    }
+  });
+
+  // Field worker dashboard data
+  app.get("/api/dashboard/field-worker", async (req, res) => {
+    try {
+      const user = req.user as any;
+      let employeeId = parseInt(req.query.employeeId as string);
+      
+      // If no employeeId provided, try to get from user
+      if (!employeeId && user) {
+        const employee = await storage.getEmployeeByUserId(user.id);
+        employeeId = employee?.id || 0;
+      }
+      
+      if (!employeeId) {
+        return res.json({
+          weeklyHours: 0,
+          targetHours: 38,
+          monthlyRollingAverage: 0,
+          isCompliant: false,
+          recentEntries: [],
+          activeEntry: null,
+          weekStart: null,
+          weekEnd: null,
+        });
+      }
+      
+      // Calculate current week (Monday-Sunday)
+      const now = new Date();
+      const dayOfWeek = now.getDay();
+      const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+      const weekStart = new Date(now);
+      weekStart.setDate(now.getDate() + diffToMonday);
+      weekStart.setHours(0, 0, 0, 0);
+      
+      const weekEnd = new Date(weekStart);
+      weekEnd.setDate(weekStart.getDate() + 6);
+      weekEnd.setHours(23, 59, 59, 999);
+      
+      // Get weekly hours
+      const weeklyHours = await storage.calculateEmployeeWeeklyHours(employeeId, weekStart, weekEnd);
+      
+      // Get last 4 weeks for rolling average
+      const fourWeeksAgo = new Date(weekStart);
+      fourWeeksAgo.setDate(fourWeeksAgo.getDate() - 28);
+      const monthlyEntries = await storage.getTimeEntries({ 
+        employeeId, 
+        startDate: fourWeeksAgo, 
+        endDate: weekEnd 
+      });
+      const monthlyTotalHours = monthlyEntries.reduce((sum, e) => sum + (e.totalHours || 0), 0);
+      const monthlyRollingAverage = monthlyTotalHours / 4;
+      
+      // Get recent entries (last 7)
+      const allEntries = await storage.getTimeEntries({ employeeId });
+      const recentEntries = allEntries.slice(0, 7);
+      
+      // Get active time entry
+      const activeEntry = await storage.getActiveTimeEntry(employeeId);
+      
+      const isCompliant = weeklyHours >= 38 || monthlyRollingAverage >= 38;
+      
+      res.json({
+        weeklyHours: Math.round(weeklyHours * 100) / 100,
+        targetHours: 38,
+        monthlyRollingAverage: Math.round(monthlyRollingAverage * 100) / 100,
+        isCompliant,
+        recentEntries,
+        activeEntry,
+        weekStart: weekStart.toISOString(),
+        weekEnd: weekEnd.toISOString(),
+      });
+    } catch (error) {
+      console.error("Error fetching field worker dashboard:", error);
+      res.status(500).json({ error: "Failed to fetch field worker dashboard data" });
+    }
+  });
+
+  // Project manager dashboard data
+  app.get("/api/dashboard/project-manager", async (req, res) => {
+    try {
+      const jobs = await storage.getCachedJobtreadJobs();
+      const activeJobs = jobs.filter(j => j.status === "approved" || j.status === "created" || j.status === "pending");
+      const pendingJobs = jobs.filter(j => j.status === "pending");
+      const completedJobs = jobs.filter(j => j.status === "closed" || j.status === "completed");
+      const recentJobs = jobs.slice(0, 10);
+      
+      // Get budget data from job budgets
+      const allBudgets = await storage.getAllJobBudgets();
+      const totalBudget = allBudgets.reduce((sum, b) => sum + (b.totalBudget || 0), 0);
+      const totalSpent = allBudgets.reduce((sum, b) => sum + (b.laborCost || 0) + (b.materialCost || 0), 0);
+      
+      res.json({
+        totalActiveProjects: activeJobs.length,
+        activeJobs: activeJobs.length,
+        pendingAttention: pendingJobs.length,
+        recentJobs,
+        jobsByStatus: {
+          active: activeJobs.length,
+          approved: jobs.filter(j => j.status === "approved").length,
+          pending: jobs.filter(j => j.status === "pending").length,
+          created: jobs.filter(j => j.status === "created").length,
+          closed: jobs.filter(j => j.status === "closed").length,
+          completed: completedJobs.length,
+        },
+        budgetSummary: {
+          totalBudget,
+          totalSpent,
+          remaining: totalBudget - totalSpent,
+        },
+      });
+    } catch (error) {
+      console.error("Error fetching project manager dashboard:", error);
+      res.status(500).json({ error: "Failed to fetch project manager dashboard data" });
+    }
+  });
+
+  // Admin dashboard data
+  app.get("/api/dashboard/admin", async (req, res) => {
+    try {
+      // Get pending timesheets
+      const timeEntries = await storage.getTimeEntries({ status: "pending" });
+      const pendingTimesheets = timeEntries.slice(0, 20);
+      
+      // Get pending invoices/bills
+      const pendingBills = await storage.getProcessedEmails("pending");
+      
+      // Get stats
+      const stats = await storage.getStats();
+      
+      // Get recent approved invoices
+      const approvedInvoices = await storage.getProcessedEmails("approved");
+      const recentApprovals = approvedInvoices.slice(0, 10);
+      
+      // Calculate total approved today
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const totalApprovedToday = approvedInvoices.filter(inv => {
+        if (!inv.approvedAt) return false;
+        const approvedDate = new Date(inv.approvedAt);
+        return approvedDate >= today;
+      }).length;
+      
+      res.json({
+        pendingTimesheetsCount: timeEntries.length,
+        pendingTimesheets,
+        pendingBillsCount: pendingBills.length,
+        pendingBills: pendingBills.slice(0, 10),
+        recentApprovals,
+        stats: {
+          ...stats,
+          pendingTimesheetsCount: timeEntries.length,
+          pendingBillsCount: pendingBills.length,
+          totalApprovedToday,
+        },
+      });
+    } catch (error) {
+      console.error("Error fetching admin dashboard:", error);
+      res.status(500).json({ error: "Failed to fetch admin dashboard data" });
+    }
+  });
+
+  // Director dashboard data - comprehensive view combining all dashboards
+  app.get("/api/dashboard/director", async (req, res) => {
+    try {
+      // Get project manager data
+      const jobs = await storage.getCachedJobtreadJobs();
+      const activeJobs = jobs.filter(j => j.status === "approved" || j.status === "created" || j.status === "pending");
+      const completedJobs = jobs.filter(j => j.status === "closed" || j.status === "completed");
+      const allBudgets = await storage.getAllJobBudgets();
+      const totalBudget = allBudgets.reduce((sum, b) => sum + (b.totalBudget || 0), 0);
+      const totalSpent = allBudgets.reduce((sum, b) => sum + (b.laborCost || 0) + (b.materialCost || 0), 0);
+      
+      const projectManagerData = {
+        totalActiveProjects: activeJobs.length,
+        activeJobs: activeJobs.length,
+        pendingAttention: jobs.filter(j => j.status === "pending").length,
+        recentJobs: jobs.slice(0, 10),
+        jobsByStatus: {
+          active: activeJobs.length,
+          approved: jobs.filter(j => j.status === "approved").length,
+          pending: jobs.filter(j => j.status === "pending").length,
+          created: jobs.filter(j => j.status === "created").length,
+          closed: jobs.filter(j => j.status === "closed").length,
+          completed: completedJobs.length,
+        },
+        budgetSummary: {
+          totalBudget,
+          totalSpent,
+          remaining: totalBudget - totalSpent,
+        },
+      };
+
+      // Get admin data
+      const timeEntries = await storage.getTimeEntries({ status: "pending" });
+      const pendingBills = await storage.getProcessedEmails("pending");
+      const stats = await storage.getStats();
+      const approvedInvoices = await storage.getProcessedEmails("approved");
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const totalApprovedToday = approvedInvoices.filter(inv => {
+        if (!inv.approvedAt) return false;
+        const approvedDate = new Date(inv.approvedAt);
+        return approvedDate >= today;
+      }).length;
+
+      const adminData = {
+        pendingTimesheetsCount: timeEntries.length,
+        pendingTimesheets: timeEntries.slice(0, 20),
+        pendingBillsCount: pendingBills.length,
+        pendingBills: pendingBills.slice(0, 10),
+        recentApprovals: approvedInvoices.slice(0, 10),
+        stats: {
+          ...stats,
+          pendingTimesheetsCount: timeEntries.length,
+          pendingBillsCount: pendingBills.length,
+          totalApprovedToday,
+        },
+      };
+
+      // Get employee data
+      const employees = await storage.getActiveEmployees();
+      
+      // Calculate KPIs
+      const totalRevenue = approvedInvoices.reduce((sum, inv) => sum + (inv.total || 0), 0);
+      const allEmails = await storage.getProcessedEmails();
+      const totalCosts = allEmails.reduce((sum, email) => sum + (email.total || 0), 0);
+
+      res.json({
+        projectManagerData,
+        adminData,
+        kpis: {
+          totalRevenue,
+          totalCosts,
+          activeEmployees: employees.length,
+          activeJobs: activeJobs.length,
+        },
+      });
+    } catch (error) {
+      console.error("Error fetching director dashboard:", error);
+      res.status(500).json({ error: "Failed to fetch director dashboard data" });
+    }
+  });
+
+  // Get weekly hours compliance for an employee
+  app.get("/api/dashboard/compliance/:employeeId", async (req, res) => {
+    try {
+      const employeeId = parseInt(req.params.employeeId);
+      if (isNaN(employeeId)) {
+        return res.status(400).json({ error: "Invalid employee ID" });
+      }
+      
+      const limit = parseInt(req.query.limit as string) || 8;
+      const compliance = await storage.getWeeklyHoursCompliance(employeeId, limit);
+      
+      res.json(compliance);
+    } catch (error) {
+      console.error("Error fetching compliance data:", error);
+      res.status(500).json({ error: "Failed to fetch compliance data" });
+    }
+  });
+
+  // Calculate compliance for all employees
+  app.post("/api/dashboard/compliance/calculate", async (req, res) => {
+    try {
+      const employees = await storage.getActiveEmployees();
+      const results: Array<{ employeeId: number; weeklyHours: number; isCompliant: boolean }> = [];
+      
+      // Calculate current week (Monday-Sunday)
+      const now = new Date();
+      const dayOfWeek = now.getDay();
+      const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+      const weekStart = new Date(now);
+      weekStart.setDate(now.getDate() + diffToMonday);
+      weekStart.setHours(0, 0, 0, 0);
+      
+      const weekEnd = new Date(weekStart);
+      weekEnd.setDate(weekStart.getDate() + 6);
+      weekEnd.setHours(23, 59, 59, 999);
+      
+      for (const employee of employees) {
+        // Calculate weekly hours
+        const weeklyHours = await storage.calculateEmployeeWeeklyHours(employee.id, weekStart, weekEnd);
+        
+        // Calculate 4-week rolling average
+        const fourWeeksAgo = new Date(weekStart);
+        fourWeeksAgo.setDate(fourWeeksAgo.getDate() - 28);
+        const monthlyEntries = await storage.getTimeEntries({ 
+          employeeId: employee.id, 
+          startDate: fourWeeksAgo, 
+          endDate: weekEnd 
+        });
+        const monthlyTotalHours = monthlyEntries.reduce((sum, e) => sum + (e.totalHours || 0), 0);
+        const monthlyRollingAverage = monthlyTotalHours / 4;
+        
+        const isCompliant = weeklyHours >= 38 || monthlyRollingAverage >= 38;
+        
+        // Upsert compliance record
+        await storage.upsertWeeklyHoursCompliance({
+          employeeId: employee.id,
+          weekStart,
+          weekEnd,
+          totalHours: weeklyHours,
+          targetHours: 38,
+          monthlyRollingAverage,
+          isCompliant,
+          notificationSent: false,
+        });
+        
+        results.push({ employeeId: employee.id, weeklyHours, isCompliant });
+      }
+      
+      await storage.createAuditLog({
+        eventType: "compliance_calculated",
+        payload: { employeeCount: employees.length, weekStart: weekStart.toISOString() },
+      });
+      
+      res.json({ success: true, calculated: results.length, results });
+    } catch (error) {
+      console.error("Error calculating compliance:", error);
+      res.status(500).json({ error: "Failed to calculate compliance" });
+    }
+  });
+
   // Export invoices to CSV
   app.get("/api/export/invoices/csv", async (req, res) => {
     try {

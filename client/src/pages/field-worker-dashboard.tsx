@@ -1,0 +1,250 @@
+import { useQuery } from "@tanstack/react-query";
+import { motion } from "framer-motion";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Progress } from "@/components/ui/progress";
+import { Button } from "@/components/ui/button";
+import { staggerContainer, cardVariant } from "@/lib/motion";
+import { 
+  Clock, 
+  AlertTriangle, 
+  CheckCircle2,
+  Play,
+  Square,
+  TrendingUp,
+  Calendar,
+} from "lucide-react";
+import { Link } from "wouter";
+import { cn } from "@/lib/utils";
+import { format } from "date-fns";
+import type { TimeEntry } from "@shared/schema";
+
+interface FieldWorkerDashboardData {
+  weeklyHours: number;
+  targetHours: number;
+  monthlyRollingAverage: number;
+  isCompliant: boolean;
+  recentEntries: TimeEntry[];
+  activeEntry: TimeEntry | null;
+  weekStart: string | null;
+  weekEnd: string | null;
+}
+
+export default function FieldWorkerDashboard() {
+  const { data, isLoading } = useQuery<FieldWorkerDashboardData>({
+    queryKey: ["/api/dashboard/field-worker"],
+  });
+
+  const progressPercentage = data ? Math.min((data.weeklyHours / data.targetHours) * 100, 100) : 0;
+  const hoursRemaining = data ? Math.max(data.targetHours - data.weeklyHours, 0) : 38;
+
+  return (
+    <div className="p-6 space-y-6">
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="text-xl font-semibold" data-testid="text-dashboard-title">My Dashboard</h1>
+          <p className="text-sm text-muted-foreground">Track your hours and compliance status</p>
+        </div>
+        <Link href="/time-tracking">
+          <Button data-testid="button-time-tracking">
+            <Clock className="h-4 w-4 mr-2" />
+            Time Tracking
+          </Button>
+        </Link>
+      </div>
+
+      {data && !data.isCompliant && (
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-md p-4"
+          data-testid="alert-compliance-warning"
+        >
+          <div className="flex items-center gap-3">
+            <AlertTriangle className="h-5 w-5 text-yellow-600 dark:text-yellow-400" />
+            <div>
+              <h3 className="font-medium text-yellow-800 dark:text-yellow-200">Hours Below Target</h3>
+              <p className="text-sm text-yellow-700 dark:text-yellow-300">
+                You have worked {data.weeklyHours.toFixed(1)} hours this week. You need {hoursRemaining.toFixed(1)} more hours to meet the 38-hour target.
+              </p>
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      {isLoading ? (
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[1, 2, 3].map((i) => (
+            <Card key={i} className="border shadow-premium">
+              <CardContent className="p-4">
+                <Skeleton className="h-4 w-24 mb-3" />
+                <Skeleton className="h-10 w-20" />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : (
+        <motion.div variants={staggerContainer} initial="initial" animate="animate" className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <motion.div variants={cardVariant}>
+            <Card className="border shadow-premium">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium flex items-center justify-between gap-2">
+                  Weekly Hours
+                  <Clock className="h-4 w-4 text-muted-foreground" />
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-3xl font-bold" data-testid="text-weekly-hours">{data?.weeklyHours.toFixed(1)}</span>
+                  <span className="text-muted-foreground">/ {data?.targetHours} hours</span>
+                </div>
+                <Progress value={progressPercentage} className="h-2" data-testid="progress-weekly-hours" />
+                <p className="text-xs text-muted-foreground">
+                  {data?.weekStart && data?.weekEnd ? 
+                    `Week of ${format(new Date(data.weekStart), "MMM d")} - ${format(new Date(data.weekEnd), "MMM d")}` :
+                    "Current week"
+                  }
+                </p>
+              </CardContent>
+            </Card>
+          </motion.div>
+
+          <motion.div variants={cardVariant}>
+            <Card className="border shadow-premium">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium flex items-center justify-between gap-2">
+                  Monthly Average
+                  <TrendingUp className="h-4 w-4 text-muted-foreground" />
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-3xl font-bold" data-testid="text-monthly-average">{data?.monthlyRollingAverage.toFixed(1)}</span>
+                  <span className="text-muted-foreground">hrs/week</span>
+                </div>
+                <p className="text-xs text-muted-foreground">Rolling 4-week average</p>
+              </CardContent>
+            </Card>
+          </motion.div>
+
+          <motion.div variants={cardVariant}>
+            <Card className={cn(
+              "border shadow-premium",
+              data?.isCompliant ? "bg-green-50 dark:bg-green-900/20" : "bg-yellow-50 dark:bg-yellow-900/20"
+            )}>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium flex items-center justify-between gap-2">
+                  Compliance Status
+                  {data?.isCompliant ? 
+                    <CheckCircle2 className="h-4 w-4 text-green-600" /> : 
+                    <AlertTriangle className="h-4 w-4 text-yellow-600" />
+                  }
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Badge 
+                  variant={data?.isCompliant ? "default" : "secondary"}
+                  className={cn(
+                    data?.isCompliant ? "bg-green-600" : "bg-yellow-600"
+                  )}
+                  data-testid="badge-compliance-status"
+                >
+                  {data?.isCompliant ? "Compliant" : "Below Target"}
+                </Badge>
+                <p className="text-xs text-muted-foreground mt-2">
+                  {data?.isCompliant ? 
+                    "You are meeting the 38-hour weekly requirement" : 
+                    "Work more hours to meet compliance"
+                  }
+                </p>
+              </CardContent>
+            </Card>
+          </motion.div>
+        </motion.div>
+      )}
+
+      {data?.activeEntry && (
+        <Card className="border border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-900/20 shadow-premium">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium flex items-center gap-2">
+              <Play className="h-4 w-4 text-green-600" />
+              Currently Clocked In
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+              <div>
+                <p className="font-medium" data-testid="text-active-job">{data.activeEntry.jobName || "No job assigned"}</p>
+                <p className="text-sm text-muted-foreground">
+                  Started at {format(new Date(data.activeEntry.clockIn), "h:mm a")}
+                </p>
+              </div>
+              <Link href="/time-tracking">
+                <Button variant="outline" size="sm" data-testid="button-clock-out">
+                  <Square className="h-4 w-4 mr-2" />
+                  Clock Out
+                </Button>
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="border-t pt-6">
+        <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
+          <h2 className="section-header-premium" data-testid="section-recent-entries">RECENT TIME ENTRIES</h2>
+          <Link href="/time-tracking" className="jt-view-all" data-testid="link-view-all-entries">
+            View All
+          </Link>
+        </div>
+
+        {isLoading ? (
+          <div className="space-y-2">
+            {[1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-16 w-full" />
+            ))}
+          </div>
+        ) : data?.recentEntries && data.recentEntries.length > 0 ? (
+          <div className="space-y-2">
+            {data.recentEntries.map((entry) => (
+              <Card key={entry.id} className="border shadow-sm" data-testid={`card-entry-${entry.id}`}>
+                <CardContent className="p-3">
+                  <div className="flex items-center justify-between gap-4 flex-wrap">
+                    <div className="flex items-center gap-3">
+                      <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center">
+                        <Calendar className="h-4 w-4 text-primary" />
+                      </div>
+                      <div>
+                        <p className="font-medium text-sm">{entry.jobName || "No job"}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {format(new Date(entry.clockIn), "MMM d, yyyy")}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-medium text-sm">{entry.totalHours?.toFixed(1) || "0"} hrs</p>
+                      <Badge variant="outline" size="sm">
+                        {entry.status}
+                      </Badge>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        ) : (
+          <Card className="border">
+            <CardContent className="p-8 text-center">
+              <Clock className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+              <p className="text-muted-foreground">No recent time entries</p>
+              <Link href="/time-tracking">
+                <Button className="mt-4" data-testid="button-start-tracking">Start Tracking</Button>
+              </Link>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+}

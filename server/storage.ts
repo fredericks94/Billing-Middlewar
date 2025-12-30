@@ -87,6 +87,8 @@ import {
   type InsertBusinessCostingSettings,
   type OverheadItem,
   type InsertOverheadItem,
+  type WeeklyHoursCompliance,
+  type InsertWeeklyHoursCompliance,
   auditLogs,
   processedEmails,
   expenseCategories,
@@ -131,7 +133,8 @@ import {
   jobOrders,
   jobOrderTasks,
   businessCostingSettings,
-  overheadItems
+  overheadItems,
+  weeklyHoursCompliance
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -400,6 +403,13 @@ export interface IStorage {
   updateTimeEntry(id: number, data: Partial<InsertTimeEntry>): Promise<TimeEntry>;
   approveTimeEntries(ids: number[], approvedBy: string): Promise<void>;
   rejectTimeEntry(id: number, reason: string): Promise<void>;
+  getEmployeeByUserId(userId: string): Promise<Employee | undefined>;
+  
+  // Weekly Hours Compliance
+  getWeeklyHoursCompliance(employeeId: number, limit?: number): Promise<WeeklyHoursCompliance[]>;
+  getWeeklyHoursComplianceForWeek(employeeId: number, weekStart: Date): Promise<WeeklyHoursCompliance | undefined>;
+  upsertWeeklyHoursCompliance(data: InsertWeeklyHoursCompliance): Promise<WeeklyHoursCompliance>;
+  calculateEmployeeWeeklyHours(employeeId: number, weekStart: Date, weekEnd: Date): Promise<number>;
   
   // Quotes
   getQuotes(): Promise<Quote[]>;
@@ -3624,6 +3634,58 @@ export class DatabaseStorage implements IStorage {
         updatedAt: new Date() 
       })
       .where(eq(timeEntries.id, id));
+  }
+
+  async getEmployeeByUserId(userId: string): Promise<Employee | undefined> {
+    const [result] = await db.select().from(employees).where(eq(employees.userId, userId)).limit(1);
+    return result;
+  }
+
+  // Weekly Hours Compliance
+  async getWeeklyHoursCompliance(employeeId: number, limit: number = 8): Promise<WeeklyHoursCompliance[]> {
+    return db.select().from(weeklyHoursCompliance)
+      .where(eq(weeklyHoursCompliance.employeeId, employeeId))
+      .orderBy(desc(weeklyHoursCompliance.weekStart))
+      .limit(limit);
+  }
+
+  async getWeeklyHoursComplianceForWeek(employeeId: number, weekStart: Date): Promise<WeeklyHoursCompliance | undefined> {
+    const [result] = await db.select().from(weeklyHoursCompliance)
+      .where(and(
+        eq(weeklyHoursCompliance.employeeId, employeeId),
+        eq(weeklyHoursCompliance.weekStart, weekStart)
+      ))
+      .limit(1);
+    return result;
+  }
+
+  async upsertWeeklyHoursCompliance(data: InsertWeeklyHoursCompliance): Promise<WeeklyHoursCompliance> {
+    const [result] = await db.insert(weeklyHoursCompliance)
+      .values(data)
+      .onConflictDoUpdate({
+        target: [weeklyHoursCompliance.employeeId, weeklyHoursCompliance.weekStart],
+        set: {
+          totalHours: data.totalHours,
+          targetHours: data.targetHours,
+          weekEnd: data.weekEnd,
+          monthlyRollingAverage: data.monthlyRollingAverage,
+          isCompliant: data.isCompliant,
+          notificationSent: data.notificationSent,
+        },
+      })
+      .returning();
+    return result;
+  }
+
+  async calculateEmployeeWeeklyHours(employeeId: number, weekStart: Date, weekEnd: Date): Promise<number> {
+    const entries = await db.select().from(timeEntries)
+      .where(and(
+        eq(timeEntries.employeeId, employeeId),
+        gte(timeEntries.clockIn, weekStart),
+        lte(timeEntries.clockIn, weekEnd)
+      ));
+    
+    return entries.reduce((sum, entry) => sum + (entry.totalHours || 0), 0);
   }
 
   // ============================================
