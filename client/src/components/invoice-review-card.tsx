@@ -5,7 +5,8 @@ import { Separator } from "@/components/ui/separator";
 import { ConfidenceBadge } from "./confidence-badge";
 import { RiskFlags } from "./risk-flags";
 import { FieldWithConfidence } from "./field-confidence-indicator";
-import { Check, X, Eye, Building2, Briefcase, FileText, Calendar, DollarSign, Pencil, MessageSquareWarning, Copy, Clock, AlertTriangle, History, CreditCard, RefreshCw, CheckCircle2, CalendarClock, ExternalLink, XCircle } from "lucide-react";
+import { Check, X, Eye, Building2, Briefcase, FileText, Calendar, DollarSign, Pencil, MessageSquareWarning, Copy, Clock, AlertTriangle, History, CreditCard, RefreshCw, CheckCircle2, CalendarClock, ExternalLink, XCircle, Trash2 } from "lucide-react";
+import { differenceInDays } from "date-fns";
 import { SiXero } from "react-icons/si";
 import type { ProcessedEmail, ApprovalAction } from "@shared/schema";
 import { cn } from "@/lib/utils";
@@ -129,9 +130,38 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
                 </Badge>
               )}
               {email.status === "rejected" && (
-                <Badge className="bg-red-500/10 text-red-700 dark:text-red-400 text-xs">
-                  Rejected
-                </Badge>
+                <>
+                  <Badge className="bg-red-500/10 text-red-700 dark:text-red-400 text-xs">
+                    Rejected
+                  </Badge>
+                  {email.rejectedAt && (() => {
+                    const rejectedDate = new Date(email.rejectedAt);
+                    const deletionDate = new Date(rejectedDate);
+                    deletionDate.setDate(deletionDate.getDate() + 30);
+                    const daysRemaining = Math.max(0, differenceInDays(deletionDate, new Date()));
+                    return (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Badge 
+                            variant="outline" 
+                            className={cn(
+                              "text-xs gap-1",
+                              daysRemaining <= 7 
+                                ? "border-red-300 text-red-600 dark:border-red-700 dark:text-red-400" 
+                                : "border-muted-foreground/30 text-muted-foreground"
+                            )}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            {daysRemaining}d
+                          </Badge>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          <p>Auto-deletes in {daysRemaining} day{daysRemaining !== 1 ? 's' : ''}</p>
+                        </TooltipContent>
+                      </Tooltip>
+                    );
+                  })()}
+                </>
               )}
               {email.status === "draft" && (
                 <Badge className="bg-blue-500/10 text-blue-700 dark:text-blue-400 text-xs">
