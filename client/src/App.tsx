@@ -36,6 +36,7 @@ import BinPage from "@/pages/bin";
 import GettingStartedPage from "@/pages/getting-started";
 import XeroFinancialsPage from "@/pages/xero-financials";
 import JobTreadDataPage from "@/pages/jobtread-data";
+import FinancialComparisonPage from "@/pages/financial-comparison";
 import NotFound from "@/pages/not-found";
 import { InstallAppButton } from "@/components/install-app-button";
 
@@ -64,6 +65,7 @@ const routeTitles: Record<string, string> = {
   "/getting-started": "Getting Started",
   "/xero-financials": "Xero Financials",
   "/jobtread-data": "JobTread Data",
+  "/financial-comparison": "Financial Comparison",
 };
 
 function Breadcrumb() {
@@ -111,6 +113,7 @@ function Router() {
       <Route path="/getting-started" component={GettingStartedPage} />
       <Route path="/xero-financials" component={XeroFinancialsPage} />
       <Route path="/jobtread-data" component={JobTreadDataPage} />
+      <Route path="/financial-comparison" component={FinancialComparisonPage} />
       <Route component={NotFound} />
     </Switch>
   );

@@ -4934,5 +4934,240 @@ ${lineItemsText}`;
     }
   });
 
+  // Financial Comparison - Compare invoices across Bridge, JobTread, and Xero
+  app.post("/api/financials/compare", async (req, res) => {
+    try {
+      const year = parseInt(req.body.year || req.query.year as string) || new Date().getFullYear();
+      const useAI = req.body.useAI !== false;
+
+      // Fetch data from all three systems
+      const [bridgeInvoices, xeroBills, jobtreadBills] = await Promise.all([
+        storage.getProcessedEmails(),
+        storage.getXeroBillsByYear(year),
+        storage.getJobtreadVendorBillsByYear(year),
+      ]);
+
+      // Filter Bridge invoices by year and status (approved/pending only)
+      const relevantBridgeInvoices = bridgeInvoices.filter(inv => {
+        if (inv.status !== 'approved' && inv.status !== 'pending') return false;
+        if (!inv.invoiceDate) return false;
+        const invYear = new Date(inv.invoiceDate).getFullYear();
+        return invYear === year;
+      });
+
+      // Normalize vendor names for fuzzy matching
+      const normalizeVendor = (name: string | null | undefined): string => {
+        if (!name) return '';
+        return name.toLowerCase().replace(/[^a-z0-9]/g, '').trim();
+      };
+
+      const normalizeInvoiceNumber = (num: string | null | undefined): string => {
+        if (!num) return '';
+        return num.toLowerCase().replace(/[^a-z0-9]/g, '').trim();
+      };
+
+      // Build lookup maps for matching
+      const xeroMap = new Map<string, typeof xeroBills[0]>();
+      for (const bill of xeroBills) {
+        const key = `${normalizeVendor(bill.vendorName)}_${normalizeInvoiceNumber(bill.invoiceNumber)}`;
+        if (key !== '_') xeroMap.set(key, bill);
+      }
+
+      const jobtreadMap = new Map<string, typeof jobtreadBills[0]>();
+      for (const bill of jobtreadBills) {
+        const key = `${normalizeVendor(bill.vendorName)}_${normalizeInvoiceNumber(bill.billNumber)}`;
+        if (key !== '_') jobtreadMap.set(key, bill);
+      }
+
+      const bridgeMap = new Map<string, typeof relevantBridgeInvoices[0]>();
+      for (const inv of relevantBridgeInvoices) {
+        const key = `${normalizeVendor(inv.vendorName)}_${normalizeInvoiceNumber(inv.invoiceNumber)}`;
+        if (key !== '_') bridgeMap.set(key, inv);
+      }
+
+      // Find discrepancies
+      const missingInJobtread: Array<{
+        invoiceNumber: string | null;
+        vendorName: string | null;
+        bridgeAmount: number | null;
+        date: string | null;
+        status: string;
+        bridgeId: number;
+      }> = [];
+
+      const missingInXero: Array<{
+        invoiceNumber: string | null;
+        vendorName: string | null;
+        bridgeAmount: number | null;
+        date: string | null;
+        status: string;
+        bridgeId: number;
+      }> = [];
+
+      const missingInBridge: Array<{
+        invoiceNumber: string | null;
+        vendorName: string | null;
+        amount: number | null;
+        date: string | null;
+        source: 'jobtread' | 'xero';
+        sourceId: string;
+      }> = [];
+
+      const amountMismatches: Array<{
+        invoiceNumber: string | null;
+        vendorName: string | null;
+        bridgeAmount: number | null;
+        xeroAmount: number | null;
+        jobtreadAmount: number | null;
+        date: string | null;
+        bridgeId: number | null;
+      }> = [];
+
+      // Check Bridge invoices against other systems
+      for (const bridgeInv of relevantBridgeInvoices) {
+        const key = `${normalizeVendor(bridgeInv.vendorName)}_${normalizeInvoiceNumber(bridgeInv.invoiceNumber)}`;
+        
+        const xeroMatch = xeroMap.get(key);
+        const jobtreadMatch = jobtreadMap.get(key);
+
+        if (!jobtreadMatch && !bridgeInv.jobtreadSynced) {
+          missingInJobtread.push({
+            invoiceNumber: bridgeInv.invoiceNumber,
+            vendorName: bridgeInv.vendorName,
+            bridgeAmount: bridgeInv.total,
+            date: bridgeInv.invoiceDate,
+            status: bridgeInv.status,
+            bridgeId: bridgeInv.id,
+          });
+        }
+
+        if (!xeroMatch && !bridgeInv.xeroSynced) {
+          missingInXero.push({
+            invoiceNumber: bridgeInv.invoiceNumber,
+            vendorName: bridgeInv.vendorName,
+            bridgeAmount: bridgeInv.total,
+            date: bridgeInv.invoiceDate,
+            status: bridgeInv.status,
+            bridgeId: bridgeInv.id,
+          });
+        }
+
+        // Check for amount mismatches
+        if (xeroMatch || jobtreadMatch) {
+          const bridgeTotal = bridgeInv.total || 0;
+          const xeroTotal = xeroMatch?.total || null;
+          const jobtreadTotal = jobtreadMatch?.total || null;
+
+          const tolerance = 0.01;
+          const xeroMismatch = xeroTotal !== null && Math.abs(bridgeTotal - xeroTotal) > tolerance;
+          const jobtreadMismatch = jobtreadTotal !== null && Math.abs(bridgeTotal - jobtreadTotal) > tolerance;
+
+          if (xeroMismatch || jobtreadMismatch) {
+            amountMismatches.push({
+              invoiceNumber: bridgeInv.invoiceNumber,
+              vendorName: bridgeInv.vendorName,
+              bridgeAmount: bridgeTotal,
+              xeroAmount: xeroTotal,
+              jobtreadAmount: jobtreadTotal,
+              date: bridgeInv.invoiceDate,
+              bridgeId: bridgeInv.id,
+            });
+          }
+        }
+      }
+
+      // Check for items in JobTread/Xero not in Bridge
+      for (const bill of xeroBills) {
+        const key = `${normalizeVendor(bill.vendorName)}_${normalizeInvoiceNumber(bill.invoiceNumber)}`;
+        if (!bridgeMap.has(key)) {
+          missingInBridge.push({
+            invoiceNumber: bill.invoiceNumber,
+            vendorName: bill.vendorName,
+            amount: bill.total,
+            date: bill.invoiceDate,
+            source: 'xero',
+            sourceId: bill.xeroInvoiceId,
+          });
+        }
+      }
+
+      for (const bill of jobtreadBills) {
+        const key = `${normalizeVendor(bill.vendorName)}_${normalizeInvoiceNumber(bill.billNumber)}`;
+        if (!bridgeMap.has(key)) {
+          missingInBridge.push({
+            invoiceNumber: bill.billNumber,
+            vendorName: bill.vendorName,
+            amount: bill.total,
+            date: bill.billDate,
+            source: 'jobtread',
+            sourceId: bill.jobtreadId,
+          });
+        }
+      }
+
+      const totalDiscrepancies = missingInJobtread.length + missingInXero.length + missingInBridge.length + amountMismatches.length;
+
+      // Generate AI summary if requested
+      let aiSummary: string | null = null;
+      if (useAI && totalDiscrepancies > 0 && process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
+        try {
+          const summaryPrompt = `You are a financial analyst reviewing invoice discrepancies for a plastering company.
+
+Summary of discrepancies found for year ${year}:
+- Missing in JobTread: ${missingInJobtread.length} invoices (total value: $${missingInJobtread.reduce((s, i) => s + (i.bridgeAmount || 0), 0).toFixed(2)})
+- Missing in Xero: ${missingInXero.length} invoices (total value: $${missingInXero.reduce((s, i) => s + (i.bridgeAmount || 0), 0).toFixed(2)})
+- Missing in Bridge: ${missingInBridge.length} bills from external systems (total value: $${missingInBridge.reduce((s, i) => s + (i.amount || 0), 0).toFixed(2)})
+- Amount mismatches: ${amountMismatches.length} invoices with different amounts across systems
+
+Top vendors affected:
+${[...new Set([...missingInJobtread.map(i => i.vendorName), ...missingInXero.map(i => i.vendorName)])].slice(0, 5).join(', ')}
+
+Provide a brief (2-3 paragraphs) analysis including:
+1. High-priority issues that need immediate attention
+2. Patterns or trends in the discrepancies
+3. Recommended next steps for the accounting team
+
+Keep the tone professional but clear.`;
+
+          const response = await openai.chat.completions.create({
+            model: "gpt-4o-mini",
+            messages: [
+              { role: "system", content: "You are a helpful financial analyst assistant." },
+              { role: "user", content: summaryPrompt },
+            ],
+            max_tokens: 500,
+          });
+
+          aiSummary = response.choices[0]?.message?.content || null;
+        } catch (aiError) {
+          console.error("Error generating AI summary:", aiError);
+        }
+      }
+
+      res.json({
+        year,
+        summary: {
+          bridgeCount: relevantBridgeInvoices.length,
+          bridgeTotal: relevantBridgeInvoices.reduce((s, i) => s + (i.total || 0), 0),
+          xeroCount: xeroBills.length,
+          xeroTotal: xeroBills.reduce((s, b) => s + (b.total || 0), 0),
+          jobtreadCount: jobtreadBills.length,
+          jobtreadTotal: jobtreadBills.reduce((s, b) => s + (b.total || 0), 0),
+          totalDiscrepancies,
+        },
+        discrepancies: {
+          missingInJobtread,
+          missingInXero,
+          missingInBridge,
+          amountMismatches,
+        },
+        aiSummary,
+      });
+    } catch (error) {
+      console.error("Error running financial comparison:", error);
+      res.status(500).json({ error: "Failed to run financial comparison" });
+    }
+  });
+
   return httpServer;
 }
