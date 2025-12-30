@@ -30,10 +30,13 @@ import {
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Search, Filter, RefreshCw, FileText, CheckCircle2, Check, X, XCircle, Download, ChevronDown, ChevronUp, CalendarIcon, SlidersHorizontal, CalendarClock } from "lucide-react";
+import { Search, Filter, RefreshCw, FileText, CheckCircle2, Check, X, XCircle, Download, ChevronDown, ChevronUp, CalendarIcon, SlidersHorizontal, CalendarClock, Clock, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
 import type { ProcessedEmail } from "@shared/schema";
 import { isDueSoon, isOverdue } from "@/lib/due-date-utils";
+import { differenceInDays } from "date-fns";
 
 export default function ReviewQueue() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -67,6 +70,27 @@ export default function ReviewQueue() {
       .filter((name): name is string => !!name);
     return Array.from(new Set(vendors)).sort();
   }, [emails]);
+
+  // Count emails by status for tab badges
+  const statusCounts = useMemo(() => {
+    if (!emails) return { pending: 0, approved: 0, rejected: 0, draft: 0 };
+    return {
+      pending: emails.filter(e => e.status === "pending" || e.status === "draft").length,
+      approved: emails.filter(e => e.status === "approved").length,
+      rejected: emails.filter(e => e.status === "rejected").length,
+      draft: emails.filter(e => e.status === "draft").length,
+    };
+  }, [emails]);
+
+  // Calculate days until auto-deletion for rejected invoices (30 days from rejection)
+  const getDaysUntilDeletion = (email: ProcessedEmail) => {
+    if (email.status !== "rejected" || !email.rejectedAt) return null;
+    const rejectedDate = new Date(email.rejectedAt);
+    const deletionDate = new Date(rejectedDate);
+    deletionDate.setDate(deletionDate.getDate() + 30);
+    const daysRemaining = differenceInDays(deletionDate, new Date());
+    return Math.max(0, daysRemaining);
+  };
 
   const invalidateAllEmailQueries = () => {
     queryClient.invalidateQueries({ queryKey: ["/api/emails"] });
@@ -151,8 +175,11 @@ export default function ReviewQueue() {
       email.invoiceNumber?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       email.subject.toLowerCase().includes(searchQuery.toLowerCase());
 
+    // "pending" tab shows both pending and draft status
     const matchesStatus =
-      statusFilter === "all" || email.status === statusFilter;
+      statusFilter === "all" || 
+      (statusFilter === "pending" && (email.status === "pending" || email.status === "draft")) ||
+      email.status === statusFilter;
 
     // Date range filter (invoice date)
     let matchesDateRange = true;
@@ -331,6 +358,50 @@ export default function ReviewQueue() {
         </p>
       </div>
 
+      {/* Status Tabs */}
+      <Tabs value={statusFilter} onValueChange={setStatusFilter} className="w-full">
+        <TabsList className="grid w-full max-w-lg grid-cols-4" data-testid="tabs-status-filter">
+          <TabsTrigger value="all" className="flex items-center gap-2" data-testid="tab-all">
+            All
+          </TabsTrigger>
+          <TabsTrigger value="pending" className="flex items-center gap-2" data-testid="tab-pending">
+            <Clock className="h-3.5 w-3.5" />
+            Pending
+            {statusCounts.pending > 0 && (
+              <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-xs">
+                {statusCounts.pending}
+              </Badge>
+            )}
+          </TabsTrigger>
+          <TabsTrigger value="approved" className="flex items-center gap-2" data-testid="tab-approved">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            Approved
+            {statusCounts.approved > 0 && (
+              <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-xs">
+                {statusCounts.approved}
+              </Badge>
+            )}
+          </TabsTrigger>
+          <TabsTrigger value="rejected" className="flex items-center gap-2" data-testid="tab-rejected">
+            <XCircle className="h-3.5 w-3.5" />
+            Rejected
+            {statusCounts.rejected > 0 && (
+              <Badge variant="destructive" className="ml-1 px-1.5 py-0 text-xs">
+                {statusCounts.rejected}
+              </Badge>
+            )}
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
+
+      {/* Show auto-deletion notice for rejected tab */}
+      {statusFilter === "rejected" && statusCounts.rejected > 0 && (
+        <div className="flex items-center gap-2 text-sm text-muted-foreground bg-muted/50 px-4 py-2 rounded-md">
+          <Trash2 className="h-4 w-4" />
+          <span>Rejected invoices are automatically deleted after 30 days</span>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-4">
         {selectableEmails.length > 0 && (
           <div className="flex items-center gap-2">
@@ -356,20 +427,6 @@ export default function ReviewQueue() {
             data-testid="input-search"
           />
         </div>
-
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-[160px]" data-testid="select-status-filter">
-            <Filter className="h-4 w-4 mr-2" />
-            <SelectValue placeholder="Filter by status" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Status</SelectItem>
-            <SelectItem value="pending">Pending</SelectItem>
-            <SelectItem value="draft">Draft</SelectItem>
-            <SelectItem value="approved">Approved</SelectItem>
-            <SelectItem value="rejected">Rejected</SelectItem>
-          </SelectContent>
-        </Select>
 
         <Select value={dueStatusFilter} onValueChange={setDueStatusFilter}>
           <SelectTrigger className="w-[160px]" data-testid="select-due-status-filter">
