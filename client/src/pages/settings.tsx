@@ -52,10 +52,12 @@ export default function Settings() {
       </div>
 
       <div className="grid gap-6">
-        <Card>
+        <Card className="shadow-premium">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <Server className="h-5 w-5 text-muted-foreground" />
+              <div className="h-8 w-8 rounded-md icon-gradient-muted flex items-center justify-center">
+                <Server className="h-4 w-4" />
+              </div>
               <CardTitle className="text-lg">API Connections</CardTitle>
             </div>
             <CardDescription>Manage external service connections</CardDescription>
@@ -63,8 +65,8 @@ export default function Settings() {
           <CardContent className="space-y-6">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-md bg-primary/10 flex items-center justify-center">
-                  <Briefcase className="h-5 w-5 text-primary" />
+                <div className="h-10 w-10 rounded-md icon-gradient-primary flex items-center justify-center">
+                  <Briefcase className="h-5 w-5" />
                 </div>
                 <div className="space-y-1">
                   <Label className="text-sm font-medium">JobTread API</Label>
@@ -99,8 +101,8 @@ export default function Settings() {
             <Separator />
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-md bg-[#13B5EA]/10 flex items-center justify-center">
-                  <SiXero className="h-5 w-5 text-[#13B5EA]" />
+                <div className="h-10 w-10 rounded-md icon-gradient-accent flex items-center justify-center">
+                  <SiXero className="h-5 w-5" />
                 </div>
                 <div className="space-y-1">
                   <Label className="text-sm font-medium">Xero Accounting</Label>
@@ -135,8 +137,8 @@ export default function Settings() {
             <Separator />
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-md bg-green-500/10 flex items-center justify-center">
-                  <Zap className="h-5 w-5 text-green-600 dark:text-green-400" />
+                <div className="h-10 w-10 rounded-md icon-gradient-success flex items-center justify-center">
+                  <Zap className="h-5 w-5" />
                 </div>
                 <div className="space-y-1">
                   <Label className="text-sm font-medium">OpenAI API</Label>
@@ -151,10 +153,12 @@ export default function Settings() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="shadow-premium">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <Zap className="h-5 w-5 text-muted-foreground" />
+              <div className="h-8 w-8 rounded-md icon-gradient-primary flex items-center justify-center">
+                <Zap className="h-4 w-4" />
+              </div>
               <CardTitle className="text-lg">Processing Settings</CardTitle>
             </div>
             <CardDescription>Configure AI processing behavior</CardDescription>
@@ -200,10 +204,12 @@ export default function Settings() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="shadow-premium">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <Bell className="h-5 w-5 text-muted-foreground" />
+              <div className="h-8 w-8 rounded-md icon-gradient-warning flex items-center justify-center">
+                <Bell className="h-4 w-4" />
+              </div>
               <CardTitle className="text-lg">Notifications</CardTitle>
             </div>
             <CardDescription>Configure notification preferences</CardDescription>
@@ -231,10 +237,12 @@ export default function Settings() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="shadow-premium">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <Shield className="h-5 w-5 text-muted-foreground" />
+              <div className="h-8 w-8 rounded-md icon-gradient-accent flex items-center justify-center">
+                <Shield className="h-4 w-4" />
+              </div>
               <CardTitle className="text-lg">Security</CardTitle>
             </div>
             <CardDescription>Security and access settings</CardDescription>

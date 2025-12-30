@@ -247,9 +247,11 @@ export default function Bin() {
             ))}
           </div>
         ) : filteredEmails.length === 0 ? (
-          <Card>
+          <Card className="shadow-premium">
             <CardContent className="flex flex-col items-center justify-center py-16">
-              <Trash2 className="h-12 w-12 text-muted-foreground/50 mb-4" />
+              <div className="h-16 w-16 rounded-full icon-gradient-muted flex items-center justify-center mb-4">
+                <Trash2 className="h-8 w-8" />
+              </div>
               <h3 className="text-lg font-medium mb-2">Bin is empty</h3>
               <p className="text-muted-foreground text-sm text-center max-w-md">
                 {searchQuery
@@ -260,7 +262,7 @@ export default function Bin() {
           </Card>
         ) : (
           <div className="space-y-3">
-            <div className="flex items-center gap-3 px-4 py-2 bg-muted/50 rounded-md">
+            <div className="flex items-center gap-3 px-4 py-3 bg-muted/50 rounded-md shadow-premium">
               <Checkbox
                 checked={allSelected}
                 onCheckedChange={handleSelectAll}
@@ -274,7 +276,7 @@ export default function Bin() {
             </div>
 
             {filteredEmails.map((email) => (
-              <Card key={email.id} className="overflow-hidden" data-testid={`card-bin-item-${email.id}`}>
+              <Card key={email.id} className="shadow-premium hover-elevate" data-testid={`card-bin-item-${email.id}`}>
                 <CardContent className="p-4">
                   <div className="flex items-start gap-3">
                     <Checkbox

@@ -117,9 +117,9 @@ export function AppSidebar() {
 
   return (
     <Sidebar className="border-r-0 bg-sidebar">
-      <SidebarHeader className="px-4 py-3 border-b border-sidebar-border">
+      <SidebarHeader className="px-4 py-6 border-b border-sidebar-border bg-gradient-to-b from-sidebar-accent/30 to-transparent">
         <Link href="/" className="flex items-center">
-          <BridgeLogo className="h-10 w-auto" />
+          <BridgeLogo className="h-20 w-auto" />
         </Link>
       </SidebarHeader>
       

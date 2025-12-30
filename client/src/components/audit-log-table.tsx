@@ -122,7 +122,7 @@ function ExpandableRow({ log }: { log: AuditLog }) {
 
 export function AuditLogTable({ logs, isLoading, onRefresh }: AuditLogTableProps) {
   return (
-    <Card>
+    <Card className="shadow-premium">
       <CardHeader className="flex flex-row items-center justify-between gap-4 pb-4">
         <CardTitle className="text-lg font-semibold">Audit Log</CardTitle>
         <div className="flex gap-2">

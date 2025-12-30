@@ -163,10 +163,12 @@ export default function CustomerInvoicesPage() {
       </div>
 
       {!xeroStatus?.connected && (
-        <Card className="border-yellow-500/50 bg-yellow-500/5">
+        <Card className="border-yellow-500/50 bg-yellow-500/5 shadow-premium">
           <CardContent className="py-4">
             <div className="flex items-center gap-3">
-              <SiXero className="h-5 w-5 text-yellow-600 dark:text-yellow-400" />
+              <div className="h-10 w-10 rounded-md icon-gradient-warning flex items-center justify-center">
+                <SiXero className="h-5 w-5" />
+              </div>
               <div className="flex-1">
                 <p className="text-sm font-medium">Xero Not Connected</p>
                 <p className="text-xs text-muted-foreground">
@@ -200,9 +202,11 @@ export default function CustomerInvoicesPage() {
           ))}
         </div>
       ) : filteredInvoices?.length === 0 ? (
-        <Card>
+        <Card className="shadow-premium">
           <CardContent className="py-12 text-center">
-            <FileText className="h-12 w-12 mx-auto text-muted-foreground/50" />
+            <div className="h-16 w-16 rounded-full icon-gradient-muted flex items-center justify-center mx-auto">
+              <FileText className="h-8 w-8" />
+            </div>
             <h3 className="mt-4 text-lg font-medium">No Customer Invoices</h3>
             <p className="text-sm text-muted-foreground mt-1">
               {searchQuery 
@@ -214,7 +218,7 @@ export default function CustomerInvoicesPage() {
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {filteredInvoices?.map((invoice) => (
-            <Card key={invoice.id} data-testid={`card-invoice-${invoice.id}`}>
+            <Card key={invoice.id} className="shadow-premium hover-elevate" data-testid={`card-invoice-${invoice.id}`}>
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">

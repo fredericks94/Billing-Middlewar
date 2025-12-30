@@ -154,10 +154,10 @@ export default function JobsPage() {
           ))}
         </div>
       ) : !hasJobs && !jobtreadStatus?.isConnected ? (
-        <Card>
+        <Card className="shadow-premium">
           <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center mb-4">
-              <Briefcase className="h-8 w-8 text-primary" />
+            <div className="h-16 w-16 rounded-full icon-gradient-primary flex items-center justify-center mb-4">
+              <Briefcase className="h-8 w-8" />
             </div>
             <h2 className="text-xl font-semibold mb-2">Connect to JobTread</h2>
             <p className="text-muted-foreground max-w-md mb-6">
@@ -167,10 +167,10 @@ export default function JobsPage() {
           </CardContent>
         </Card>
       ) : !hasJobs && jobtreadStatus?.isConnected ? (
-        <Card>
+        <Card className="shadow-premium">
           <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center mb-4">
-              <Briefcase className="h-8 w-8 text-primary" />
+            <div className="h-16 w-16 rounded-full icon-gradient-primary flex items-center justify-center mb-4">
+              <Briefcase className="h-8 w-8" />
             </div>
             <h2 className="text-xl font-semibold mb-2">No Jobs Found</h2>
             <p className="text-muted-foreground max-w-md mb-6">
@@ -193,7 +193,7 @@ export default function JobsPage() {
             const isToggling = addFavoriteMutation.isPending || removeFavoriteMutation.isPending;
             
             return (
-              <Card key={job.jobtreadId} className="hover-elevate" data-testid={`card-job-${job.jobtreadId}`}>
+              <Card key={job.jobtreadId} className="shadow-premium hover-elevate" data-testid={`card-job-${job.jobtreadId}`}>
                 <CardContent className="p-4">
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex-1 min-w-0">
@@ -257,7 +257,7 @@ export default function JobsPage() {
           })}
           
           {filteredJobs.length === 0 && searchQuery && (
-            <Card>
+            <Card className="shadow-premium">
               <CardContent className="py-8 text-center text-muted-foreground">
                 No jobs match your search criteria.
               </CardContent>
