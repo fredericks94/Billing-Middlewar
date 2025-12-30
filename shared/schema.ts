@@ -1124,18 +1124,62 @@ export const insertTakeoffSchema = createInsertSchema(takeoffs).omit({
 export type Takeoff = typeof takeoffs.$inferSelect;
 export type InsertTakeoff = z.infer<typeof insertTakeoffSchema>;
 
+// Takeoff Pages - per-page PDF calibration and settings
+export const takeoffPages = pgTable("takeoff_pages", {
+  id: serial("id").primaryKey(),
+  takeoffId: integer("takeoff_id").notNull(),
+  
+  // Page info
+  pageNumber: integer("page_number").notNull(),
+  pageName: text("page_name"), // Optional friendly name
+  
+  // Scale calibration (pixels per unit)
+  pixelsPerUnit: real("pixels_per_unit"), // How many PDF pixels = 1 real unit
+  scaleUnit: text("scale_unit").default("mm"), // mm, cm, m, inches, feet
+  
+  // Calibration reference line (stored for visual reference)
+  calibrationLine: jsonb("calibration_line").$type<{
+    startX: number;
+    startY: number;
+    endX: number;
+    endY: number;
+    realLength: number; // The real-world length the user entered
+  }>(),
+  
+  // PDF rendering info
+  pdfWidth: real("pdf_width"), // Original PDF page width in pixels
+  pdfHeight: real("pdf_height"), // Original PDF page height in pixels
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertTakeoffPageSchema = createInsertSchema(takeoffPages).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type TakeoffPage = typeof takeoffPages.$inferSelect;
+export type InsertTakeoffPage = z.infer<typeof insertTakeoffPageSchema>;
+
 // Takeoff Measurements - individual measured areas/lengths
 export const takeoffMeasurements = pgTable("takeoff_measurements", {
   id: serial("id").primaryKey(),
   takeoffId: integer("takeoff_id").notNull(),
+  pageId: integer("page_id"), // Which PDF page this measurement is on
   
   // Measurement details
   name: text("name").notNull(),
-  measurementType: text("measurement_type").notNull(), // area, length, count
+  measurementType: text("measurement_type").notNull(), // area, length, count, rectangle
   
-  // Values
+  // Values (in real-world units after scale conversion)
   value: real("value").notNull(), // sqm, lm, or count
   unit: text("unit").notNull(), // sqm, lm, each
+  
+  // Dimensions for rectangles
+  width: real("width"), // Real-world width
+  height: real("height"), // Real-world height
   
   // Material calculation
   materialName: text("material_name"),
@@ -1143,9 +1187,9 @@ export const takeoffMeasurements = pgTable("takeoff_measurements", {
   materialUnit: text("material_unit"),
   wasteFactor: real("waste_factor").default(1.1), // 10% waste default
   
-  // Visual data for marking on plans (JSON coordinates)
+  // Visual data for marking on plans (JSON coordinates in PDF pixels)
   coordinates: jsonb("coordinates").$type<{
-    type: "polygon" | "line" | "point";
+    type: "polygon" | "line" | "point" | "rectangle";
     points: { x: number; y: number }[];
   }>(),
   color: text("color").default("#E26B3C"),
