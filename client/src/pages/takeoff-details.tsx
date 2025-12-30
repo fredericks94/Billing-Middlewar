@@ -483,25 +483,33 @@ export default function TakeoffDetailsPage() {
     let value = data.pixelValue;
     let measurementUnit = "sqm";
     
+    // Conversion factors to convert calibration units to meters (for length) and sqm (for area)
+    const metersPerUnit: Record<string, number> = {
+      'mm': 0.001,
+      'cm': 0.01,
+      'm': 1,
+      'inches': 0.0254,
+      'feet': 0.3048
+    };
+    
     if (data.type === "line") {
       measurementType = "length";
-      measurementUnit = "lm";
+      measurementUnit = "m";
       if (pixelsPerUnit) {
-        value = data.pixelValue / pixelsPerUnit;
-        if (unit === "mm") value = value / 1000; // Convert mm to m
-        else if (unit === "cm") value = value / 100;
-        else if (unit === "inches") value = value * 0.0254;
-        else if (unit === "feet") value = value * 0.3048;
+        // pixelValue / pixelsPerUnit = length in calibration unit
+        const lengthInCalibrationUnit = data.pixelValue / pixelsPerUnit;
+        // Convert to meters for storage
+        value = lengthInCalibrationUnit * (metersPerUnit[unit] || 1);
       }
     } else if (data.type === "rectangle" || data.type === "polygon") {
       measurementType = "area";
       measurementUnit = "sqm";
       if (pixelsPerUnit) {
-        value = data.pixelValue / (pixelsPerUnit * pixelsPerUnit);
-        if (unit === "mm") value = value / 1000000; // Convert mm² to m²
-        else if (unit === "cm") value = value / 10000;
-        else if (unit === "inches") value = value * 0.00064516;
-        else if (unit === "feet") value = value * 0.092903;
+        // pixelValue / pixelsPerUnit² = area in calibration unit squared
+        const areaInCalibrationUnit = data.pixelValue / (pixelsPerUnit * pixelsPerUnit);
+        // Convert to square meters for storage
+        const conversionFactor = metersPerUnit[unit] || 1;
+        value = areaInCalibrationUnit * (conversionFactor * conversionFactor);
       }
     } else if (data.type === "count") {
       measurementType = "count";
