@@ -45,6 +45,12 @@ Preferred communication style: Simple, everyday language.
 - **Parameters/Formulas System**: Reusable calculation formulas for materials, labor, equipment, and overhead, sourcing from takeoffs or manual entry.
 - **Purchase Orders & Work Orders**: Creation and management with status workflows, linking to jobs and takeoffs/employees.
 - **Business Costing**: Employee cost calculator (base wage + on-costs), business overhead tracker, charge-out rate calculator, per-employee cost breakdown.
+- **Role-Based Dashboards**: Four specialized dashboard views for different user types:
+  - **Field Worker**: 38-hour weekly tracking with compliance alerts, monthly rolling average, time clock integration
+  - **Project Manager**: Active jobs overview, job status breakdown, budget summaries
+  - **Admin**: Pending timesheets, pending bills, invoice activity, payroll export
+  - **Director**: Comprehensive overview combining all dashboard data with KPIs
+- **Weekly Hours Compliance**: Automatic tracking of 38-hour weekly minimums with rolling 4-week average calculation and notification system for under-hours alerts.
 - **Productivity Features**: Advanced filtering, dashboard quick actions, favorited jobs, email notifications, due date reminders, two-way Xero payment sync, document attachment, CSV/PDF export.
 
 ## External Dependencies
