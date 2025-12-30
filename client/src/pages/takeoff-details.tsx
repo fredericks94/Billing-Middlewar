@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
+import PdfMeasurementViewer, { ToolMode } from "@/components/PdfMeasurementViewer";
 import {
   ArrowLeft,
   Plus,
@@ -28,9 +29,15 @@ import {
   FileText,
   Calendar,
   Scale,
-  Package
+  Package,
+  MousePointer,
+  Minus,
+  Square,
+  Hexagon,
+  Hash,
+  Upload
 } from "lucide-react";
-import type { Takeoff, TakeoffMeasurement, InsertTakeoffMeasurement, Quote } from "@shared/schema";
+import type { Takeoff, TakeoffMeasurement, InsertTakeoffMeasurement, Quote, TakeoffPage } from "@shared/schema";
 
 const measurementFormSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -149,6 +156,16 @@ export default function TakeoffDetailsPage() {
   const [deletingMeasurement, setDeletingMeasurement] = useState<TakeoffMeasurement | null>(null);
   const [isEditTakeoffDialogOpen, setIsEditTakeoffDialogOpen] = useState(false);
 
+  // PDF Viewer state
+  const [currentTool, setCurrentTool] = useState<ToolMode>("select");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [selectedMeasurementId, setSelectedMeasurementId] = useState<number | null>(null);
+  const [isCalibrationDialogOpen, setIsCalibrationDialogOpen] = useState(false);
+  const [calibrationLine, setCalibrationLine] = useState<{ startX: number; startY: number; endX: number; endY: number } | null>(null);
+  const [calibrationInputValue, setCalibrationInputValue] = useState("");
+  const [calibrationUnit, setCalibrationUnit] = useState("mm");
+
   const { data: takeoff, isLoading: takeoffLoading } = useQuery<TakeoffWithMeasurements>({
     queryKey: ["/api/takeoffs", takeoffId],
     enabled: takeoffId !== null && !isNaN(takeoffId),
@@ -163,6 +180,21 @@ export default function TakeoffDetailsPage() {
     queryKey: ["/api/quotes", takeoff?.quoteId],
     enabled: !!takeoff?.quoteId,
   });
+
+  // Fetch takeoff pages for PDF
+  const { data: takeoffPages, isLoading: pagesLoading } = useQuery<TakeoffPage[]>({
+    queryKey: ["/api/takeoffs", takeoffId, "pages"],
+    enabled: takeoffId !== null && !isNaN(takeoffId),
+  });
+
+  // Current page data
+  const currentPageData = useMemo(() => {
+    if (!takeoffPages || takeoffPages.length === 0) return null;
+    return takeoffPages.find(p => p.pageNumber === currentPage) || null;
+  }, [takeoffPages, currentPage]);
+
+  // Get PDF URL from takeoff
+  const pdfUrl = takeoff?.planFilePath || null;
 
   const measurementForm = useForm<MeasurementFormData>({
     resolver: zodResolver(measurementFormSchema),
@@ -286,6 +318,70 @@ export default function TakeoffDetailsPage() {
     },
   });
 
+  // Calibrate page mutation
+  const calibratePageMutation = useMutation({
+    mutationFn: async ({ pageId, realLength, unit, calibrationLine }: { 
+      pageId: number; 
+      realLength: number; 
+      unit: string;
+      calibrationLine: { startX: number; startY: number; endX: number; endY: number };
+    }) => {
+      const response = await apiRequest("POST", `/api/takeoff-pages/${pageId}/calibrate`, {
+        realLength,
+        unit,
+        calibrationLine,
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "pages"] });
+      setIsCalibrationDialogOpen(false);
+      setCalibrationLine(null);
+      setCalibrationInputValue("");
+      setCurrentTool("select");
+      toast({ title: "Calibration saved", description: "Page scale has been calibrated." });
+    },
+    onError: (error) => {
+      toast({ title: "Error", description: error.message || "Failed to calibrate page.", variant: "destructive" });
+    },
+  });
+
+  // Create page mutation (for PDF pages)
+  const createPageMutation = useMutation({
+    mutationFn: async (data: { pageNumber: number }) => {
+      const response = await apiRequest("POST", `/api/takeoffs/${takeoffId}/pages`, data);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "pages"] });
+    },
+    onError: (error) => {
+      console.error("Failed to create page:", error);
+    },
+  });
+
+  // Add measurement from PDF viewer
+  const addMeasurementFromViewerMutation = useMutation({
+    mutationFn: async (data: {
+      name: string;
+      measurementType: string;
+      value: number;
+      unit: string;
+      coordinates: any;
+      pageId?: number;
+    }) => {
+      const response = await apiRequest("POST", `/api/takeoffs/${takeoffId}/measurements`, data);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "measurements"] });
+      toast({ title: "Measurement added", description: "Measurement has been saved." });
+    },
+    onError: (error) => {
+      toast({ title: "Error", description: error.message || "Failed to add measurement.", variant: "destructive" });
+    },
+  });
+
   const handleOpenMeasurementDialog = (measurement?: TakeoffMeasurement) => {
     if (measurement) {
       setEditingMeasurement(measurement);
@@ -343,6 +439,100 @@ export default function TakeoffDetailsPage() {
 
   const handleSubmitEditTakeoff = (data: EditTakeoffFormData) => {
     updateTakeoffMutation.mutate(data);
+  };
+
+  // PDF Viewer handlers
+  const handleCalibrationComplete = (line: { startX: number; startY: number; endX: number; endY: number }) => {
+    setCalibrationLine(line);
+    setIsCalibrationDialogOpen(true);
+  };
+
+  const handleSaveCalibration = () => {
+    if (!calibrationLine || !calibrationInputValue || !currentPageData?.id) {
+      // If no page exists yet, create one first
+      if (!currentPageData && takeoffId) {
+        createPageMutation.mutate({ pageNumber: currentPage }, {
+          onSuccess: (newPage: TakeoffPage) => {
+            calibratePageMutation.mutate({
+              pageId: newPage.id,
+              realLength: parseFloat(calibrationInputValue),
+              unit: calibrationUnit,
+              calibrationLine: calibrationLine!,
+            });
+          },
+        });
+        return;
+      }
+      toast({ title: "Error", description: "Please enter a valid length and ensure page is created.", variant: "destructive" });
+      return;
+    }
+
+    calibratePageMutation.mutate({
+      pageId: currentPageData.id,
+      realLength: parseFloat(calibrationInputValue),
+      unit: calibrationUnit,
+      calibrationLine,
+    });
+  };
+
+  const handleMeasurementComplete = (data: { type: string; coordinates: any; pixelValue: number }) => {
+    const pixelsPerUnit = currentPageData?.pixelsPerUnit;
+    const unit = currentPageData?.scaleUnit || "mm";
+    
+    let measurementType: "area" | "length" | "count" = "area";
+    let value = data.pixelValue;
+    let measurementUnit = "sqm";
+    
+    if (data.type === "line") {
+      measurementType = "length";
+      measurementUnit = "lm";
+      if (pixelsPerUnit) {
+        value = data.pixelValue / pixelsPerUnit;
+        if (unit === "mm") value = value / 1000; // Convert mm to m
+        else if (unit === "cm") value = value / 100;
+        else if (unit === "inches") value = value * 0.0254;
+        else if (unit === "feet") value = value * 0.3048;
+      }
+    } else if (data.type === "rectangle" || data.type === "polygon") {
+      measurementType = "area";
+      measurementUnit = "sqm";
+      if (pixelsPerUnit) {
+        value = data.pixelValue / (pixelsPerUnit * pixelsPerUnit);
+        if (unit === "mm") value = value / 1000000; // Convert mm² to m²
+        else if (unit === "cm") value = value / 10000;
+        else if (unit === "inches") value = value * 0.00064516;
+        else if (unit === "feet") value = value * 0.092903;
+      }
+    } else if (data.type === "count") {
+      measurementType = "count";
+      measurementUnit = "each";
+      value = 1;
+    }
+
+    // Generate a default name based on count of measurements
+    const measurementCount = (measurements?.length || 0) + 1;
+    const defaultName = `${measurementType === "area" ? "Area" : measurementType === "length" ? "Length" : "Count"} ${measurementCount}`;
+
+    addMeasurementFromViewerMutation.mutate({
+      name: defaultName,
+      measurementType,
+      value: Math.round(value * 100) / 100, // Round to 2 decimal places
+      unit: measurementUnit,
+      coordinates: data.coordinates,
+      pageId: currentPageData?.id,
+    });
+  };
+
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page);
+    // Ensure page exists in database
+    if (takeoffPages && !takeoffPages.find(p => p.pageNumber === page)) {
+      createPageMutation.mutate({ pageNumber: page });
+    }
+  };
+
+  const handleMeasurementSelect = (measurementId: number | null) => {
+    setSelectedMeasurementId(measurementId);
   };
 
   if (takeoffLoading) {
@@ -514,6 +704,115 @@ export default function TakeoffDetailsPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Card data-testid="card-plan-viewer">
+        <CardHeader className="flex flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <CardTitle className="text-sm font-semibold uppercase tracking-wide text-primary">
+              Plan Viewer
+            </CardTitle>
+            {currentPageData?.pixelsPerUnit ? (
+              <Badge variant="default" data-testid="badge-calibration-status">
+                Calibrated: {currentPageData.pixelsPerUnit.toFixed(1)} px/{currentPageData.scaleUnit || "mm"}
+              </Badge>
+            ) : (
+              <Badge variant="outline" data-testid="badge-calibration-status">
+                Not Calibrated
+              </Badge>
+            )}
+          </div>
+          {!pdfUrl && (
+            <Button variant="outline" data-testid="btn-upload-pdf">
+              <Upload className="h-4 w-4 mr-2" />
+              Upload PDF
+            </Button>
+          )}
+        </CardHeader>
+        <CardContent>
+          {pdfUrl ? (
+            <div className="space-y-4">
+              <div className="flex items-center gap-1 flex-wrap">
+                <Button
+                  size="icon"
+                  variant={currentTool === "select" ? "default" : "ghost"}
+                  onClick={() => setCurrentTool("select")}
+                  data-testid="btn-tool-select"
+                  className="toggle-elevate"
+                >
+                  <MousePointer className="h-4 w-4" />
+                </Button>
+                <Button
+                  size="icon"
+                  variant={currentTool === "calibrate" ? "default" : "ghost"}
+                  onClick={() => setCurrentTool("calibrate")}
+                  data-testid="btn-tool-calibrate"
+                  className="toggle-elevate"
+                >
+                  <Ruler className="h-4 w-4" />
+                </Button>
+                <Button
+                  size="icon"
+                  variant={currentTool === "line" ? "default" : "ghost"}
+                  onClick={() => setCurrentTool("line")}
+                  data-testid="btn-tool-line"
+                  className="toggle-elevate"
+                >
+                  <Minus className="h-4 w-4" />
+                </Button>
+                <Button
+                  size="icon"
+                  variant={currentTool === "rectangle" ? "default" : "ghost"}
+                  onClick={() => setCurrentTool("rectangle")}
+                  data-testid="btn-tool-rectangle"
+                  className="toggle-elevate"
+                >
+                  <Square className="h-4 w-4" />
+                </Button>
+                <Button
+                  size="icon"
+                  variant={currentTool === "polygon" ? "default" : "ghost"}
+                  onClick={() => setCurrentTool("polygon")}
+                  data-testid="btn-tool-polygon"
+                  className="toggle-elevate"
+                >
+                  <Hexagon className="h-4 w-4" />
+                </Button>
+                <Button
+                  size="icon"
+                  variant={currentTool === "count" ? "default" : "ghost"}
+                  onClick={() => setCurrentTool("count")}
+                  data-testid="btn-tool-count"
+                  className="toggle-elevate"
+                >
+                  <Hash className="h-4 w-4" />
+                </Button>
+              </div>
+              <div className="h-[600px] border rounded-md overflow-hidden">
+                <PdfMeasurementViewer
+                  pdfUrl={pdfUrl}
+                  currentPage={currentPage}
+                  onPageChange={handlePageChange}
+                  totalPages={totalPages}
+                  pixelsPerUnit={currentPageData?.pixelsPerUnit || undefined}
+                  scaleUnit={currentPageData?.scaleUnit || "mm"}
+                  mode={currentTool}
+                  measurements={measurements?.filter(m => !m.pageId || m.pageId === currentPageData?.id) || []}
+                  onCalibrationComplete={handleCalibrationComplete}
+                  onMeasurementComplete={handleMeasurementComplete}
+                  onMeasurementSelect={handleMeasurementSelect}
+                  selectedMeasurementId={selectedMeasurementId}
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+              <FileText className="h-12 w-12 mb-4 opacity-50" />
+              <p className="text-sm mb-4">No PDF plan attached to this takeoff.</p>
+              <p className="text-xs text-muted-foreground">Upload a PDF to start taking measurements from plans.</p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <Card data-testid="card-measurements">
         <CardHeader className="flex flex-row items-center justify-between gap-4">
@@ -904,6 +1203,85 @@ export default function TakeoffDetailsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog 
+        open={isCalibrationDialogOpen} 
+        onOpenChange={(open) => {
+          if (!open) {
+            setIsCalibrationDialogOpen(false);
+            setCalibrationLine(null);
+            setCalibrationInputValue("");
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-[400px]" data-testid="dialog-calibration">
+          <DialogHeader>
+            <DialogTitle>Calibrate Scale</DialogTitle>
+            <DialogDescription>
+              Enter the real-world length of the line you drew to calibrate the scale.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Length</label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  placeholder="e.g., 1000"
+                  value={calibrationInputValue}
+                  onChange={(e) => setCalibrationInputValue(e.target.value)}
+                  data-testid="input-calibration-length"
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Unit</label>
+                <Select value={calibrationUnit} onValueChange={setCalibrationUnit}>
+                  <SelectTrigger data-testid="select-calibration-unit">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="mm">mm</SelectItem>
+                    <SelectItem value="cm">cm</SelectItem>
+                    <SelectItem value="m">m</SelectItem>
+                    <SelectItem value="inches">inches</SelectItem>
+                    <SelectItem value="feet">feet</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            {calibrationLine && (
+              <div className="p-3 bg-muted rounded-md text-xs text-muted-foreground">
+                <p>Line drawn: {Math.round(Math.sqrt(
+                  Math.pow(calibrationLine.endX - calibrationLine.startX, 2) + 
+                  Math.pow(calibrationLine.endY - calibrationLine.startY, 2)
+                ))} pixels</p>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setIsCalibrationDialogOpen(false);
+                setCalibrationLine(null);
+                setCalibrationInputValue("");
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleSaveCalibration}
+              disabled={!calibrationInputValue || calibratePageMutation.isPending}
+              data-testid="btn-save-calibration"
+            >
+              {calibratePageMutation.isPending ? "Saving..." : "Save Calibration"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
