@@ -63,6 +63,8 @@ import {
   type InsertTakeoff,
   type TakeoffMeasurement,
   type InsertTakeoffMeasurement,
+  type TravelSegment,
+  type InsertTravelSegment,
   auditLogs,
   processedEmails,
   expenseCategories,
@@ -95,7 +97,8 @@ import {
   quotes,
   quoteLineItems,
   takeoffs,
-  takeoffMeasurements
+  takeoffMeasurements,
+  travelSegments
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -391,6 +394,27 @@ export interface IStorage {
   createTakeoffMeasurement(measurement: InsertTakeoffMeasurement): Promise<TakeoffMeasurement>;
   updateTakeoffMeasurement(id: number, measurement: Partial<InsertTakeoffMeasurement>): Promise<TakeoffMeasurement | undefined>;
   deleteTakeoffMeasurement(id: number): Promise<void>;
+  
+  // Travel Segments
+  getTravelSegments(filters?: { employeeId?: number; jobId?: string; status?: string }): Promise<TravelSegment[]>;
+  getTravelSegmentById(id: number): Promise<TravelSegment | undefined>;
+  getActiveTravelSegment(employeeId: number): Promise<TravelSegment | undefined>;
+  getTravelSegmentsByEmployee(employeeId: number): Promise<TravelSegment[]>;
+  getTravelSegmentsByJob(jobId: string): Promise<TravelSegment[]>;
+  createTravelSegment(data: InsertTravelSegment): Promise<TravelSegment>;
+  updateTravelSegment(id: number, data: Partial<InsertTravelSegment>): Promise<TravelSegment | undefined>;
+  completeTravelSegment(id: number, endData: { 
+    endTime?: Date; 
+    endLat?: number; 
+    endLng?: number; 
+    endAddress?: string; 
+    distanceKm?: number; 
+    manualDistanceOverride?: boolean;
+    notes?: string;
+  }): Promise<TravelSegment | undefined>;
+  approveTravelSegment(id: number, approvedBy: string): Promise<TravelSegment | undefined>;
+  rejectTravelSegment(id: number, rejectedBy: string, reason: string): Promise<TravelSegment | undefined>;
+  deleteTravelSegment(id: number): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
@@ -3599,6 +3623,140 @@ export class DatabaseStorage implements IStorage {
 
   async deleteTakeoffMeasurement(id: number): Promise<void> {
     await db.delete(takeoffMeasurements).where(eq(takeoffMeasurements.id, id));
+  }
+
+  // ============================================
+  // TRAVEL SEGMENTS MODULE
+  // ============================================
+
+  async getTravelSegments(filters?: { 
+    employeeId?: number; 
+    jobId?: string; 
+    status?: string 
+  }): Promise<TravelSegment[]> {
+    const conditions = [];
+    
+    if (filters?.employeeId) {
+      conditions.push(eq(travelSegments.employeeId, filters.employeeId));
+    }
+    if (filters?.jobId) {
+      conditions.push(eq(travelSegments.jobId, filters.jobId));
+    }
+    if (filters?.status) {
+      conditions.push(eq(travelSegments.status, filters.status));
+    }
+    
+    if (conditions.length > 0) {
+      return db.select().from(travelSegments)
+        .where(and(...conditions))
+        .orderBy(desc(travelSegments.startTime));
+    }
+    
+    return db.select().from(travelSegments).orderBy(desc(travelSegments.startTime));
+  }
+
+  async getTravelSegmentById(id: number): Promise<TravelSegment | undefined> {
+    const [result] = await db.select().from(travelSegments).where(eq(travelSegments.id, id)).limit(1);
+    return result;
+  }
+
+  async getActiveTravelSegment(employeeId: number): Promise<TravelSegment | undefined> {
+    const [result] = await db.select().from(travelSegments)
+      .where(and(
+        eq(travelSegments.employeeId, employeeId),
+        eq(travelSegments.status, 'in_progress')
+      ))
+      .limit(1);
+    return result;
+  }
+
+  async getTravelSegmentsByEmployee(employeeId: number): Promise<TravelSegment[]> {
+    return db.select().from(travelSegments)
+      .where(eq(travelSegments.employeeId, employeeId))
+      .orderBy(desc(travelSegments.startTime));
+  }
+
+  async getTravelSegmentsByJob(jobId: string): Promise<TravelSegment[]> {
+    return db.select().from(travelSegments)
+      .where(eq(travelSegments.jobId, jobId))
+      .orderBy(desc(travelSegments.startTime));
+  }
+
+  async createTravelSegment(data: InsertTravelSegment): Promise<TravelSegment> {
+    const [result] = await db.insert(travelSegments).values(data).returning();
+    return result;
+  }
+
+  async updateTravelSegment(id: number, data: Partial<InsertTravelSegment>): Promise<TravelSegment | undefined> {
+    const [result] = await db.update(travelSegments)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(travelSegments.id, id))
+      .returning();
+    return result;
+  }
+
+  async completeTravelSegment(id: number, endData: { 
+    endTime?: Date; 
+    endLat?: number; 
+    endLng?: number; 
+    endAddress?: string; 
+    distanceKm?: number; 
+    manualDistanceOverride?: boolean;
+    notes?: string;
+  }): Promise<TravelSegment | undefined> {
+    const segment = await this.getTravelSegmentById(id);
+    if (!segment) return undefined;
+
+    const endTime = endData.endTime || new Date();
+    const startTime = new Date(segment.startTime);
+    
+    const travelHours = (endTime.getTime() - startTime.getTime()) / 3600000;
+
+    const [result] = await db.update(travelSegments)
+      .set({
+        endTime,
+        endLat: endData.endLat,
+        endLng: endData.endLng,
+        endAddress: endData.endAddress,
+        distanceKm: endData.distanceKm,
+        manualDistanceOverride: endData.manualDistanceOverride || false,
+        travelHours: Math.max(0, travelHours),
+        notes: endData.notes,
+        status: 'completed',
+        updatedAt: new Date(),
+      })
+      .where(eq(travelSegments.id, id))
+      .returning();
+    return result;
+  }
+
+  async approveTravelSegment(id: number, approvedBy: string): Promise<TravelSegment | undefined> {
+    const [result] = await db.update(travelSegments)
+      .set({
+        status: 'approved',
+        approvedBy,
+        approvedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(travelSegments.id, id))
+      .returning();
+    return result;
+  }
+
+  async rejectTravelSegment(id: number, rejectedBy: string, reason: string): Promise<TravelSegment | undefined> {
+    const [result] = await db.update(travelSegments)
+      .set({
+        status: 'rejected',
+        rejectionReason: reason,
+        updatedAt: new Date(),
+      })
+      .where(eq(travelSegments.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteTravelSegment(id: number): Promise<void> {
+    await db.delete(travelSegments).where(eq(travelSegments.id, id));
   }
 }
 

@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTravelSegmentSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TravelSegment } from "@shared/schema";
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
@@ -5598,6 +5598,396 @@ Keep the tone professional but clear.`;
         return res.status(400).json({ error: "Invalid rejection data", details: error.errors });
       }
       res.status(500).json({ error: "Failed to reject time entry" });
+    }
+  });
+
+  // ============================================
+  // TRAVEL SEGMENTS API ROUTES
+  // ============================================
+
+  function calculateDistanceKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+    const R = 6371;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLng = (lng2 - lng1) * Math.PI / 180;
+    const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+              Math.sin(dLng/2) * Math.sin(dLng/2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    return R * c;
+  }
+
+  app.get("/api/travel-segments", async (req, res) => {
+    try {
+      const filters: { employeeId?: number; jobId?: string; status?: string } = {};
+      
+      if (req.query.employeeId) {
+        filters.employeeId = parseInt(req.query.employeeId as string);
+      }
+      if (req.query.jobId) {
+        filters.jobId = req.query.jobId as string;
+      }
+      if (req.query.status) {
+        filters.status = req.query.status as string;
+      }
+      
+      const segments = await storage.getTravelSegments(filters);
+      res.json(segments);
+    } catch (error) {
+      console.error("Error fetching travel segments:", error);
+      res.status(500).json({ error: "Failed to fetch travel segments" });
+    }
+  });
+
+  app.get("/api/travel-segments/active/:employeeId", async (req, res) => {
+    try {
+      const employeeId = parseInt(req.params.employeeId);
+      if (isNaN(employeeId)) {
+        return res.status(400).json({ error: "Invalid employee ID" });
+      }
+      
+      const segment = await storage.getActiveTravelSegment(employeeId);
+      if (!segment) {
+        return res.status(404).json({ error: "No active travel segment found" });
+      }
+      
+      res.json(segment);
+    } catch (error) {
+      console.error("Error fetching active travel segment:", error);
+      res.status(500).json({ error: "Failed to fetch active travel segment" });
+    }
+  });
+
+  app.get("/api/travel-segments/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid travel segment ID" });
+      }
+      
+      const segment = await storage.getTravelSegmentById(id);
+      if (!segment) {
+        return res.status(404).json({ error: "Travel segment not found" });
+      }
+      
+      res.json(segment);
+    } catch (error) {
+      console.error("Error fetching travel segment:", error);
+      res.status(500).json({ error: "Failed to fetch travel segment" });
+    }
+  });
+
+  app.post("/api/travel-segments/start", async (req, res) => {
+    try {
+      const startSchema = z.object({
+        employeeId: z.number(),
+        jobId: z.string().optional(),
+        jobName: z.string().optional(),
+        fromJobId: z.string().optional(),
+        fromJobName: z.string().optional(),
+        startLat: z.number().optional(),
+        startLng: z.number().optional(),
+        startAddress: z.string().optional(),
+      });
+      
+      const data = startSchema.parse(req.body);
+      
+      const employee = await storage.getEmployee(data.employeeId);
+      if (!employee) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      
+      const activeSegment = await storage.getActiveTravelSegment(data.employeeId);
+      if (activeSegment) {
+        return res.status(400).json({ error: "Employee already has active travel", activeSegment });
+      }
+      
+      const segment = await storage.createTravelSegment({
+        employeeId: data.employeeId,
+        jobId: data.jobId,
+        jobName: data.jobName,
+        fromJobId: data.fromJobId,
+        fromJobName: data.fromJobName,
+        startTime: new Date(),
+        startLat: data.startLat,
+        startLng: data.startLng,
+        startAddress: data.startAddress,
+        status: "in_progress",
+      });
+      
+      await storage.createAuditLog({
+        eventType: "travel_started",
+        payload: { segmentId: segment.id, employeeId: data.employeeId, jobId: data.jobId },
+      });
+      
+      res.status(201).json(segment);
+    } catch (error) {
+      console.error("Error starting travel:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid travel data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to start travel" });
+    }
+  });
+
+  app.post("/api/travel-segments/:id/complete", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid travel segment ID" });
+      }
+      
+      const completeSchema = z.object({
+        endLat: z.number().optional(),
+        endLng: z.number().optional(),
+        endAddress: z.string().optional(),
+        distanceKm: z.number().optional(),
+        manualDistanceOverride: z.boolean().optional(),
+        notes: z.string().optional(),
+      });
+      
+      const data = completeSchema.parse(req.body);
+      
+      const segment = await storage.getTravelSegmentById(id);
+      if (!segment) {
+        return res.status(404).json({ error: "Travel segment not found" });
+      }
+      if (segment.status !== 'in_progress') {
+        return res.status(400).json({ error: "Travel segment is not in progress" });
+      }
+      
+      let distanceKm = data.distanceKm;
+      if (!data.manualDistanceOverride && segment.startLat && segment.startLng && data.endLat && data.endLng) {
+        distanceKm = calculateDistanceKm(segment.startLat, segment.startLng, data.endLat, data.endLng);
+      }
+      
+      const completed = await storage.completeTravelSegment(id, {
+        endTime: new Date(),
+        endLat: data.endLat,
+        endLng: data.endLng,
+        endAddress: data.endAddress,
+        distanceKm,
+        manualDistanceOverride: data.manualDistanceOverride,
+        notes: data.notes,
+      });
+      
+      await storage.createAuditLog({
+        eventType: "travel_completed",
+        payload: { segmentId: id, employeeId: segment.employeeId, distanceKm: completed?.distanceKm },
+      });
+      
+      res.json(completed);
+    } catch (error) {
+      console.error("Error completing travel:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid completion data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to complete travel" });
+    }
+  });
+
+  app.post("/api/travel-segments/:id/complete-and-clock-in", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid travel segment ID" });
+      }
+      
+      const completeAndClockInSchema = z.object({
+        endLat: z.number().optional(),
+        endLng: z.number().optional(),
+        endAddress: z.string().optional(),
+        distanceKm: z.number().optional(),
+        manualDistanceOverride: z.boolean().optional(),
+        notes: z.string().optional(),
+      });
+      
+      const data = completeAndClockInSchema.parse(req.body);
+      
+      const segment = await storage.getTravelSegmentById(id);
+      if (!segment) {
+        return res.status(404).json({ error: "Travel segment not found" });
+      }
+      if (segment.status !== 'in_progress') {
+        return res.status(400).json({ error: "Travel segment is not in progress" });
+      }
+      
+      const activeTimeEntry = await storage.getActiveTimeEntry(segment.employeeId);
+      if (activeTimeEntry) {
+        return res.status(400).json({ error: "Employee already has an active time entry", activeEntry: activeTimeEntry });
+      }
+      
+      let distanceKm = data.distanceKm;
+      if (!data.manualDistanceOverride && segment.startLat && segment.startLng && data.endLat && data.endLng) {
+        distanceKm = calculateDistanceKm(segment.startLat, segment.startLng, data.endLat, data.endLng);
+      }
+      
+      const now = new Date();
+      
+      const completedSegment = await storage.completeTravelSegment(id, {
+        endTime: now,
+        endLat: data.endLat,
+        endLng: data.endLng,
+        endAddress: data.endAddress,
+        distanceKm,
+        manualDistanceOverride: data.manualDistanceOverride,
+        notes: data.notes,
+      });
+      
+      const timeEntry = await storage.createTimeEntry({
+        employeeId: segment.employeeId,
+        jobId: segment.jobId,
+        jobName: segment.jobName,
+        clockIn: now,
+        clockInLat: data.endLat,
+        clockInLng: data.endLng,
+        clockInAddress: data.endAddress,
+        status: "pending",
+      });
+      
+      if (completedSegment) {
+        await storage.updateTravelSegment(id, { linkedTimeEntryId: timeEntry.id });
+      }
+      
+      await storage.createAuditLog({
+        eventType: "travel_completed_and_clocked_in",
+        payload: { 
+          segmentId: id, 
+          timeEntryId: timeEntry.id, 
+          employeeId: segment.employeeId, 
+          jobId: segment.jobId,
+          distanceKm: completedSegment?.distanceKm,
+        },
+      });
+      
+      res.status(201).json({ 
+        travelSegment: completedSegment, 
+        timeEntry,
+      });
+    } catch (error) {
+      console.error("Error completing travel and clocking in:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to complete travel and clock in" });
+    }
+  });
+
+  app.patch("/api/travel-segments/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid travel segment ID" });
+      }
+      
+      const existing = await storage.getTravelSegmentById(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Travel segment not found" });
+      }
+      
+      const data = insertTravelSegmentSchema.partial().parse(req.body);
+      const segment = await storage.updateTravelSegment(id, data);
+      
+      await storage.createAuditLog({
+        eventType: "travel_segment_updated",
+        payload: { segmentId: id, updates: data },
+      });
+      
+      res.json(segment);
+    } catch (error) {
+      console.error("Error updating travel segment:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid travel segment data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update travel segment" });
+    }
+  });
+
+  app.post("/api/travel-segments/:id/approve", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid travel segment ID" });
+      }
+      
+      const segment = await storage.getTravelSegmentById(id);
+      if (!segment) {
+        return res.status(404).json({ error: "Travel segment not found" });
+      }
+      
+      const approvedBy = (req as any).user?.claims?.sub || "system";
+      const approved = await storage.approveTravelSegment(id, approvedBy);
+      
+      await storage.createAuditLog({
+        eventType: "travel_segment_approved",
+        payload: { segmentId: id, employeeId: segment.employeeId, approvedBy },
+      });
+      
+      res.json(approved);
+    } catch (error) {
+      console.error("Error approving travel segment:", error);
+      res.status(500).json({ error: "Failed to approve travel segment" });
+    }
+  });
+
+  app.post("/api/travel-segments/:id/reject", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid travel segment ID" });
+      }
+      
+      const rejectSchema = z.object({
+        reason: z.string().min(1, "Rejection reason is required"),
+      });
+      
+      const { reason } = rejectSchema.parse(req.body);
+      
+      const segment = await storage.getTravelSegmentById(id);
+      if (!segment) {
+        return res.status(404).json({ error: "Travel segment not found" });
+      }
+      
+      const rejectedBy = (req as any).user?.claims?.sub || "system";
+      const rejected = await storage.rejectTravelSegment(id, rejectedBy, reason);
+      
+      await storage.createAuditLog({
+        eventType: "travel_segment_rejected",
+        payload: { segmentId: id, employeeId: segment.employeeId, rejectedBy, reason },
+      });
+      
+      res.json(rejected);
+    } catch (error) {
+      console.error("Error rejecting travel segment:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid rejection data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to reject travel segment" });
+    }
+  });
+
+  app.delete("/api/travel-segments/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid travel segment ID" });
+      }
+      
+      const segment = await storage.getTravelSegmentById(id);
+      if (!segment) {
+        return res.status(404).json({ error: "Travel segment not found" });
+      }
+      
+      await storage.deleteTravelSegment(id);
+      
+      await storage.createAuditLog({
+        eventType: "travel_segment_deleted",
+        payload: { segmentId: id, employeeId: segment.employeeId },
+      });
+      
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting travel segment:", error);
+      res.status(500).json({ error: "Failed to delete travel segment" });
     }
   });
 
