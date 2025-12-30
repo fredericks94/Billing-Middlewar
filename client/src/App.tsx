@@ -31,7 +31,9 @@ import ApprovalSettingsPage from "@/pages/approval-settings";
 import NotificationSettingsPage from "@/pages/notification-settings";
 import PaymentSyncPage from "@/pages/payment-sync";
 import BinPage from "@/pages/bin";
+import GettingStartedPage from "@/pages/getting-started";
 import NotFound from "@/pages/not-found";
+import { InstallAppButton } from "@/components/install-app-button";
 
 const routeTitles: Record<string, string> = {
   "/": "Home",
@@ -55,6 +57,7 @@ const routeTitles: Record<string, string> = {
   "/notification-settings": "Notifications",
   "/payment-sync": "Payment Sync",
   "/bin": "Bin",
+  "/getting-started": "Getting Started",
 };
 
 function Breadcrumb() {
@@ -99,6 +102,7 @@ function Router() {
       <Route path="/notification-settings" component={NotificationSettingsPage} />
       <Route path="/payment-sync" component={PaymentSyncPage} />
       <Route path="/bin" component={BinPage} />
+      <Route path="/getting-started" component={GettingStartedPage} />
       <Route component={NotFound} />
     </Switch>
   );
@@ -130,7 +134,10 @@ function App() {
                       <Breadcrumb />
                     </div>
                   </div>
-                  <ThemeToggle />
+                  <div className="flex items-center gap-1">
+                    <InstallAppButton />
+                    <ThemeToggle />
+                  </div>
                 </header>
                 <main className="flex-1 overflow-y-auto bg-background pb-16 md:pb-0">
                   <Router />

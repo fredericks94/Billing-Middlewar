@@ -20,7 +20,8 @@ import {
   ChevronLeft,
   Truck,
   Clock,
-  Trash2
+  Trash2,
+  Rocket
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { SiXero } from "react-icons/si";
@@ -47,6 +48,7 @@ interface NavItem {
 }
 
 const mainNavItems: NavItem[] = [
+  { title: "Getting Started", url: "/getting-started", icon: Rocket },
   { title: "Home", url: "/", icon: LayoutDashboard },
   { title: "Messages", url: "/chat", icon: MessageSquare },
   { title: "Jobs", url: "/jobs", icon: Briefcase },
