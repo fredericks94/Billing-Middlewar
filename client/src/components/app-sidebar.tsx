@@ -36,6 +36,7 @@ import {
 import { Link, useLocation } from "wouter";
 import { SiXero } from "react-icons/si";
 import { useAuth } from "@/hooks/use-auth";
+import { useQuery } from "@tanstack/react-query";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Sidebar,
@@ -57,19 +58,22 @@ interface NavItem {
   title: string;
   url: string;
   icon: ComponentType<{ className?: string }>;
+  roles?: string[]; // If specified, only these roles can see this item
 }
 
+// Main navigation - filtered by role
 const mainNavItems: NavItem[] = [
-  { title: "Getting Started", url: "/getting-started", icon: Rocket },
-  { title: "Home", url: "/", icon: LayoutDashboard },
+  { title: "Getting Started", url: "/getting-started", icon: Rocket, roles: ["project_manager", "admin", "director"] },
+  { title: "My Dashboard", url: "/", icon: LayoutDashboard },
   { title: "Messages", url: "/chat", icon: MessageSquare },
   { title: "Jobs", url: "/jobs", icon: Briefcase },
-  { title: "Documents", url: "/review", icon: FileText },
-  { title: "Vendors", url: "/vendor-aliases", icon: Truck },
-  { title: "Reports", url: "/reports", icon: BarChart3 },
+  { title: "Documents", url: "/review", icon: FileText, roles: ["project_manager", "admin", "director"] },
+  { title: "Vendors", url: "/vendor-aliases", icon: Truck, roles: ["project_manager", "admin", "director"] },
+  { title: "Reports", url: "/reports", icon: BarChart3, roles: ["project_manager", "admin", "director"] },
   { title: "Settings", url: "/settings", icon: Settings },
 ];
 
+// Finance section - hidden from field workers
 const financeNavItems: NavItem[] = [
   { title: "Email Inbox", url: "/inbox", icon: Mail },
   { title: "Upload Invoice", url: "/upload-invoice", icon: Upload },
@@ -79,30 +83,35 @@ const financeNavItems: NavItem[] = [
   { title: "Bin", url: "/bin", icon: Trash2 },
 ];
 
+// Financial comparison - hidden from field workers
 const financialComparisonNavItems: NavItem[] = [
   { title: "JobTread Data", url: "/jobtread-data", icon: Database },
   { title: "Xero Financials", url: "/xero-financials", icon: SiXero as ComponentType<{ className?: string }> },
   { title: "Compare Systems", url: "/financial-comparison", icon: GitCompare },
 ];
 
+// Time tracking - field workers only see Time Clock
 const timeTrackingNavItems: NavItem[] = [
-  { title: "Employees", url: "/employees", icon: UserCheck },
+  { title: "Employees", url: "/employees", icon: UserCheck, roles: ["project_manager", "admin", "director"] },
   { title: "Time Clock", url: "/time-clock", icon: Clock },
-  { title: "Timesheets", url: "/timesheets", icon: ClipboardList },
+  { title: "Timesheets", url: "/timesheets", icon: ClipboardList, roles: ["project_manager", "admin", "director"] },
 ];
 
+// Estimating - hidden from field workers  
 const estimatingNavItems: NavItem[] = [
   { title: "Quotes", url: "/quotes", icon: Calculator },
   { title: "Digital Takeoffs", url: "/takeoffs", icon: Ruler },
   { title: "Parameters", url: "/parameters", icon: Variable },
 ];
 
+// Operations - hidden from field workers
 const operationsNavItems: NavItem[] = [
   { title: "Purchase Orders", url: "/purchase-orders", icon: ShoppingCart },
   { title: "Work Orders", url: "/work-orders", icon: ClipboardCheck },
   { title: "Costing", url: "/costing", icon: DollarSign },
 ];
 
+// Admin section - hidden from field workers
 const adminNavItems: NavItem[] = [
   { title: "User Management", url: "/user-management", icon: Users },
   { title: "Approval Settings", url: "/approval-settings", icon: ShieldCheck },
@@ -113,10 +122,32 @@ const adminNavItems: NavItem[] = [
 ];
 
 
+interface RoleData {
+  role: string;
+  permissions: string[];
+  employeeId?: number;
+}
+
 export function AppSidebar() {
   const [location] = useLocation();
   const { toggleSidebar } = useSidebar();
   const { user } = useAuth();
+  
+  // Get user role from API
+  const { data: roleData } = useQuery<RoleData>({
+    queryKey: ["/api/dashboard/role"],
+  });
+  
+  const userRole = roleData?.role || "field_worker";
+  const isFieldWorker = userRole === "field_worker";
+  
+  // Filter nav items based on role
+  const filterByRole = (items: NavItem[]) => {
+    return items.filter(item => {
+      if (!item.roles) return true; // No role restriction
+      return item.roles.includes(userRole);
+    });
+  };
 
   const getUserInitials = () => {
     if (!user) return "??";
@@ -182,78 +213,103 @@ export function AppSidebar() {
       </SidebarHeader>
       
       <SidebarContent className="py-1">
+        {/* Main navigation - filtered by role */}
         <SidebarGroup className="py-0">
           <SidebarGroupContent>
             <SidebarMenu className="gap-0">
-              {mainNavItems.map(renderNavItem)}
+              {filterByRole(mainNavItems).map(renderNavItem)}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
 
-        <div className="mx-4 my-3 border-t border-sidebar-border/50" />
-        
-        <SidebarGroup className="py-0">
-          <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest">
-            Finance
-          </div>
-          <SidebarGroupContent>
-            <SidebarMenu className="gap-0">
-              {financeNavItems.map(renderNavItem)}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {/* Finance section - hidden from field workers */}
+        {!isFieldWorker && (
+          <>
+            <div className="mx-4 my-3 border-t border-sidebar-border/50" />
+            <SidebarGroup className="py-0">
+              <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest">
+                Finance
+              </div>
+              <SidebarGroupContent>
+                <SidebarMenu className="gap-0">
+                  {financeNavItems.map(renderNavItem)}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+
+            <div className="mx-4 my-3 border-t border-sidebar-border/50" />
+            <SidebarGroup className="py-0">
+              <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest">
+                Financial Data
+              </div>
+              <SidebarGroupContent>
+                <SidebarMenu className="gap-0">
+                  {financialComparisonNavItems.map(renderNavItem)}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          </>
+        )}
 
         <div className="mx-4 my-3 border-t border-sidebar-border/50" />
         
-        <SidebarGroup className="py-0">
-          <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest">
-            Financial Data
-          </div>
-          <SidebarGroupContent>
-            <SidebarMenu className="gap-0">
-              {financialComparisonNavItems.map(renderNavItem)}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-
-        <div className="mx-4 my-3 border-t border-sidebar-border/50" />
-        
+        {/* Time Tracking - field workers only see Time Clock */}
         <SidebarGroup className="py-0">
           <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest">
             Time Tracking
           </div>
           <SidebarGroupContent>
             <SidebarMenu className="gap-0">
-              {timeTrackingNavItems.map(renderNavItem)}
+              {filterByRole(timeTrackingNavItems).map(renderNavItem)}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
 
-        <div className="mx-4 my-3 border-t border-sidebar-border/50" />
-        
-        <SidebarGroup className="py-0">
-          <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest">
-            Estimating
-          </div>
-          <SidebarGroupContent>
-            <SidebarMenu className="gap-0">
-              {estimatingNavItems.map(renderNavItem)}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {/* Estimating section - hidden from field workers */}
+        {!isFieldWorker && (
+          <>
+            <div className="mx-4 my-3 border-t border-sidebar-border/50" />
+            <SidebarGroup className="py-0">
+              <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest">
+                Estimating
+              </div>
+              <SidebarGroupContent>
+                <SidebarMenu className="gap-0">
+                  {estimatingNavItems.map(renderNavItem)}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
 
-        <div className="mx-4 my-3 border-t border-sidebar-border/50" />
-        
-        <SidebarGroup className="py-0">
-          <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest">
-            Operations
-          </div>
-          <SidebarGroupContent>
-            <SidebarMenu className="gap-0">
-              {operationsNavItems.map(renderNavItem)}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+            <div className="mx-4 my-3 border-t border-sidebar-border/50" />
+            <SidebarGroup className="py-0">
+              <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest">
+                Operations
+              </div>
+              <SidebarGroupContent>
+                <SidebarMenu className="gap-0">
+                  {operationsNavItems.map(renderNavItem)}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          </>
+        )}
+
+        {/* Admin section - only for admin and director roles */}
+        {(userRole === "admin" || userRole === "director") && (
+          <>
+            <div className="mx-4 my-3 border-t border-sidebar-border/50" />
+            <SidebarGroup className="py-0">
+              <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest">
+                Admin
+              </div>
+              <SidebarGroupContent>
+                <SidebarMenu className="gap-0">
+                  {adminNavItems.map(renderNavItem)}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          </>
+        )}
       </SidebarContent>
       
       <SidebarFooter className="border-t border-sidebar-border py-2 mt-auto">
