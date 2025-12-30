@@ -858,3 +858,80 @@ export const financialSyncStatus = pgTable("financial_sync_status", {
 });
 
 export type FinancialSyncStatus = typeof financialSyncStatus.$inferSelect;
+
+// ========================================
+// TIME TRACKING MODULE (Separate from Invoicing)
+// ========================================
+
+// Employees table - for field workers and office staff
+export const employees = pgTable("employees", {
+  id: serial("id").primaryKey(),
+  firstName: text("first_name").notNull(),
+  lastName: text("last_name").notNull(),
+  email: text("email").unique(),
+  phone: text("phone"),
+  hourlyRate: real("hourly_rate").notNull().default(0),
+  role: text("role").notNull().default("field"), // field, office, manager
+  status: text("status").notNull().default("active"), // active, inactive
+  userId: text("user_id"), // Link to auth user if they have app access
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertEmployeeSchema = createInsertSchema(employees).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type Employee = typeof employees.$inferSelect;
+export type InsertEmployee = z.infer<typeof insertEmployeeSchema>;
+
+// Time Entries table - clock in/out records with GPS
+export const timeEntries = pgTable("time_entries", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id").notNull(),
+  jobId: text("job_id"), // JobTread job ID
+  jobName: text("job_name"),
+  
+  // Clock times
+  clockIn: timestamp("clock_in").notNull(),
+  clockOut: timestamp("clock_out"),
+  
+  // GPS coordinates at clock in
+  clockInLat: real("clock_in_lat"),
+  clockInLng: real("clock_in_lng"),
+  clockInAddress: text("clock_in_address"),
+  
+  // GPS coordinates at clock out
+  clockOutLat: real("clock_out_lat"),
+  clockOutLng: real("clock_out_lng"),
+  clockOutAddress: text("clock_out_address"),
+  
+  // Break time in minutes
+  breakMinutes: integer("break_minutes").default(0),
+  
+  // Calculated hours (set on clock out)
+  totalHours: real("total_hours"),
+  
+  // Notes and status
+  notes: text("notes"),
+  status: text("status").notNull().default("pending"), // pending, approved, rejected
+  
+  // Approval tracking
+  approvedBy: text("approved_by"),
+  approvedAt: timestamp("approved_at"),
+  rejectionReason: text("rejection_reason"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertTimeEntrySchema = createInsertSchema(timeEntries).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type TimeEntry = typeof timeEntries.$inferSelect;
+export type InsertTimeEntry = z.infer<typeof insertTimeEntrySchema>;
