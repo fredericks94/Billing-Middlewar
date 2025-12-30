@@ -696,3 +696,165 @@ export const insertInvoiceSplitSchema = createInsertSchema(invoiceSplits).omit({
 
 export type InvoiceSplit = typeof invoiceSplits.$inferSelect;
 export type InsertInvoiceSplit = z.infer<typeof insertInvoiceSplitSchema>;
+
+// ============================================
+// FINANCIAL COMPARISON TABLES
+// ============================================
+
+// Cached Xero Bills (ACCPAY - Accounts Payable invoices from vendors)
+export const xeroBills = pgTable("xero_bills", {
+  id: serial("id").primaryKey(),
+  xeroInvoiceId: text("xero_invoice_id").notNull().unique(),
+  invoiceNumber: text("invoice_number"),
+  vendorName: text("vendor_name").notNull(),
+  vendorId: text("vendor_id"),
+  invoiceDate: text("invoice_date"),
+  dueDate: text("due_date"),
+  total: real("total").notNull(),
+  subtotal: real("subtotal"),
+  taxAmount: real("tax_amount"),
+  currencyCode: text("currency_code").default("AUD"),
+  status: text("status"), // DRAFT, SUBMITTED, AUTHORISED, PAID, VOIDED
+  amountPaid: real("amount_paid").default(0),
+  amountDue: real("amount_due"),
+  fullyPaidOnDate: text("fully_paid_on_date"),
+  lineItems: jsonb("line_items").$type<Array<{
+    description: string;
+    quantity: number;
+    unitAmount: number;
+    lineAmount: number;
+    accountCode?: string;
+  }>>(),
+  reference: text("reference"),
+  lastFetchedAt: timestamp("last_fetched_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertXeroBillSchema = createInsertSchema(xeroBills).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type XeroBill = typeof xeroBills.$inferSelect;
+export type InsertXeroBill = z.infer<typeof insertXeroBillSchema>;
+
+// Cached Xero Sales Invoices (ACCREC - Accounts Receivable invoices to customers)
+export const xeroSalesInvoices = pgTable("xero_sales_invoices", {
+  id: serial("id").primaryKey(),
+  xeroInvoiceId: text("xero_invoice_id").notNull().unique(),
+  invoiceNumber: text("invoice_number"),
+  customerName: text("customer_name").notNull(),
+  customerId: text("customer_id"),
+  invoiceDate: text("invoice_date"),
+  dueDate: text("due_date"),
+  total: real("total").notNull(),
+  subtotal: real("subtotal"),
+  taxAmount: real("tax_amount"),
+  currencyCode: text("currency_code").default("AUD"),
+  status: text("status"), // DRAFT, SUBMITTED, AUTHORISED, PAID, VOIDED
+  amountPaid: real("amount_paid").default(0),
+  amountDue: real("amount_due"),
+  fullyPaidOnDate: text("fully_paid_on_date"),
+  lineItems: jsonb("line_items").$type<Array<{
+    description: string;
+    quantity: number;
+    unitAmount: number;
+    lineAmount: number;
+    accountCode?: string;
+  }>>(),
+  reference: text("reference"),
+  lastFetchedAt: timestamp("last_fetched_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertXeroSalesInvoiceSchema = createInsertSchema(xeroSalesInvoices).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type XeroSalesInvoice = typeof xeroSalesInvoices.$inferSelect;
+export type InsertXeroSalesInvoice = z.infer<typeof insertXeroSalesInvoiceSchema>;
+
+// Cached JobTread Vendor Bills (costs entered against jobs)
+export const jobtreadVendorBills = pgTable("jobtread_vendor_bills", {
+  id: serial("id").primaryKey(),
+  jobtreadId: text("jobtread_id").notNull().unique(),
+  billNumber: text("bill_number"),
+  vendorName: text("vendor_name").notNull(),
+  vendorId: text("vendor_id"),
+  jobId: text("job_id"),
+  jobName: text("job_name"),
+  jobNumber: text("job_number"),
+  billDate: text("bill_date"),
+  dueDate: text("due_date"),
+  total: real("total").notNull(),
+  status: text("status"),
+  lineItems: jsonb("line_items").$type<Array<{
+    description: string;
+    quantity: number;
+    unitPrice: number;
+    total: number;
+    costCodeId?: string;
+    costCodeName?: string;
+  }>>(),
+  reference: text("reference"),
+  lastFetchedAt: timestamp("last_fetched_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobtreadVendorBillSchema = createInsertSchema(jobtreadVendorBills).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type JobtreadVendorBill = typeof jobtreadVendorBills.$inferSelect;
+export type InsertJobtreadVendorBill = z.infer<typeof insertJobtreadVendorBillSchema>;
+
+// Cached JobTread Customer Invoices (invoices sent to customers)
+export const jobtreadCustomerInvoices = pgTable("jobtread_customer_invoices", {
+  id: serial("id").primaryKey(),
+  jobtreadId: text("jobtread_id").notNull().unique(),
+  invoiceNumber: text("invoice_number"),
+  customerName: text("customer_name").notNull(),
+  customerId: text("customer_id"),
+  jobId: text("job_id"),
+  jobName: text("job_name"),
+  jobNumber: text("job_number"),
+  invoiceDate: text("invoice_date"),
+  dueDate: text("due_date"),
+  total: real("total").notNull(),
+  status: text("status"),
+  amountPaid: real("amount_paid").default(0),
+  lineItems: jsonb("line_items").$type<Array<{
+    description: string;
+    quantity: number;
+    unitPrice: number;
+    total: number;
+  }>>(),
+  reference: text("reference"),
+  lastFetchedAt: timestamp("last_fetched_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobtreadCustomerInvoiceSchema = createInsertSchema(jobtreadCustomerInvoices).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type JobtreadCustomerInvoice = typeof jobtreadCustomerInvoices.$inferSelect;
+export type InsertJobtreadCustomerInvoice = z.infer<typeof insertJobtreadCustomerInvoiceSchema>;
+
+// Financial Sync Status - Track when each system was last synced
+export const financialSyncStatus = pgTable("financial_sync_status", {
+  id: serial("id").primaryKey(),
+  system: text("system").notNull().unique(), // 'xero_bills', 'xero_sales', 'jobtread_bills', 'jobtread_invoices'
+  lastSyncAt: timestamp("last_sync_at"),
+  recordCount: integer("record_count").default(0),
+  yearSynced: integer("year_synced"),
+  status: text("status").default("pending"), // pending, syncing, completed, failed
+  errorMessage: text("error_message"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export type FinancialSyncStatus = typeof financialSyncStatus.$inferSelect;
