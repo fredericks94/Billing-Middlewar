@@ -370,13 +370,13 @@ export default function ReviewQueue() {
   };
 
   return (
-    <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto overflow-hidden pb-24">
+    <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto overflow-hidden pb-24 animate-fade-in">
       <motion.div
         variants={fadeInUp}
         initial="initial"
         animate="animate"
       >
-        <h1 className="text-2xl font-semibold">Review Queue</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Review Queue</h1>
         <p className="text-muted-foreground text-sm mt-1">
           Review and approve vendor bills processed by AI
         </p>
@@ -420,8 +420,8 @@ export default function ReviewQueue() {
 
       {/* Show auto-deletion notice for rejected tab */}
       {statusFilter === "rejected" && statusCounts.rejected > 0 && (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground bg-muted/50 px-4 py-2 rounded-md">
-          <Trash2 className="h-4 w-4" />
+        <div className="flex items-center gap-3 text-sm text-muted-foreground gradient-warning-subtle px-4 py-3 rounded-lg border border-warning/20">
+          <Trash2 className="h-4 w-4 text-warning" />
           <span>Rejected invoices are automatically deleted after 30 days</span>
         </div>
       )}
@@ -498,7 +498,7 @@ export default function ReviewQueue() {
       <Collapsible
         open={advancedFiltersOpen}
         onOpenChange={setAdvancedFiltersOpen}
-        className="border rounded-lg"
+        className="border rounded-lg bg-card/50"
         data-testid="collapsible-advanced-filters"
       >
         <CollapsibleTrigger asChild>
@@ -823,10 +823,10 @@ export default function ReviewQueue() {
 
       {someSelected && (
         <div 
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-primary text-primary-foreground px-6 py-3 rounded-lg shadow-lg flex items-center gap-4"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 gradient-primary text-primary-foreground px-6 py-3 rounded-lg shadow-premium-lg flex items-center gap-4 animate-fade-in"
           data-testid="bulk-action-bar"
         >
-          <span className="font-medium" data-testid="text-selected-count">
+          <span className="font-semibold kpi-value" data-testid="text-selected-count">
             {selectedIds.size} selected
           </span>
           <div className="h-6 w-px bg-primary-foreground/30" />

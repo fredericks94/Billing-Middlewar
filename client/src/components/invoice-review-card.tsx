@@ -109,7 +109,7 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
 
   return (
     <Card 
-      className="invoice-card-premium shadow-premium hover-glow-primary transition-all duration-200"
+      className="invoice-card-premium shadow-premium card-lift hover-glow-primary transition-all duration-200"
       data-testid={`invoice-card-${email.id}`}
     >
       <CardHeader className="pb-3">
@@ -126,6 +126,12 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
                 className="font-bold text-lg truncate"
                 testId="text-vendor-name"
               />
+              {email.status === "pending" && (
+                <Badge className="badge-gradient-warning text-xs">
+                  <Clock className="h-3 w-3 mr-1" />
+                  Pending
+                </Badge>
+              )}
               {email.status === "approved" && (
                 <Badge className="badge-gradient-success text-xs">
                   Approved
@@ -265,7 +271,7 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
               value={formatCurrency(email.total, email.currency || "AUD")}
               confidence={fieldConfidences?.total}
               fieldName="Total Amount"
-              className="amount-premium text-gradient-primary"
+              className="amount-premium kpi-value text-gradient-primary"
               testId="text-invoice-total"
             />
           </div>
@@ -307,7 +313,7 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
               </p>
               <div className="space-y-1.5">
                 {(email.lineItems as Array<{ description: string; amount: number; category?: string }>).slice(0, 3).map((item, index) => (
-                  <div key={index} className="flex items-center justify-between gap-2 text-sm" data-testid={`card-line-item-${index}`}>
+                  <div key={index} className="flex items-center justify-between gap-2 text-sm py-1.5 table-row-premium rounded-sm px-2 -mx-2" data-testid={`card-line-item-${index}`}>
                     <div className="flex items-center gap-2 min-w-0 flex-1">
                       <span className="truncate">{item.description}</span>
                       {item.category && (
@@ -316,7 +322,7 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
                         </Badge>
                       )}
                     </div>
-                    <span className="font-mono text-sm flex-shrink-0">
+                    <span className="font-mono text-sm flex-shrink-0 kpi-value">
                       {formatCurrency(item.amount, email.currency || "AUD")}
                     </span>
                   </div>
@@ -354,12 +360,14 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
                   This invoice appears to be a duplicate. Please verify before approving.
                 </p>
                 {originalInvoice && (
-                  <div className="text-xs text-muted-foreground mb-3 p-2 rounded bg-background/50">
-                    <p className="font-medium mb-1">Original Invoice:</p>
-                    <p>Vendor: {originalInvoice.vendorName || "Unknown"}</p>
-                    <p>Invoice #: {originalInvoice.invoiceNumber || "N/A"}</p>
-                    <p>Total: {new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" }).format(originalInvoice.total || 0)}</p>
-                    <p className="capitalize">Status: {originalInvoice.status}</p>
+                  <div className="text-xs text-muted-foreground mb-3 p-3 rounded-md bg-background/50 border border-border/50">
+                    <p className="font-medium mb-2 text-foreground">Original Invoice:</p>
+                    <div className="space-y-1">
+                      <p>Vendor: <span className="text-foreground">{originalInvoice.vendorName || "Unknown"}</span></p>
+                      <p>Invoice #: <span className="font-mono text-foreground">{originalInvoice.invoiceNumber || "N/A"}</span></p>
+                      <p>Total: <span className="font-semibold kpi-value text-foreground">{new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" }).format(originalInvoice.total || 0)}</span></p>
+                      <p>Status: <span className="capitalize text-foreground">{originalInvoice.status}</span></p>
+                    </div>
                   </div>
                 )}
                 <div className="flex gap-2 flex-wrap">

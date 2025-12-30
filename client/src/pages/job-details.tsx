@@ -260,7 +260,7 @@ export default function JobDetailsPage() {
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
+    <div className="p-6 max-w-7xl mx-auto space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" asChild data-testid="button-back">
@@ -296,9 +296,9 @@ export default function JobDetailsPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
-          <Card>
+          <Card className="card-lift">
             <CardHeader>
-              <CardTitle className="text-sm font-medium">Job Information</CardTitle>
+              <CardTitle className="jt-widget-header">Job Information</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -342,11 +342,13 @@ export default function JobDetailsPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="card-lift">
             <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
-              <CardTitle className="text-sm font-medium flex items-center gap-2">
-                <Clock className="h-4 w-4" />
-                Time Entries
+              <CardTitle className="jt-widget-header pb-0">
+                <span className="flex items-center gap-2">
+                  <Clock className="h-4 w-4" />
+                  Time Entries
+                </span>
               </CardTitle>
               <Badge variant="outline" data-testid="badge-time-entries-count">
                 {jobTimeEntries.length} entries
@@ -414,11 +416,13 @@ export default function JobDetailsPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="card-lift">
             <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
-              <CardTitle className="text-sm font-medium flex items-center gap-2">
-                <FileText className="h-4 w-4" />
-                Linked Invoices
+              <CardTitle className="jt-widget-header pb-0">
+                <span className="flex items-center gap-2">
+                  <FileText className="h-4 w-4" />
+                  Linked Invoices
+                </span>
               </CardTitle>
               <Badge variant="outline" data-testid="badge-invoices-count">
                 {linkedInvoices.length} invoices
@@ -484,64 +488,68 @@ export default function JobDetailsPage() {
         </div>
 
         <div className="space-y-6">
-          <Card>
+          <Card className="card-lift gradient-card-primary">
             <CardHeader>
-              <CardTitle className="text-sm font-medium flex items-center gap-2">
-                <DollarSign className="h-4 w-4" />
-                Job Costs Summary
+              <CardTitle className="jt-widget-header">
+                <span className="flex items-center gap-2">
+                  <DollarSign className="h-4 w-4" />
+                  Job Costs Summary
+                </span>
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex justify-between items-center py-2 border-b">
-                <span className="text-muted-foreground">Labor Cost</span>
-                <span className="font-medium" data-testid="text-labor-cost">
+              <div className="flex justify-between items-center py-3 border-b">
+                <span className="text-muted-foreground text-sm">Labor Cost</span>
+                <span className="kpi-value text-lg" data-testid="text-labor-cost">
                   {formatCurrency(costSummary.laborCost)}
                 </span>
               </div>
-              <div className="flex justify-between items-center py-2 border-b">
-                <span className="text-muted-foreground">Material Cost</span>
-                <span className="font-medium" data-testid="text-material-cost">
+              <div className="flex justify-between items-center py-3 border-b">
+                <span className="text-muted-foreground text-sm">Material Cost</span>
+                <span className="kpi-value text-lg" data-testid="text-material-cost">
                   {formatCurrency(costSummary.materialCost)}
                 </span>
               </div>
-              <div className="flex justify-between items-center py-2">
+              <div className="flex justify-between items-center py-3 bg-muted/30 rounded-md px-3 -mx-3">
                 <span className="font-semibold">Total Job Cost</span>
-                <span className="font-bold text-lg" data-testid="text-total-cost">
+                <span className="kpi-value text-xl text-primary" data-testid="text-total-cost">
                   {formatCurrency(costSummary.totalCost)}
                 </span>
               </div>
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="card-lift">
             <CardHeader>
-              <CardTitle className="text-sm font-medium flex items-center gap-2">
-                <Calendar className="h-4 w-4" />
-                Quick Stats
+              <CardTitle className="jt-widget-header">
+                <span className="flex items-center gap-2">
+                  <Calendar className="h-4 w-4" />
+                  Quick Stats
+                </span>
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex justify-between items-center">
-                <span className="text-muted-foreground">Time Entries</span>
-                <span className="font-medium" data-testid="text-stats-time-entries">
+            <CardContent className="space-y-4">
+              <div className="flex justify-between items-center py-2 border-b border-border/50">
+                <span className="text-muted-foreground text-sm">Time Entries</span>
+                <span className="kpi-value" data-testid="text-stats-time-entries">
                   {jobTimeEntries.length}
                 </span>
               </div>
-              <div className="flex justify-between items-center">
-                <span className="text-muted-foreground">Total Hours</span>
-                <span className="font-medium" data-testid="text-stats-total-hours">
+              <div className="flex justify-between items-center py-2 border-b border-border/50">
+                <span className="text-muted-foreground text-sm">Total Hours</span>
+                <span className="kpi-value" data-testid="text-stats-total-hours">
                   {jobTimeEntries.reduce((sum, e) => sum + (e.totalHours || 0), 0).toFixed(2)}
                 </span>
               </div>
-              <div className="flex justify-between items-center">
-                <span className="text-muted-foreground">Invoices</span>
-                <span className="font-medium" data-testid="text-stats-invoices">
+              <div className="flex justify-between items-center py-2 border-b border-border/50">
+                <span className="text-muted-foreground text-sm">Invoices</span>
+                <span className="kpi-value" data-testid="text-stats-invoices">
                   {linkedInvoices.length}
                 </span>
               </div>
-              <div className="flex justify-between items-center">
-                <span className="text-muted-foreground">Approved Invoices</span>
-                <span className="font-medium" data-testid="text-stats-approved-invoices">
+              <div className="flex justify-between items-center py-2">
+                <span className="text-muted-foreground text-sm">Approved Invoices</span>
+                <span className="kpi-value" data-testid="text-stats-approved-invoices">
                   {linkedInvoices.filter(i => i.status === "approved").length}
                 </span>
               </div>

@@ -43,7 +43,7 @@ export default function Settings() {
   });
 
   return (
-    <div className="p-4 md:p-6 space-y-6 max-w-4xl mx-auto overflow-hidden">
+    <div className="p-4 md:p-6 space-y-6 max-w-4xl mx-auto overflow-hidden animate-fade-in">
       <div>
         <h1 className="text-2xl font-semibold">Settings</h1>
         <p className="text-muted-foreground text-sm mt-1">
@@ -52,15 +52,17 @@ export default function Settings() {
       </div>
 
       <div className="grid gap-6">
-        <Card className="shadow-premium">
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <div className="h-8 w-8 rounded-md icon-gradient-muted flex items-center justify-center">
-                <Server className="h-4 w-4" />
+        <Card className="shadow-premium card-lift">
+          <CardHeader className="pb-4">
+            <div className="jt-widget-header">
+              <div className="flex items-center gap-2">
+                <div className="h-8 w-8 rounded-md icon-gradient-muted flex items-center justify-center">
+                  <Server className="h-4 w-4" />
+                </div>
+                <span>API Connections</span>
               </div>
-              <CardTitle className="text-lg">API Connections</CardTitle>
             </div>
-            <CardDescription>Manage external service connections</CardDescription>
+            <CardDescription className="mt-1">Manage external service connections</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="flex items-center justify-between">
@@ -153,15 +155,17 @@ export default function Settings() {
           </CardContent>
         </Card>
 
-        <Card className="shadow-premium">
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <div className="h-8 w-8 rounded-md icon-gradient-primary flex items-center justify-center">
-                <Zap className="h-4 w-4" />
+        <Card className="shadow-premium card-lift">
+          <CardHeader className="pb-4">
+            <div className="jt-widget-header">
+              <div className="flex items-center gap-2">
+                <div className="h-8 w-8 rounded-md icon-gradient-primary flex items-center justify-center">
+                  <Zap className="h-4 w-4" />
+                </div>
+                <span>Processing Settings</span>
               </div>
-              <CardTitle className="text-lg">Processing Settings</CardTitle>
             </div>
-            <CardDescription>Configure AI processing behavior</CardDescription>
+            <CardDescription className="mt-1">Configure AI processing behavior</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="space-y-2">
@@ -204,15 +208,17 @@ export default function Settings() {
           </CardContent>
         </Card>
 
-        <Card className="shadow-premium">
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <div className="h-8 w-8 rounded-md icon-gradient-warning flex items-center justify-center">
-                <Bell className="h-4 w-4" />
+        <Card className="shadow-premium card-lift">
+          <CardHeader className="pb-4">
+            <div className="jt-widget-header">
+              <div className="flex items-center gap-2">
+                <div className="h-8 w-8 rounded-md icon-gradient-warning flex items-center justify-center">
+                  <Bell className="h-4 w-4" />
+                </div>
+                <span>Notifications</span>
               </div>
-              <CardTitle className="text-lg">Notifications</CardTitle>
             </div>
-            <CardDescription>Configure notification preferences</CardDescription>
+            <CardDescription className="mt-1">Configure notification preferences</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="flex items-center justify-between">
@@ -237,15 +243,17 @@ export default function Settings() {
           </CardContent>
         </Card>
 
-        <Card className="shadow-premium">
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <div className="h-8 w-8 rounded-md icon-gradient-accent flex items-center justify-center">
-                <Shield className="h-4 w-4" />
+        <Card className="shadow-premium card-lift">
+          <CardHeader className="pb-4">
+            <div className="jt-widget-header">
+              <div className="flex items-center gap-2">
+                <div className="h-8 w-8 rounded-md icon-gradient-accent flex items-center justify-center">
+                  <Shield className="h-4 w-4" />
+                </div>
+                <span>Security</span>
               </div>
-              <CardTitle className="text-lg">Security</CardTitle>
             </div>
-            <CardDescription>Security and access settings</CardDescription>
+            <CardDescription className="mt-1">Security and access settings</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="flex items-center justify-between">
