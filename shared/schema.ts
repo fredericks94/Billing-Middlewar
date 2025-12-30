@@ -332,6 +332,8 @@ export const jobtreadJobs = pgTable("jobtread_jobs", {
   number: text("number"),
   status: text("status"),
   customerName: text("customer_name"),
+  customerEmail: text("customer_email"),
+  customerPhone: text("customer_phone"),
   address: text("address"),
   isFavorite: boolean("is_favorite").default(false),
   
