@@ -42,6 +42,16 @@ This is an AI-powered email intake and billing middleware for DPS Plastering. Th
   - Automatic conversion to standard units (meters for length, sqm for area)
   - Zoom and pan controls for detailed plan navigation
   - Real-time measurement display while drawing
+- **AI Scope of Works Generator**:
+  - Analyzes uploaded PDF construction plans using GPT-4o vision
+  - Generates comprehensive scope documents for plastering, insulation, ceiling battens, and cornices
+  - Covers: Plasterboard types (10mm/13mm/fire-rated/water-resistant), insulation R-values, ceiling framing systems (Rondo/steel/timber), cornice profiles (55mm/75mm/90mm), stopping levels (L3/L4/L5)
+  - Two-tab document viewer: Markdown document + structured scope items
+  - Edit/preview toggle with save functionality
+  - Copy to clipboard and download as .txt export
+  - Generation metadata: pages analyzed, AI confidence percentage
+  - Status tracking: draft/finalized
+  - Accessible from Takeoff details page with "Generate Scope of Works" button
 - **Job Budgets**:
   - Set labor, materials, overhead, and contingency budgets per job
   - Budget vs Actual tracking with visual progress bars
