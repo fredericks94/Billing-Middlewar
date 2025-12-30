@@ -10,8 +10,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Clock, MapPin, Loader2, Play, Square, Coffee, FileText, Briefcase, AlertCircle } from "lucide-react";
-import type { TimeEntry, JobtreadJob } from "@shared/schema";
+import { Clock, MapPin, Loader2, Play, Square, Coffee, FileText, Briefcase, AlertCircle, Car } from "lucide-react";
+import type { TimeEntry, JobtreadJob, TravelSegment } from "@shared/schema";
 
 const EMPLOYEE_ID = 1;
 
@@ -142,6 +142,11 @@ export default function TimeClockPage() {
     refetchInterval: 5000,
   });
 
+  const { data: activeTravel, isLoading: isLoadingTravel } = useQuery<TravelSegment | null>({
+    queryKey: ["/api/travel-segments/active", EMPLOYEE_ID],
+    refetchInterval: 5000,
+  });
+
   const { data: jobs, isLoading: isLoadingJobs } = useQuery<JobtreadJob[]>({
     queryKey: ["/api/jobtread/jobs"],
   });
@@ -225,6 +230,101 @@ export default function TimeClockPage() {
     },
   });
 
+  const startTravelMutation = useMutation({
+    mutationFn: async (position: GPSPosition | null) => {
+      const selectedJob = jobs?.find((j) => j.jobtreadId === selectedJobId);
+      const body: Record<string, unknown> = {
+        employeeId: EMPLOYEE_ID,
+        jobId: selectedJobId,
+        jobName: selectedJob?.name || "",
+      };
+      
+      if (position) {
+        body.startLat = position.lat;
+        body.startLng = position.lng;
+        body.startAddress = position.address || null;
+      }
+      
+      const response = await apiRequest("POST", "/api/travel-segments/start", body);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/travel-segments/active", EMPLOYEE_ID] });
+      setSelectedJobId("");
+      toast({
+        title: "Travel Started",
+        description: "Your travel time is now being tracked.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to start travel.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const completeAndClockInMutation = useMutation({
+    mutationFn: async ({ id, position }: { id: number; position: GPSPosition | null }) => {
+      const body: Record<string, unknown> = {};
+      
+      if (position) {
+        body.endLat = position.lat;
+        body.endLng = position.lng;
+        body.endAddress = position.address || null;
+      }
+      
+      const response = await apiRequest("POST", `/api/travel-segments/${id}/complete-and-clock-in`, body);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/travel-segments/active", EMPLOYEE_ID] });
+      queryClient.invalidateQueries({ queryKey: ["/api/time-entries/active", EMPLOYEE_ID] });
+      queryClient.invalidateQueries({ queryKey: ["/api/time-entries"] });
+      toast({
+        title: "Arrived & Clocked In",
+        description: "Travel completed and you are now clocked in for work.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to complete travel and clock in.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const endTravelMutation = useMutation({
+    mutationFn: async ({ id, position }: { id: number; position: GPSPosition | null }) => {
+      const body: Record<string, unknown> = {};
+      
+      if (position) {
+        body.endLat = position.lat;
+        body.endLng = position.lng;
+        body.endAddress = position.address || null;
+      }
+      
+      const response = await apiRequest("POST", `/api/travel-segments/${id}/complete`, body);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/travel-segments/active", EMPLOYEE_ID] });
+      toast({
+        title: "Travel Ended",
+        description: "Your travel has been recorded.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to end travel.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleClockIn = async () => {
     let position: GPSPosition | null = null;
     try {
@@ -245,9 +345,42 @@ export default function TimeClockPage() {
     clockOutMutation.mutate({ id: activeEntry.id, position });
   };
 
+  const handleStartTravel = async () => {
+    let position: GPSPosition | null = null;
+    try {
+      position = await gps.getPosition();
+    } catch {
+    }
+    startTravelMutation.mutate(position);
+  };
+
+  const handleArrivedStartWork = async () => {
+    if (!activeTravel) return;
+    
+    let position: GPSPosition | null = null;
+    try {
+      position = await gps.getPosition();
+    } catch {
+    }
+    completeAndClockInMutation.mutate({ id: activeTravel.id, position });
+  };
+
+  const handleEndTravel = async () => {
+    if (!activeTravel) return;
+    
+    let position: GPSPosition | null = null;
+    try {
+      position = await gps.getPosition();
+    } catch {
+    }
+    endTravelMutation.mutate({ id: activeTravel.id, position });
+  };
+
   const isClockedIn = !!activeEntry;
-  const isLoading = clockInMutation.isPending || clockOutMutation.isPending;
+  const isTraveling = !!activeTravel;
+  const isLoading = clockInMutation.isPending || clockOutMutation.isPending || startTravelMutation.isPending || completeAndClockInMutation.isPending || endTravelMutation.isPending;
   const isLoadingWithGps = isLoading || gps.loading;
+  const isJobSelected = selectedJobId && selectedJobId !== "__none__";
 
   return (
     <div className="p-4 md:p-6 max-w-lg mx-auto space-y-6">
@@ -274,7 +407,7 @@ export default function TimeClockPage() {
         </CardContent>
       </Card>
 
-      {isLoadingActive ? (
+      {isLoadingActive || isLoadingTravel ? (
         <Card>
           <CardContent className="pt-6">
             <Skeleton className="h-32 w-full" />
@@ -377,6 +510,91 @@ export default function TimeClockPage() {
             </Button>
           </CardContent>
         </Card>
+      ) : isTraveling && activeTravel ? (
+        <Card className="border-amber-500 dark:border-amber-600" data-testid="status-traveling">
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between gap-4">
+              <CardTitle className="text-lg flex items-center gap-2">
+                <Car className="h-5 w-5 text-amber-500" />
+                Traveling
+              </CardTitle>
+              <Badge variant="outline" className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500">
+                Traveling
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {activeTravel.jobName && (
+              <div className="flex items-center gap-2 text-sm">
+                <Briefcase className="h-4 w-4 text-muted-foreground" />
+                <span>Destination: </span>
+                <span className="font-medium" data-testid="text-travel-destination">{activeTravel.jobName}</span>
+              </div>
+            )}
+            
+            <div className="text-center py-4">
+              <div className="text-3xl font-mono font-bold text-amber-600 dark:text-amber-400" data-testid="text-travel-duration">
+                {formatDuration(new Date(activeTravel.startTime))}
+              </div>
+              <div className="text-sm text-muted-foreground">
+                Started at {new Date(activeTravel.startTime).toLocaleTimeString("en-AU", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  hour12: true,
+                })}
+              </div>
+            </div>
+
+            {activeTravel.startAddress && (
+              <div className="flex items-start gap-2 text-sm text-muted-foreground">
+                <MapPin className="h-4 w-4 mt-0.5 shrink-0" />
+                <span className="line-clamp-2">From: {activeTravel.startAddress}</span>
+              </div>
+            )}
+
+            <div className="flex gap-3 pt-4">
+              <Button
+                size="lg"
+                className="flex-1 h-14 text-base bg-green-600 hover:bg-green-700 dark:bg-green-600 dark:hover:bg-green-700"
+                onClick={handleArrivedStartWork}
+                disabled={isLoading}
+                data-testid="button-arrived-start-work"
+              >
+                {isLoading && completeAndClockInMutation.isPending ? (
+                  <>
+                    <Loader2 className="h-5 w-5 mr-2 animate-spin" />
+                    {gps.loading ? "Getting Location..." : "Processing..."}
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-5 w-5 mr-2" />
+                    Arrived - Start Work
+                  </>
+                )}
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                className="flex-1 h-14 text-base"
+                onClick={handleEndTravel}
+                disabled={isLoading}
+                data-testid="button-end-travel"
+              >
+                {isLoading && endTravelMutation.isPending ? (
+                  <>
+                    <Loader2 className="h-5 w-5 mr-2 animate-spin" />
+                    Ending...
+                  </>
+                ) : (
+                  <>
+                    <Square className="h-5 w-5 mr-2" />
+                    End Travel
+                  </>
+                )}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       ) : (
         <Card>
           <CardHeader className="pb-2">
@@ -386,14 +604,14 @@ export default function TimeClockPage() {
             <div className="space-y-2">
               <Label htmlFor="job-select" className="flex items-center gap-2">
                 <Briefcase className="h-4 w-4" />
-                Select Job (optional)
+                Select Job
               </Label>
               {isLoadingJobs ? (
                 <Skeleton className="h-10 w-full" />
               ) : (
                 <Select value={selectedJobId} onValueChange={setSelectedJobId}>
                   <SelectTrigger id="job-select" className="text-base" data-testid="select-job">
-                    <SelectValue placeholder="No job selected" />
+                    <SelectValue placeholder="Select a job to begin" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none__">No job selected</SelectItem>
@@ -408,25 +626,53 @@ export default function TimeClockPage() {
               )}
             </div>
 
-            <Button
-              size="lg"
-              className="w-full h-16 text-xl bg-green-600 hover:bg-green-700 dark:bg-green-600 dark:hover:bg-green-700"
-              onClick={handleClockIn}
-              disabled={isLoading}
-              data-testid="button-clock-in"
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="h-6 w-6 mr-2 animate-spin" />
-                  {gps.loading ? "Getting Location..." : "Clocking In..."}
-                </>
-              ) : (
-                <>
-                  <Play className="h-6 w-6 mr-2" />
-                  Clock In
-                </>
-              )}
-            </Button>
+            <div className="flex gap-3">
+              <Button
+                size="lg"
+                variant="outline"
+                className="flex-1 h-14 text-base"
+                onClick={handleStartTravel}
+                disabled={isLoading || !isJobSelected}
+                data-testid="button-start-travel"
+              >
+                {isLoading && startTravelMutation.isPending ? (
+                  <>
+                    <Loader2 className="h-5 w-5 mr-2 animate-spin" />
+                    {gps.loading ? "Getting Location..." : "Starting..."}
+                  </>
+                ) : (
+                  <>
+                    <Car className="h-5 w-5 mr-2" />
+                    Travel
+                  </>
+                )}
+              </Button>
+              <Button
+                size="lg"
+                className="flex-1 h-14 text-base bg-green-600 hover:bg-green-700 dark:bg-green-600 dark:hover:bg-green-700"
+                onClick={handleClockIn}
+                disabled={isLoading || !isJobSelected}
+                data-testid="button-start-work"
+              >
+                {isLoading && clockInMutation.isPending ? (
+                  <>
+                    <Loader2 className="h-5 w-5 mr-2 animate-spin" />
+                    {gps.loading ? "Getting Location..." : "Starting..."}
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-5 w-5 mr-2" />
+                    Start Work
+                  </>
+                )}
+              </Button>
+            </div>
+
+            {!isJobSelected && (
+              <p className="text-sm text-muted-foreground text-center">
+                Select a job to start travel or work
+              </p>
+            )}
 
             {gps.error && (
               <div className="flex items-center gap-2 text-sm text-amber-600 dark:text-amber-400">
