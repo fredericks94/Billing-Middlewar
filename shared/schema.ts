@@ -986,6 +986,8 @@ export const insertQuoteSchema = createInsertSchema(quotes).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
+}).extend({
+  quoteNumber: z.string().optional(), // Auto-generated if not provided
 });
 
 export type Quote = typeof quotes.$inferSelect;
