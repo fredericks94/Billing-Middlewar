@@ -1209,3 +1209,330 @@ export const insertTakeoffMeasurementSchema = createInsertSchema(takeoffMeasurem
 
 export type TakeoffMeasurement = typeof takeoffMeasurements.$inferSelect;
 export type InsertTakeoffMeasurement = z.infer<typeof insertTakeoffMeasurementSchema>;
+
+// ========================================
+// JOB BUDGETS MODULE
+// ========================================
+
+// Job Budgets - Budget tracking for jobs
+export const jobBudgets = pgTable("job_budgets", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(), // JobTread job ID
+  jobName: text("job_name"),
+  
+  // Budget amounts
+  laborBudget: real("labor_budget").default(0),
+  materialsBudget: real("materials_budget").default(0),
+  overheadBudget: real("overhead_budget").default(0),
+  contingencyBudget: real("contingency_budget").default(0),
+  
+  // Total budget (calculated or set manually)
+  totalBudget: real("total_budget").default(0),
+  
+  // Budget status
+  status: text("status").notNull().default("active"), // active, closed, over_budget
+  
+  // Notes
+  notes: text("notes"),
+  
+  // Tracking
+  createdBy: text("created_by"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobBudgetSchema = createInsertSchema(jobBudgets).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type JobBudget = typeof jobBudgets.$inferSelect;
+export type InsertJobBudget = z.infer<typeof insertJobBudgetSchema>;
+
+// ========================================
+// PARAMETERS / FORMULAS MODULE
+// ========================================
+
+// Parameter Definitions - Reusable formulas for calculations
+export const parameterDefinitions = pgTable("parameter_definitions", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(), // e.g., "plaster_per_sqm", "labor_hours_per_sqm"
+  name: text("name").notNull(),
+  description: text("description"),
+  
+  // Formula expression (e.g., "area * 1.1 * unitRate")
+  expression: text("expression").notNull(),
+  
+  // Default values for variables in the expression
+  defaultValues: jsonb("default_values").$type<Record<string, number>>(),
+  
+  // Output unit
+  outputUnit: text("output_unit"), // sqm, lm, hours, kg, each, $, etc.
+  
+  // Category for organization
+  category: text("category"), // materials, labor, equipment, overhead
+  
+  // Is this a system default or user-created?
+  isSystem: boolean("is_system").default(false),
+  
+  // Active status
+  isActive: boolean("is_active").default(true),
+  
+  // Tracking
+  createdBy: text("created_by"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertParameterDefinitionSchema = createInsertSchema(parameterDefinitions).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type ParameterDefinition = typeof parameterDefinitions.$inferSelect;
+export type InsertParameterDefinition = z.infer<typeof insertParameterDefinitionSchema>;
+
+// Parameter Variables - Define what variables a parameter uses
+export const parameterVariables = pgTable("parameter_variables", {
+  id: serial("id").primaryKey(),
+  parameterId: integer("parameter_id").notNull(),
+  
+  // Variable info
+  variableName: text("variable_name").notNull(), // e.g., "area", "length", "unitRate"
+  displayName: text("display_name").notNull(), // e.g., "Wall Area", "Unit Rate"
+  
+  // Source of value
+  sourceType: text("source_type").notNull(), // manual, takeoff_measurement, quote_line, constant
+  sourceId: integer("source_id"), // ID of takeoff measurement if sourceType is takeoff_measurement
+  
+  // Default value if no source
+  defaultValue: real("default_value").default(0),
+  
+  // Unit for display
+  unit: text("unit"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertParameterVariableSchema = createInsertSchema(parameterVariables).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type ParameterVariable = typeof parameterVariables.$inferSelect;
+export type InsertParameterVariable = z.infer<typeof insertParameterVariableSchema>;
+
+// ========================================
+// PURCHASE ORDERS MODULE
+// ========================================
+
+// Purchase Orders - Ordering materials from vendors
+export const purchaseOrders = pgTable("purchase_orders", {
+  id: serial("id").primaryKey(),
+  poNumber: text("po_number").notNull().unique(),
+  
+  // Job reference
+  jobId: text("job_id"),
+  jobName: text("job_name"),
+  
+  // Vendor info
+  vendorId: text("vendor_id"), // JobTread vendor ID
+  vendorName: text("vendor_name").notNull(),
+  vendorEmail: text("vendor_email"),
+  vendorPhone: text("vendor_phone"),
+  
+  // Delivery info
+  deliveryAddress: text("delivery_address"),
+  deliveryDate: timestamp("delivery_date"),
+  deliveryNotes: text("delivery_notes"),
+  
+  // Totals
+  subtotal: real("subtotal").default(0),
+  gst: real("gst").default(0),
+  total: real("total").default(0),
+  
+  // Status workflow
+  status: text("status").notNull().default("draft"), // draft, sent, confirmed, delivered, cancelled
+  
+  // Dates
+  issueDate: timestamp("issue_date"),
+  sentAt: timestamp("sent_at"),
+  confirmedAt: timestamp("confirmed_at"),
+  deliveredAt: timestamp("delivered_at"),
+  
+  // Link to takeoff (if quantities derived from takeoff)
+  takeoffId: integer("takeoff_id"),
+  
+  // Notes
+  internalNotes: text("internal_notes"),
+  
+  // Tracking
+  createdBy: text("created_by"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertPurchaseOrderSchema = createInsertSchema(purchaseOrders).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  poNumber: z.string().optional(), // Auto-generated if not provided
+});
+
+export type PurchaseOrder = typeof purchaseOrders.$inferSelect;
+export type InsertPurchaseOrder = z.infer<typeof insertPurchaseOrderSchema>;
+
+// Purchase Order Line Items
+export const purchaseOrderItems = pgTable("purchase_order_items", {
+  id: serial("id").primaryKey(),
+  purchaseOrderId: integer("purchase_order_id").notNull(),
+  
+  // Item details
+  description: text("description").notNull(),
+  partNumber: text("part_number"), // SKU or part number
+  
+  // Quantities and pricing
+  quantity: real("quantity").notNull().default(1),
+  unit: text("unit"), // sqm, lm, each, kg, etc.
+  unitPrice: real("unit_price").notNull().default(0),
+  amount: real("amount").notNull().default(0),
+  
+  // Link to parameter (if quantity calculated from formula)
+  parameterId: integer("parameter_id"),
+  
+  // Link to takeoff measurement (if derived from takeoff)
+  takeoffMeasurementId: integer("takeoff_measurement_id"),
+  
+  // Sorting
+  sortOrder: integer("sort_order").default(0),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertPurchaseOrderItemSchema = createInsertSchema(purchaseOrderItems).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type PurchaseOrderItem = typeof purchaseOrderItems.$inferSelect;
+export type InsertPurchaseOrderItem = z.infer<typeof insertPurchaseOrderItemSchema>;
+
+// ========================================
+// JOB ORDERS / WORK ORDERS MODULE
+// ========================================
+
+// Job Orders - Work assignments for field workers
+export const jobOrders = pgTable("job_orders", {
+  id: serial("id").primaryKey(),
+  orderNumber: text("order_number").notNull().unique(),
+  
+  // Job reference
+  jobId: text("job_id").notNull(),
+  jobName: text("job_name"),
+  
+  // Assignment
+  assignedToId: integer("assigned_to_id"), // Employee ID
+  assignedToName: text("assigned_to_name"),
+  
+  // Schedule
+  scheduledDate: timestamp("scheduled_date"),
+  scheduledStartTime: text("scheduled_start_time"), // "08:00"
+  scheduledEndTime: text("scheduled_end_time"), // "16:00"
+  estimatedHours: real("estimated_hours"),
+  
+  // Work details
+  title: text("title").notNull(),
+  description: text("description"),
+  workInstructions: text("work_instructions"),
+  
+  // Location
+  siteAddress: text("site_address"),
+  siteContactName: text("site_contact_name"),
+  siteContactPhone: text("site_contact_phone"),
+  
+  // Status workflow
+  status: text("status").notNull().default("draft"), // draft, scheduled, in_progress, completed, cancelled
+  priority: text("priority").default("normal"), // low, normal, high, urgent
+  
+  // Completion tracking
+  startedAt: timestamp("started_at"),
+  completedAt: timestamp("completed_at"),
+  actualHours: real("actual_hours"),
+  
+  // Link to takeoff (if work derived from takeoff)
+  takeoffId: integer("takeoff_id"),
+  
+  // Notes
+  internalNotes: text("internal_notes"),
+  completionNotes: text("completion_notes"),
+  
+  // Tracking
+  createdBy: text("created_by"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobOrderSchema = createInsertSchema(jobOrders).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  orderNumber: z.string().optional(), // Auto-generated if not provided
+});
+
+export type JobOrder = typeof jobOrders.$inferSelect;
+export type InsertJobOrder = z.infer<typeof insertJobOrderSchema>;
+
+// Job Order Tasks - Individual tasks within a job order
+export const jobOrderTasks = pgTable("job_order_tasks", {
+  id: serial("id").primaryKey(),
+  jobOrderId: integer("job_order_id").notNull(),
+  
+  // Task details
+  description: text("description").notNull(),
+  
+  // Quantities (calculated from parameters or manual)
+  quantity: real("quantity").default(1),
+  unit: text("unit"),
+  
+  // Link to parameter (if quantity calculated from formula)
+  parameterId: integer("parameter_id"),
+  
+  // Link to takeoff measurement (if derived from takeoff)
+  takeoffMeasurementId: integer("takeoff_measurement_id"),
+  
+  // Estimated time
+  estimatedHours: real("estimated_hours"),
+  actualHours: real("actual_hours"),
+  
+  // Status
+  status: text("status").notNull().default("pending"), // pending, in_progress, completed, skipped
+  completedAt: timestamp("completed_at"),
+  
+  // Sorting
+  sortOrder: integer("sort_order").default(0),
+  
+  // Notes
+  notes: text("notes"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobOrderTaskSchema = createInsertSchema(jobOrderTasks).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type JobOrderTask = typeof jobOrderTasks.$inferSelect;
+export type InsertJobOrderTask = z.infer<typeof insertJobOrderTaskSchema>;
