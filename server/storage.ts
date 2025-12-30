@@ -65,6 +65,8 @@ import {
   type InsertTakeoffMeasurement,
   type TravelSegment,
   type InsertTravelSegment,
+  type TakeoffPage,
+  type InsertTakeoffPage,
   auditLogs,
   processedEmails,
   expenseCategories,
@@ -98,6 +100,7 @@ import {
   quoteLineItems,
   takeoffs,
   takeoffMeasurements,
+  takeoffPages,
   travelSegments
 } from "@shared/schema";
 import { randomUUID } from "crypto";
@@ -415,6 +418,13 @@ export interface IStorage {
   approveTravelSegment(id: number, approvedBy: string): Promise<TravelSegment | undefined>;
   rejectTravelSegment(id: number, rejectedBy: string, reason: string): Promise<TravelSegment | undefined>;
   deleteTravelSegment(id: number): Promise<void>;
+  
+  // Takeoff Pages
+  getTakeoffPagesByTakeoff(takeoffId: number): Promise<TakeoffPage[]>;
+  getTakeoffPageById(id: number): Promise<TakeoffPage | undefined>;
+  createTakeoffPage(data: InsertTakeoffPage): Promise<TakeoffPage>;
+  updateTakeoffPage(id: number, data: Partial<InsertTakeoffPage>): Promise<TakeoffPage | undefined>;
+  deleteTakeoffPage(id: number): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
@@ -3757,6 +3767,38 @@ export class DatabaseStorage implements IStorage {
 
   async deleteTravelSegment(id: number): Promise<void> {
     await db.delete(travelSegments).where(eq(travelSegments.id, id));
+  }
+
+  // ============================================
+  // TAKEOFF PAGES MODULE
+  // ============================================
+
+  async getTakeoffPagesByTakeoff(takeoffId: number): Promise<TakeoffPage[]> {
+    return db.select().from(takeoffPages)
+      .where(eq(takeoffPages.takeoffId, takeoffId))
+      .orderBy(takeoffPages.pageNumber);
+  }
+
+  async getTakeoffPageById(id: number): Promise<TakeoffPage | undefined> {
+    const [result] = await db.select().from(takeoffPages).where(eq(takeoffPages.id, id)).limit(1);
+    return result;
+  }
+
+  async createTakeoffPage(data: InsertTakeoffPage): Promise<TakeoffPage> {
+    const [result] = await db.insert(takeoffPages).values(data).returning();
+    return result;
+  }
+
+  async updateTakeoffPage(id: number, data: Partial<InsertTakeoffPage>): Promise<TakeoffPage | undefined> {
+    const [result] = await db.update(takeoffPages)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(takeoffPages.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteTakeoffPage(id: number): Promise<void> {
+    await db.delete(takeoffPages).where(eq(takeoffPages.id, id));
   }
 }
 

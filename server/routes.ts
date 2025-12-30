@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTravelSegmentSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TravelSegment } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment } from "@shared/schema";
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
@@ -6519,6 +6519,183 @@ Keep the tone professional but clear.`;
     } catch (error) {
       console.error("Error deleting takeoff measurement:", error);
       res.status(500).json({ error: "Failed to delete measurement" });
+    }
+  });
+
+  // ============================================
+  // TAKEOFF PAGES ROUTES
+  // ============================================
+
+  // GET /api/takeoffs/:takeoffId/pages - Get all pages for a takeoff
+  app.get("/api/takeoffs/:takeoffId/pages", async (req, res) => {
+    try {
+      const takeoffId = parseInt(req.params.takeoffId);
+      if (isNaN(takeoffId)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+      
+      const takeoff = await storage.getTakeoffById(takeoffId);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+      
+      const pages = await storage.getTakeoffPagesByTakeoff(takeoffId);
+      res.json(pages);
+    } catch (error) {
+      console.error("Error fetching takeoff pages:", error);
+      res.status(500).json({ error: "Failed to fetch pages" });
+    }
+  });
+
+  // POST /api/takeoffs/:takeoffId/pages - Create page for takeoff
+  app.post("/api/takeoffs/:takeoffId/pages", async (req, res) => {
+    try {
+      const takeoffId = parseInt(req.params.takeoffId);
+      if (isNaN(takeoffId)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+      
+      const takeoff = await storage.getTakeoffById(takeoffId);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+      
+      const data = insertTakeoffPageSchema.parse({ ...req.body, takeoffId });
+      const page = await storage.createTakeoffPage(data);
+      
+      res.status(201).json(page);
+    } catch (error) {
+      console.error("Error creating takeoff page:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid page data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create page" });
+    }
+  });
+
+  // GET /api/takeoff-pages/:id - Get single page
+  app.get("/api/takeoff-pages/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid page ID" });
+      }
+      
+      const page = await storage.getTakeoffPageById(id);
+      if (!page) {
+        return res.status(404).json({ error: "Page not found" });
+      }
+      
+      res.json(page);
+    } catch (error) {
+      console.error("Error fetching takeoff page:", error);
+      res.status(500).json({ error: "Failed to fetch page" });
+    }
+  });
+
+  // PATCH /api/takeoff-pages/:id - Update page (calibration, scale, etc.)
+  app.patch("/api/takeoff-pages/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid page ID" });
+      }
+      
+      const existing = await storage.getTakeoffPageById(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Page not found" });
+      }
+      
+      const data = insertTakeoffPageSchema.partial().parse(req.body);
+      const page = await storage.updateTakeoffPage(id, data);
+      
+      res.json(page);
+    } catch (error) {
+      console.error("Error updating takeoff page:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid page data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update page" });
+    }
+  });
+
+  // POST /api/takeoff-pages/:id/calibrate - Special endpoint for scale calibration
+  app.post("/api/takeoff-pages/:id/calibrate", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid page ID" });
+      }
+      
+      const existing = await storage.getTakeoffPageById(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Page not found" });
+      }
+      
+      // Validate calibration input
+      const calibrationSchema = z.object({
+        calibrationLine: z.object({
+          startX: z.number(),
+          startY: z.number(),
+          endX: z.number(),
+          endY: z.number(),
+          realLength: z.number().positive(),
+        }),
+        scaleUnit: z.enum(["mm", "cm", "m", "inches", "feet"]),
+      });
+      
+      const { calibrationLine, scaleUnit } = calibrationSchema.parse(req.body);
+      
+      // Calculate the pixel length of the calibration line
+      const dx = calibrationLine.endX - calibrationLine.startX;
+      const dy = calibrationLine.endY - calibrationLine.startY;
+      const pixelLength = Math.sqrt(dx * dx + dy * dy);
+      
+      if (pixelLength === 0) {
+        return res.status(400).json({ error: "Calibration line has zero length" });
+      }
+      
+      // Calculate pixelsPerUnit = pixelLength / realLength
+      const pixelsPerUnit = pixelLength / calibrationLine.realLength;
+      
+      // Save calibrationLine, pixelsPerUnit, and scaleUnit to the page
+      const page = await storage.updateTakeoffPage(id, {
+        calibrationLine,
+        pixelsPerUnit,
+        scaleUnit,
+      });
+      
+      res.json({
+        ...page,
+        calculatedPixelLength: pixelLength,
+      });
+    } catch (error) {
+      console.error("Error calibrating takeoff page:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid calibration data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to calibrate page" });
+    }
+  });
+
+  // DELETE /api/takeoff-pages/:id - Delete page
+  app.delete("/api/takeoff-pages/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid page ID" });
+      }
+      
+      const existing = await storage.getTakeoffPageById(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Page not found" });
+      }
+      
+      await storage.deleteTakeoffPage(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting takeoff page:", error);
+      res.status(500).json({ error: "Failed to delete page" });
     }
   });
 
