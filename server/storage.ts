@@ -201,6 +201,7 @@ export interface IStorage {
   getCachedJobtreadJobs(): Promise<JobtreadJob[]>;
   upsertJobtreadJob(job: InsertJobtreadJob): Promise<JobtreadJob>;
   clearCachedJobtreadJobs(): Promise<void>;
+  getJobById(jobtreadId: string): Promise<JobtreadJob | undefined>;
   
   // Cached JobTread Vendors
   getCachedJobtreadVendors(): Promise<JobtreadVendorCached[]>;
@@ -1024,6 +1025,11 @@ export class MemStorage implements IStorage {
 
   async clearCachedJobtreadJobs(): Promise<void> {
     await db.delete(jobtreadJobs);
+  }
+
+  async getJobById(jobtreadId: string): Promise<JobtreadJob | undefined> {
+    const [job] = await db.select().from(jobtreadJobs).where(eq(jobtreadJobs.jobtreadId, jobtreadId)).limit(1);
+    return job;
   }
 
   // Cached JobTread Vendors - using database for persistence

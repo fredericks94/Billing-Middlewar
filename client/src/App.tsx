@@ -40,6 +40,7 @@ import FinancialComparisonPage from "@/pages/financial-comparison";
 import EmployeesPage from "@/pages/employees";
 import TimeClockPage from "@/pages/time-clock";
 import TimesheetsPage from "@/pages/timesheets";
+import JobDetailsPage from "@/pages/job-details";
 import NotFound from "@/pages/not-found";
 import { InstallAppButton } from "@/components/install-app-button";
 
@@ -123,6 +124,7 @@ function Router() {
       <Route path="/employees" component={EmployeesPage} />
       <Route path="/time-clock" component={TimeClockPage} />
       <Route path="/timesheets" component={TimesheetsPage} />
+      <Route path="/jobs/:jobtreadId" component={JobDetailsPage} />
       <Route component={NotFound} />
     </Switch>
   );

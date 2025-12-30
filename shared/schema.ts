@@ -333,6 +333,7 @@ export const jobtreadJobs = pgTable("jobtread_jobs", {
   status: text("status"),
   customerName: text("customer_name"),
   address: text("address"),
+  isFavorite: boolean("is_favorite").default(false),
   lastFetchedAt: timestamp("last_fetched_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });

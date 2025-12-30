@@ -1,50 +1,75 @@
-import { Card, CardContent } from "@/components/ui/card";
+import { useState, useMemo } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Link } from "wouter";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { useToast } from "@/hooks/use-toast";
+import { queryClient, apiRequest } from "@/lib/queryClient";
 import { 
   Briefcase, 
   Star,
   Search,
   MapPin,
-  User,
-  Hash,
-  RefreshCw
+  Building2,
+  RefreshCw,
+  Eye
 } from "lucide-react";
-import { Input } from "@/components/ui/input";
-import { useQuery, useMutation } from "@tanstack/react-query";
-import { queryClient, apiRequest } from "@/lib/queryClient";
-import { useState, useMemo } from "react";
-import { Skeleton } from "@/components/ui/skeleton";
 import type { JobtreadJob, FavoriteJob } from "@shared/schema";
 import { useAuth } from "@/hooks/use-auth";
 
+function getStatusBadgeVariant(status: string | null): "default" | "secondary" | "outline" {
+  if (!status) return "outline";
+  const s = status.toLowerCase();
+  if (s === "active" || s === "in progress") return "default";
+  if (s === "completed" || s === "closed") return "secondary";
+  return "outline";
+}
+
 export default function JobsPage() {
-  const [searchQuery, setSearchQuery] = useState("");
+  const { toast } = useToast();
   const { user } = useAuth();
   
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string>("__all__");
+  const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
+
   const { data: jobs, isLoading: jobsLoading } = useQuery<JobtreadJob[]>({
     queryKey: ["/api/jobtread/cached-jobs"],
   });
-  
+
   const { data: favorites, isLoading: favoritesLoading } = useQuery<FavoriteJob[]>({
     queryKey: ["/api/jobs/favorites"],
     enabled: !!user,
   });
-  
-  const { data: jobtreadStatus } = useQuery<{ isConnected: boolean }>({
-    queryKey: ["/api/jobtread/status"],
-  });
-  
-  const syncJobsMutation = useMutation({
+
+  const syncMutation = useMutation({
     mutationFn: async () => {
-      const res = await apiRequest("POST", "/api/jobtread/sync-jobs");
+      const res = await apiRequest("POST", "/api/scheduler/sync-jobtread");
       return res.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/jobtread/cached-jobs"] });
+      toast({
+        title: "Sync Started",
+        description: "JobTread data is being synced.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Sync Failed",
+        description: error.message || "Failed to sync JobTread data.",
+        variant: "destructive",
+      });
     },
   });
-  
+
   const addFavoriteMutation = useMutation({
     mutationFn: async (jobId: string) => {
       const res = await apiRequest("POST", `/api/jobs/${encodeURIComponent(jobId)}/favorite`);
@@ -53,8 +78,15 @@ export default function JobsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/jobs/favorites"] });
     },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to add favorite.",
+        variant: "destructive",
+      });
+    },
   });
-  
+
   const removeFavoriteMutation = useMutation({
     mutationFn: async (jobId: string) => {
       const res = await apiRequest("DELETE", `/api/jobs/${encodeURIComponent(jobId)}/favorite`);
@@ -63,38 +95,59 @@ export default function JobsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/jobs/favorites"] });
     },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to remove favorite.",
+        variant: "destructive",
+      });
+    },
   });
-  
+
   const favoriteJobIds = useMemo(() => {
     return new Set(favorites?.map(f => f.jobId) || []);
   }, [favorites]);
-  
+
+  const uniqueStatuses = useMemo(() => {
+    if (!jobs) return [];
+    const statuses = new Set<string>();
+    jobs.forEach(job => {
+      if (job.status) statuses.add(job.status);
+    });
+    return Array.from(statuses).sort();
+  }, [jobs]);
+
   const filteredJobs = useMemo(() => {
     if (!jobs) return [];
     
     let filtered = jobs;
-    
+
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase();
-      filtered = jobs.filter(job => 
+      filtered = filtered.filter(job => 
         job.name.toLowerCase().includes(query) ||
         job.number?.toLowerCase().includes(query) ||
-        job.customerName?.toLowerCase().includes(query) ||
-        job.address?.toLowerCase().includes(query)
+        job.customerName?.toLowerCase().includes(query)
       );
     }
-    
+
+    if (statusFilter && statusFilter !== "__all__") {
+      filtered = filtered.filter(job => job.status === statusFilter);
+    }
+
+    if (showFavoritesOnly) {
+      filtered = filtered.filter(job => favoriteJobIds.has(job.jobtreadId));
+    }
+
     return filtered.sort((a, b) => {
       const aIsFavorite = favoriteJobIds.has(a.jobtreadId);
       const bIsFavorite = favoriteJobIds.has(b.jobtreadId);
-      
       if (aIsFavorite && !bIsFavorite) return -1;
       if (!aIsFavorite && bIsFavorite) return 1;
-      
       return a.name.localeCompare(b.name);
     });
-  }, [jobs, searchQuery, favoriteJobIds]);
-  
+  }, [jobs, searchQuery, statusFilter, showFavoritesOnly, favoriteJobIds]);
+
   const toggleFavorite = (jobId: string) => {
     if (favoriteJobIds.has(jobId)) {
       removeFavoriteMutation.mutate(jobId);
@@ -102,169 +155,245 @@ export default function JobsPage() {
       addFavoriteMutation.mutate(jobId);
     }
   };
-  
+
   const isLoading = jobsLoading || favoritesLoading;
-  const hasJobs = jobs && jobs.length > 0;
-  
+
+  const totalJobs = jobs?.length || 0;
+  const activeJobs = jobs?.filter(j => j.status?.toLowerCase() === "active").length || 0;
+  const favoritesCount = favoriteJobIds.size;
+
+  const clearFilters = () => {
+    setSearchQuery("");
+    setStatusFilter("__all__");
+    setShowFavoritesOnly(false);
+  };
+
+  const hasFilters = searchQuery || (statusFilter && statusFilter !== "__all__") || showFavoritesOnly;
+
   return (
-    <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto overflow-hidden">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
+    <div className="p-6 max-w-7xl mx-auto space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold" data-testid="text-page-title">Jobs</h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            Manage your construction projects
-          </p>
+          <p className="text-muted-foreground">View and manage your JobTread projects</p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          {jobtreadStatus?.isConnected && (
-            <Button 
-              variant="outline" 
-              size="sm"
-              onClick={() => syncJobsMutation.mutate()}
-              disabled={syncJobsMutation.isPending}
-              data-testid="button-sync-jobs"
-            >
-              <RefreshCw className={`h-4 w-4 mr-2 ${syncJobsMutation.isPending ? 'animate-spin' : ''}`} />
-              Sync Jobs
-            </Button>
-          )}
-          <Badge variant="outline" className="text-xs">
-            {jobs?.length || 0} Jobs
-          </Badge>
-        </div>
+        <Button 
+          onClick={() => syncMutation.mutate()}
+          disabled={syncMutation.isPending}
+          data-testid="button-refresh-jobs"
+        >
+          <RefreshCw className={`h-4 w-4 mr-2 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
+          Refresh
+        </Button>
       </div>
 
-      {hasJobs && (
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search jobs by name, number, customer, or address..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9"
-            data-testid="input-search-jobs"
-          />
-        </div>
-      )}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Total Jobs</CardTitle>
+            <Briefcase className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <Skeleton className="h-8 w-16" />
+            ) : (
+              <div className="text-2xl font-bold" data-testid="text-total-jobs">{totalJobs}</div>
+            )}
+          </CardContent>
+        </Card>
 
-      {isLoading ? (
-        <div className="space-y-3">
-          {[1, 2, 3, 4, 5].map((i) => (
-            <Skeleton key={i} className="h-20 w-full" />
-          ))}
-        </div>
-      ) : !hasJobs && !jobtreadStatus?.isConnected ? (
-        <Card className="shadow-premium">
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="h-16 w-16 rounded-full icon-gradient-primary flex items-center justify-center mb-4">
-              <Briefcase className="h-8 w-8" />
-            </div>
-            <h2 className="text-xl font-semibold mb-2">Connect to JobTread</h2>
-            <p className="text-muted-foreground max-w-md mb-6">
-              Connect your JobTread account to view and manage your construction jobs.
-              Go to Settings to set up the JobTread integration.
-            </p>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Active Jobs</CardTitle>
+            <Building2 className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <Skeleton className="h-8 w-16" />
+            ) : (
+              <div className="text-2xl font-bold" data-testid="text-active-jobs">{activeJobs}</div>
+            )}
           </CardContent>
         </Card>
-      ) : !hasJobs && jobtreadStatus?.isConnected ? (
-        <Card className="shadow-premium">
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="h-16 w-16 rounded-full icon-gradient-primary flex items-center justify-center mb-4">
-              <Briefcase className="h-8 w-8" />
-            </div>
-            <h2 className="text-xl font-semibold mb-2">No Jobs Found</h2>
-            <p className="text-muted-foreground max-w-md mb-6">
-              No jobs have been synced yet. Click "Sync Jobs" to fetch your jobs from JobTread.
-            </p>
-            <Button 
-              onClick={() => syncJobsMutation.mutate()}
-              disabled={syncJobsMutation.isPending}
-              data-testid="button-sync-jobs-empty"
-            >
-              <RefreshCw className={`h-4 w-4 mr-2 ${syncJobsMutation.isPending ? 'animate-spin' : ''}`} />
-              Sync Jobs from JobTread
-            </Button>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Favorites</CardTitle>
+            <Star className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <Skeleton className="h-8 w-16" />
+            ) : (
+              <div className="text-2xl font-bold" data-testid="text-favorites-count">{favoritesCount}</div>
+            )}
           </CardContent>
         </Card>
-      ) : (
-        <div className="space-y-2">
-          {filteredJobs.map((job) => {
-            const isFavorite = favoriteJobIds.has(job.jobtreadId);
-            const isToggling = addFavoriteMutation.isPending || removeFavoriteMutation.isPending;
+      </div>
+
+      <Card>
+        <CardHeader className="pb-4">
+          <div className="flex flex-col lg:flex-row lg:items-center gap-4">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search by name, number, or customer..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9"
+                data-testid="input-search-jobs"
+              />
+            </div>
             
-            return (
-              <Card key={job.jobtreadId} className="shadow-premium hover-elevate" data-testid={`card-job-${job.jobtreadId}`}>
-                <CardContent className="p-4">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="font-medium truncate" data-testid={`text-job-name-${job.jobtreadId}`}>
-                          {job.name}
-                        </h3>
-                        {job.status && (
-                          <Badge 
-                            variant={job.status === 'Active' ? 'default' : 'secondary'} 
-                            className="text-xs"
-                            data-testid={`badge-job-status-${job.jobtreadId}`}
+            <div className="flex flex-wrap items-center gap-4">
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="w-[160px]" data-testid="select-status-filter">
+                  <SelectValue placeholder="All Statuses" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">All Statuses</SelectItem>
+                  {uniqueStatuses.map((status) => (
+                    <SelectItem key={status} value={status}>{status}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <div className="flex items-center gap-2">
+                <Switch
+                  id="favorites-toggle"
+                  checked={showFavoritesOnly}
+                  onCheckedChange={setShowFavoritesOnly}
+                  data-testid="switch-favorites-only"
+                />
+                <Label htmlFor="favorites-toggle" className="text-sm cursor-pointer">
+                  Favorites only
+                </Label>
+              </div>
+
+              {hasFilters && (
+                <Button variant="ghost" size="sm" onClick={clearFilters} data-testid="button-clear-filters">
+                  Clear filters
+                </Button>
+              )}
+            </div>
+          </div>
+        </CardHeader>
+
+        <CardContent className="p-0">
+          {isLoading ? (
+            <div className="p-4 space-y-3">
+              {[1, 2, 3, 4, 5].map((i) => (
+                <Skeleton key={i} className="h-12 w-full" />
+              ))}
+            </div>
+          ) : filteredJobs.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-center">
+              <div className="h-16 w-16 rounded-full bg-muted flex items-center justify-center mb-4">
+                <Briefcase className="h-8 w-8 text-muted-foreground" />
+              </div>
+              <h2 className="text-xl font-semibold mb-2" data-testid="text-empty-title">
+                {hasFilters ? "No matching jobs" : "No jobs found"}
+              </h2>
+              <p className="text-muted-foreground max-w-md mb-4" data-testid="text-empty-description">
+                {hasFilters 
+                  ? "Try adjusting your search or filters." 
+                  : "Click Refresh to sync jobs from JobTread."
+                }
+              </p>
+              {hasFilters && (
+                <Button variant="outline" onClick={clearFilters} data-testid="button-clear-filters-empty">
+                  Clear filters
+                </Button>
+              )}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-12"></TableHead>
+                    <TableHead>Job Number</TableHead>
+                    <TableHead>Job Name</TableHead>
+                    <TableHead>Customer</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Address</TableHead>
+                    <TableHead className="w-20">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredJobs.map((job) => {
+                    const isFavorite = favoriteJobIds.has(job.jobtreadId);
+                    const isToggling = addFavoriteMutation.isPending || removeFavoriteMutation.isPending;
+
+                    return (
+                      <TableRow key={job.jobtreadId} data-testid={`row-job-${job.jobtreadId}`}>
+                        <TableCell>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => toggleFavorite(job.jobtreadId)}
+                            disabled={isToggling || !user}
+                            className={`toggle-elevate ${isFavorite ? 'toggle-elevated text-yellow-500' : ''}`}
+                            title={isFavorite ? "Remove from favorites" : "Add to favorites"}
+                            data-testid={`button-favorite-${job.jobtreadId}`}
                           >
-                            {job.status}
-                          </Badge>
-                        )}
-                        {isFavorite && (
-                          <Badge variant="outline" className="text-xs border-yellow-500 text-yellow-600 dark:text-yellow-400">
-                            Pinned
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-4 mt-2 text-sm text-muted-foreground flex-wrap">
-                        {job.number && (
-                          <div className="flex items-center gap-1">
-                            <Hash className="h-3 w-3" />
-                            <span data-testid={`text-job-number-${job.jobtreadId}`}>{job.number}</span>
-                          </div>
-                        )}
-                        {job.customerName && (
-                          <div className="flex items-center gap-1">
-                            <User className="h-3 w-3" />
-                            <span data-testid={`text-job-customer-${job.jobtreadId}`}>{job.customerName}</span>
-                          </div>
-                        )}
-                        {job.address && (
-                          <div className="flex items-center gap-1">
-                            <MapPin className="h-3 w-3" />
-                            <span className="truncate max-w-xs" data-testid={`text-job-address-${job.jobtreadId}`}>
-                              {job.address}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={() => toggleFavorite(job.jobtreadId)}
-                      disabled={isToggling || !user}
-                      className={`toggle-elevate ${isFavorite ? 'toggle-elevated text-yellow-500' : ''}`}
-                      title={isFavorite ? "Unpin job" : "Pin job"}
-                      data-testid={`button-favorite-${job.jobtreadId}`}
-                    >
-                      <Star className={`h-5 w-5 ${isFavorite ? 'fill-current' : ''}`} />
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-          
-          {filteredJobs.length === 0 && searchQuery && (
-            <Card className="shadow-premium">
-              <CardContent className="py-8 text-center text-muted-foreground">
-                No jobs match your search criteria.
-              </CardContent>
-            </Card>
+                            <Star className={`h-4 w-4 ${isFavorite ? 'fill-current' : ''}`} />
+                          </Button>
+                        </TableCell>
+                        <TableCell className="font-medium" data-testid={`text-job-number-${job.jobtreadId}`}>
+                          {job.number || "-"}
+                        </TableCell>
+                        <TableCell data-testid={`text-job-name-${job.jobtreadId}`}>
+                          {job.name}
+                        </TableCell>
+                        <TableCell data-testid={`text-job-customer-${job.jobtreadId}`}>
+                          {job.customerName || "-"}
+                        </TableCell>
+                        <TableCell>
+                          {job.status ? (
+                            <Badge 
+                              variant={getStatusBadgeVariant(job.status)}
+                              data-testid={`badge-status-${job.jobtreadId}`}
+                            >
+                              {job.status}
+                            </Badge>
+                          ) : (
+                            <span className="text-muted-foreground">-</span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {job.address ? (
+                            <div className="flex items-center gap-1 text-sm text-muted-foreground max-w-xs truncate">
+                              <MapPin className="h-3 w-3 flex-shrink-0" />
+                              <span className="truncate" data-testid={`text-job-address-${job.jobtreadId}`}>
+                                {job.address}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-muted-foreground">-</span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            asChild
+                            data-testid={`button-view-${job.jobtreadId}`}
+                          >
+                            <Link href={`/jobs/${job.jobtreadId}`}>
+                              <Eye className="h-4 w-4" />
+                            </Link>
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
           )}
-        </div>
-      )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
