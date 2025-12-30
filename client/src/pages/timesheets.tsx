@@ -68,9 +68,9 @@ function formatDateDisplay(date: Date | string | null): string {
 export default function TimesheetsPage() {
   const { toast } = useToast();
   
-  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>("");
-  const [selectedJobId, setSelectedJobId] = useState<string>("");
-  const [selectedStatus, setSelectedStatus] = useState<string>("");
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>("__all__");
+  const [selectedJobId, setSelectedJobId] = useState<string>("__all__");
+  const [selectedStatus, setSelectedStatus] = useState<string>("__all__");
   const [startDate, setStartDate] = useState<Date | undefined>();
   const [endDate, setEndDate] = useState<Date | undefined>();
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -87,9 +87,9 @@ export default function TimesheetsPage() {
 
   const queryParams = useMemo(() => {
     const params = new URLSearchParams();
-    if (selectedEmployeeId) params.append("employeeId", selectedEmployeeId);
-    if (selectedJobId) params.append("jobId", selectedJobId);
-    if (selectedStatus) params.append("status", selectedStatus);
+    if (selectedEmployeeId && selectedEmployeeId !== "__all__") params.append("employeeId", selectedEmployeeId);
+    if (selectedJobId && selectedJobId !== "__all__") params.append("jobId", selectedJobId);
+    if (selectedStatus && selectedStatus !== "__all__") params.append("status", selectedStatus);
     if (startDate) params.append("startDate", startDate.toISOString());
     if (endDate) params.append("endDate", endDate.toISOString());
     return params.toString();
@@ -189,14 +189,17 @@ export default function TimesheetsPage() {
   };
 
   const clearFilters = () => {
-    setSelectedEmployeeId("");
-    setSelectedJobId("");
-    setSelectedStatus("");
+    setSelectedEmployeeId("__all__");
+    setSelectedJobId("__all__");
+    setSelectedStatus("__all__");
     setStartDate(undefined);
     setEndDate(undefined);
   };
 
-  const hasFilters = selectedEmployeeId || selectedJobId || selectedStatus || startDate || endDate;
+  const hasFilters = (selectedEmployeeId && selectedEmployeeId !== "__all__") || 
+    (selectedJobId && selectedJobId !== "__all__") || 
+    (selectedStatus && selectedStatus !== "__all__") || 
+    startDate || endDate;
 
   const completedEntries = timeEntries?.filter((e) => e.clockOut) || [];
   const pendingApprovalCount = completedEntries.filter((e) => e.status === "pending").length;
@@ -359,7 +362,7 @@ export default function TimesheetsPage() {
                     <SelectValue placeholder="All Employees" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">All Employees</SelectItem>
+                    <SelectItem value="__all__">All Employees</SelectItem>
                     {employees?.map((emp) => (
                       <SelectItem key={emp.id} value={emp.id.toString()}>
                         {emp.firstName} {emp.lastName}
@@ -383,7 +386,7 @@ export default function TimesheetsPage() {
                     <SelectValue placeholder="All Jobs" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">All Jobs</SelectItem>
+                    <SelectItem value="__all__">All Jobs</SelectItem>
                     {jobs?.map((job) => (
                       <SelectItem key={job.jobtreadId} value={job.jobtreadId}>
                         {job.name}
@@ -401,7 +404,7 @@ export default function TimesheetsPage() {
                   <SelectValue placeholder="All Statuses" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">All Statuses</SelectItem>
+                  <SelectItem value="__all__">All Statuses</SelectItem>
                   <SelectItem value="pending">Pending</SelectItem>
                   <SelectItem value="approved">Approved</SelectItem>
                   <SelectItem value="rejected">Rejected</SelectItem>

@@ -153,7 +153,7 @@ export default function TimeClockPage() {
         employeeId: EMPLOYEE_ID,
       };
       
-      if (selectedJobId) {
+      if (selectedJobId && selectedJobId !== "__none__") {
         body.jobId = selectedJobId;
         body.jobName = selectedJob?.name || "";
       }
@@ -246,7 +246,8 @@ export default function TimeClockPage() {
   };
 
   const isClockedIn = !!activeEntry;
-  const isLoading = clockInMutation.isPending || clockOutMutation.isPending || gps.loading;
+  const isLoading = clockInMutation.isPending || clockOutMutation.isPending;
+  const isLoadingWithGps = isLoading || gps.loading;
 
   return (
     <div className="p-4 md:p-6 max-w-lg mx-auto space-y-6">
@@ -395,7 +396,7 @@ export default function TimeClockPage() {
                     <SelectValue placeholder="No job selected" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">No job selected</SelectItem>
+                    <SelectItem value="__none__">No job selected</SelectItem>
                     {jobs?.map((job) => (
                       <SelectItem key={job.jobtreadId} value={job.jobtreadId}>
                         {job.name}
