@@ -1,0 +1,913 @@
+import { useRef, useState, useEffect, useCallback } from "react";
+import * as pdfjsLib from "pdfjs-dist";
+import { Stage, Layer, Line, Rect, Circle, Text, Group } from "react-konva";
+import { Button } from "@/components/ui/button";
+import {
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
+  ChevronLeft,
+  ChevronRight,
+  MousePointer,
+  Ruler,
+  Square,
+  Hexagon,
+  Hash,
+  Move,
+} from "lucide-react";
+import type { TakeoffMeasurement } from "@shared/schema";
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`;
+
+export type ToolMode = "select" | "calibrate" | "line" | "rectangle" | "polygon" | "count";
+
+export interface PdfMeasurementViewerProps {
+  pdfUrl: string;
+  currentPage: number;
+  onPageChange: (page: number) => void;
+  totalPages: number;
+  pixelsPerUnit?: number;
+  scaleUnit?: string;
+  mode: ToolMode;
+  measurements: TakeoffMeasurement[];
+  onCalibrationComplete: (line: { startX: number; startY: number; endX: number; endY: number }) => void;
+  onMeasurementComplete: (data: { type: string; coordinates: any; pixelValue: number }) => void;
+  onMeasurementSelect: (measurementId: number | null) => void;
+  onPageDimensions?: (width: number, height: number) => void;
+  selectedMeasurementId?: number | null;
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+interface DrawingState {
+  isDrawing: boolean;
+  startPoint: Point | null;
+  currentPoint: Point | null;
+  points: Point[];
+}
+
+const COLORS = {
+  calibration: "#2AA7A3",
+  line: "#E26B3C",
+  rectangle: "#E26B3C",
+  polygon: "#E26B3C",
+  count: "#2AA7A3",
+  selected: "#FFD700",
+  outline: "#FFFFFF",
+};
+
+const ZOOM_STEP = 0.25;
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 4;
+
+function calculateDistance(p1: Point, p2: Point): number {
+  return Math.sqrt(Math.pow(p2.x - p1.x, 2) + Math.pow(p2.y - p1.y, 2));
+}
+
+function calculatePolygonArea(points: Point[]): number {
+  let area = 0;
+  const n = points.length;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    area += points[i].x * points[j].y;
+    area -= points[j].x * points[i].y;
+  }
+  return Math.abs(area) / 2;
+}
+
+function calculateRectangleArea(p1: Point, p2: Point): number {
+  return Math.abs(p2.x - p1.x) * Math.abs(p2.y - p1.y);
+}
+
+function formatMeasurement(pixelValue: number, pixelsPerUnit: number | undefined, unit: string, type: "length" | "area"): string {
+  if (!pixelsPerUnit) return `${pixelValue.toFixed(0)} px`;
+  
+  if (type === "length") {
+    const realValue = pixelValue / pixelsPerUnit;
+    return `${realValue.toFixed(2)} ${unit}`;
+  } else {
+    const realValue = pixelValue / (pixelsPerUnit * pixelsPerUnit);
+    return `${realValue.toFixed(2)} ${unit}²`;
+  }
+}
+
+export function PdfMeasurementViewer({
+  pdfUrl,
+  currentPage,
+  onPageChange,
+  totalPages,
+  pixelsPerUnit,
+  scaleUnit = "mm",
+  mode,
+  measurements,
+  onCalibrationComplete,
+  onMeasurementComplete,
+  onMeasurementSelect,
+  onPageDimensions,
+  selectedMeasurementId,
+}: PdfMeasurementViewerProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
+  const [canvasDimensions, setCanvasDimensions] = useState({ width: 800, height: 600 });
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isPanning, setIsPanning] = useState(false);
+  const [panStart, setPanStart] = useState({ x: 0, y: 0 });
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  
+  const [drawingState, setDrawingState] = useState<DrawingState>({
+    isDrawing: false,
+    startPoint: null,
+    currentPoint: null,
+    points: [],
+  });
+
+  const loadPdf = useCallback(async () => {
+    if (!pdfUrl) return;
+    
+    setIsLoading(true);
+    setError(null);
+    
+    try {
+      const loadingTask = pdfjsLib.getDocument(pdfUrl);
+      const pdf = await loadingTask.promise;
+      setPdfDoc(pdf);
+    } catch (err) {
+      console.error("Error loading PDF:", err);
+      setError("Failed to load PDF document");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [pdfUrl, totalPages, onPageChange]);
+
+  const renderPage = useCallback(async () => {
+    if (!pdfDoc || !canvasRef.current) return;
+    
+    try {
+      const page = await pdfDoc.getPage(currentPage);
+      const canvas = canvasRef.current;
+      const context = canvas.getContext("2d");
+      
+      if (!context) return;
+      
+      const viewport = page.getViewport({ scale: 1.5 * zoom });
+      
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      
+      setCanvasDimensions({ width: viewport.width, height: viewport.height });
+      
+      if (onPageDimensions) {
+        onPageDimensions(viewport.width, viewport.height);
+      }
+      
+      const renderContext = {
+        canvasContext: context,
+        viewport: viewport,
+        canvas: canvas,
+      };
+      
+      await page.render(renderContext as any).promise;
+    } catch (err) {
+      console.error("Error rendering page:", err);
+      setError("Failed to render page");
+    }
+  }, [pdfDoc, currentPage, zoom, onPageDimensions]);
+
+  useEffect(() => {
+    loadPdf();
+  }, [loadPdf]);
+
+  useEffect(() => {
+    if (pdfDoc) {
+      renderPage();
+    }
+  }, [pdfDoc, renderPage]);
+
+  const handleZoomIn = () => {
+    setZoom((prev) => Math.min(prev + ZOOM_STEP, MAX_ZOOM));
+  };
+
+  const handleZoomOut = () => {
+    setZoom((prev) => Math.max(prev - ZOOM_STEP, MIN_ZOOM));
+  };
+
+  const handleZoomFit = () => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  };
+
+  const handlePrevPage = () => {
+    if (currentPage > 1) {
+      onPageChange(currentPage - 1);
+    }
+  };
+
+  const handleNextPage = () => {
+    if (currentPage < totalPages) {
+      onPageChange(currentPage + 1);
+    }
+  };
+
+  const getMousePosition = (e: any): Point => {
+    const stage = e.target.getStage();
+    const pointerPosition = stage.getPointerPosition();
+    return {
+      x: (pointerPosition.x - pan.x) / zoom,
+      y: (pointerPosition.y - pan.y) / zoom,
+    };
+  };
+
+  const handleStageMouseDown = (e: any) => {
+    const pos = getMousePosition(e);
+    
+    if (mode === "select") {
+      if (e.target === e.target.getStage()) {
+        onMeasurementSelect(null);
+        setIsPanning(true);
+        setPanStart({ x: e.evt.clientX - pan.x, y: e.evt.clientY - pan.y });
+      }
+      return;
+    }
+    
+    if (mode === "calibrate" || mode === "line") {
+      setDrawingState({
+        isDrawing: true,
+        startPoint: pos,
+        currentPoint: pos,
+        points: [pos],
+      });
+    } else if (mode === "rectangle") {
+      setDrawingState({
+        isDrawing: true,
+        startPoint: pos,
+        currentPoint: pos,
+        points: [pos],
+      });
+    } else if (mode === "polygon") {
+      if (!drawingState.isDrawing) {
+        setDrawingState({
+          isDrawing: true,
+          startPoint: pos,
+          currentPoint: pos,
+          points: [pos],
+        });
+      } else {
+        const firstPoint = drawingState.points[0];
+        const distance = calculateDistance(pos, firstPoint);
+        
+        if (distance < 15 && drawingState.points.length >= 3) {
+          const pixelArea = calculatePolygonArea(drawingState.points);
+          onMeasurementComplete({
+            type: "polygon",
+            coordinates: {
+              type: "polygon",
+              points: drawingState.points,
+            },
+            pixelValue: pixelArea,
+          });
+          setDrawingState({
+            isDrawing: false,
+            startPoint: null,
+            currentPoint: null,
+            points: [],
+          });
+        } else {
+          setDrawingState((prev) => ({
+            ...prev,
+            points: [...prev.points, pos],
+          }));
+        }
+      }
+    } else if (mode === "count") {
+      onMeasurementComplete({
+        type: "count",
+        coordinates: {
+          type: "point",
+          points: [pos],
+        },
+        pixelValue: 1,
+      });
+    }
+  };
+
+  const handleStageMouseMove = (e: any) => {
+    if (mode === "select" && isPanning) {
+      setPan({
+        x: e.evt.clientX - panStart.x,
+        y: e.evt.clientY - panStart.y,
+      });
+      return;
+    }
+    
+    if (!drawingState.isDrawing) return;
+    
+    const pos = getMousePosition(e);
+    setDrawingState((prev) => ({
+      ...prev,
+      currentPoint: pos,
+    }));
+  };
+
+  const handleStageMouseUp = (e: any) => {
+    if (mode === "select") {
+      setIsPanning(false);
+      return;
+    }
+    
+    if (!drawingState.isDrawing) return;
+    
+    if (mode === "calibrate") {
+      if (drawingState.startPoint && drawingState.currentPoint) {
+        onCalibrationComplete({
+          startX: drawingState.startPoint.x,
+          startY: drawingState.startPoint.y,
+          endX: drawingState.currentPoint.x,
+          endY: drawingState.currentPoint.y,
+        });
+      }
+      setDrawingState({
+        isDrawing: false,
+        startPoint: null,
+        currentPoint: null,
+        points: [],
+      });
+    } else if (mode === "line") {
+      if (drawingState.startPoint && drawingState.currentPoint) {
+        const pixelLength = calculateDistance(drawingState.startPoint, drawingState.currentPoint);
+        onMeasurementComplete({
+          type: "line",
+          coordinates: {
+            type: "line",
+            points: [drawingState.startPoint, drawingState.currentPoint],
+          },
+          pixelValue: pixelLength,
+        });
+      }
+      setDrawingState({
+        isDrawing: false,
+        startPoint: null,
+        currentPoint: null,
+        points: [],
+      });
+    } else if (mode === "rectangle") {
+      if (drawingState.startPoint && drawingState.currentPoint) {
+        const pixelArea = calculateRectangleArea(drawingState.startPoint, drawingState.currentPoint);
+        onMeasurementComplete({
+          type: "rectangle",
+          coordinates: {
+            type: "rectangle",
+            points: [drawingState.startPoint, drawingState.currentPoint],
+          },
+          pixelValue: pixelArea,
+        });
+      }
+      setDrawingState({
+        isDrawing: false,
+        startPoint: null,
+        currentPoint: null,
+        points: [],
+      });
+    }
+  };
+
+  const handleDoubleClick = () => {
+    if (mode === "polygon" && drawingState.isDrawing && drawingState.points.length >= 3) {
+      const pixelArea = calculatePolygonArea(drawingState.points);
+      onMeasurementComplete({
+        type: "polygon",
+        coordinates: {
+          type: "polygon",
+          points: drawingState.points,
+        },
+        pixelValue: pixelArea,
+      });
+      setDrawingState({
+        isDrawing: false,
+        startPoint: null,
+        currentPoint: null,
+        points: [],
+      });
+    }
+  };
+
+  const handleMeasurementClick = (measurement: TakeoffMeasurement) => {
+    if (mode === "select") {
+      onMeasurementSelect(measurement.id);
+    }
+  };
+
+  const renderMeasurement = (measurement: TakeoffMeasurement) => {
+    const isSelected = selectedMeasurementId === measurement.id;
+    const coords = measurement.coordinates as { type: string; points: Point[] } | null;
+    
+    if (!coords || !coords.points || coords.points.length === 0) return null;
+    
+    const color = isSelected ? COLORS.selected : (measurement.color || COLORS.line);
+    const strokeWidth = isSelected ? 3 : 2;
+    
+    switch (coords.type) {
+      case "line":
+        if (coords.points.length < 2) return null;
+        return (
+          <Group key={measurement.id} onClick={() => handleMeasurementClick(measurement)}>
+            <Line
+              points={[coords.points[0].x, coords.points[0].y, coords.points[1].x, coords.points[1].y]}
+              stroke={COLORS.outline}
+              strokeWidth={strokeWidth + 2}
+              lineCap="round"
+            />
+            <Line
+              points={[coords.points[0].x, coords.points[0].y, coords.points[1].x, coords.points[1].y]}
+              stroke={color}
+              strokeWidth={strokeWidth}
+              lineCap="round"
+            />
+            <Text
+              x={(coords.points[0].x + coords.points[1].x) / 2 + 5}
+              y={(coords.points[0].y + coords.points[1].y) / 2 - 10}
+              text={measurement.name || formatMeasurement(
+                calculateDistance(coords.points[0], coords.points[1]),
+                pixelsPerUnit,
+                scaleUnit,
+                "length"
+              )}
+              fontSize={12}
+              fill={color}
+              fontStyle="bold"
+            />
+            {isSelected && (
+              <>
+                <Circle x={coords.points[0].x} y={coords.points[0].y} radius={6} fill={COLORS.selected} stroke="#000" strokeWidth={1} />
+                <Circle x={coords.points[1].x} y={coords.points[1].y} radius={6} fill={COLORS.selected} stroke="#000" strokeWidth={1} />
+              </>
+            )}
+          </Group>
+        );
+      
+      case "rectangle":
+        if (coords.points.length < 2) return null;
+        const rectX = Math.min(coords.points[0].x, coords.points[1].x);
+        const rectY = Math.min(coords.points[0].y, coords.points[1].y);
+        const rectW = Math.abs(coords.points[1].x - coords.points[0].x);
+        const rectH = Math.abs(coords.points[1].y - coords.points[0].y);
+        return (
+          <Group key={measurement.id} onClick={() => handleMeasurementClick(measurement)}>
+            <Rect
+              x={rectX}
+              y={rectY}
+              width={rectW}
+              height={rectH}
+              stroke={COLORS.outline}
+              strokeWidth={strokeWidth + 2}
+              fill="transparent"
+            />
+            <Rect
+              x={rectX}
+              y={rectY}
+              width={rectW}
+              height={rectH}
+              stroke={color}
+              strokeWidth={strokeWidth}
+              fill={`${color}20`}
+            />
+            <Text
+              x={rectX + rectW / 2 - 20}
+              y={rectY + rectH / 2 - 6}
+              text={measurement.name || formatMeasurement(rectW * rectH, pixelsPerUnit, scaleUnit, "area")}
+              fontSize={12}
+              fill={color}
+              fontStyle="bold"
+            />
+            {isSelected && (
+              <>
+                <Circle x={rectX} y={rectY} radius={6} fill={COLORS.selected} stroke="#000" strokeWidth={1} />
+                <Circle x={rectX + rectW} y={rectY} radius={6} fill={COLORS.selected} stroke="#000" strokeWidth={1} />
+                <Circle x={rectX} y={rectY + rectH} radius={6} fill={COLORS.selected} stroke="#000" strokeWidth={1} />
+                <Circle x={rectX + rectW} y={rectY + rectH} radius={6} fill={COLORS.selected} stroke="#000" strokeWidth={1} />
+              </>
+            )}
+          </Group>
+        );
+      
+      case "polygon":
+        if (coords.points.length < 3) return null;
+        const flatPoints = coords.points.flatMap((p) => [p.x, p.y]);
+        const centroid = {
+          x: coords.points.reduce((sum, p) => sum + p.x, 0) / coords.points.length,
+          y: coords.points.reduce((sum, p) => sum + p.y, 0) / coords.points.length,
+        };
+        return (
+          <Group key={measurement.id} onClick={() => handleMeasurementClick(measurement)}>
+            <Line
+              points={flatPoints}
+              closed
+              stroke={COLORS.outline}
+              strokeWidth={strokeWidth + 2}
+              fill="transparent"
+            />
+            <Line
+              points={flatPoints}
+              closed
+              stroke={color}
+              strokeWidth={strokeWidth}
+              fill={`${color}20`}
+            />
+            <Text
+              x={centroid.x - 20}
+              y={centroid.y - 6}
+              text={measurement.name || formatMeasurement(
+                calculatePolygonArea(coords.points),
+                pixelsPerUnit,
+                scaleUnit,
+                "area"
+              )}
+              fontSize={12}
+              fill={color}
+              fontStyle="bold"
+            />
+            {isSelected && coords.points.map((p, i) => (
+              <Circle key={i} x={p.x} y={p.y} radius={6} fill={COLORS.selected} stroke="#000" strokeWidth={1} />
+            ))}
+          </Group>
+        );
+      
+      case "point":
+        return (
+          <Group key={measurement.id} onClick={() => handleMeasurementClick(measurement)}>
+            <Circle
+              x={coords.points[0].x}
+              y={coords.points[0].y}
+              radius={isSelected ? 14 : 12}
+              fill={color}
+              stroke={isSelected ? COLORS.selected : COLORS.outline}
+              strokeWidth={2}
+            />
+            <Text
+              x={coords.points[0].x - 4}
+              y={coords.points[0].y - 5}
+              text={measurement.name || "#"}
+              fontSize={10}
+              fill="#FFFFFF"
+              fontStyle="bold"
+            />
+          </Group>
+        );
+      
+      default:
+        return null;
+    }
+  };
+
+  const renderDrawingPreview = () => {
+    if (!drawingState.isDrawing) return null;
+    
+    if (mode === "calibrate" && drawingState.startPoint && drawingState.currentPoint) {
+      const distance = calculateDistance(drawingState.startPoint, drawingState.currentPoint);
+      return (
+        <Group>
+          <Line
+            points={[
+              drawingState.startPoint.x,
+              drawingState.startPoint.y,
+              drawingState.currentPoint.x,
+              drawingState.currentPoint.y,
+            ]}
+            stroke={COLORS.calibration}
+            strokeWidth={2}
+            dash={[10, 5]}
+          />
+          <Text
+            x={(drawingState.startPoint.x + drawingState.currentPoint.x) / 2 + 5}
+            y={(drawingState.startPoint.y + drawingState.currentPoint.y) / 2 - 15}
+            text={`${distance.toFixed(0)} px`}
+            fontSize={12}
+            fill={COLORS.calibration}
+            fontStyle="bold"
+          />
+          <Circle x={drawingState.startPoint.x} y={drawingState.startPoint.y} radius={5} fill={COLORS.calibration} />
+          <Circle x={drawingState.currentPoint.x} y={drawingState.currentPoint.y} radius={5} fill={COLORS.calibration} />
+        </Group>
+      );
+    }
+    
+    if (mode === "line" && drawingState.startPoint && drawingState.currentPoint) {
+      const distance = calculateDistance(drawingState.startPoint, drawingState.currentPoint);
+      return (
+        <Group>
+          <Line
+            points={[
+              drawingState.startPoint.x,
+              drawingState.startPoint.y,
+              drawingState.currentPoint.x,
+              drawingState.currentPoint.y,
+            ]}
+            stroke={COLORS.outline}
+            strokeWidth={4}
+            lineCap="round"
+          />
+          <Line
+            points={[
+              drawingState.startPoint.x,
+              drawingState.startPoint.y,
+              drawingState.currentPoint.x,
+              drawingState.currentPoint.y,
+            ]}
+            stroke={COLORS.line}
+            strokeWidth={2}
+            lineCap="round"
+          />
+          <Text
+            x={(drawingState.startPoint.x + drawingState.currentPoint.x) / 2 + 5}
+            y={(drawingState.startPoint.y + drawingState.currentPoint.y) / 2 - 15}
+            text={formatMeasurement(distance, pixelsPerUnit, scaleUnit, "length")}
+            fontSize={12}
+            fill={COLORS.line}
+            fontStyle="bold"
+          />
+        </Group>
+      );
+    }
+    
+    if (mode === "rectangle" && drawingState.startPoint && drawingState.currentPoint) {
+      const rectX = Math.min(drawingState.startPoint.x, drawingState.currentPoint.x);
+      const rectY = Math.min(drawingState.startPoint.y, drawingState.currentPoint.y);
+      const rectW = Math.abs(drawingState.currentPoint.x - drawingState.startPoint.x);
+      const rectH = Math.abs(drawingState.currentPoint.y - drawingState.startPoint.y);
+      const area = rectW * rectH;
+      return (
+        <Group>
+          <Rect
+            x={rectX}
+            y={rectY}
+            width={rectW}
+            height={rectH}
+            stroke={COLORS.outline}
+            strokeWidth={4}
+            fill="transparent"
+          />
+          <Rect
+            x={rectX}
+            y={rectY}
+            width={rectW}
+            height={rectH}
+            stroke={COLORS.rectangle}
+            strokeWidth={2}
+            fill={`${COLORS.rectangle}20`}
+          />
+          <Text
+            x={rectX + rectW / 2 - 30}
+            y={rectY + rectH / 2 - 6}
+            text={formatMeasurement(area, pixelsPerUnit, scaleUnit, "area")}
+            fontSize={12}
+            fill={COLORS.rectangle}
+            fontStyle="bold"
+          />
+        </Group>
+      );
+    }
+    
+    if (mode === "polygon" && drawingState.points.length > 0) {
+      const points = [...drawingState.points];
+      if (drawingState.currentPoint) {
+        points.push(drawingState.currentPoint);
+      }
+      const flatPoints = points.flatMap((p) => [p.x, p.y]);
+      const area = points.length >= 3 ? calculatePolygonArea(points) : 0;
+      const centroid = points.length >= 3 ? {
+        x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
+        y: points.reduce((sum, p) => sum + p.y, 0) / points.length,
+      } : null;
+      
+      return (
+        <Group>
+          <Line
+            points={flatPoints}
+            stroke={COLORS.outline}
+            strokeWidth={4}
+            closed={points.length >= 3}
+          />
+          <Line
+            points={flatPoints}
+            stroke={COLORS.polygon}
+            strokeWidth={2}
+            closed={points.length >= 3}
+            fill={points.length >= 3 ? `${COLORS.polygon}20` : "transparent"}
+          />
+          {points.map((p, i) => (
+            <Circle
+              key={i}
+              x={p.x}
+              y={p.y}
+              radius={i === 0 ? 8 : 5}
+              fill={i === 0 ? COLORS.polygon : COLORS.outline}
+              stroke={i === 0 ? COLORS.outline : COLORS.polygon}
+              strokeWidth={2}
+            />
+          ))}
+          {centroid && area > 0 && (
+            <Text
+              x={centroid.x - 30}
+              y={centroid.y - 6}
+              text={formatMeasurement(area, pixelsPerUnit, scaleUnit, "area")}
+              fontSize={12}
+              fill={COLORS.polygon}
+              fontStyle="bold"
+            />
+          )}
+        </Group>
+      );
+    }
+    
+    return null;
+  };
+
+  const getModeIcon = () => {
+    switch (mode) {
+      case "select":
+        return <MousePointer className="h-4 w-4" />;
+      case "calibrate":
+        return <Ruler className="h-4 w-4" />;
+      case "line":
+        return <Move className="h-4 w-4" />;
+      case "rectangle":
+        return <Square className="h-4 w-4" />;
+      case "polygon":
+        return <Hexagon className="h-4 w-4" />;
+      case "count":
+        return <Hash className="h-4 w-4" />;
+      default:
+        return null;
+    }
+  };
+
+  const getCursor = () => {
+    switch (mode) {
+      case "select":
+        return isPanning ? "grabbing" : "grab";
+      case "calibrate":
+      case "line":
+      case "rectangle":
+      case "polygon":
+        return "crosshair";
+      case "count":
+        return "cell";
+      default:
+        return "default";
+    }
+  };
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative flex flex-col h-full bg-muted/50 rounded-md overflow-hidden"
+      data-testid="pdf-viewer-container"
+    >
+      <div className="flex items-center justify-between gap-2 p-2 bg-background/95 border-b backdrop-blur supports-[backdrop-filter]:bg-background/60">
+        <div className="flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={handlePrevPage}
+            disabled={currentPage <= 1}
+            data-testid="btn-prev-page"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <span className="text-sm font-medium px-2" data-testid="text-page-number">
+            {currentPage} / {totalPages}
+          </span>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={handleNextPage}
+            disabled={currentPage >= totalPages}
+            data-testid="btn-next-page"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+        </div>
+        
+        <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 px-2 py-1 bg-muted rounded-md text-xs text-muted-foreground">
+            {getModeIcon()}
+            <span className="capitalize ml-1">{mode}</span>
+          </div>
+          {pixelsPerUnit && (
+            <div className="px-2 py-1 bg-accent/20 text-accent-foreground rounded-md text-xs">
+              Scale: {pixelsPerUnit.toFixed(1)} px/{scaleUnit}
+            </div>
+          )}
+        </div>
+        
+        <div className="flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={handleZoomOut}
+            disabled={zoom <= MIN_ZOOM}
+            data-testid="btn-zoom-out"
+          >
+            <ZoomOut className="h-4 w-4" />
+          </Button>
+          <span className="text-sm font-medium w-12 text-center">
+            {Math.round(zoom * 100)}%
+          </span>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={handleZoomIn}
+            disabled={zoom >= MAX_ZOOM}
+            data-testid="btn-zoom-in"
+          >
+            <ZoomIn className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={handleZoomFit}
+            data-testid="btn-zoom-fit"
+          >
+            <Maximize2 className="h-4 w-4" />
+          </Button>
+        </div>
+      </div>
+      
+      <div className="flex-1 overflow-auto relative">
+        {isLoading && (
+          <div className="absolute inset-0 flex items-center justify-center bg-background/80 z-10">
+            <div className="text-muted-foreground">Loading PDF...</div>
+          </div>
+        )}
+        
+        {error && (
+          <div className="absolute inset-0 flex items-center justify-center bg-background/80 z-10">
+            <div className="text-destructive">{error}</div>
+          </div>
+        )}
+        
+        <div
+          className="relative inline-block min-w-full min-h-full"
+          style={{ cursor: getCursor() }}
+        >
+          <canvas
+            ref={canvasRef}
+            data-testid="canvas-pdf"
+            className="block"
+            style={{
+              transform: `scale(${zoom}) translate(${pan.x / zoom}px, ${pan.y / zoom}px)`,
+              transformOrigin: "top left",
+            }}
+          />
+          
+          <div
+            className="absolute top-0 left-0"
+            style={{
+              width: canvasDimensions.width,
+              height: canvasDimensions.height,
+              transform: `scale(${zoom}) translate(${pan.x / zoom}px, ${pan.y / zoom}px)`,
+              transformOrigin: "top left",
+              pointerEvents: "auto",
+            }}
+          >
+            <Stage
+              width={canvasDimensions.width}
+              height={canvasDimensions.height}
+              onMouseDown={handleStageMouseDown}
+              onMouseMove={handleStageMouseMove}
+              onMouseUp={handleStageMouseUp}
+              onDblClick={handleDoubleClick}
+              data-testid="stage-measurements"
+            >
+              <Layer>
+                {measurements
+                  .filter((m) => !m.pageId || m.pageId === currentPage)
+                  .map(renderMeasurement)}
+                {renderDrawingPreview()}
+              </Layer>
+            </Stage>
+          </div>
+        </div>
+      </div>
+      
+      {mode === "polygon" && drawingState.isDrawing && (
+        <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 bg-background/95 px-3 py-2 rounded-md text-xs text-muted-foreground shadow-md">
+          Click to add points. Double-click or click near first point to close polygon.
+        </div>
+      )}
+      
+      {mode === "calibrate" && !drawingState.isDrawing && (
+        <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 bg-background/95 px-3 py-2 rounded-md text-xs text-muted-foreground shadow-md">
+          Draw a line along a known dimension to calibrate the scale.
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default PdfMeasurementViewer;
