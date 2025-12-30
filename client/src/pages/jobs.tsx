@@ -24,12 +24,14 @@ import {
 import type { JobtreadJob, FavoriteJob } from "@shared/schema";
 import { useAuth } from "@/hooks/use-auth";
 
-function getStatusBadgeVariant(status: string | null): "default" | "secondary" | "outline" {
-  if (!status) return "outline";
+function getStatusBadgeClass(status: string | null): string {
+  if (!status) return "";
   const s = status.toLowerCase();
-  if (s === "active" || s === "in progress") return "default";
-  if (s === "completed" || s === "closed") return "secondary";
-  return "outline";
+  if (s === "active" || s === "in progress") return "badge-gradient-success";
+  if (s === "completed" || s === "closed") return "badge-gradient-accent";
+  if (s === "pending" || s === "on hold") return "badge-gradient-warning";
+  if (s === "cancelled" || s === "lost") return "badge-gradient-destructive";
+  return "badge-gradient-primary";
 }
 
 export default function JobsPage() {
@@ -171,11 +173,11 @@ export default function JobsPage() {
   const hasFilters = searchQuery || (statusFilter && statusFilter !== "__all__") || showFavoritesOnly;
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
+    <div className="p-6 max-w-7xl mx-auto space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold" data-testid="text-page-title">Jobs</h1>
-          <p className="text-muted-foreground">View and manage your JobTread projects</p>
+          <p className="text-sm text-muted-foreground">View and manage your JobTread projects</p>
         </div>
         <Button 
           onClick={() => syncMutation.mutate()}
@@ -188,44 +190,50 @@ export default function JobsPage() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card>
+        <Card className="card-lift">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Jobs</CardTitle>
-            <Briefcase className="h-4 w-4 text-muted-foreground" />
+            <div className="h-8 w-8 rounded-md icon-gradient-primary flex items-center justify-center">
+              <Briefcase className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
             {isLoading ? (
               <Skeleton className="h-8 w-16" />
             ) : (
-              <div className="text-2xl font-bold" data-testid="text-total-jobs">{totalJobs}</div>
+              <div className="kpi-value" data-testid="text-total-jobs">{totalJobs}</div>
             )}
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="card-lift">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Active Jobs</CardTitle>
-            <Building2 className="h-4 w-4 text-muted-foreground" />
+            <div className="h-8 w-8 rounded-md icon-gradient-success flex items-center justify-center">
+              <Building2 className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
             {isLoading ? (
               <Skeleton className="h-8 w-16" />
             ) : (
-              <div className="text-2xl font-bold" data-testid="text-active-jobs">{activeJobs}</div>
+              <div className="kpi-value" data-testid="text-active-jobs">{activeJobs}</div>
             )}
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="card-lift">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Favorites</CardTitle>
-            <Star className="h-4 w-4 text-muted-foreground" />
+            <div className="h-8 w-8 rounded-md icon-gradient-warning flex items-center justify-center">
+              <Star className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
             {isLoading ? (
               <Skeleton className="h-8 w-16" />
             ) : (
-              <div className="text-2xl font-bold" data-testid="text-favorites-count">{favoritesCount}</div>
+              <div className="kpi-value" data-testid="text-favorites-count">{favoritesCount}</div>
             )}
           </CardContent>
         </Card>
@@ -310,14 +318,14 @@ export default function JobsPage() {
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
-                  <TableRow>
+                  <TableRow className="jt-table-header">
                     <TableHead className="w-12"></TableHead>
-                    <TableHead>Job Number</TableHead>
-                    <TableHead>Job Name</TableHead>
-                    <TableHead>Customer</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Address</TableHead>
-                    <TableHead className="w-20">Actions</TableHead>
+                    <TableHead className="font-semibold">Job Number</TableHead>
+                    <TableHead className="font-semibold">Job Name</TableHead>
+                    <TableHead className="font-semibold">Customer</TableHead>
+                    <TableHead className="font-semibold">Status</TableHead>
+                    <TableHead className="font-semibold">Address</TableHead>
+                    <TableHead className="w-20 font-semibold">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -326,18 +334,18 @@ export default function JobsPage() {
                     const isToggling = addFavoriteMutation.isPending || removeFavoriteMutation.isPending;
 
                     return (
-                      <TableRow key={job.jobtreadId} data-testid={`row-job-${job.jobtreadId}`}>
+                      <TableRow key={job.jobtreadId} className="jt-data-row" data-testid={`row-job-${job.jobtreadId}`}>
                         <TableCell>
                           <Button
                             size="icon"
                             variant="ghost"
                             onClick={() => toggleFavorite(job.jobtreadId)}
                             disabled={isToggling || !user}
-                            className={`toggle-elevate ${isFavorite ? 'toggle-elevated text-yellow-500' : ''}`}
+                            className="transition-all duration-200"
                             title={isFavorite ? "Remove from favorites" : "Add to favorites"}
                             data-testid={`button-favorite-${job.jobtreadId}`}
                           >
-                            <Star className={`h-4 w-4 ${isFavorite ? 'fill-current' : ''}`} />
+                            <Star className={`h-4 w-4 transition-all duration-200 ${isFavorite ? 'fill-yellow-500 text-yellow-500' : 'text-muted-foreground'}`} />
                           </Button>
                         </TableCell>
                         <TableCell className="font-medium" data-testid={`text-job-number-${job.jobtreadId}`}>
@@ -352,7 +360,8 @@ export default function JobsPage() {
                         <TableCell>
                           {job.status ? (
                             <Badge 
-                              variant={getStatusBadgeVariant(job.status)}
+                              variant="outline"
+                              className={getStatusBadgeClass(job.status)}
                               data-testid={`badge-status-${job.jobtreadId}`}
                             >
                               {job.status}

@@ -42,17 +42,18 @@ const quoteFormSchema = z.object({
 
 type QuoteFormData = z.infer<typeof quoteFormSchema>;
 
-function getStatusBadgeVariant(status: string): "default" | "secondary" | "outline" | "destructive" {
+function getStatusBadgeClass(status: string): string {
   switch (status) {
     case "accepted":
-      return "default";
+      return "badge-gradient-success";
     case "sent":
-      return "secondary";
+      return "badge-gradient-primary";
     case "rejected":
     case "expired":
-      return "destructive";
+      return "badge-gradient-destructive";
+    case "draft":
     default:
-      return "outline";
+      return "badge-gradient-muted";
   }
 }
 
@@ -277,11 +278,11 @@ export default function QuotesPage() {
   const acceptedCount = quotes?.filter(q => q.status === "accepted").length || 0;
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
+    <div className="p-6 max-w-7xl mx-auto space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold" data-testid="text-page-title">Quotes</h1>
-          <p className="text-muted-foreground">Create and manage customer quotes</p>
+          <p className="text-sm text-muted-foreground">Create and manage customer quotes</p>
         </div>
         <Button onClick={() => handleOpenDialog()} data-testid="button-new-quote">
           <Plus className="h-4 w-4 mr-2" />
@@ -289,68 +290,80 @@ export default function QuotesPage() {
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card className="card-lift stat-card stat-card-accent">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Quotes</CardTitle>
-            <FileText className="h-4 w-4 text-muted-foreground" />
+            <div className="icon-gradient-accent rounded-md p-2">
+              <FileText className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold" data-testid="text-total-quotes">
-              {isLoading ? <Skeleton className="h-8 w-12" /> : totalQuotes}
+            <div className="text-3xl font-bold kpi-value" data-testid="text-total-quotes">
+              {isLoading ? <Skeleton className="h-9 w-16" /> : totalQuotes}
             </div>
+            <p className="text-xs text-muted-foreground mt-1">All quotes</p>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="card-lift stat-card">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Draft</CardTitle>
-            <Pencil className="h-4 w-4 text-muted-foreground" />
+            <div className="icon-gradient-muted rounded-md p-2">
+              <Pencil className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold" data-testid="text-draft-count">
-              {isLoading ? <Skeleton className="h-8 w-12" /> : draftCount}
+            <div className="text-3xl font-bold kpi-value" data-testid="text-draft-count">
+              {isLoading ? <Skeleton className="h-9 w-16" /> : draftCount}
             </div>
+            <p className="text-xs text-muted-foreground mt-1">Pending completion</p>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="card-lift stat-card stat-card-primary">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Sent / Pending</CardTitle>
-            <Send className="h-4 w-4 text-muted-foreground" />
+            <CardTitle className="text-sm font-medium">Sent</CardTitle>
+            <div className="icon-gradient-primary rounded-md p-2">
+              <Send className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold" data-testid="text-sent-count">
-              {isLoading ? <Skeleton className="h-8 w-12" /> : sentCount}
+            <div className="text-3xl font-bold kpi-value" data-testid="text-sent-count">
+              {isLoading ? <Skeleton className="h-9 w-16" /> : sentCount}
             </div>
+            <p className="text-xs text-muted-foreground mt-1">Awaiting response</p>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="card-lift stat-card stat-card-success">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Accepted</CardTitle>
-            <Check className="h-4 w-4 text-muted-foreground" />
+            <div className="icon-gradient-success rounded-md p-2">
+              <Check className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold" data-testid="text-accepted-count">
-              {isLoading ? <Skeleton className="h-8 w-12" /> : acceptedCount}
+            <div className="text-3xl font-bold kpi-value" data-testid="text-accepted-count">
+              {isLoading ? <Skeleton className="h-9 w-16" /> : acceptedCount}
             </div>
+            <p className="text-xs text-muted-foreground mt-1">Won quotes</p>
           </CardContent>
         </Card>
       </div>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="pb-4">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
               <CardTitle>All Quotes</CardTitle>
               <CardDescription>View and manage all customer quotes</CardDescription>
             </div>
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="relative flex-1 min-w-[200px]">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="relative flex-1 min-w-[220px]">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
-                  placeholder="Search quotes..."
+                  placeholder="Search by quote #, customer..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="pl-9"
@@ -358,7 +371,7 @@ export default function QuotesPage() {
                 />
               </div>
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-[140px]" data-testid="select-status-filter">
+                <SelectTrigger className="w-[150px]" data-testid="select-status-filter">
                   <SelectValue placeholder="All Statuses" />
                 </SelectTrigger>
                 <SelectContent>
@@ -382,29 +395,31 @@ export default function QuotesPage() {
               ))}
             </div>
           ) : filteredQuotes.length === 0 ? (
-            <div className="p-8 text-center text-muted-foreground" data-testid="text-no-quotes">
-              <FileText className="h-12 w-12 mx-auto mb-4 opacity-50" />
-              <p>No quotes found</p>
-              <p className="text-sm">Create your first quote to get started</p>
+            <div className="p-12 text-center" data-testid="text-no-quotes">
+              <div className="icon-gradient-muted rounded-full p-4 w-16 h-16 mx-auto mb-4 flex items-center justify-center">
+                <FileText className="h-8 w-8" />
+              </div>
+              <p className="font-medium text-foreground">No quotes found</p>
+              <p className="text-sm text-muted-foreground mt-1">Create your first quote to get started</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
-                  <TableRow>
-                    <TableHead>Quote #</TableHead>
-                    <TableHead>Customer</TableHead>
-                    <TableHead>Title</TableHead>
-                    <TableHead className="text-right">Total</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Issue Date</TableHead>
-                    <TableHead>Expiry Date</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
+                  <TableRow className="bg-muted/30">
+                    <TableHead className="font-semibold">Quote #</TableHead>
+                    <TableHead className="font-semibold">Customer</TableHead>
+                    <TableHead className="font-semibold">Title</TableHead>
+                    <TableHead className="font-semibold text-right">Amount</TableHead>
+                    <TableHead className="font-semibold">Status</TableHead>
+                    <TableHead className="font-semibold">Issue Date</TableHead>
+                    <TableHead className="font-semibold">Expiry</TableHead>
+                    <TableHead className="font-semibold text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {filteredQuotes.map((quote) => (
-                    <TableRow key={quote.id} data-testid={`row-quote-${quote.id}`}>
+                    <TableRow key={quote.id} className="table-row-premium" data-testid={`row-quote-${quote.id}`}>
                       <TableCell>
                         <Link 
                           href={`/quotes/${quote.id}`}
@@ -420,16 +435,16 @@ export default function QuotesPage() {
                       <TableCell data-testid={`text-title-${quote.id}`}>
                         {quote.title}
                       </TableCell>
-                      <TableCell className="text-right" data-testid={`text-total-${quote.id}`}>
+                      <TableCell className="text-right font-semibold kpi-value" data-testid={`text-total-${quote.id}`}>
                         {formatCurrency(quote.total)}
                       </TableCell>
                       <TableCell>
-                        <Badge 
-                          variant={getStatusBadgeVariant(quote.status)}
+                        <span 
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium ${getStatusBadgeClass(quote.status)}`}
                           data-testid={`badge-status-${quote.id}`}
                         >
                           {getStatusLabel(quote.status)}
-                        </Badge>
+                        </span>
                       </TableCell>
                       <TableCell data-testid={`text-issue-date-${quote.id}`}>
                         {formatDate(quote.issueDate)}

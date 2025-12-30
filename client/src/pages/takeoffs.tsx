@@ -38,23 +38,25 @@ const takeoffFormSchema = z.object({
 
 type TakeoffFormData = z.infer<typeof takeoffFormSchema>;
 
-function getStatusBadgeVariant(status: string): "default" | "secondary" | "outline" {
+function getStatusBadgeClass(status: string): string {
   switch (status) {
     case "completed":
-      return "default";
+      return "badge-gradient-success";
     case "in_progress":
-      return "secondary";
+      return "badge-gradient-warning";
     default:
-      return "outline";
+      return "badge-gradient-muted";
   }
 }
 
 function getStatusLabel(status: string): string {
   switch (status) {
+    case "draft":
+      return "Draft";
     case "in_progress":
       return "In Progress";
     case "completed":
-      return "Completed";
+      return "Complete";
     default:
       return status;
   }
@@ -215,7 +217,7 @@ export default function TakeoffsPage() {
   const hasFilters = searchQuery || (statusFilter && statusFilter !== "__all__");
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
+    <div className="p-6 max-w-7xl mx-auto space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold" data-testid="text-page-title">Digital Takeoffs</h1>
@@ -228,44 +230,50 @@ export default function TakeoffsPage() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card>
+        <Card className="stat-card stat-card-primary">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Takeoffs</CardTitle>
-            <Ruler className="h-4 w-4 text-muted-foreground" />
+            <div className="icon-gradient-primary h-9 w-9 rounded-md flex items-center justify-center">
+              <Ruler className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
             {isLoading ? (
               <Skeleton className="h-8 w-16" />
             ) : (
-              <div className="text-2xl font-bold" data-testid="text-total-takeoffs">{totalTakeoffs}</div>
+              <div className="stat-value-premium" data-testid="text-total-takeoffs">{totalTakeoffs}</div>
             )}
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="stat-card stat-card-warning">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">In Progress</CardTitle>
-            <Clock className="h-4 w-4 text-muted-foreground" />
+            <div className="icon-gradient-warning h-9 w-9 rounded-md flex items-center justify-center">
+              <Clock className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
             {isLoading ? (
               <Skeleton className="h-8 w-16" />
             ) : (
-              <div className="text-2xl font-bold" data-testid="text-in-progress-count">{inProgressCount}</div>
+              <div className="stat-value-premium" data-testid="text-in-progress-count">{inProgressCount}</div>
             )}
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="stat-card stat-card-success">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Completed</CardTitle>
-            <CheckCircle2 className="h-4 w-4 text-muted-foreground" />
+            <div className="icon-gradient-success h-9 w-9 rounded-md flex items-center justify-center">
+              <CheckCircle2 className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
             {isLoading ? (
               <Skeleton className="h-8 w-16" />
             ) : (
-              <div className="text-2xl font-bold" data-testid="text-completed-count">{completedCount}</div>
+              <div className="stat-value-premium" data-testid="text-completed-count">{completedCount}</div>
             )}
           </CardContent>
         </Card>
@@ -277,8 +285,8 @@ export default function TakeoffsPage() {
           <CardDescription>View and manage your digital takeoff measurements</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="flex flex-col sm:flex-row gap-3 mb-4">
-            <div className="relative flex-1">
+          <div className="flex flex-col sm:flex-row flex-wrap gap-3 mb-6">
+            <div className="relative flex-1 min-w-[200px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 placeholder="Search takeoffs..."
@@ -294,8 +302,9 @@ export default function TakeoffsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="__all__">All Statuses</SelectItem>
+                <SelectItem value="draft">Draft</SelectItem>
                 <SelectItem value="in_progress">In Progress</SelectItem>
-                <SelectItem value="completed">Completed</SelectItem>
+                <SelectItem value="completed">Complete</SelectItem>
               </SelectContent>
             </Select>
             {hasFilters && (
@@ -306,48 +315,84 @@ export default function TakeoffsPage() {
           </div>
 
           {isLoading ? (
-            <div className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {[1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-20 w-full" />
+                <Card key={i} className="animate-pulse">
+                  <CardContent className="p-5">
+                    <div className="flex items-start justify-between gap-3 mb-3">
+                      <div className="flex-1 space-y-2">
+                        <Skeleton className="h-5 w-3/4" />
+                        <Skeleton className="h-4 w-1/2" />
+                      </div>
+                      <Skeleton className="h-5 w-20" />
+                    </div>
+                    <Skeleton className="h-4 w-1/3 mb-4" />
+                    <div className="flex justify-end gap-2 pt-2 border-t border-border/50">
+                      <Skeleton className="h-8 w-16" />
+                      <Skeleton className="h-8 w-8" />
+                    </div>
+                  </CardContent>
+                </Card>
               ))}
             </div>
           ) : filteredTakeoffs.length === 0 ? (
-            <div className="text-center py-12 text-muted-foreground">
-              <FileImage className="h-12 w-12 mx-auto mb-4 opacity-50" />
-              <p className="text-lg font-medium">No takeoffs found</p>
-              <p className="text-sm">
+            <div className="text-center py-16 text-muted-foreground">
+              <div className="icon-gradient-muted h-16 w-16 rounded-full flex items-center justify-center mx-auto mb-4">
+                <FileImage className="h-8 w-8" />
+              </div>
+              <p className="text-lg font-semibold text-foreground">No takeoffs found</p>
+              <p className="text-sm mt-1">
                 {hasFilters ? "Try adjusting your filters" : "Create your first takeoff to get started"}
               </p>
+              {!hasFilters && (
+                <Button onClick={handleOpenDialog} className="mt-4" data-testid="button-empty-new-takeoff">
+                  <Plus className="h-4 w-4 mr-2" />
+                  New Takeoff
+                </Button>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredTakeoffs.map((takeoff) => (
-                <Card key={takeoff.id} className="hover-elevate" data-testid={`card-takeoff-${takeoff.id}`}>
-                  <CardContent className="p-4">
-                    <div className="flex items-start justify-between gap-2 mb-3">
+              {filteredTakeoffs.map((takeoff, index) => (
+                <Card 
+                  key={takeoff.id} 
+                  className="card-lift" 
+                  style={{ animationDelay: `${index * 50}ms` }}
+                  data-testid={`card-takeoff-${takeoff.id}`}
+                >
+                  <CardContent className="p-5">
+                    <div className="flex items-start justify-between gap-3 mb-3">
                       <div className="flex-1 min-w-0">
-                        <h3 className="font-medium truncate" data-testid={`text-takeoff-name-${takeoff.id}`}>
+                        <h3 className="font-semibold truncate" data-testid={`text-takeoff-name-${takeoff.id}`}>
                           {takeoff.name}
                         </h3>
                         {takeoff.jobName && (
-                          <p className="text-sm text-muted-foreground truncate">
-                            Job: {takeoff.jobName}
+                          <p className="text-sm text-muted-foreground truncate mt-1">
+                            {takeoff.jobName}
                           </p>
                         )}
                       </div>
                       <Badge 
-                        variant={getStatusBadgeVariant(takeoff.status)} 
+                        variant="outline"
+                        className={getStatusBadgeClass(takeoff.status)} 
                         data-testid={`badge-status-${takeoff.id}`}
                       >
                         {getStatusLabel(takeoff.status)}
                       </Badge>
                     </div>
                     
-                    <div className="text-xs text-muted-foreground mb-4">
-                      Created {formatDate(takeoff.createdAt)}
+                    <div className="flex items-center gap-4 text-xs text-muted-foreground mb-4">
+                      <span>Created {formatDate(takeoff.createdAt)}</span>
+                      {(takeoff as Takeoff & { measurementsCount?: number }).measurementsCount !== undefined && 
+                        (takeoff as Takeoff & { measurementsCount?: number }).measurementsCount! > 0 && (
+                        <span className="flex items-center gap-1">
+                          <Ruler className="h-3 w-3" />
+                          {(takeoff as Takeoff & { measurementsCount?: number }).measurementsCount} measurements
+                        </span>
+                      )}
                     </div>
 
-                    <div className="flex items-center justify-end gap-2">
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/50">
                       <Button
                         variant="outline"
                         size="sm"

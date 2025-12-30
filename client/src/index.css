@@ -456,6 +456,12 @@
   border: 1px solid hsl(var(--accent) / 0.2);
 }
 
+.badge-gradient-muted {
+  background: linear-gradient(135deg, hsl(var(--muted)) 0%, hsl(var(--muted) / 0.7) 100%);
+  color: hsl(var(--muted-foreground));
+  border: 1px solid hsl(var(--border));
+}
+
 /* ===== PREMIUM SECTION HEADERS ===== */
 .section-header-premium {
   @apply text-xs font-semibold uppercase tracking-widest;

@@ -13,9 +13,10 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Users, Plus, Search, Edit, Trash2, HardHat, Building2, UserCog, DollarSign, Phone, Mail } from "lucide-react";
+import { Users, Plus, Search, Edit, Trash2, HardHat, Building2, UserCog, DollarSign, Phone, Mail, CheckCircle2, XCircle } from "lucide-react";
 import type { Employee, InsertEmployee } from "@shared/schema";
 
 const employeeFormSchema = z.object({
@@ -30,14 +31,14 @@ const employeeFormSchema = z.object({
 
 type EmployeeFormData = z.infer<typeof employeeFormSchema>;
 
-function getRoleBadgeVariant(role: string): "default" | "secondary" | "outline" {
+function getRoleBadgeClass(role: string): string {
   switch (role) {
     case "manager":
-      return "default";
+      return "badge-gradient-primary";
     case "office":
-      return "secondary";
+      return "badge-gradient-accent";
     default:
-      return "outline";
+      return "badge-gradient-warning";
   }
 }
 
@@ -61,6 +62,10 @@ function getRoleLabel(role: string) {
     default:
       return "Field";
   }
+}
+
+function getInitials(firstName: string, lastName: string): string {
+  return `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
 }
 
 export default function EmployeesPage() {
@@ -210,7 +215,7 @@ export default function EmployeesPage() {
   const managerCount = employees?.filter((e) => e.role === "manager").length || 0;
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
+    <div className="p-6 max-w-7xl mx-auto space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold" data-testid="text-page-title">Employees</h1>
@@ -223,49 +228,57 @@ export default function EmployeesPage() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card>
+        <Card className="card-lift stat-card stat-card-primary">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Employees</CardTitle>
-            <Users className="h-4 w-4 text-muted-foreground" />
+            <div className="icon-gradient-primary h-8 w-8 rounded-md flex items-center justify-center">
+              <Users className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold" data-testid="text-total-employees">
+            <div className="kpi-value" data-testid="text-total-employees">
               {isLoading ? <Skeleton className="h-8 w-12" /> : employees?.length || 0}
             </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="card-lift stat-card stat-card-success">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Active</CardTitle>
-            <Users className="h-4 w-4 text-green-500" />
+            <div className="icon-gradient-success h-8 w-8 rounded-md flex items-center justify-center">
+              <CheckCircle2 className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold" data-testid="text-active-employees">
+            <div className="kpi-value" data-testid="text-active-employees">
               {isLoading ? <Skeleton className="h-8 w-12" /> : activeCount}
             </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="card-lift stat-card stat-card-warning">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Field Workers</CardTitle>
-            <HardHat className="h-4 w-4 text-muted-foreground" />
+            <div className="icon-gradient-warning h-8 w-8 rounded-md flex items-center justify-center">
+              <HardHat className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold" data-testid="text-field-employees">
+            <div className="kpi-value" data-testid="text-field-employees">
               {isLoading ? <Skeleton className="h-8 w-12" /> : fieldCount}
             </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="card-lift stat-card stat-card-accent">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Managers</CardTitle>
-            <UserCog className="h-4 w-4 text-muted-foreground" />
+            <div className="icon-gradient-accent h-8 w-8 rounded-md flex items-center justify-center">
+              <UserCog className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold" data-testid="text-manager-count">
+            <div className="kpi-value" data-testid="text-manager-count">
               {isLoading ? <Skeleton className="h-8 w-12" /> : managerCount}
             </div>
           </CardContent>
@@ -302,7 +315,7 @@ export default function EmployeesPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Name</TableHead>
+                  <TableHead>Employee</TableHead>
                   <TableHead>Contact</TableHead>
                   <TableHead>Hourly Rate</TableHead>
                   <TableHead>Role</TableHead>
@@ -319,8 +332,15 @@ export default function EmployeesPage() {
                     onClick={() => handleOpenDialog(employee)}
                   >
                     <TableCell>
-                      <div className="font-medium" data-testid={`text-employee-name-${employee.id}`}>
-                        {employee.firstName} {employee.lastName}
+                      <div className="flex items-center gap-3">
+                        <Avatar className={employee.status === "active" ? "ring-2 ring-success/30" : "opacity-60"}>
+                          <AvatarFallback className={employee.status === "active" ? "gradient-success-subtle text-success" : "bg-muted text-muted-foreground"}>
+                            {getInitials(employee.firstName, employee.lastName)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="font-medium" data-testid={`text-employee-name-${employee.id}`}>
+                          {employee.firstName} {employee.lastName}
+                        </div>
                       </div>
                     </TableCell>
                     <TableCell>
@@ -340,13 +360,14 @@ export default function EmployeesPage() {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <div className="flex items-center gap-1" data-testid={`text-employee-rate-${employee.id}`}>
-                        <DollarSign className="h-3 w-3 text-muted-foreground" />
-                        {employee.hourlyRate.toFixed(2)}/hr
+                      <div className="flex items-center gap-1 kpi-value text-lg" data-testid={`text-employee-rate-${employee.id}`}>
+                        <DollarSign className="h-4 w-4 text-muted-foreground" />
+                        {employee.hourlyRate.toFixed(2)}
+                        <span className="text-xs text-muted-foreground font-normal">/hr</span>
                       </div>
                     </TableCell>
                     <TableCell>
-                      <Badge variant={getRoleBadgeVariant(employee.role)} data-testid={`badge-employee-role-${employee.id}`}>
+                      <Badge className={`${getRoleBadgeClass(employee.role)} no-default-hover-elevate no-default-active-elevate`} data-testid={`badge-employee-role-${employee.id}`}>
                         <span className="flex items-center gap-1">
                           {getRoleIcon(employee.role)}
                           {getRoleLabel(employee.role)}
@@ -354,12 +375,21 @@ export default function EmployeesPage() {
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <Badge
-                        variant={employee.status === "active" ? "outline" : "secondary"}
-                        data-testid={`badge-employee-status-${employee.id}`}
-                      >
-                        {employee.status === "active" ? "Active" : "Inactive"}
-                      </Badge>
+                      {employee.status === "active" ? (
+                        <Badge className="badge-gradient-success no-default-hover-elevate no-default-active-elevate" data-testid={`badge-employee-status-${employee.id}`}>
+                          <span className="flex items-center gap-1">
+                            <CheckCircle2 className="h-3 w-3" />
+                            Active
+                          </span>
+                        </Badge>
+                      ) : (
+                        <Badge variant="secondary" className="opacity-60" data-testid={`badge-employee-status-${employee.id}`}>
+                          <span className="flex items-center gap-1">
+                            <XCircle className="h-3 w-3" />
+                            Inactive
+                          </span>
+                        </Badge>
+                      )}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-1">
@@ -392,19 +422,25 @@ export default function EmployeesPage() {
               </TableBody>
             </Table>
           ) : (
-            <div className="text-center py-8 text-muted-foreground">
-              <Users className="h-12 w-12 mx-auto mb-4 opacity-50" />
+            <div className="text-center py-12 text-muted-foreground">
+              <div className="icon-gradient-muted h-16 w-16 rounded-full flex items-center justify-center mx-auto mb-4">
+                <Users className="h-8 w-8" />
+              </div>
               {searchQuery ? (
                 <>
-                  <p>No employees found matching "{searchQuery}"</p>
-                  <Button variant="ghost" onClick={() => setSearchQuery("")} data-testid="button-clear-search">
+                  <p className="font-medium">No employees found matching "{searchQuery}"</p>
+                  <Button variant="ghost" onClick={() => setSearchQuery("")} className="mt-2" data-testid="button-clear-search">
                     Clear search
                   </Button>
                 </>
               ) : (
                 <>
-                  <p>No employees yet</p>
-                  <p className="text-sm">Add your first employee to get started</p>
+                  <p className="font-medium">No employees yet</p>
+                  <p className="text-sm mt-1">Add your first employee to get started</p>
+                  <Button onClick={() => handleOpenDialog()} className="mt-4" data-testid="button-add-first-employee">
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add Employee
+                  </Button>
                 </>
               )}
             </div>
@@ -415,7 +451,19 @@ export default function EmployeesPage() {
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>{editingEmployee ? "Edit Employee" : "Add Employee"}</DialogTitle>
+            <DialogTitle className="flex items-center gap-2">
+              {editingEmployee ? (
+                <>
+                  <Edit className="h-5 w-5 text-primary" />
+                  Edit Employee
+                </>
+              ) : (
+                <>
+                  <Plus className="h-5 w-5 text-primary" />
+                  Add Employee
+                </>
+              )}
+            </DialogTitle>
             <DialogDescription>
               {editingEmployee
                 ? "Update employee information"
@@ -432,7 +480,7 @@ export default function EmployeesPage() {
                     <FormItem>
                       <FormLabel>First Name</FormLabel>
                       <FormControl>
-                        <Input {...field} data-testid="input-first-name" />
+                        <Input {...field} placeholder="John" data-testid="input-first-name" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -445,7 +493,7 @@ export default function EmployeesPage() {
                     <FormItem>
                       <FormLabel>Last Name</FormLabel>
                       <FormControl>
-                        <Input {...field} data-testid="input-last-name" />
+                        <Input {...field} placeholder="Smith" data-testid="input-last-name" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -460,7 +508,10 @@ export default function EmployeesPage() {
                   <FormItem>
                     <FormLabel>Email</FormLabel>
                     <FormControl>
-                      <Input type="email" {...field} data-testid="input-email" />
+                      <div className="relative">
+                        <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                        <Input type="email" {...field} placeholder="john@example.com" className="pl-9" data-testid="input-email" />
+                      </div>
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -474,7 +525,10 @@ export default function EmployeesPage() {
                   <FormItem>
                     <FormLabel>Phone</FormLabel>
                     <FormControl>
-                      <Input {...field} data-testid="input-phone" />
+                      <div className="relative">
+                        <Phone className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                        <Input {...field} placeholder="0400 000 000" className="pl-9" data-testid="input-phone" />
+                      </div>
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -486,9 +540,12 @@ export default function EmployeesPage() {
                 name="hourlyRate"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Hourly Rate ($)</FormLabel>
+                    <FormLabel>Hourly Rate</FormLabel>
                     <FormControl>
-                      <Input type="number" step="0.01" min="0" {...field} data-testid="input-hourly-rate" />
+                      <div className="relative">
+                        <DollarSign className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                        <Input type="number" step="0.01" min="0" {...field} placeholder="45.00" className="pl-9" data-testid="input-hourly-rate" />
+                      </div>
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -509,9 +566,24 @@ export default function EmployeesPage() {
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          <SelectItem value="field">Field</SelectItem>
-                          <SelectItem value="office">Office</SelectItem>
-                          <SelectItem value="manager">Manager</SelectItem>
+                          <SelectItem value="field">
+                            <span className="flex items-center gap-2">
+                              <HardHat className="h-4 w-4" />
+                              Field
+                            </span>
+                          </SelectItem>
+                          <SelectItem value="office">
+                            <span className="flex items-center gap-2">
+                              <Building2 className="h-4 w-4" />
+                              Office
+                            </span>
+                          </SelectItem>
+                          <SelectItem value="manager">
+                            <span className="flex items-center gap-2">
+                              <UserCog className="h-4 w-4" />
+                              Manager
+                            </span>
+                          </SelectItem>
                         </SelectContent>
                       </Select>
                       <FormMessage />
@@ -532,8 +604,18 @@ export default function EmployeesPage() {
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          <SelectItem value="active">Active</SelectItem>
-                          <SelectItem value="inactive">Inactive</SelectItem>
+                          <SelectItem value="active">
+                            <span className="flex items-center gap-2">
+                              <CheckCircle2 className="h-4 w-4 text-success" />
+                              Active
+                            </span>
+                          </SelectItem>
+                          <SelectItem value="inactive">
+                            <span className="flex items-center gap-2">
+                              <XCircle className="h-4 w-4 text-muted-foreground" />
+                              Inactive
+                            </span>
+                          </SelectItem>
                         </SelectContent>
                       </Select>
                       <FormMessage />
@@ -542,7 +624,7 @@ export default function EmployeesPage() {
                 />
               </div>
 
-              <DialogFooter>
+              <DialogFooter className="gap-2 pt-4">
                 <Button
                   type="button"
                   variant="outline"
@@ -559,8 +641,8 @@ export default function EmployeesPage() {
                   {createMutation.isPending || updateMutation.isPending
                     ? "Saving..."
                     : editingEmployee
-                    ? "Update"
-                    : "Create"}
+                    ? "Update Employee"
+                    : "Add Employee"}
                 </Button>
               </DialogFooter>
             </form>
@@ -571,7 +653,10 @@ export default function EmployeesPage() {
       <AlertDialog open={!!deletingEmployee} onOpenChange={() => setDeletingEmployee(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Employee</AlertDialogTitle>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <Trash2 className="h-5 w-5 text-destructive" />
+              Delete Employee
+            </AlertDialogTitle>
             <AlertDialogDescription>
               Are you sure you want to delete {deletingEmployee?.firstName} {deletingEmployee?.lastName}?
               This action cannot be undone.
