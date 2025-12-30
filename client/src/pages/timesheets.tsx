@@ -20,16 +20,16 @@ import { Clock, CalendarIcon, CheckCircle, XCircle, Filter, Users, Briefcase, Ti
 import { cn } from "@/lib/utils";
 import type { TimeEntry, Employee, JobtreadJob, TravelSegment } from "@shared/schema";
 
-function getStatusBadgeVariant(status: string): "default" | "secondary" | "destructive" | "outline" {
+function getStatusBadgeClass(status: string): string {
   switch (status) {
     case "approved":
-      return "default";
+      return "badge-gradient-success";
     case "rejected":
-      return "destructive";
+      return "badge-gradient-destructive";
     case "pending":
     case "completed":
     default:
-      return "outline";
+      return "badge-gradient-warning";
   }
 }
 
@@ -447,69 +447,84 @@ export default function TimesheetsPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
-        <Card>
+      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4 animate-fade-in">
+        <Card className="stat-card stat-card-primary">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Entries</CardTitle>
-            <Clock className="h-4 w-4 text-muted-foreground" />
+            <div className="icon-gradient-primary p-2 rounded-md">
+              <Clock className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold" data-testid="text-total-entries">
+            <div className="kpi-value" data-testid="text-total-entries">
               {isLoading ? <Skeleton className="h-8 w-12" /> : completedWorkEntries.length}
             </div>
+            <p className="text-xs text-muted-foreground mt-1">Completed entries</p>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="stat-card stat-card-success">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Work Hours</CardTitle>
-            <Timer className="h-4 w-4 text-muted-foreground" />
+            <div className="icon-gradient-success p-2 rounded-md">
+              <Timer className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold" data-testid="text-total-hours">
+            <div className="kpi-value" data-testid="text-total-hours">
               {isLoading ? <Skeleton className="h-8 w-16" /> : totalWorkHours.toFixed(1)}
             </div>
+            <p className="text-xs text-muted-foreground mt-1">Total hours logged</p>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="stat-card stat-card-warning">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Pending Approval</CardTitle>
-            <Users className="h-4 w-4 text-amber-500" />
+            <div className="icon-gradient-warning p-2 rounded-md">
+              <Users className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold" data-testid="text-pending-count">
+            <div className="kpi-value" data-testid="text-pending-count">
               {isLoading ? <Skeleton className="h-8 w-12" /> : (pendingWorkCount + pendingTravelCount)}
             </div>
+            <p className="text-xs text-muted-foreground mt-1">Awaiting review</p>
           </CardContent>
         </Card>
 
-        <Card data-testid="card-travel-hours">
+        <Card className="stat-card stat-card-warning" data-testid="card-travel-hours">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Travel Hours</CardTitle>
-            <Car className="h-4 w-4 text-amber-500" />
+            <div className="icon-gradient-warning p-2 rounded-md">
+              <Car className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold" data-testid="text-travel-hours">
+            <div className="kpi-value" data-testid="text-travel-hours">
               {isLoading ? <Skeleton className="h-8 w-16" /> : totalTravelHours.toFixed(1)}
             </div>
+            <p className="text-xs text-muted-foreground mt-1">Time in transit</p>
           </CardContent>
         </Card>
 
-        <Card data-testid="card-travel-km">
+        <Card className="stat-card stat-card-warning" data-testid="card-travel-km">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Travel KM</CardTitle>
-            <MapPin className="h-4 w-4 text-amber-500" />
+            <div className="icon-gradient-warning p-2 rounded-md">
+              <MapPin className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold" data-testid="text-travel-km">
+            <div className="kpi-value" data-testid="text-travel-km">
               {isLoading ? <Skeleton className="h-8 w-16" /> : `${totalTravelKm.toFixed(1)}`}
             </div>
+            <p className="text-xs text-muted-foreground mt-1">Distance traveled</p>
           </CardContent>
         </Card>
       </div>
 
-      <Card>
+      <Card className="animate-fade-in">
         <CardHeader>
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
@@ -662,9 +677,9 @@ export default function TimesheetsPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="animate-fade-in">
         <CardHeader>
-          <CardTitle>Time Entries & Travel</CardTitle>
+          <CardTitle className="jt-page-title">Time Entries & Travel</CardTitle>
           <CardDescription>
             {unifiedEntries.length} {unifiedEntries.length === 1 ? "entry" : "entries"} found
           </CardDescription>
@@ -680,7 +695,7 @@ export default function TimesheetsPage() {
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
-                  <TableRow>
+                  <TableRow className="jt-table-header border-b">
                     <TableHead className="w-12">
                       <Checkbox
                         checked={allSelectableSelected}
@@ -689,14 +704,14 @@ export default function TimesheetsPage() {
                         data-testid="checkbox-select-all"
                       />
                     </TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Employee</TableHead>
-                    <TableHead>Job</TableHead>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Time/Duration</TableHead>
-                    <TableHead>Distance</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="w-24">Actions</TableHead>
+                    <TableHead className="font-semibold">Type</TableHead>
+                    <TableHead className="font-semibold">Employee</TableHead>
+                    <TableHead className="font-semibold">Job</TableHead>
+                    <TableHead className="font-semibold">Date</TableHead>
+                    <TableHead className="font-semibold">Time/Duration</TableHead>
+                    <TableHead className="font-semibold">Distance</TableHead>
+                    <TableHead className="font-semibold">Status</TableHead>
+                    <TableHead className="w-24 font-semibold">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -704,7 +719,7 @@ export default function TimesheetsPage() {
                     if (entry.type === "work" && entry.workData) {
                       const workEntry = entry.workData;
                       return (
-                        <TableRow key={`work-${workEntry.id}`} data-testid={`row-time-entry-${workEntry.id}`}>
+                        <TableRow key={`work-${workEntry.id}`} className="table-row-premium" data-testid={`row-time-entry-${workEntry.id}`}>
                           <TableCell>
                             <Checkbox
                               checked={selectedWorkIds.has(workEntry.id)}
@@ -715,7 +730,7 @@ export default function TimesheetsPage() {
                           </TableCell>
                           <TableCell>
                             <Badge 
-                              variant="secondary"
+                              className="badge-gradient-success"
                               data-testid="badge-type-work"
                             >
                               <Clock className="h-3 w-3 mr-1" />
@@ -749,7 +764,7 @@ export default function TimesheetsPage() {
                           <TableCell className="text-muted-foreground">-</TableCell>
                           <TableCell>
                             <Badge
-                              variant={getStatusBadgeVariant(workEntry.status)}
+                              className={getStatusBadgeClass(workEntry.status)}
                               data-testid={`badge-status-${workEntry.id}`}
                             >
                               {getStatusLabel(workEntry.status)}
@@ -773,7 +788,7 @@ export default function TimesheetsPage() {
                       const travelEntry = entry.travelData;
                       const isPending = travelEntry.status === "completed";
                       return (
-                        <TableRow key={`travel-${travelEntry.id}`} data-testid={`row-travel-entry-${travelEntry.id}`}>
+                        <TableRow key={`travel-${travelEntry.id}`} className="table-row-premium" data-testid={`row-travel-entry-${travelEntry.id}`}>
                           <TableCell>
                             <Checkbox
                               disabled={true}
@@ -782,7 +797,7 @@ export default function TimesheetsPage() {
                           </TableCell>
                           <TableCell>
                             <Badge 
-                              className="bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200"
+                              className="badge-gradient-warning"
                               data-testid="badge-type-travel"
                             >
                               <Car className="h-3 w-3 mr-1" />
@@ -818,7 +833,7 @@ export default function TimesheetsPage() {
                           </TableCell>
                           <TableCell>
                             <Badge
-                              variant={getStatusBadgeVariant(isPending ? "pending" : travelEntry.status)}
+                              className={getStatusBadgeClass(isPending ? "pending" : travelEntry.status)}
                               data-testid={`badge-travel-status-${travelEntry.id}`}
                             >
                               {getStatusLabel(isPending ? "pending" : travelEntry.status)}

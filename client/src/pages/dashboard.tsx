@@ -305,7 +305,7 @@ export default function Dashboard() {
             ) : (
               <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid md:grid-cols-2 lg:grid-cols-4", gapSize)}>
                 <motion.div variants={cardVariant}>
-                  <Card className="border stat-card stat-card-primary shadow-premium gradient-card-primary">
+                  <Card className="border stat-card stat-card-primary card-lift shadow-premium gradient-card-primary">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
                         <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Pending Review</span>
@@ -313,14 +313,14 @@ export default function Dashboard() {
                           <Clock className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                         </div>
                       </div>
-                      <div className={cn("font-bold tracking-tight", isCompact ? "text-xl" : "stat-value-premium")}><AnimatedCounter value={stats?.pendingReview || 0} /></div>
-                      {!isCompact && <p className="text-sm text-muted-foreground font-medium"><AnimatedCurrency value={totalPendingValue} /></p>}
+                      <div className={cn("font-bold tracking-tight kpi-value", isCompact ? "text-xl" : "stat-value-premium")} data-testid="kpi-pending-count"><AnimatedCounter value={stats?.pendingReview || 0} /></div>
+                      {!isCompact && <p className="text-sm text-muted-foreground font-medium kpi-value" data-testid="kpi-pending-value"><AnimatedCurrency value={totalPendingValue} /></p>}
                     </CardContent>
                   </Card>
                 </motion.div>
 
                 <motion.div variants={cardVariant}>
-                  <Card className="border stat-card stat-card-success shadow-premium gradient-success-subtle">
+                  <Card className="border stat-card stat-card-success card-lift shadow-premium gradient-success-subtle">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
                         <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Approved</span>
@@ -328,14 +328,14 @@ export default function Dashboard() {
                           <CheckCircle2 className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                         </div>
                       </div>
-                      <div className={cn("font-bold tracking-tight text-green-600 dark:text-green-400", isCompact ? "text-xl" : "stat-value-premium")}><AnimatedCounter value={approvedEmails?.length || 0} /></div>
-                      {!isCompact && <p className="text-sm text-green-600 dark:text-green-400 font-medium"><AnimatedCurrency value={totalApprovedValue} /></p>}
+                      <div className={cn("font-bold tracking-tight text-green-600 dark:text-green-400 kpi-value", isCompact ? "text-xl" : "stat-value-premium")} data-testid="kpi-approved-count"><AnimatedCounter value={approvedEmails?.length || 0} /></div>
+                      {!isCompact && <p className="text-sm text-green-600 dark:text-green-400 font-medium kpi-value" data-testid="kpi-approved-value"><AnimatedCurrency value={totalApprovedValue} /></p>}
                     </CardContent>
                   </Card>
                 </motion.div>
 
                 <motion.div variants={cardVariant}>
-                  <Card className="border stat-card stat-card-warning shadow-premium gradient-warning-subtle">
+                  <Card className="border stat-card stat-card-warning card-lift shadow-premium gradient-warning-subtle">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
                         <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Flagged</span>
@@ -343,14 +343,14 @@ export default function Dashboard() {
                           <AlertTriangle className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                         </div>
                       </div>
-                      <div className={cn("font-bold tracking-tight text-yellow-600 dark:text-yellow-400", isCompact ? "text-xl" : "stat-value-premium")}><AnimatedCounter value={stats?.flagged || 0} /></div>
+                      <div className={cn("font-bold tracking-tight text-yellow-600 dark:text-yellow-400 kpi-value", isCompact ? "text-xl" : "stat-value-premium")} data-testid="kpi-flagged-count"><AnimatedCounter value={stats?.flagged || 0} /></div>
                       {!isCompact && <p className="text-sm text-muted-foreground font-medium">Need attention</p>}
                     </CardContent>
                   </Card>
                 </motion.div>
 
                 <motion.div variants={cardVariant}>
-                  <Card className="border stat-card stat-card-accent shadow-premium gradient-card-accent">
+                  <Card className="border stat-card stat-card-accent card-lift shadow-premium gradient-card-accent">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
                         <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Total Processed</span>
@@ -358,7 +358,7 @@ export default function Dashboard() {
                           <Receipt className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                         </div>
                       </div>
-                      <div className={cn("font-bold tracking-tight", isCompact ? "text-xl" : "stat-value-premium")}><AnimatedCounter value={stats?.totalProcessed || 0} /></div>
+                      <div className={cn("font-bold tracking-tight kpi-value", isCompact ? "text-xl" : "stat-value-premium")} data-testid="kpi-total-count"><AnimatedCounter value={stats?.totalProcessed || 0} /></div>
                       {!isCompact && <p className="text-sm text-muted-foreground font-medium">All time</p>}
                     </CardContent>
                   </Card>
@@ -376,7 +376,7 @@ export default function Dashboard() {
             <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid grid-cols-2 md:grid-cols-4", gapSize)}>
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer quick-action-card shadow-premium glass"
+                  className="border cursor-pointer quick-action-card card-lift shadow-premium glass"
                   onClick={() => syncEmailsMutation.mutate()}
                   data-testid="button-sync-emails"
                 >
@@ -395,7 +395,7 @@ export default function Dashboard() {
 
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer quick-action-card shadow-premium glass"
+                  className="border cursor-pointer quick-action-card card-lift shadow-premium glass"
                   onClick={() => setLocation("/upload-invoice")}
                   data-testid="button-upload-invoice"
                 >
@@ -410,7 +410,7 @@ export default function Dashboard() {
 
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer quick-action-card shadow-premium glass"
+                  className="border cursor-pointer quick-action-card card-lift shadow-premium glass"
                   onClick={() => setLocation("/review?status=pending")}
                   data-testid="button-view-pending"
                 >
@@ -425,7 +425,7 @@ export default function Dashboard() {
 
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer quick-action-card shadow-premium glass"
+                  className="border cursor-pointer quick-action-card card-lift shadow-premium glass"
                   onClick={() => syncJobtreadMutation.mutate()}
                   data-testid="button-sync-jobtread"
                 >
@@ -471,7 +471,7 @@ export default function Dashboard() {
               <>
                 <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid md:grid-cols-2", gapSize, headerMargin)}>
                   <motion.div variants={cardVariant}>
-                    <Card className="border stat-card stat-card-destructive shadow-premium gradient-destructive-subtle">
+                    <Card className="border stat-card stat-card-destructive card-lift shadow-premium gradient-destructive-subtle">
                       <CardContent className={cn(cardPadding, "space-y-3")}>
                         <div className="flex items-center justify-between gap-2">
                           <span className={cn("font-medium text-red-700 dark:text-red-400", isCompact ? "text-xs" : "text-sm")}>Overdue</span>
@@ -479,8 +479,8 @@ export default function Dashboard() {
                             <AlertTriangle className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                           </div>
                         </div>
-                        <div className={cn("font-bold tracking-tight text-red-600 dark:text-red-400", isCompact ? "text-xl" : "stat-value-premium")}><AnimatedCounter value={overdueInvoices.length} /></div>
-                        {!isCompact && <p className="text-sm text-red-600/70 dark:text-red-400/70 font-medium">
+                        <div className={cn("font-bold tracking-tight text-red-600 dark:text-red-400 kpi-value", isCompact ? "text-xl" : "stat-value-premium")} data-testid="kpi-overdue-count"><AnimatedCounter value={overdueInvoices.length} /></div>
+                        {!isCompact && <p className="text-sm text-red-600/70 dark:text-red-400/70 font-medium kpi-value" data-testid="kpi-overdue-value">
                           <AnimatedCurrency value={overdueInvoices.reduce((sum, e) => sum + (e.total || 0), 0)} />
                         </p>}
                       </CardContent>
@@ -488,7 +488,7 @@ export default function Dashboard() {
                   </motion.div>
 
                   <motion.div variants={cardVariant}>
-                    <Card className="border stat-card stat-card-warning shadow-premium gradient-warning-subtle">
+                    <Card className="border stat-card stat-card-warning card-lift shadow-premium gradient-warning-subtle">
                       <CardContent className={cn(cardPadding, "space-y-3")}>
                         <div className="flex items-center justify-between gap-2">
                           <span className={cn("font-medium text-yellow-700 dark:text-yellow-400", isCompact ? "text-xs" : "text-sm")}>Due Soon</span>
@@ -496,8 +496,8 @@ export default function Dashboard() {
                             <CalendarClock className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                           </div>
                         </div>
-                        <div className={cn("font-bold tracking-tight text-yellow-600 dark:text-yellow-400", isCompact ? "text-xl" : "stat-value-premium")}><AnimatedCounter value={dueSoonInvoices.length} /></div>
-                        {!isCompact && <p className="text-sm text-yellow-600/70 dark:text-yellow-400/70 font-medium">
+                        <div className={cn("font-bold tracking-tight text-yellow-600 dark:text-yellow-400 kpi-value", isCompact ? "text-xl" : "stat-value-premium")} data-testid="kpi-duesoon-count"><AnimatedCounter value={dueSoonInvoices.length} /></div>
+                        {!isCompact && <p className="text-sm text-yellow-600/70 dark:text-yellow-400/70 font-medium kpi-value" data-testid="kpi-duesoon-value">
                           <AnimatedCurrency value={dueSoonInvoices.reduce((sum, e) => sum + (e.total || 0), 0)} />
                         </p>}
                       </CardContent>
@@ -536,7 +536,7 @@ export default function Dashboard() {
                                 <div className="col-span-3 text-sm text-muted-foreground truncate">
                                   {email.invoiceNumber || "N/A"}
                                 </div>
-                                <div className="col-span-2 text-right font-semibold">{formatCurrency(email.total)}</div>
+                                <div className="col-span-2 text-right font-semibold kpi-value">{formatCurrency(email.total)}</div>
                                 <div className="col-span-2 text-center">
                                   <Badge 
                                     variant="outline"
@@ -622,7 +622,7 @@ export default function Dashboard() {
                           {isCompact ? (
                             <>
                               <span className="font-medium truncate text-sm">{email.vendorName || "Unknown"}</span>
-                              <span className="font-semibold text-sm">{formatCurrency(email.total)}</span>
+                              <span className="font-semibold text-sm kpi-value">{formatCurrency(email.total)}</span>
                             </>
                           ) : (
                             <>
@@ -630,7 +630,7 @@ export default function Dashboard() {
                               <div className="col-span-3 text-sm text-muted-foreground truncate">
                                 {email.invoiceNumber || "N/A"}
                               </div>
-                              <div className="col-span-2 text-right font-semibold">{formatCurrency(email.total)}</div>
+                              <div className="col-span-2 text-right font-semibold kpi-value">{formatCurrency(email.total)}</div>
                               <div className="col-span-2 text-center">
                                 <Badge variant="secondary" className="text-xs">
                                   {Math.round((email.overallConfidence || 0) * 100)}%
@@ -706,7 +706,7 @@ export default function Dashboard() {
                               )}
                               <span className="font-medium truncate text-sm">{invoice.vendorName || "Unknown"}</span>
                             </div>
-                            <span className="font-semibold text-sm">{formatCurrency(invoice.total)}</span>
+                            <span className="font-semibold text-sm kpi-value">{formatCurrency(invoice.total)}</span>
                           </>
                         ) : (
                           <>
@@ -721,7 +721,7 @@ export default function Dashboard() {
                             <div className="col-span-3 text-sm text-muted-foreground truncate">
                               {invoice.invoiceNumber || "N/A"}
                             </div>
-                            <div className="col-span-2 text-right font-semibold">{formatCurrency(invoice.total)}</div>
+                            <div className="col-span-2 text-right font-semibold kpi-value">{formatCurrency(invoice.total)}</div>
                             <div className="col-span-2 text-center">
                               <Badge 
                                 variant="outline" 
@@ -757,7 +757,7 @@ export default function Dashboard() {
             <h2 className={cn("section-header-premium", headerMargin)} data-testid="section-integrations">INTEGRATIONS</h2>
             
             <div className={cn("grid md:grid-cols-3", gapSize)}>
-              <Card className="border shadow-premium glass">
+              <Card className="border card-lift shadow-premium glass">
                 <CardContent className={cardPadding}>
                   <div className={cn("flex items-center gap-3", isCompact ? "mb-2" : "mb-3")}>
                     <div className={cn("rounded-lg flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")} style={{ background: 'linear-gradient(135deg, #0078D4 0%, #0078D4aa 100%)', boxShadow: '0 4px 12px -2px rgba(0, 120, 212, 0.3)' }}>
@@ -774,7 +774,7 @@ export default function Dashboard() {
                 </CardContent>
               </Card>
 
-              <Card className="border shadow-premium glass">
+              <Card className="border card-lift shadow-premium glass">
                 <CardContent className={cardPadding}>
                   <div className={cn("flex items-center gap-3", isCompact ? "mb-2" : "mb-3")}>
                     <div className={cn("rounded-lg flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")} style={{ background: 'linear-gradient(135deg, #13B5EA 0%, #13B5EAaa 100%)', boxShadow: '0 4px 12px -2px rgba(19, 181, 234, 0.3)' }}>
@@ -800,7 +800,7 @@ export default function Dashboard() {
                 </CardContent>
               </Card>
 
-              <Card className="border shadow-premium glass">
+              <Card className="border card-lift shadow-premium glass">
                 <CardContent className={cardPadding}>
                   <div className={cn("flex items-center gap-3", isCompact ? "mb-2" : "mb-3")}>
                     <div className={cn("rounded-lg flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")} style={{ background: 'linear-gradient(135deg, #8B5CF6 0%, #8B5CF6aa 100%)', boxShadow: '0 4px 12px -2px rgba(139, 92, 246, 0.3)' }}>
@@ -859,7 +859,7 @@ export default function Dashboard() {
           ))}
         </div>
       ) : (
-        <div className="space-y-0">
+        <div className="space-y-0 animate-fade-in">
           {widgetOrder.map(widgetId => {
             if (hiddenWidgets.includes(widgetId)) return null;
             return (

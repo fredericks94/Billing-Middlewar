@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Clock, MapPin, Loader2, Play, Square, Coffee, FileText, Briefcase, AlertCircle, Car } from "lucide-react";
+import { Clock, MapPin, Loader2, Play, Square, Coffee, FileText, Briefcase, AlertCircle, Car, User } from "lucide-react";
 import type { TimeEntry, JobtreadJob, TravelSegment } from "@shared/schema";
 
 const EMPLOYEE_ID = 1;
@@ -43,10 +43,12 @@ function formatDuration(startTime: Date): string {
   const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
   const seconds = Math.floor((diff % (1000 * 60)) / 1000);
   
+  const pad = (n: number) => n.toString().padStart(2, '0');
+  
   if (hours > 0) {
-    return `${hours}h ${minutes}m ${seconds}s`;
+    return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
   }
-  return `${minutes}m ${seconds}s`;
+  return `${pad(minutes)}:${pad(seconds)}`;
 }
 
 function useCurrentTime() {
@@ -126,6 +128,42 @@ function useGPS() {
   }, []);
 
   return { ...state, getPosition };
+}
+
+function GPSStatusIndicator({ loading, hasPosition, error }: { loading: boolean; hasPosition: boolean; error: string | null }) {
+  if (loading) {
+    return (
+      <div className="flex items-center gap-2 text-sm text-muted-foreground animate-fade-in">
+        <Loader2 className="h-4 w-4 animate-spin" />
+        <span>Getting location...</span>
+      </div>
+    );
+  }
+  
+  if (error) {
+    return (
+      <div className="flex items-center gap-2 text-sm text-amber-600 dark:text-amber-400 animate-fade-in">
+        <span className="gps-indicator inactive" />
+        <span data-testid="text-gps-error">{error}</span>
+      </div>
+    );
+  }
+  
+  if (hasPosition) {
+    return (
+      <div className="flex items-center gap-2 text-sm text-green-600 dark:text-green-400 animate-fade-in">
+        <span className="gps-indicator" />
+        <span>GPS active</span>
+      </div>
+    );
+  }
+  
+  return (
+    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+      <MapPin className="h-4 w-4" />
+      <span>Location ready</span>
+    </div>
+  );
 }
 
 export default function TimeClockPage() {
@@ -382,24 +420,28 @@ export default function TimeClockPage() {
   const isLoadingWithGps = isLoading || gps.loading;
   const isJobSelected = selectedJobId && selectedJobId !== "__none__";
 
+  const currentStatus = isClockedIn ? "working" : isTraveling ? "traveling" : "idle";
+
   return (
-    <div className="p-4 md:p-6 max-w-lg mx-auto space-y-6">
-      <div className="text-center">
-        <h1 className="text-2xl font-semibold" data-testid="text-page-title">Time Clock</h1>
-        <p className="text-muted-foreground">Clock in and out for work</p>
+    <div className="min-h-screen p-4 pb-8 max-w-lg mx-auto space-y-4">
+      <div className="text-center space-y-1 pt-2 animate-fade-in">
+        <div className="flex items-center justify-center gap-2 text-muted-foreground">
+          <User className="h-4 w-4" />
+          <span className="text-sm">Field Worker</span>
+        </div>
+        <h1 className="text-xl font-semibold" data-testid="text-page-title">Time Clock</h1>
       </div>
 
-      <Card>
-        <CardContent className="pt-6">
-          <div className="text-center space-y-2">
-            <div className="text-5xl font-mono font-bold" data-testid="text-current-time">
+      <Card className="card-lift animate-fade-in">
+        <CardContent className="pt-6 pb-4">
+          <div className="text-center space-y-1">
+            <div className="text-4xl font-mono font-bold kpi-value" data-testid="text-current-time">
               {formatTime(currentTime)}
             </div>
-            <div className="text-muted-foreground" data-testid="text-current-date">
+            <div className="text-sm text-muted-foreground" data-testid="text-current-date">
               {currentTime.toLocaleDateString("en-AU", {
                 weekday: "long",
-                year: "numeric",
-                month: "long",
+                month: "short",
                 day: "numeric",
               })}
             </div>
@@ -407,38 +449,50 @@ export default function TimeClockPage() {
         </CardContent>
       </Card>
 
+      <div className="flex justify-center">
+        <GPSStatusIndicator 
+          loading={gps.loading} 
+          hasPosition={!!gps.position} 
+          error={gps.error} 
+        />
+      </div>
+
       {isLoadingActive || isLoadingTravel ? (
-        <Card>
+        <Card className="animate-fade-in">
           <CardContent className="pt-6">
-            <Skeleton className="h-32 w-full" />
+            <Skeleton className="h-40 w-full" />
           </CardContent>
         </Card>
       ) : isClockedIn && activeEntry ? (
-        <Card className="border-green-500 dark:border-green-600">
-          <CardHeader className="pb-2">
+        <Card className="work-mode card-lift animate-fade-in" data-testid="status-working">
+          <CardContent className="pt-6 space-y-4">
             <div className="flex items-center justify-between gap-4">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <Clock className="h-5 w-5 text-green-500" />
-                Currently Clocked In
-              </CardTitle>
-              <Badge variant="outline" className="bg-green-500/10 text-green-600 dark:text-green-400 border-green-500">
+              <div className="flex items-center gap-2">
+                <div className="w-10 h-10 rounded-md flex items-center justify-center icon-gradient-success">
+                  <Clock className="h-5 w-5" />
+                </div>
+                <div>
+                  <div className="font-medium">Working</div>
+                  <div className="text-xs text-muted-foreground">On the clock</div>
+                </div>
+              </div>
+              <Badge className="badge-gradient-success">
                 Active
               </Badge>
             </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
+
             {activeEntry.jobName && (
-              <div className="flex items-center gap-2 text-sm">
-                <Briefcase className="h-4 w-4 text-muted-foreground" />
-                <span data-testid="text-active-job">{activeEntry.jobName}</span>
+              <div className="flex items-center gap-2 px-3 py-2 rounded-md bg-muted/50">
+                <Briefcase className="h-4 w-4 text-muted-foreground shrink-0" />
+                <span className="text-sm font-medium truncate" data-testid="text-active-job">{activeEntry.jobName}</span>
               </div>
             )}
             
-            <div className="text-center py-4">
-              <div className="text-3xl font-mono font-bold text-green-600 dark:text-green-400" data-testid="text-elapsed-time">
+            <div className="text-center py-6">
+              <div className="text-5xl font-mono font-bold kpi-value text-green-600 dark:text-green-400" data-testid="text-elapsed-time">
                 {formatDuration(new Date(activeEntry.clockIn))}
               </div>
-              <div className="text-sm text-muted-foreground">
+              <div className="text-sm text-muted-foreground mt-2">
                 Started at {new Date(activeEntry.clockIn).toLocaleTimeString("en-AU", {
                   hour: "2-digit",
                   minute: "2-digit",
@@ -448,7 +502,7 @@ export default function TimeClockPage() {
             </div>
 
             {activeEntry.clockInAddress && (
-              <div className="flex items-start gap-2 text-sm text-muted-foreground">
+              <div className="flex items-start gap-2 text-sm text-muted-foreground px-3 py-2 rounded-md bg-muted/30">
                 <MapPin className="h-4 w-4 mt-0.5 shrink-0" />
                 <span className="line-clamp-2" data-testid="text-clock-in-address">{activeEntry.clockInAddress}</span>
               </div>
@@ -456,24 +510,25 @@ export default function TimeClockPage() {
 
             <div className="space-y-4 pt-4 border-t">
               <div className="space-y-2">
-                <Label htmlFor="break-minutes" className="flex items-center gap-2">
+                <Label htmlFor="break-minutes" className="flex items-center gap-2 text-sm">
                   <Coffee className="h-4 w-4" />
                   Break Time (minutes)
                 </Label>
                 <Input
                   id="break-minutes"
                   type="number"
+                  inputMode="numeric"
                   min="0"
                   placeholder="0"
                   value={breakMinutes}
                   onChange={(e) => setBreakMinutes(e.target.value)}
-                  className="text-lg"
+                  className="text-lg h-12"
                   data-testid="input-break-minutes"
                 />
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="notes" className="flex items-center gap-2">
+                <Label htmlFor="notes" className="flex items-center gap-2 text-sm">
                   <FileText className="h-4 w-4" />
                   Notes (optional)
                 </Label>
@@ -482,7 +537,7 @@ export default function TimeClockPage() {
                   placeholder="Add any notes about this shift..."
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  rows={3}
+                  rows={2}
                   data-testid="input-notes"
                 />
               </div>
@@ -491,53 +546,59 @@ export default function TimeClockPage() {
             <Button
               size="lg"
               variant="destructive"
-              className="w-full h-16 text-xl"
+              className="w-full min-h-[56px] text-lg"
               onClick={handleClockOut}
-              disabled={isLoading}
+              disabled={isLoadingWithGps}
               data-testid="button-clock-out"
             >
-              {isLoading ? (
-                <>
-                  <Loader2 className="h-6 w-6 mr-2 animate-spin" />
+              {isLoadingWithGps ? (
+                <span className="flex items-center gap-2">
+                  <Loader2 className="h-5 w-5 animate-spin" />
                   {gps.loading ? "Getting Location..." : "Clocking Out..."}
-                </>
+                </span>
               ) : (
-                <>
-                  <Square className="h-6 w-6 mr-2" />
+                <span className="flex items-center gap-2">
+                  <Square className="h-5 w-5" />
                   Clock Out
-                </>
+                </span>
               )}
             </Button>
           </CardContent>
         </Card>
       ) : isTraveling && activeTravel ? (
-        <Card className="border-amber-500 dark:border-amber-600" data-testid="status-traveling">
-          <CardHeader className="pb-2">
+        <Card className="travel-mode card-lift animate-fade-in" data-testid="status-traveling">
+          <CardContent className="pt-6 space-y-4">
             <div className="flex items-center justify-between gap-4">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <Car className="h-5 w-5 text-amber-500" />
-                Traveling
-              </CardTitle>
-              <Badge variant="outline" className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500">
-                Traveling
+              <div className="flex items-center gap-2">
+                <div className="w-10 h-10 rounded-md flex items-center justify-center icon-gradient-warning">
+                  <Car className="h-5 w-5" />
+                </div>
+                <div>
+                  <div className="font-medium">Traveling</div>
+                  <div className="text-xs text-muted-foreground">En route to job</div>
+                </div>
+              </div>
+              <Badge className="badge-gradient-warning">
+                In Transit
               </Badge>
             </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
+
             {activeTravel.jobName && (
-              <div className="flex items-center gap-2 text-sm">
-                <Briefcase className="h-4 w-4 text-muted-foreground" />
-                <span>Destination: </span>
-                <span className="font-medium" data-testid="text-travel-destination">{activeTravel.jobName}</span>
+              <div className="flex items-center gap-2 px-3 py-2 rounded-md bg-amber-500/10 dark:bg-amber-500/5">
+                <Briefcase className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span className="text-sm">
+                  <span className="text-muted-foreground">To: </span>
+                  <span className="font-medium" data-testid="text-travel-destination">{activeTravel.jobName}</span>
+                </span>
               </div>
             )}
             
-            <div className="text-center py-4">
-              <div className="text-3xl font-mono font-bold text-amber-600 dark:text-amber-400" data-testid="text-travel-duration">
+            <div className="text-center py-6">
+              <div className="text-5xl font-mono font-bold kpi-value text-amber-600 dark:text-amber-400" data-testid="text-travel-duration">
                 {formatDuration(new Date(activeTravel.startTime))}
               </div>
-              <div className="text-sm text-muted-foreground">
-                Started at {new Date(activeTravel.startTime).toLocaleTimeString("en-AU", {
+              <div className="text-sm text-muted-foreground mt-2">
+                Left at {new Date(activeTravel.startTime).toLocaleTimeString("en-AU", {
                   hour: "2-digit",
                   minute: "2-digit",
                   hour12: true,
@@ -546,72 +607,79 @@ export default function TimeClockPage() {
             </div>
 
             {activeTravel.startAddress && (
-              <div className="flex items-start gap-2 text-sm text-muted-foreground">
+              <div className="flex items-start gap-2 text-sm text-muted-foreground px-3 py-2 rounded-md bg-muted/30">
                 <MapPin className="h-4 w-4 mt-0.5 shrink-0" />
                 <span className="line-clamp-2">From: {activeTravel.startAddress}</span>
               </div>
             )}
 
-            <div className="flex gap-3 pt-4">
+            <div className="space-y-3 pt-2">
               <Button
                 size="lg"
-                className="flex-1 h-14 text-base bg-green-600 hover:bg-green-700 dark:bg-green-600 dark:hover:bg-green-700"
+                className="w-full min-h-[56px] text-lg bg-green-600 hover:bg-green-700 dark:bg-green-600 dark:hover:bg-green-700"
                 onClick={handleArrivedStartWork}
-                disabled={isLoading}
+                disabled={isLoadingWithGps}
                 data-testid="button-arrived-start-work"
               >
-                {isLoading && completeAndClockInMutation.isPending ? (
-                  <>
-                    <Loader2 className="h-5 w-5 mr-2 animate-spin" />
+                {isLoadingWithGps && completeAndClockInMutation.isPending ? (
+                  <span className="flex items-center gap-2">
+                    <Loader2 className="h-5 w-5 animate-spin" />
                     {gps.loading ? "Getting Location..." : "Processing..."}
-                  </>
+                  </span>
                 ) : (
-                  <>
-                    <Play className="h-5 w-5 mr-2" />
+                  <span className="flex items-center gap-2">
+                    <Play className="h-5 w-5" />
                     Arrived - Start Work
-                  </>
+                  </span>
                 )}
               </Button>
               <Button
                 size="lg"
                 variant="outline"
-                className="flex-1 h-14 text-base"
+                className="w-full min-h-[56px] text-lg"
                 onClick={handleEndTravel}
-                disabled={isLoading}
+                disabled={isLoadingWithGps}
                 data-testid="button-end-travel"
               >
-                {isLoading && endTravelMutation.isPending ? (
-                  <>
-                    <Loader2 className="h-5 w-5 mr-2 animate-spin" />
+                {isLoadingWithGps && endTravelMutation.isPending ? (
+                  <span className="flex items-center gap-2">
+                    <Loader2 className="h-5 w-5 animate-spin" />
                     Ending...
-                  </>
+                  </span>
                 ) : (
-                  <>
-                    <Square className="h-5 w-5 mr-2" />
-                    End Travel
-                  </>
+                  <span className="flex items-center gap-2">
+                    <Square className="h-5 w-5" />
+                    End Travel Only
+                  </span>
                 )}
               </Button>
             </div>
           </CardContent>
         </Card>
       ) : (
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-lg">Start Your Shift</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
+        <Card className="card-lift animate-fade-in">
+          <CardContent className="pt-6 space-y-4">
+            <div className="flex items-center gap-2">
+              <div className="w-10 h-10 rounded-md flex items-center justify-center icon-gradient-muted">
+                <Clock className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="font-medium">Ready to Start</div>
+                <div className="text-xs text-muted-foreground">Select a job to begin</div>
+              </div>
+            </div>
+
             <div className="space-y-2">
-              <Label htmlFor="job-select" className="flex items-center gap-2">
+              <Label htmlFor="job-select" className="flex items-center gap-2 text-sm">
                 <Briefcase className="h-4 w-4" />
                 Select Job
               </Label>
               {isLoadingJobs ? (
-                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-12 w-full" />
               ) : (
                 <Select value={selectedJobId} onValueChange={setSelectedJobId}>
-                  <SelectTrigger id="job-select" className="text-base" data-testid="select-job">
-                    <SelectValue placeholder="Select a job to begin" />
+                  <SelectTrigger id="job-select" className="h-12 text-base" data-testid="select-job">
+                    <SelectValue placeholder="Choose a job..." />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none__">No job selected</SelectItem>
@@ -626,63 +694,56 @@ export default function TimeClockPage() {
               )}
             </div>
 
-            <div className="flex gap-3">
+            {!isJobSelected && (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground justify-center py-2">
+                <AlertCircle className="h-4 w-4" />
+                <span>Select a job to enable actions</span>
+              </div>
+            )}
+
+            <div className="space-y-3 pt-2">
               <Button
                 size="lg"
-                variant="outline"
-                className="flex-1 h-14 text-base"
+                className="w-full min-h-[56px] text-lg bg-amber-500 hover:bg-amber-600 dark:bg-amber-500 dark:hover:bg-amber-600 text-white"
                 onClick={handleStartTravel}
-                disabled={isLoading || !isJobSelected}
+                disabled={isLoadingWithGps || !isJobSelected}
                 data-testid="button-start-travel"
               >
-                {isLoading && startTravelMutation.isPending ? (
-                  <>
-                    <Loader2 className="h-5 w-5 mr-2 animate-spin" />
+                {isLoadingWithGps && startTravelMutation.isPending ? (
+                  <span className="flex items-center gap-2">
+                    <Loader2 className="h-5 w-5 animate-spin" />
                     {gps.loading ? "Getting Location..." : "Starting..."}
-                  </>
+                  </span>
                 ) : (
-                  <>
-                    <Car className="h-5 w-5 mr-2" />
-                    Travel
-                  </>
+                  <span className="flex items-center gap-2">
+                    <Car className="h-5 w-5" />
+                    Start Travel
+                  </span>
                 )}
               </Button>
               <Button
                 size="lg"
-                className="flex-1 h-14 text-base bg-green-600 hover:bg-green-700 dark:bg-green-600 dark:hover:bg-green-700"
+                className="w-full min-h-[56px] text-lg bg-green-600 hover:bg-green-700 dark:bg-green-600 dark:hover:bg-green-700"
                 onClick={handleClockIn}
-                disabled={isLoading || !isJobSelected}
+                disabled={isLoadingWithGps || !isJobSelected}
                 data-testid="button-start-work"
               >
-                {isLoading && clockInMutation.isPending ? (
-                  <>
-                    <Loader2 className="h-5 w-5 mr-2 animate-spin" />
+                {isLoadingWithGps && clockInMutation.isPending ? (
+                  <span className="flex items-center gap-2">
+                    <Loader2 className="h-5 w-5 animate-spin" />
                     {gps.loading ? "Getting Location..." : "Starting..."}
-                  </>
+                  </span>
                 ) : (
-                  <>
-                    <Play className="h-5 w-5 mr-2" />
+                  <span className="flex items-center gap-2">
+                    <Play className="h-5 w-5" />
                     Start Work
-                  </>
+                  </span>
                 )}
               </Button>
             </div>
 
-            {!isJobSelected && (
-              <p className="text-sm text-muted-foreground text-center">
-                Select a job to start travel or work
-              </p>
-            )}
-
-            {gps.error && (
-              <div className="flex items-center gap-2 text-sm text-amber-600 dark:text-amber-400">
-                <AlertCircle className="h-4 w-4" />
-                <span data-testid="text-gps-error">{gps.error}</span>
-              </div>
-            )}
-
             {gps.position && (
-              <div className="flex items-start gap-2 text-sm text-muted-foreground">
+              <div className="flex items-start gap-2 text-sm text-muted-foreground px-3 py-2 rounded-md bg-muted/30 animate-fade-in">
                 <MapPin className="h-4 w-4 mt-0.5 shrink-0" />
                 <span className="line-clamp-2" data-testid="text-gps-address">
                   {gps.position.address || `${gps.position.lat.toFixed(6)}, ${gps.position.lng.toFixed(6)}`}
@@ -693,8 +754,8 @@ export default function TimeClockPage() {
         </Card>
       )}
 
-      <div className="text-center text-xs text-muted-foreground">
-        <p>Location is captured automatically when you clock in/out</p>
+      <div className="text-center text-xs text-muted-foreground pt-2">
+        <p>Location is captured automatically on each action</p>
       </div>
     </div>
   );
