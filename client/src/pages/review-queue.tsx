@@ -3,6 +3,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { motion, AnimatePresence } from "framer-motion";
 import { staggerContainer, cardVariant, tabContentVariant, fadeInUp } from "@/lib/motion";
+import { SuccessAnimation } from "@/components/success-animation";
 import { InvoiceReviewCard } from "@/components/invoice-review-card";
 import { InvoiceDetailDialog } from "@/components/invoice-detail-dialog";
 import { EditInvoiceDialog } from "@/components/edit-invoice-dialog";
@@ -48,6 +49,10 @@ export default function ReviewQueue() {
   const [editOpen, setEditOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  
+  // Animation states
+  const [showSuccessAnimation, setShowSuccessAnimation] = useState(false);
+  const [successMessage, setSuccessMessage] = useState("");
   
   // Advanced filter states
   const [advancedFiltersOpen, setAdvancedFiltersOpen] = useState(false);
@@ -112,6 +117,12 @@ export default function ReviewQueue() {
       if (data.jobtreadResult?.success) syncDetails.push("JobTread");
       if (data.xeroResult?.success) syncDetails.push("Xero");
       
+      // Show success animation
+      setSuccessMessage(syncDetails.length > 0 
+        ? `Synced to ${syncDetails.join(" & ")}` 
+        : "Approved");
+      setShowSuccessAnimation(true);
+      
       toast({
         title: "Bill Approved",
         description: syncDetails.length > 0 
@@ -156,6 +167,13 @@ export default function ReviewQueue() {
       setSelectedIds(new Set());
       
       const actionText = variables.action === "approve" ? "approved" : "rejected";
+      
+      // Show success animation for approvals
+      if (variables.action === "approve" && data.successCount > 0) {
+        setSuccessMessage(`${data.successCount} bills approved`);
+        setShowSuccessAnimation(true);
+      }
+      
       toast({
         title: `Bulk Action Complete`,
         description: `Successfully ${actionText} ${data.successCount} invoice(s).${data.errors?.length > 0 ? ` ${data.errors[0]}` : ""}`,
@@ -811,6 +829,13 @@ export default function ReviewQueue() {
           invoiceNumber={selectedEmail.invoiceNumber}
         />
       )}
+
+      <SuccessAnimation
+        show={showSuccessAnimation}
+        type="success"
+        message={successMessage}
+        onComplete={() => setShowSuccessAnimation(false)}
+      />
     </div>
   );
 }
