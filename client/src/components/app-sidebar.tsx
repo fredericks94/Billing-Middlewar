@@ -132,22 +132,30 @@ export function AppSidebar() {
     const IconComponent = item.icon;
     
     return (
-      <SidebarMenuItem key={item.title} className="relative">
-        {active && (
-          <div className="absolute left-0 top-1 bottom-1 w-0.5 bg-primary rounded-r" />
-        )}
+      <SidebarMenuItem key={item.title} className="relative group">
+        {/* Active indicator bar with smooth animation */}
+        <div 
+          className={cn(
+            "absolute left-0 top-1 bottom-1 w-0.5 bg-primary rounded-r transition-all duration-200 ease-out",
+            active ? "opacity-100 scale-y-100" : "opacity-0 scale-y-0"
+          )} 
+        />
         <SidebarMenuButton
           asChild
           isActive={active}
           className={cn(
-            "w-full justify-start gap-3 pl-5 pr-4 py-2 text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent rounded-none transition-colors",
-            active && "text-sidebar-foreground bg-sidebar-accent"
+            "w-full justify-start gap-3 pl-5 pr-4 py-2.5 rounded-none transition-all duration-150 ease-out",
+            "text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent/70",
+            active && "text-sidebar-foreground bg-sidebar-accent font-medium"
           )}
           data-testid={`nav-${item.title.toLowerCase().replace(/\s+/g, "-")}`}
         >
           <Link href={item.url}>
-            <IconComponent className="h-4 w-4 shrink-0" />
-            <span className="text-sm font-normal">{item.title}</span>
+            <IconComponent className={cn(
+              "h-4 w-4 shrink-0 transition-colors duration-150",
+              active ? "text-primary" : "text-sidebar-foreground/50 group-hover:text-sidebar-foreground/80"
+            )} />
+            <span className="text-sm">{item.title}</span>
           </Link>
         </SidebarMenuButton>
       </SidebarMenuItem>
@@ -171,10 +179,10 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        <div className="mx-4 my-2 border-t border-sidebar-border" />
+        <div className="mx-4 my-3 border-t border-sidebar-border/50" />
         
         <SidebarGroup className="py-0">
-          <div className="px-5 py-2 text-[10px] font-medium text-sidebar-foreground/40 uppercase tracking-wider">
+          <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest">
             Finance
           </div>
           <SidebarGroupContent>
@@ -184,10 +192,10 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        <div className="mx-4 my-2 border-t border-sidebar-border" />
+        <div className="mx-4 my-3 border-t border-sidebar-border/50" />
         
         <SidebarGroup className="py-0">
-          <div className="px-5 py-2 text-[10px] font-medium text-sidebar-foreground/40 uppercase tracking-wider">
+          <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest">
             Financial Data
           </div>
           <SidebarGroupContent>
@@ -197,10 +205,10 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        <div className="mx-4 my-2 border-t border-sidebar-border" />
+        <div className="mx-4 my-3 border-t border-sidebar-border/50" />
         
         <SidebarGroup className="py-0">
-          <div className="px-5 py-2 text-[10px] font-medium text-sidebar-foreground/40 uppercase tracking-wider">
+          <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest">
             Time Tracking
           </div>
           <SidebarGroupContent>
@@ -210,10 +218,10 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        <div className="mx-4 my-2 border-t border-sidebar-border" />
+        <div className="mx-4 my-3 border-t border-sidebar-border/50" />
         
         <SidebarGroup className="py-0">
-          <div className="px-5 py-2 text-[10px] font-medium text-sidebar-foreground/40 uppercase tracking-wider">
+          <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest">
             Estimating
           </div>
           <SidebarGroupContent>
