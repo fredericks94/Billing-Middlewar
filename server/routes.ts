@@ -116,51 +116,62 @@ async function extractPdfText(base64Content: string): Promise<string> {
   }
 }
 
-// Helper function to convert PDF to image for vision analysis
-async function convertPdfToImage(base64Content: string): Promise<{ base64: string; mimeType: string } | null> {
+// Helper function to convert PDF to images for vision analysis (first 4 pages)
+async function convertPdfToImages(base64Content: string): Promise<Array<{ base64: string; mimeType: string }>> {
   const tempDir = os.tmpdir();
-  const pdfPath = path.join(tempDir, `invoice_${Date.now()}.pdf`);
-  const outputPrefix = path.join(tempDir, `invoice_${Date.now()}`);
+  const timestamp = Date.now();
+  const pdfPath = path.join(tempDir, `invoice_${timestamp}.pdf`);
+  const outputPrefix = path.join(tempDir, `invoice_${timestamp}`);
+  const results: Array<{ base64: string; mimeType: string }> = [];
   
   try {
     // Write PDF to temp file
     const buffer = Buffer.from(base64Content, 'base64');
     fs.writeFileSync(pdfPath, buffer);
     
-    // Convert first page to PNG using pdftoppm (from poppler)
+    // Convert first 4 pages to PNG using pdftoppm (from poppler)
     // -png: output PNG format
-    // -f 1 -l 1: only first page
+    // -f 1 -l 4: first 4 pages (Gyprock orders often have items on page 2+)
     // -r 150: 150 DPI resolution (good balance of quality/size)
-    execSync(`pdftoppm -png -f 1 -l 1 -r 150 "${pdfPath}" "${outputPrefix}"`, {
-      timeout: 30000, // 30 second timeout
+    execSync(`pdftoppm -png -f 1 -l 4 -r 150 "${pdfPath}" "${outputPrefix}"`, {
+      timeout: 60000, // 60 second timeout for multiple pages
     });
     
-    // The output file will be named like outputPrefix-1.png
-    const outputPath = `${outputPrefix}-1.png`;
-    
-    if (fs.existsSync(outputPath)) {
-      const imageBuffer = fs.readFileSync(outputPath);
-      const imageBase64 = imageBuffer.toString('base64');
-      
-      // Cleanup temp files
-      fs.unlinkSync(pdfPath);
-      fs.unlinkSync(outputPath);
-      
-      console.log(`Converted PDF to image: ${imageBuffer.length} bytes`);
-      return { base64: imageBase64, mimeType: 'image/png' };
+    // Collect all generated page images (outputPrefix-1.png, outputPrefix-2.png, etc.)
+    for (let page = 1; page <= 4; page++) {
+      const outputPath = `${outputPrefix}-${page}.png`;
+      if (fs.existsSync(outputPath)) {
+        const imageBuffer = fs.readFileSync(outputPath);
+        const imageBase64 = imageBuffer.toString('base64');
+        results.push({ base64: imageBase64, mimeType: 'image/png' });
+        fs.unlinkSync(outputPath); // Cleanup immediately
+        console.log(`Converted PDF page ${page} to image: ${imageBuffer.length} bytes`);
+      }
     }
     
-    // Cleanup on failure
+    // Cleanup PDF
     if (fs.existsSync(pdfPath)) fs.unlinkSync(pdfPath);
-    return null;
+    
+    console.log(`Converted ${results.length} PDF pages to images`);
+    return results;
   } catch (error) {
-    console.error("Error converting PDF to image:", error);
+    console.error("Error converting PDF to images:", error);
     // Cleanup temp files on error
     try {
       if (fs.existsSync(pdfPath)) fs.unlinkSync(pdfPath);
+      for (let page = 1; page <= 4; page++) {
+        const outputPath = `${outputPrefix}-${page}.png`;
+        if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
+      }
     } catch {}
-    return null;
+    return results;
   }
+}
+
+// Legacy wrapper for single image (first page only) - kept for compatibility
+async function convertPdfToImage(base64Content: string): Promise<{ base64: string; mimeType: string } | null> {
+  const images = await convertPdfToImages(base64Content);
+  return images.length > 0 ? images[0] : null;
 }
 
 const openai = new OpenAI({
@@ -408,7 +419,7 @@ function createFallbackResult(payload: { from: string; subject: string; date: st
   };
 }
 
-async function runAIExtraction(payload: { from: string; subject: string; date: string; body: string; attachments?: string; imageBase64?: string; imageMimeType?: string }): Promise<AIResult> {
+async function runAIExtraction(payload: { from: string; subject: string; date: string; body: string; attachments?: string; imageBase64?: string; imageMimeType?: string; images?: Array<{ base64: string; mimeType: string }> }): Promise<AIResult> {
   if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY || !process.env.AI_INTEGRATIONS_OPENAI_BASE_URL) {
     console.log("OpenAI credentials not configured - using fallback extraction");
     return createFallbackResult(payload);
@@ -421,8 +432,22 @@ async function runAIExtraction(payload: { from: string; subject: string; date: s
       { type: "text", text: promptText }
     ];
 
-    // Add image for vision if available
-    if (payload.imageBase64 && payload.imageMimeType) {
+    // Add multiple page images for vision if available (preferred)
+    if (payload.images && payload.images.length > 0) {
+      for (let i = 0; i < payload.images.length; i++) {
+        const img = payload.images[i];
+        userContent.push({
+          type: "image_url",
+          image_url: {
+            url: `data:${img.mimeType};base64,${img.base64}`,
+            detail: "high"
+          }
+        });
+        console.log(`Added PDF page ${i + 1} to AI vision request`);
+      }
+    }
+    // Fallback: single image (legacy)
+    else if (payload.imageBase64 && payload.imageMimeType) {
       userContent.push({
         type: "image_url",
         image_url: {
@@ -606,22 +631,18 @@ export async function registerRoutes(
         console.error("Error extracting PDF text:", error);
       }
 
-      // Convert PDF to image for vision analysis
-      let imageBase64: string | undefined;
-      let imageMimeType: string | undefined;
-      const pdfImage = await convertPdfToImage(base64Content);
-      if (pdfImage) {
-        imageBase64 = pdfImage.base64;
-        imageMimeType = pdfImage.mimeType;
-      }
+      // Convert PDF to images for vision analysis (all pages)
+      const pdfImages = await convertPdfToImages(base64Content);
+      console.log(`Manual upload: Converted ${pdfImages.length} PDF pages for vision analysis`);
 
       // Build attachment text for AI
       const attachmentText = [
         `[Manual Upload: ${file.originalname} (${file.mimetype}, ${Math.round(file.size / 1024)}KB)]`,
-        pdfImage ? '[PDF converted to image for AI vision analysis]' : '',
+        pdfImages.length > 0 ? `[PDF converted to ${pdfImages.length} page images for AI vision analysis]` : '',
         pdfTextContent ? `[PDF text extracted - ${pdfTextContent.length} characters]` : '',
-        pdfTextContent ? '--- BEGIN PDF TEXT ---' : '',
-        pdfTextContent ? pdfTextContent.slice(0, 5000) : '',
+        pdfTextContent ? '--- BEGIN PDF TEXT (ALL PAGES) ---' : '',
+        pdfTextContent ? pdfTextContent.slice(0, 15000) : '',
+        pdfTextContent && pdfTextContent.length > 15000 ? '[... text truncated, extract line items from above ...]' : '',
         pdfTextContent ? '--- END PDF TEXT ---' : '',
       ].filter(Boolean).join('\n\n');
 
@@ -632,8 +653,7 @@ export async function registerRoutes(
         date: new Date().toISOString(),
         body: 'This invoice was manually uploaded.',
         attachments: attachmentText,
-        imageBase64,
-        imageMimeType,
+        images: pdfImages.length > 0 ? pdfImages : undefined,
       };
 
       // Run AI extraction
@@ -2141,8 +2161,7 @@ export async function registerRoutes(
       
       // Build comprehensive attachment information for AI
       const attachmentInfo: string[] = [];
-      let imageBase64: string | undefined;
-      let imageMimeType: string | undefined;
+      let pdfImages: Array<{ base64: string; mimeType: string }> = [];
       let pdfTextContent: string = '';
       
       for (const att of attachments) {
@@ -2159,14 +2178,13 @@ export async function registerRoutes(
               attachmentInfo.push('[Unable to decode text content]');
             }
           } else if (att.contentType?.includes('pdf') || att.name?.endsWith('.pdf')) {
-            // ALWAYS convert PDF to image for vision analysis (most reliable)
-            console.log(`Processing PDF for vision: ${att.name}`);
-            const pdfImage = await convertPdfToImage(att.contentBytes);
-            if (pdfImage) {
-              imageBase64 = pdfImage.base64;
-              imageMimeType = pdfImage.mimeType;
-              attachmentInfo.push('[PDF converted to image for AI vision analysis]');
-              console.log('Successfully converted PDF to image for vision analysis');
+            // Convert PDF to multiple page images for vision analysis
+            console.log(`Processing PDF for vision (multi-page): ${att.name}`);
+            const images = await convertPdfToImages(att.contentBytes);
+            if (images.length > 0) {
+              pdfImages = images;
+              attachmentInfo.push(`[PDF converted to ${images.length} page images for AI vision analysis]`);
+              console.log(`Successfully converted PDF to ${images.length} page images for vision analysis`);
             }
             
             // Also try text extraction as supplementary data
@@ -2174,18 +2192,20 @@ export async function registerRoutes(
             if (extractedText && extractedText.trim().length > 100) {
               pdfTextContent = extractedText;
               attachmentInfo.push(`[Additional PDF text extracted - ${extractedText.length} characters]`);
-              // Include text as backup context (truncated to avoid token limits)
-              const truncatedText = extractedText.slice(0, 5000);
-              attachmentInfo.push('--- BEGIN PDF TEXT ---');
+              // Allow up to 15000 chars for larger invoices with many line items
+              const truncatedText = extractedText.slice(0, 15000);
+              attachmentInfo.push('--- BEGIN PDF TEXT (ALL PAGES) ---');
               attachmentInfo.push(truncatedText);
+              if (extractedText.length > 15000) {
+                attachmentInfo.push('[... text truncated, extract line items from above ...]');
+              }
               attachmentInfo.push('--- END PDF TEXT ---');
             }
           } else if (att.contentType?.startsWith('image/') || 
                      att.name?.match(/\.(png|jpg|jpeg|gif|webp)$/i)) {
-            // Capture image for vision analysis (prioritize first image)
-            if (!imageBase64) {
-              imageBase64 = att.contentBytes;
-              imageMimeType = att.contentType || 'image/png';
+            // Capture image for vision analysis (if no PDF images yet)
+            if (pdfImages.length === 0) {
+              pdfImages = [{ base64: att.contentBytes, mimeType: att.contentType || 'image/png' }];
               attachmentInfo.push('[Image attachment - analyzing with vision AI]');
             }
           }
@@ -2201,8 +2221,7 @@ export async function registerRoutes(
         date: email.receivedDateTime || new Date().toISOString(),
         body: email.body?.content || email.bodyPreview || '',
         attachments: attachmentText || undefined,
-        imageBase64,
-        imageMimeType,
+        images: pdfImages.length > 0 ? pdfImages : undefined,
       };
       
       // Log that we received the email
@@ -2385,8 +2404,7 @@ export async function registerRoutes(
           
           // Build comprehensive attachment information for AI
           const attachmentInfo: string[] = [];
-          let imageBase64: string | undefined;
-          let imageMimeType: string | undefined;
+          let pdfImages: Array<{ base64: string; mimeType: string }> = [];
           let pdfTextContent: string = '';
           
           for (const att of attachments) {
@@ -2401,14 +2419,13 @@ export async function registerRoutes(
                   attachmentInfo.push('[Unable to decode text content]');
                 }
               } else if (att.contentType?.includes('pdf') || att.name?.endsWith('.pdf')) {
-                // ALWAYS convert PDF to image for vision analysis (most reliable)
-                console.log(`Processing PDF for vision: ${att.name}`);
-                const pdfImage = await convertPdfToImage(att.contentBytes);
-                if (pdfImage) {
-                  imageBase64 = pdfImage.base64;
-                  imageMimeType = pdfImage.mimeType;
-                  attachmentInfo.push('[PDF converted to image for AI vision analysis]');
-                  console.log('Successfully converted PDF to image for vision analysis');
+                // Convert PDF to multiple page images for vision analysis
+                console.log(`Processing PDF for vision (multi-page): ${att.name}`);
+                const images = await convertPdfToImages(att.contentBytes);
+                if (images.length > 0) {
+                  pdfImages = images;
+                  attachmentInfo.push(`[PDF converted to ${images.length} page images for AI vision analysis]`);
+                  console.log(`Successfully converted PDF to ${images.length} page images for vision analysis`);
                 }
                 
                 // Also try text extraction as supplementary data
@@ -2427,10 +2444,9 @@ export async function registerRoutes(
                 }
               } else if (att.contentType?.startsWith('image/') || 
                          att.name?.match(/\.(png|jpg|jpeg|gif|webp)$/i)) {
-                // Capture image for vision analysis (prioritize first image)
-                if (!imageBase64) {
-                  imageBase64 = att.contentBytes;
-                  imageMimeType = att.contentType || 'image/png';
+                // Capture image for vision analysis (if no PDF images yet)
+                if (pdfImages.length === 0) {
+                  pdfImages = [{ base64: att.contentBytes, mimeType: att.contentType || 'image/png' }];
                   attachmentInfo.push('[Image attachment - analyzing with vision AI]');
                 }
               }
@@ -2445,13 +2461,12 @@ export async function registerRoutes(
             date: email.receivedDateTime || new Date().toISOString(),
             body: email.body?.content || email.bodyPreview || '',
             attachments: attachmentText || undefined,
-            imageBase64,
-            imageMimeType,
+            images: pdfImages.length > 0 ? pdfImages : undefined,
           };
           
           await storage.createAuditLog({
             eventType: "email_received",
-            payload: { from: payload.from, subject: payload.subject, outlookId: email.id, hasImage: !!imageBase64, hasPdfText: pdfTextContent.length > 0 },
+            payload: { from: payload.from, subject: payload.subject, outlookId: email.id, hasImages: pdfImages.length, hasPdfText: pdfTextContent.length > 0 },
           });
           
           let aiResult = await runAIExtraction(payload);
@@ -3945,8 +3960,7 @@ ${lineItemsText}`;
           
           // Build attachment information for AI
           const attachmentInfo: string[] = [];
-          let imageBase64: string | undefined;
-          let imageMimeType: string | undefined;
+          let pdfImages: Array<{ base64: string; mimeType: string }> = [];
           let pdfTextContent: string = '';
           
           for (const att of attachments) {
@@ -3961,12 +3975,12 @@ ${lineItemsText}`;
                   attachmentInfo.push('[Unable to decode text content]');
                 }
               } else if (att.contentType?.includes('pdf') || att.name?.endsWith('.pdf')) {
-                console.log(`[Scheduler] Processing PDF for vision: ${att.name}`);
-                const pdfImage = await convertPdfToImage(att.contentBytes);
-                if (pdfImage) {
-                  imageBase64 = pdfImage.base64;
-                  imageMimeType = pdfImage.mimeType;
-                  attachmentInfo.push('[PDF converted to image for AI vision analysis]');
+                console.log(`[Scheduler] Processing PDF for vision (multi-page): ${att.name}`);
+                const images = await convertPdfToImages(att.contentBytes);
+                if (images.length > 0) {
+                  pdfImages = images;
+                  attachmentInfo.push(`[PDF converted to ${images.length} page images for AI vision analysis]`);
+                  console.log(`[Scheduler] Successfully converted PDF to ${images.length} page images`);
                 }
                 
                 const extractedText = await extractPdfText(att.contentBytes);
@@ -3984,9 +3998,8 @@ ${lineItemsText}`;
                 }
               } else if (att.contentType?.startsWith('image/') || 
                          att.name?.match(/\.(png|jpg|jpeg|gif|webp)$/i)) {
-                if (!imageBase64) {
-                  imageBase64 = att.contentBytes;
-                  imageMimeType = att.contentType || 'image/png';
+                if (pdfImages.length === 0) {
+                  pdfImages = [{ base64: att.contentBytes, mimeType: att.contentType || 'image/png' }];
                   attachmentInfo.push('[Image attachment - analyzing with vision AI]');
                 }
               }
@@ -4001,13 +4014,12 @@ ${lineItemsText}`;
             date: email.receivedDateTime || new Date().toISOString(),
             body: email.body?.content || email.bodyPreview || '',
             attachments: attachmentText || undefined,
-            imageBase64,
-            imageMimeType,
+            images: pdfImages.length > 0 ? pdfImages : undefined,
           };
           
           await storage.createAuditLog({
             eventType: "email_received",
-            payload: { from: payload.from, subject: payload.subject, outlookId: email.id, hasImage: !!imageBase64, hasPdfText: pdfTextContent.length > 0 },
+            payload: { from: payload.from, subject: payload.subject, outlookId: email.id, hasImages: pdfImages.length, hasPdfText: pdfTextContent.length > 0 },
           });
           
           // Run AI extraction
