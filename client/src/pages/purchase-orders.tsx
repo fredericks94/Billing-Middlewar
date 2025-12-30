@@ -35,7 +35,7 @@ import {
   CalendarIcon,
   ChevronRight
 } from "lucide-react";
-import type { PurchaseOrder, InsertPurchaseOrder, JobtreadJob } from "@shared/schema";
+import type { PurchaseOrder, InsertPurchaseOrder, JobtreadJob, JobtreadVendorCached } from "@shared/schema";
 
 const purchaseOrderFormSchema = z.object({
   vendorName: z.string().min(1, "Vendor name is required"),
@@ -130,6 +130,10 @@ export default function PurchaseOrdersPage() {
 
   const { data: jobs } = useQuery<JobtreadJob[]>({
     queryKey: ["/api/jobtread/cached-jobs"],
+  });
+
+  const { data: vendors } = useQuery<JobtreadVendorCached[]>({
+    queryKey: ["/api/jobtread/cached-vendors"],
   });
 
   const form = useForm<PurchaseOrderFormData>({
@@ -514,10 +518,27 @@ export default function PurchaseOrdersPage() {
                 name="vendorName"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Vendor Name *</FormLabel>
-                    <FormControl>
-                      <Input placeholder="Enter vendor name" {...field} data-testid="input-vendor-name" />
-                    </FormControl>
+                    <FormLabel>Vendor *</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value || ""}>
+                      <FormControl>
+                        <SelectTrigger data-testid="select-vendor">
+                          <SelectValue placeholder="Select a vendor" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {vendors && vendors.length > 0 ? (
+                          vendors.map((vendor) => (
+                            <SelectItem key={vendor.jobtreadId} value={vendor.name}>
+                              {vendor.name}
+                            </SelectItem>
+                          ))
+                        ) : (
+                          <SelectItem value="__no_vendors__" disabled>
+                            No vendors available - sync from JobTread first
+                          </SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
                     <FormMessage />
                   </FormItem>
                 )}
