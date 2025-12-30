@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, type AIResult, type ProcessedEmail } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry } from "@shared/schema";
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
@@ -5166,6 +5166,438 @@ Keep the tone professional but clear.`;
     } catch (error) {
       console.error("Error running financial comparison:", error);
       res.status(500).json({ error: "Failed to run financial comparison" });
+    }
+  });
+
+  // ============================================
+  // TIME TRACKING MODULE
+  // ============================================
+
+  // Employee Endpoints
+  app.get("/api/employees", async (req, res) => {
+    try {
+      const employees = await storage.getEmployees();
+      res.json(employees);
+    } catch (error) {
+      console.error("Error fetching employees:", error);
+      res.status(500).json({ error: "Failed to fetch employees" });
+    }
+  });
+
+  app.get("/api/employees/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid employee ID" });
+      }
+      const employee = await storage.getEmployee(id);
+      if (!employee) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      res.json(employee);
+    } catch (error) {
+      console.error("Error fetching employee:", error);
+      res.status(500).json({ error: "Failed to fetch employee" });
+    }
+  });
+
+  app.post("/api/employees", async (req, res) => {
+    try {
+      const data = insertEmployeeSchema.parse(req.body);
+      const employee = await storage.createEmployee(data);
+      await storage.createAuditLog({
+        eventType: "employee_created",
+        payload: { employeeId: employee.id, name: `${employee.firstName} ${employee.lastName}` },
+      });
+      res.status(201).json(employee);
+    } catch (error) {
+      console.error("Error creating employee:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid employee data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create employee" });
+    }
+  });
+
+  app.patch("/api/employees/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid employee ID" });
+      }
+      const existing = await storage.getEmployee(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      const data = insertEmployeeSchema.partial().parse(req.body);
+      const employee = await storage.updateEmployee(id, data);
+      await storage.createAuditLog({
+        eventType: "employee_updated",
+        payload: { employeeId: id, updates: data },
+      });
+      res.json(employee);
+    } catch (error) {
+      console.error("Error updating employee:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid employee data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update employee" });
+    }
+  });
+
+  app.delete("/api/employees/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid employee ID" });
+      }
+      const existing = await storage.getEmployee(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      await storage.deleteEmployee(id);
+      await storage.createAuditLog({
+        eventType: "employee_deleted",
+        payload: { employeeId: id, name: `${existing.firstName} ${existing.lastName}` },
+      });
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting employee:", error);
+      res.status(500).json({ error: "Failed to delete employee" });
+    }
+  });
+
+  // Time Entry Endpoints
+  app.get("/api/time-entries", async (req, res) => {
+    try {
+      const filters: { employeeId?: number; jobId?: string; status?: string; startDate?: Date; endDate?: Date } = {};
+      
+      if (req.query.employeeId) {
+        filters.employeeId = parseInt(req.query.employeeId as string);
+      }
+      if (req.query.jobId) {
+        filters.jobId = req.query.jobId as string;
+      }
+      if (req.query.status) {
+        filters.status = req.query.status as string;
+      }
+      if (req.query.startDate) {
+        filters.startDate = new Date(req.query.startDate as string);
+      }
+      if (req.query.endDate) {
+        filters.endDate = new Date(req.query.endDate as string);
+      }
+      
+      const entries = await storage.getTimeEntries(filters);
+      res.json(entries);
+    } catch (error) {
+      console.error("Error fetching time entries:", error);
+      res.status(500).json({ error: "Failed to fetch time entries" });
+    }
+  });
+
+  app.get("/api/time-entries/active/:employeeId", async (req, res) => {
+    try {
+      const employeeId = parseInt(req.params.employeeId);
+      if (isNaN(employeeId)) {
+        return res.status(400).json({ error: "Invalid employee ID" });
+      }
+      const entry = await storage.getActiveTimeEntry(employeeId);
+      res.json(entry || null);
+    } catch (error) {
+      console.error("Error fetching active time entry:", error);
+      res.status(500).json({ error: "Failed to fetch active time entry" });
+    }
+  });
+
+  app.get("/api/time-entries/export", async (req, res) => {
+    try {
+      const filters: { employeeId?: number; startDate?: Date; endDate?: Date } = {};
+      
+      if (req.query.employeeId) {
+        filters.employeeId = parseInt(req.query.employeeId as string);
+      }
+      if (req.query.startDate) {
+        filters.startDate = new Date(req.query.startDate as string);
+      }
+      if (req.query.endDate) {
+        filters.endDate = new Date(req.query.endDate as string);
+      }
+      
+      const entries = await storage.getTimeEntries(filters);
+      
+      // Get employee details for the export
+      const employeeMap = new Map<number, Employee>();
+      const employees = await storage.getEmployees();
+      employees.forEach(emp => employeeMap.set(emp.id, emp));
+      
+      // Build CSV
+      const headers = ["Date", "Employee", "Job", "Clock In", "Clock Out", "Break (min)", "Total Hours", "Status", "Notes"];
+      const rows = entries.map(entry => {
+        const emp = employeeMap.get(entry.employeeId);
+        const employeeName = emp ? `${emp.firstName} ${emp.lastName}` : `Employee #${entry.employeeId}`;
+        return [
+          entry.clockIn ? new Date(entry.clockIn).toLocaleDateString() : "",
+          employeeName,
+          entry.jobName || entry.jobId || "",
+          entry.clockIn ? new Date(entry.clockIn).toLocaleTimeString() : "",
+          entry.clockOut ? new Date(entry.clockOut).toLocaleTimeString() : "",
+          entry.breakMinutes?.toString() || "0",
+          entry.totalHours?.toFixed(2) || "",
+          entry.status,
+          entry.notes || "",
+        ];
+      });
+      
+      const csv = [
+        headers.join(","),
+        ...rows.map(row => row.map(cell => `"${cell.replace(/"/g, '""')}"`).join(","))
+      ].join("\n");
+      
+      res.setHeader("Content-Type", "text/csv");
+      res.setHeader("Content-Disposition", `attachment; filename="time-entries-${new Date().toISOString().split('T')[0]}.csv"`);
+      res.send(csv);
+    } catch (error) {
+      console.error("Error exporting time entries:", error);
+      res.status(500).json({ error: "Failed to export time entries" });
+    }
+  });
+
+  app.get("/api/time-entries/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid time entry ID" });
+      }
+      const entry = await storage.getTimeEntry(id);
+      if (!entry) {
+        return res.status(404).json({ error: "Time entry not found" });
+      }
+      res.json(entry);
+    } catch (error) {
+      console.error("Error fetching time entry:", error);
+      res.status(500).json({ error: "Failed to fetch time entry" });
+    }
+  });
+
+  app.post("/api/time-entries/clock-in", async (req, res) => {
+    try {
+      const clockInSchema = z.object({
+        employeeId: z.number(),
+        jobId: z.string().optional(),
+        jobName: z.string().optional(),
+        clockInLat: z.number().optional(),
+        clockInLng: z.number().optional(),
+        clockInAddress: z.string().optional(),
+      });
+      
+      const data = clockInSchema.parse(req.body);
+      
+      // Check if employee exists
+      const employee = await storage.getEmployee(data.employeeId);
+      if (!employee) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      
+      // Check if already clocked in
+      const activeEntry = await storage.getActiveTimeEntry(data.employeeId);
+      if (activeEntry) {
+        return res.status(400).json({ error: "Employee is already clocked in", activeEntry });
+      }
+      
+      const entry = await storage.createTimeEntry({
+        employeeId: data.employeeId,
+        jobId: data.jobId,
+        jobName: data.jobName,
+        clockIn: new Date(),
+        clockInLat: data.clockInLat,
+        clockInLng: data.clockInLng,
+        clockInAddress: data.clockInAddress,
+        status: "pending",
+      });
+      
+      await storage.createAuditLog({
+        eventType: "time_clock_in",
+        payload: { entryId: entry.id, employeeId: data.employeeId, jobId: data.jobId },
+      });
+      
+      res.status(201).json(entry);
+    } catch (error) {
+      console.error("Error clocking in:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid clock-in data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to clock in" });
+    }
+  });
+
+  app.post("/api/time-entries/clock-out/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid time entry ID" });
+      }
+      
+      const clockOutSchema = z.object({
+        clockOutLat: z.number().optional(),
+        clockOutLng: z.number().optional(),
+        clockOutAddress: z.string().optional(),
+        notes: z.string().optional(),
+        breakMinutes: z.number().optional(),
+      });
+      
+      const data = clockOutSchema.parse(req.body);
+      
+      const entry = await storage.getTimeEntry(id);
+      if (!entry) {
+        return res.status(404).json({ error: "Time entry not found" });
+      }
+      if (entry.clockOut) {
+        return res.status(400).json({ error: "Time entry already clocked out" });
+      }
+      
+      const clockOut = new Date();
+      const clockIn = new Date(entry.clockIn);
+      const breakMinutes = data.breakMinutes || 0;
+      
+      // Calculate total hours: (clockOut - clockIn) / 3600000 - (breakMinutes / 60)
+      const totalHours = (clockOut.getTime() - clockIn.getTime()) / 3600000 - (breakMinutes / 60);
+      
+      const updatedEntry = await storage.updateTimeEntry(id, {
+        clockOut,
+        clockOutLat: data.clockOutLat,
+        clockOutLng: data.clockOutLng,
+        clockOutAddress: data.clockOutAddress,
+        notes: data.notes,
+        breakMinutes,
+        totalHours: Math.max(0, totalHours), // Ensure non-negative
+      });
+      
+      await storage.createAuditLog({
+        eventType: "time_clock_out",
+        payload: { entryId: id, employeeId: entry.employeeId, totalHours: updatedEntry.totalHours },
+      });
+      
+      res.json(updatedEntry);
+    } catch (error) {
+      console.error("Error clocking out:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid clock-out data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to clock out" });
+    }
+  });
+
+  app.patch("/api/time-entries/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid time entry ID" });
+      }
+      
+      const existing = await storage.getTimeEntry(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Time entry not found" });
+      }
+      
+      const data = insertTimeEntrySchema.partial().parse(req.body);
+      
+      // Recalculate total hours if clock times or break changed
+      let totalHours = existing.totalHours;
+      if (data.clockIn || data.clockOut || data.breakMinutes !== undefined) {
+        const clockIn = data.clockIn || existing.clockIn;
+        const clockOut = data.clockOut || existing.clockOut;
+        const breakMinutes = data.breakMinutes ?? existing.breakMinutes ?? 0;
+        
+        if (clockIn && clockOut) {
+          const clockInDate = new Date(clockIn);
+          const clockOutDate = new Date(clockOut);
+          totalHours = (clockOutDate.getTime() - clockInDate.getTime()) / 3600000 - (breakMinutes / 60);
+          totalHours = Math.max(0, totalHours);
+        }
+      }
+      
+      const entry = await storage.updateTimeEntry(id, { ...data, totalHours });
+      
+      await storage.createAuditLog({
+        eventType: "time_entry_updated",
+        payload: { entryId: id, updates: data },
+      });
+      
+      res.json(entry);
+    } catch (error) {
+      console.error("Error updating time entry:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid time entry data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update time entry" });
+    }
+  });
+
+  app.post("/api/time-entries/approve", async (req, res) => {
+    try {
+      const approveSchema = z.object({
+        ids: z.array(z.number()),
+      });
+      
+      const { ids } = approveSchema.parse(req.body);
+      
+      if (ids.length === 0) {
+        return res.status(400).json({ error: "No time entry IDs provided" });
+      }
+      
+      // Get user info for audit
+      const approvedBy = (req as any).user?.claims?.sub || "system";
+      
+      await storage.approveTimeEntries(ids, approvedBy);
+      
+      await storage.createAuditLog({
+        eventType: "time_entries_approved",
+        payload: { ids, approvedBy },
+      });
+      
+      res.json({ success: true, approvedCount: ids.length });
+    } catch (error) {
+      console.error("Error approving time entries:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid approval data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to approve time entries" });
+    }
+  });
+
+  app.post("/api/time-entries/:id/reject", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid time entry ID" });
+      }
+      
+      const rejectSchema = z.object({
+        reason: z.string().min(1, "Rejection reason is required"),
+      });
+      
+      const { reason } = rejectSchema.parse(req.body);
+      
+      const entry = await storage.getTimeEntry(id);
+      if (!entry) {
+        return res.status(404).json({ error: "Time entry not found" });
+      }
+      
+      await storage.rejectTimeEntry(id, reason);
+      
+      await storage.createAuditLog({
+        eventType: "time_entry_rejected",
+        payload: { entryId: id, employeeId: entry.employeeId, reason },
+      });
+      
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error rejecting time entry:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid rejection data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to reject time entry" });
     }
   });
 

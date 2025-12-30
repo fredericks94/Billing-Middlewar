@@ -51,6 +51,10 @@ import {
   type JobtreadCustomerInvoice,
   type InsertJobtreadCustomerInvoice,
   type FinancialSyncStatus,
+  type Employee,
+  type InsertEmployee,
+  type TimeEntry,
+  type InsertTimeEntry,
   auditLogs,
   processedEmails,
   expenseCategories,
@@ -77,11 +81,13 @@ import {
   xeroSalesInvoices,
   jobtreadVendorBills,
   jobtreadCustomerInvoices,
-  financialSyncStatus
+  financialSyncStatus,
+  employees,
+  timeEntries
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
-import { eq, desc, like, or, sql, count, inArray, and, lt } from "drizzle-orm";
+import { eq, desc, like, or, sql, count, inArray, and, lt, gte, lte, isNull } from "drizzle-orm";
 
 export interface SyncStatusUpdate {
   jobtreadResponse?: unknown;
@@ -327,6 +333,24 @@ export interface IStorage {
   // Financial Sync Status
   getFinancialSyncStatus(system?: string): Promise<FinancialSyncStatus[]>;
   updateFinancialSyncStatus(system: string, status: Partial<Omit<FinancialSyncStatus, 'id' | 'createdAt'>>): Promise<FinancialSyncStatus>;
+  
+  // Time Tracking - Employees
+  getEmployees(): Promise<Employee[]>;
+  getEmployee(id: number): Promise<Employee | undefined>;
+  getEmployeeByEmail(email: string): Promise<Employee | undefined>;
+  getActiveEmployees(): Promise<Employee[]>;
+  createEmployee(data: InsertEmployee): Promise<Employee>;
+  updateEmployee(id: number, data: Partial<InsertEmployee>): Promise<Employee>;
+  deleteEmployee(id: number): Promise<void>;
+  
+  // Time Tracking - Time Entries
+  getTimeEntries(filters?: { employeeId?: number; jobId?: string; status?: string; startDate?: Date; endDate?: Date }): Promise<TimeEntry[]>;
+  getTimeEntry(id: number): Promise<TimeEntry | undefined>;
+  getActiveTimeEntry(employeeId: number): Promise<TimeEntry | undefined>;
+  createTimeEntry(data: InsertTimeEntry): Promise<TimeEntry>;
+  updateTimeEntry(id: number, data: Partial<InsertTimeEntry>): Promise<TimeEntry>;
+  approveTimeEntries(ids: number[], approvedBy: string): Promise<void>;
+  rejectTimeEntry(id: number, reason: string): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
@@ -3290,6 +3314,132 @@ export class DatabaseStorage implements IStorage {
       errorMessage: status.errorMessage ?? null,
     }).returning();
     return result;
+  }
+
+  // ============================================
+  // TIME TRACKING MODULE
+  // ============================================
+
+  // Employees
+  async getEmployees(): Promise<Employee[]> {
+    return db.select().from(employees).orderBy(employees.lastName, employees.firstName);
+  }
+
+  async getEmployee(id: number): Promise<Employee | undefined> {
+    const [result] = await db.select().from(employees).where(eq(employees.id, id)).limit(1);
+    return result;
+  }
+
+  async getEmployeeByEmail(email: string): Promise<Employee | undefined> {
+    const [result] = await db.select().from(employees).where(eq(employees.email, email)).limit(1);
+    return result;
+  }
+
+  async getActiveEmployees(): Promise<Employee[]> {
+    return db.select().from(employees)
+      .where(eq(employees.status, 'active'))
+      .orderBy(employees.lastName, employees.firstName);
+  }
+
+  async createEmployee(data: InsertEmployee): Promise<Employee> {
+    const [result] = await db.insert(employees).values(data).returning();
+    return result;
+  }
+
+  async updateEmployee(id: number, data: Partial<InsertEmployee>): Promise<Employee> {
+    const [result] = await db.update(employees)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(employees.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteEmployee(id: number): Promise<void> {
+    await db.delete(employees).where(eq(employees.id, id));
+  }
+
+  // Time Entries
+  async getTimeEntries(filters?: { 
+    employeeId?: number; 
+    jobId?: string; 
+    status?: string; 
+    startDate?: Date; 
+    endDate?: Date 
+  }): Promise<TimeEntry[]> {
+    const conditions = [];
+    
+    if (filters?.employeeId) {
+      conditions.push(eq(timeEntries.employeeId, filters.employeeId));
+    }
+    if (filters?.jobId) {
+      conditions.push(eq(timeEntries.jobId, filters.jobId));
+    }
+    if (filters?.status) {
+      conditions.push(eq(timeEntries.status, filters.status));
+    }
+    if (filters?.startDate) {
+      conditions.push(gte(timeEntries.clockIn, filters.startDate));
+    }
+    if (filters?.endDate) {
+      conditions.push(lte(timeEntries.clockIn, filters.endDate));
+    }
+    
+    if (conditions.length > 0) {
+      return db.select().from(timeEntries)
+        .where(and(...conditions))
+        .orderBy(desc(timeEntries.clockIn));
+    }
+    
+    return db.select().from(timeEntries).orderBy(desc(timeEntries.clockIn));
+  }
+
+  async getTimeEntry(id: number): Promise<TimeEntry | undefined> {
+    const [result] = await db.select().from(timeEntries).where(eq(timeEntries.id, id)).limit(1);
+    return result;
+  }
+
+  async getActiveTimeEntry(employeeId: number): Promise<TimeEntry | undefined> {
+    const [result] = await db.select().from(timeEntries)
+      .where(and(
+        eq(timeEntries.employeeId, employeeId),
+        isNull(timeEntries.clockOut)
+      ))
+      .limit(1);
+    return result;
+  }
+
+  async createTimeEntry(data: InsertTimeEntry): Promise<TimeEntry> {
+    const [result] = await db.insert(timeEntries).values(data).returning();
+    return result;
+  }
+
+  async updateTimeEntry(id: number, data: Partial<InsertTimeEntry>): Promise<TimeEntry> {
+    const [result] = await db.update(timeEntries)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(timeEntries.id, id))
+      .returning();
+    return result;
+  }
+
+  async approveTimeEntries(ids: number[], approvedBy: string): Promise<void> {
+    await db.update(timeEntries)
+      .set({ 
+        status: 'approved', 
+        approvedBy, 
+        approvedAt: new Date(),
+        updatedAt: new Date() 
+      })
+      .where(inArray(timeEntries.id, ids));
+  }
+
+  async rejectTimeEntry(id: number, reason: string): Promise<void> {
+    await db.update(timeEntries)
+      .set({ 
+        status: 'rejected', 
+        rejectionReason: reason,
+        updatedAt: new Date() 
+      })
+      .where(eq(timeEntries.id, id));
   }
 }
 
