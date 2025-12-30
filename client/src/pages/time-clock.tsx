@@ -36,6 +36,28 @@ function formatTime(date: Date): string {
   });
 }
 
+function calculateDistance(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371e3;
+  const phi1 = lat1 * Math.PI / 180;
+  const phi2 = lat2 * Math.PI / 180;
+  const deltaPhi = (lat2 - lat1) * Math.PI / 180;
+  const deltaLambda = (lng2 - lng1) * Math.PI / 180;
+
+  const a = Math.sin(deltaPhi / 2) * Math.sin(deltaPhi / 2) +
+            Math.cos(phi1) * Math.cos(phi2) *
+            Math.sin(deltaLambda / 2) * Math.sin(deltaLambda / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+  return R * c;
+}
+
+interface GeofenceStatus {
+  isWithinGeofence: boolean | null;
+  distanceFromGeofence: number | null;
+  geofenceConfigured: boolean;
+  travelApplies: boolean;
+}
+
 function formatDuration(startTime: Date): string {
   const now = new Date();
   const diff = now.getTime() - startTime.getTime();
@@ -174,6 +196,12 @@ export default function TimeClockPage() {
   const [selectedJobId, setSelectedJobId] = useState<string>("");
   const [breakMinutes, setBreakMinutes] = useState<string>("");
   const [notes, setNotes] = useState<string>("");
+  const [geofenceOverride, setGeofenceOverride] = useState<{
+    pending: boolean;
+    position: GPSPosition | null;
+    geofence: GeofenceStatus | null;
+    distanceKm: string;
+  } | null>(null);
 
   const { data: activeEntry, isLoading: isLoadingActive } = useQuery<TimeEntry | null>({
     queryKey: ["/api/time-entries/active", EMPLOYEE_ID],
@@ -190,7 +218,7 @@ export default function TimeClockPage() {
   });
 
   const clockInMutation = useMutation({
-    mutationFn: async (position: GPSPosition | null) => {
+    mutationFn: async ({ position, geofence }: { position: GPSPosition | null; geofence: GeofenceStatus }) => {
       const selectedJob = jobs?.find((j) => j.jobtreadId === selectedJobId);
       const body: Record<string, unknown> = {
         employeeId: EMPLOYEE_ID,
@@ -205,6 +233,13 @@ export default function TimeClockPage() {
         body.clockInLat = position.lat;
         body.clockInLng = position.lng;
         body.clockInAddress = position.address || null;
+      }
+
+      if (geofence.geofenceConfigured) {
+        body.geofenceStatusIn = geofence.isWithinGeofence === null 
+          ? "unknown" 
+          : geofence.isWithinGeofence ? "inside" : "outside";
+        body.geofenceDistanceInMeters = geofence.distanceFromGeofence;
       }
       
       const response = await apiRequest("POST", "/api/time-entries/clock-in", body);
@@ -229,7 +264,7 @@ export default function TimeClockPage() {
   });
 
   const clockOutMutation = useMutation({
-    mutationFn: async ({ id, position }: { id: number; position: GPSPosition | null }) => {
+    mutationFn: async ({ id, position, geofence }: { id: number; position: GPSPosition | null; geofence?: GeofenceStatus }) => {
       const body: Record<string, unknown> = {};
       
       if (position) {
@@ -244,6 +279,13 @@ export default function TimeClockPage() {
       
       if (notes.trim()) {
         body.notes = notes.trim();
+      }
+
+      if (geofence?.geofenceConfigured) {
+        body.geofenceStatusOut = geofence.isWithinGeofence === null 
+          ? "unknown" 
+          : geofence.isWithinGeofence ? "inside" : "outside";
+        body.geofenceDistanceOutMeters = geofence.distanceFromGeofence;
       }
       
       const response = await apiRequest("POST", `/api/time-entries/clock-out/${id}`, body);
@@ -363,13 +405,81 @@ export default function TimeClockPage() {
     },
   });
 
+  const checkGeofence = (position: GPSPosition | null, job: JobtreadJob | undefined): GeofenceStatus => {
+    if (!job || !job.geofenceLat || !job.geofenceLng || !job.geofenceRadiusMeters) {
+      return {
+        isWithinGeofence: null,
+        distanceFromGeofence: null,
+        geofenceConfigured: false,
+        travelApplies: job?.travelApplies ?? false,
+      };
+    }
+
+    if (!position) {
+      return {
+        isWithinGeofence: null,
+        distanceFromGeofence: null,
+        geofenceConfigured: true,
+        travelApplies: job.travelApplies ?? false,
+      };
+    }
+
+    const distance = calculateDistance(
+      position.lat,
+      position.lng,
+      Number(job.geofenceLat),
+      Number(job.geofenceLng)
+    );
+    const isWithin = distance <= job.geofenceRadiusMeters;
+
+    return {
+      isWithinGeofence: isWithin,
+      distanceFromGeofence: Math.round(distance),
+      geofenceConfigured: true,
+      travelApplies: job.travelApplies ?? false,
+    };
+  };
+
   const handleClockIn = async () => {
     let position: GPSPosition | null = null;
     try {
       position = await gps.getPosition();
     } catch {
     }
-    clockInMutation.mutate(position);
+
+    const selectedJob = jobs?.find((j) => j.jobtreadId === selectedJobId);
+    const geofence = checkGeofence(position, selectedJob);
+
+    if (geofence.geofenceConfigured && geofence.isWithinGeofence === false) {
+      const distanceKm = (geofence.distanceFromGeofence! / 1000).toFixed(2);
+      
+      if (geofence.travelApplies) {
+        setGeofenceOverride({ pending: true, position, geofence, distanceKm });
+        return;
+      } else {
+        toast({
+          title: "Outside Job Site",
+          description: `You are ${distanceKm}km from the job site. Clock-in blocked by geofence.`,
+          variant: "destructive",
+        });
+        return;
+      }
+    }
+
+    clockInMutation.mutate({ position, geofence });
+  };
+
+  const handleClockInAnyway = () => {
+    if (!geofenceOverride) return;
+    clockInMutation.mutate({ 
+      position: geofenceOverride.position, 
+      geofence: geofenceOverride.geofence! 
+    });
+    setGeofenceOverride(null);
+  };
+
+  const cancelGeofenceOverride = () => {
+    setGeofenceOverride(null);
   };
 
   const handleClockOut = async () => {
@@ -380,7 +490,11 @@ export default function TimeClockPage() {
       position = await gps.getPosition();
     } catch {
     }
-    clockOutMutation.mutate({ id: activeEntry.id, position });
+
+    const selectedJob = jobs?.find((j) => j.jobtreadId === activeEntry.jobId);
+    const geofence = checkGeofence(position, selectedJob);
+    
+    clockOutMutation.mutate({ id: activeEntry.id, position, geofence });
   };
 
   const handleStartTravel = async () => {
@@ -694,14 +808,67 @@ export default function TimeClockPage() {
               )}
             </div>
 
-            {!isJobSelected && (
+            {!isJobSelected && !geofenceOverride && (
               <div className="flex items-center gap-2 text-sm text-muted-foreground justify-center py-2">
                 <AlertCircle className="h-4 w-4" />
                 <span>Select a job to enable actions</span>
               </div>
             )}
 
-            <div className="space-y-3 pt-2">
+            {geofenceOverride && (
+              <div className="p-4 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-3 animate-fade-in">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <div>
+                    <div className="font-medium text-amber-800 dark:text-amber-300">Outside Job Site</div>
+                    <div className="text-sm text-amber-700 dark:text-amber-400">
+                      You are {geofenceOverride.distanceKm}km away from the job location.
+                    </div>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Button
+                    size="lg"
+                    className="w-full min-h-[48px] bg-amber-500 hover:bg-amber-600 dark:bg-amber-500 dark:hover:bg-amber-600 text-white"
+                    onClick={() => {
+                      cancelGeofenceOverride();
+                      handleStartTravel();
+                    }}
+                    disabled={isLoadingWithGps}
+                    data-testid="button-start-travel-override"
+                  >
+                    <Car className="h-5 w-5 mr-2" />
+                    Start Travel Instead
+                  </Button>
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    className="w-full min-h-[48px]"
+                    onClick={handleClockInAnyway}
+                    disabled={clockInMutation.isPending}
+                    data-testid="button-clock-in-anyway"
+                  >
+                    {clockInMutation.isPending ? (
+                      <Loader2 className="h-5 w-5 animate-spin mr-2" />
+                    ) : (
+                      <Play className="h-5 w-5 mr-2" />
+                    )}
+                    Clock In Anyway
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="w-full"
+                    onClick={cancelGeofenceOverride}
+                    data-testid="button-cancel-override"
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-3 pt-2" style={{ display: geofenceOverride ? 'none' : undefined }}>
               <Button
                 size="lg"
                 className="w-full min-h-[56px] text-lg bg-amber-500 hover:bg-amber-600 dark:bg-amber-500 dark:hover:bg-amber-600 text-white"

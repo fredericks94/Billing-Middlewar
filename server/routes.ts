@@ -5828,6 +5828,8 @@ Keep the tone professional but clear.`;
         clockInLat: z.number().optional(),
         clockInLng: z.number().optional(),
         clockInAddress: z.string().optional(),
+        geofenceStatusIn: z.enum(["inside", "outside", "unknown"]).optional(),
+        geofenceDistanceInMeters: z.number().nullable().optional(),
       });
       
       const data = clockInSchema.parse(req.body);
@@ -5852,6 +5854,8 @@ Keep the tone professional but clear.`;
         clockInLat: data.clockInLat,
         clockInLng: data.clockInLng,
         clockInAddress: data.clockInAddress,
+        geofenceStatusIn: data.geofenceStatusIn,
+        geofenceDistanceInMeters: data.geofenceDistanceInMeters,
         status: "pending",
       });
       
@@ -5883,6 +5887,8 @@ Keep the tone professional but clear.`;
         clockOutAddress: z.string().optional(),
         notes: z.string().optional(),
         breakMinutes: z.number().optional(),
+        geofenceStatusOut: z.enum(["inside", "outside", "unknown"]).optional(),
+        geofenceDistanceOutMeters: z.number().nullable().optional(),
       });
       
       const data = clockOutSchema.parse(req.body);
@@ -5909,7 +5915,9 @@ Keep the tone professional but clear.`;
         clockOutAddress: data.clockOutAddress,
         notes: data.notes,
         breakMinutes,
-        totalHours: Math.max(0, totalHours), // Ensure non-negative
+        totalHours: Math.max(0, totalHours),
+        geofenceStatusOut: data.geofenceStatusOut,
+        geofenceDistanceOutMeters: data.geofenceDistanceOutMeters,
       });
       
       await storage.createAuditLog({
