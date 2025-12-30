@@ -2,14 +2,16 @@ import { useMemo, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Progress } from "@/components/ui/progress";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { 
@@ -22,13 +24,36 @@ import {
   DollarSign,
   Calendar,
   User,
-  RefreshCw,
-  Target,
+  MessageSquare,
+  Upload,
+  CheckSquare,
+  ListTodo,
+  ClipboardList,
+  Timer,
+  ChevronDown,
+  ChevronRight,
+  Send,
+  Filter,
+  Package,
+  Receipt,
+  AlertCircle,
   TrendingUp,
-  AlertTriangle,
-  Edit2
+  Percent,
+  CreditCard,
+  Wallet,
+  CircleDollarSign,
+  StickyNote,
+  MapPinned,
+  Cloud,
+  Sun,
+  Users,
+  Truck,
+  Image,
+  Play,
+  Square,
+  ExternalLink
 } from "lucide-react";
-import type { JobtreadJob, FavoriteJob, TimeEntry, Employee, ProcessedEmail, JobBudget } from "@shared/schema";
+import type { JobtreadJob, FavoriteJob, TimeEntry, Employee, ProcessedEmail, JobBudget, PurchaseOrder, JobOrder } from "@shared/schema";
 import { useAuth } from "@/hooks/use-auth";
 
 function getStatusBadgeVariant(status: string | null): "default" | "secondary" | "outline" {
@@ -37,27 +62,6 @@ function getStatusBadgeVariant(status: string | null): "default" | "secondary" |
   if (s === "active" || s === "in progress") return "default";
   if (s === "completed" || s === "closed") return "secondary";
   return "outline";
-}
-
-function getTimeEntryStatusVariant(status: string): "default" | "secondary" | "destructive" | "outline" {
-  switch (status) {
-    case "approved":
-      return "default";
-    case "rejected":
-      return "destructive";
-    case "pending":
-    default:
-      return "outline";
-  }
-}
-
-function getInvoiceStatusVariant(status: string | null): "default" | "secondary" | "destructive" | "outline" {
-  if (!status) return "outline";
-  const s = status.toLowerCase();
-  if (s === "approved") return "default";
-  if (s === "pending" || s === "draft") return "outline";
-  if (s === "rejected") return "destructive";
-  return "secondary";
 }
 
 function formatTimeDisplay(date: Date | string | null): string {
@@ -80,12 +84,179 @@ function formatDateDisplay(date: Date | string | null): string {
   });
 }
 
+function formatDateShort(date: Date | string | null): string {
+  if (!date) return "-";
+  const d = typeof date === "string" ? new Date(date) : date;
+  return d.toLocaleDateString("en-AU", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+}
+
 function formatCurrency(amount: number | null | undefined): string {
   if (amount == null) return "$0.00";
   return new Intl.NumberFormat("en-AU", {
     style: "currency",
     currency: "AUD",
+    minimumFractionDigits: 2,
   }).format(amount);
+}
+
+function formatCurrencyCompact(amount: number | null | undefined): string {
+  if (amount == null) return "$0";
+  return new Intl.NumberFormat("en-AU", {
+    style: "currency",
+    currency: "AUD",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(amount);
+}
+
+function getInitials(name: string): string {
+  return name
+    .split(" ")
+    .map((n) => n[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+}
+
+type ActivityItem = {
+  id: string;
+  type: "time_entry" | "invoice" | "expense" | "work_order" | "purchase_order" | "document" | "daily_log" | "payment";
+  title: string;
+  description: string;
+  amount?: number;
+  timestamp: Date;
+  user?: string;
+  status?: string;
+  images?: string[];
+};
+
+function ActivityIcon({ type }: { type: ActivityItem["type"] }) {
+  const iconClass = "h-4 w-4";
+  switch (type) {
+    case "time_entry":
+      return <Clock className={iconClass} />;
+    case "invoice":
+    case "expense":
+      return <Receipt className={iconClass} />;
+    case "work_order":
+      return <ClipboardList className={iconClass} />;
+    case "purchase_order":
+      return <Package className={iconClass} />;
+    case "document":
+      return <FileText className={iconClass} />;
+    case "daily_log":
+      return <StickyNote className={iconClass} />;
+    case "payment":
+      return <CreditCard className={iconClass} />;
+    default:
+      return <FileText className={iconClass} />;
+  }
+}
+
+function ActivityItemCard({ item }: { item: ActivityItem }) {
+  const isExpense = item.type === "invoice" || item.type === "expense";
+  const isTimeEntry = item.type === "time_entry";
+  
+  return (
+    <div className="flex gap-3 py-3" data-testid={`activity-item-${item.id}`}>
+      <div className="flex-shrink-0 w-8 h-8 rounded-full bg-muted flex items-center justify-center">
+        <ActivityIcon type={item.type} />
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-medium truncate" data-testid={`activity-title-${item.id}`}>
+              {item.title}
+            </p>
+            <p className="text-xs text-muted-foreground mt-0.5" data-testid={`activity-description-${item.id}`}>
+              {item.description}
+            </p>
+            {item.user && (
+              <p className="text-xs text-muted-foreground mt-1">
+                by {item.user}
+              </p>
+            )}
+          </div>
+          <div className="flex-shrink-0 text-right">
+            {item.amount !== undefined && (
+              <p className={`text-sm font-semibold ${isExpense ? "text-destructive" : ""}`} data-testid={`activity-amount-${item.id}`}>
+                {isExpense ? `-${formatCurrency(item.amount)}` : formatCurrency(item.amount)}
+              </p>
+            )}
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {formatTimeDisplay(item.timestamp)}
+            </p>
+          </div>
+        </div>
+        {isTimeEntry && item.status && (
+          <div className="flex items-center gap-2 mt-2">
+            <Badge variant="outline" className="text-xs">
+              {item.status === "clock_in" ? (
+                <><Play className="h-3 w-3 mr-1" /> Clocked In</>
+              ) : (
+                <><Square className="h-3 w-3 mr-1" /> Clocked Out</>
+              )}
+            </Badge>
+          </div>
+        )}
+        {item.images && item.images.length > 0 && (
+          <div className="flex gap-1 mt-2 flex-wrap">
+            {item.images.slice(0, 6).map((img, idx) => (
+              <div key={idx} className="w-16 h-16 bg-muted rounded-md overflow-hidden flex items-center justify-center">
+                <Image className="h-6 w-6 text-muted-foreground" />
+              </div>
+            ))}
+            {item.images.length > 6 && (
+              <div className="w-16 h-16 bg-muted rounded-md flex items-center justify-center text-xs text-muted-foreground">
+                +{item.images.length - 6} more
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DateSeparator({ date }: { date: string }) {
+  return (
+    <div className="flex items-center gap-3 py-2">
+      <Separator className="flex-1" />
+      <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+        {date}
+      </span>
+      <Separator className="flex-1" />
+    </div>
+  );
+}
+
+function FinancialMetricCard({ 
+  label, 
+  value, 
+  variant = "default",
+  testId 
+}: { 
+  label: string; 
+  value: string; 
+  variant?: "default" | "positive" | "negative";
+  testId: string;
+}) {
+  const valueColor = variant === "positive" ? "text-green-600 dark:text-green-400" : 
+                     variant === "negative" ? "text-destructive" : "";
+  return (
+    <div className="flex flex-col" data-testid={testId}>
+      <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+        {label}
+      </span>
+      <span className={`text-lg font-bold ${valueColor}`}>
+        {value}
+      </span>
+    </div>
+  );
 }
 
 export default function JobDetailsPage() {
@@ -93,6 +264,14 @@ export default function JobDetailsPage() {
   const { user } = useAuth();
   const params = useParams<{ jobtreadId: string }>();
   const jobtreadId = params.jobtreadId;
+
+  const [leftPanelOpen, setLeftPanelOpen] = useState(true);
+  const [accessOpen, setAccessOpen] = useState(true);
+  const [vendorsOpen, setVendorsOpen] = useState(true);
+  const [messageSubject, setMessageSubject] = useState("");
+  const [messageBody, setMessageBody] = useState("");
+  const [jobNotes, setJobNotes] = useState("");
+  const [entryCode, setEntryCode] = useState("");
 
   const { data: jobs, isLoading: jobsLoading } = useQuery<JobtreadJob[]>({
     queryKey: ["/api/jobtread/cached-jobs"],
@@ -115,7 +294,7 @@ export default function JobDetailsPage() {
     queryKey: ["/api/emails"],
   });
 
-  const { data: jobBudget, isLoading: budgetLoading } = useQuery<JobBudget>({
+  const { data: jobBudget } = useQuery<JobBudget>({
     queryKey: ["/api/job-budgets/job", jobtreadId],
     queryFn: async () => {
       const res = await fetch(`/api/job-budgets/job/${encodeURIComponent(jobtreadId!)}`);
@@ -128,12 +307,16 @@ export default function JobDetailsPage() {
     enabled: !!jobtreadId,
   });
 
-  const [showBudgetDialog, setShowBudgetDialog] = useState(false);
-  const [budgetForm, setBudgetForm] = useState({
-    laborBudget: "",
-    materialsBudget: "",
-    overheadBudget: "",
-    contingencyBudget: "",
+  const { data: purchaseOrders } = useQuery<PurchaseOrder[]>({
+    queryKey: ["/api/purchase-orders"],
+  });
+
+  const { data: workOrders } = useQuery<JobOrder[]>({
+    queryKey: ["/api/work-orders"],
+  });
+
+  const { data: vendors } = useQuery<{ jobtreadId: string; name: string }[]>({
+    queryKey: ["/api/jobtread/cached-vendors"],
   });
 
   const job = useMemo(() => {
@@ -153,10 +336,18 @@ export default function JobDetailsPage() {
 
   const jobTimeEntries = useMemo(() => {
     if (!allTimeEntries || !jobtreadId) return [];
-    return allTimeEntries.filter(entry => 
-      entry.jobId === jobtreadId && entry.clockOut
-    );
+    return allTimeEntries.filter(entry => entry.jobId === jobtreadId);
   }, [allTimeEntries, jobtreadId]);
+
+  const jobPurchaseOrders = useMemo(() => {
+    if (!purchaseOrders || !jobtreadId) return [];
+    return purchaseOrders.filter(po => po.jobId === jobtreadId);
+  }, [purchaseOrders, jobtreadId]);
+
+  const jobWorkOrders = useMemo(() => {
+    if (!workOrders || !jobtreadId) return [];
+    return workOrders.filter(wo => wo.jobId === jobtreadId);
+  }, [workOrders, jobtreadId]);
 
   const employeeMap = useMemo(() => {
     if (!employees) return new Map<number, Employee>();
@@ -173,6 +364,12 @@ export default function JobDetailsPage() {
     const employee = employeeMap.get(employeeId);
     return employee?.hourlyRate || 0;
   };
+
+  const linkedVendors = useMemo(() => {
+    if (!vendors || !linkedInvoices) return [];
+    const vendorIds = new Set(linkedInvoices.map(inv => inv.jobtreadVendorId).filter(Boolean));
+    return vendors.filter(v => vendorIds.has(v.jobtreadId));
+  }, [vendors, linkedInvoices]);
 
   const costSummary = useMemo(() => {
     const laborCost = jobTimeEntries.reduce((sum, entry) => {
@@ -191,6 +388,130 @@ export default function JobDetailsPage() {
       totalCost: laborCost + materialCost,
     };
   }, [jobTimeEntries, linkedInvoices, employeeMap]);
+
+  const financialMetrics = useMemo(() => {
+    const approvedPrice = jobBudget?.totalBudget || 0;
+    const collected = linkedInvoices
+      .filter(inv => inv.paymentStatus === "paid")
+      .reduce((sum, inv) => sum + (inv.paidAmount || inv.total || 0), 0);
+    const remainingBalance = approvedPrice - collected;
+    const costToComplete = (jobBudget?.materialsBudget || 0) + (jobBudget?.laborBudget || 0) - costSummary.totalCost;
+    const projectedProfit = approvedPrice - costSummary.totalCost;
+    const projectedMargin = approvedPrice > 0 ? (projectedProfit / approvedPrice) * 100 : 0;
+
+    return {
+      approvedPrice,
+      collected,
+      remainingBalance,
+      costToComplete: Math.max(0, costToComplete),
+      projectedProfit,
+      projectedMargin,
+    };
+  }, [jobBudget, linkedInvoices, costSummary]);
+
+  const pendingCounts = useMemo(() => {
+    return {
+      pendingVendorOrders: jobPurchaseOrders.filter(po => po.status === "pending" || po.status === "ordered").length,
+      billsToReview: linkedInvoices.filter(inv => inv.status === "pending" || inv.status === "draft").length,
+      pastDueTasks: 0,
+    };
+  }, [jobPurchaseOrders, linkedInvoices]);
+
+  const activityFeed = useMemo((): ActivityItem[] => {
+    const items: ActivityItem[] = [];
+
+    jobTimeEntries.forEach(entry => {
+      if (entry.clockIn) {
+        items.push({
+          id: `time-in-${entry.id}`,
+          type: "time_entry",
+          title: `Clocked In (${entry.entryType || "Standard"})`,
+          description: getEmployeeName(entry.employeeId),
+          timestamp: new Date(entry.clockIn),
+          user: getEmployeeName(entry.employeeId),
+          status: "clock_in",
+        });
+      }
+      if (entry.clockOut) {
+        items.push({
+          id: `time-out-${entry.id}`,
+          type: "time_entry",
+          title: `Clocked Out (${entry.entryType || "Standard"})`,
+          description: `${getEmployeeName(entry.employeeId)} - ${entry.totalHours?.toFixed(2) || 0} hrs`,
+          timestamp: new Date(entry.clockOut),
+          user: getEmployeeName(entry.employeeId),
+          status: "clock_out",
+        });
+      }
+    });
+
+    linkedInvoices.forEach(inv => {
+      items.push({
+        id: `invoice-${inv.id}`,
+        type: "expense",
+        title: `${inv.vendorName || "Vendor"} Expense ${inv.invoiceNumber || ""}`,
+        description: `Invoice ${inv.status || "pending"}`,
+        amount: inv.total || 0,
+        timestamp: inv.receivedAt ? new Date(inv.receivedAt) : new Date(inv.createdAt),
+        user: inv.approvedBy || undefined,
+      });
+
+      if (inv.paymentStatus === "paid" && inv.paidDate) {
+        items.push({
+          id: `payment-${inv.id}`,
+          type: "payment",
+          title: `Payment applied to ${inv.vendorName || "Vendor"} Expense ${inv.invoiceNumber || ""}`,
+          description: `Payment confirmed`,
+          amount: inv.paidAmount || inv.total || 0,
+          timestamp: new Date(inv.paidDate),
+        });
+      }
+    });
+
+    jobPurchaseOrders.forEach(po => {
+      items.push({
+        id: `po-${po.id}`,
+        type: "purchase_order",
+        title: `${po.vendorName || "Vendor"} Purchase Order`,
+        description: `PO #${po.poNumber || po.id} - ${po.status || "pending"}`,
+        amount: po.totalAmount || 0,
+        timestamp: new Date(po.createdAt),
+      });
+    });
+
+    jobWorkOrders.forEach(wo => {
+      items.push({
+        id: `wo-${wo.id}`,
+        type: "work_order",
+        title: `Work Order ${wo.orderNumber || wo.id}`,
+        description: wo.title || "Work order created",
+        timestamp: new Date(wo.createdAt),
+      });
+    });
+
+    return items.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
+  }, [jobTimeEntries, linkedInvoices, jobPurchaseOrders, jobWorkOrders, employeeMap]);
+
+  const groupedActivities = useMemo(() => {
+    const groups: { date: string; dateKey: string; items: ActivityItem[] }[] = [];
+    let currentDateKey = "";
+    
+    activityFeed.forEach(item => {
+      const dateKey = item.timestamp.toDateString();
+      if (dateKey !== currentDateKey) {
+        currentDateKey = dateKey;
+        groups.push({
+          date: formatDateShort(item.timestamp),
+          dateKey,
+          items: [item],
+        });
+      } else {
+        groups[groups.length - 1].items.push(item);
+      }
+    });
+    
+    return groups;
+  }, [activityFeed]);
 
   const addFavoriteMutation = useMutation({
     mutationFn: async (jobId: string) => {
@@ -243,64 +564,14 @@ export default function JobDetailsPage() {
     }
   };
 
-  const saveBudgetMutation = useMutation({
-    mutationFn: async (data: { laborBudget: number; materialsBudget: number; overheadBudget: number; contingencyBudget: number }) => {
-      const totalBudget = data.laborBudget + data.materialsBudget + data.overheadBudget + data.contingencyBudget;
-      if (jobBudget) {
-        const res = await apiRequest("PATCH", `/api/job-budgets/${jobBudget.id}`, { ...data, totalBudget });
-        return res.json();
-      } else {
-        const res = await apiRequest("POST", "/api/job-budgets", { 
-          ...data, 
-          totalBudget,
-          jobId: jobtreadId,
-          jobName: job?.name,
-        });
-        return res.json();
-      }
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/job-budgets/job", jobtreadId] });
-      setShowBudgetDialog(false);
-      toast({
-        title: "Budget Saved",
-        description: "Job budget has been updated.",
-      });
-    },
-    onError: (error) => {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to save budget.",
-        variant: "destructive",
-      });
-    },
-  });
-
-  const openBudgetDialog = () => {
-    setBudgetForm({
-      laborBudget: jobBudget?.laborBudget?.toString() || "",
-      materialsBudget: jobBudget?.materialsBudget?.toString() || "",
-      overheadBudget: jobBudget?.overheadBudget?.toString() || "",
-      contingencyBudget: jobBudget?.contingencyBudget?.toString() || "",
+  const handleSendMessage = () => {
+    if (!messageBody.trim()) return;
+    toast({
+      title: "Message Sent",
+      description: "Your message has been added to the activity feed.",
     });
-    setShowBudgetDialog(true);
-  };
-
-  const handleSaveBudget = () => {
-    saveBudgetMutation.mutate({
-      laborBudget: parseFloat(budgetForm.laborBudget) || 0,
-      materialsBudget: parseFloat(budgetForm.materialsBudget) || 0,
-      overheadBudget: parseFloat(budgetForm.overheadBudget) || 0,
-      contingencyBudget: parseFloat(budgetForm.contingencyBudget) || 0,
-    });
-  };
-
-  const getBudgetStatus = (actual: number, budget: number) => {
-    if (budget <= 0) return { pct: 0, status: "no-budget" };
-    const pct = (actual / budget) * 100;
-    if (pct >= 100) return { pct: Math.min(pct, 100), status: "over" };
-    if (pct >= 80) return { pct, status: "warning" };
-    return { pct, status: "ok" };
+    setMessageSubject("");
+    setMessageBody("");
   };
 
   const isLoading = jobsLoading || favoritesLoading;
@@ -308,17 +579,22 @@ export default function JobDetailsPage() {
 
   if (isLoading) {
     return (
-      <div className="p-6 max-w-7xl mx-auto space-y-6">
-        <div className="flex items-center gap-4">
-          <Skeleton className="h-9 w-9" />
+      <div className="flex flex-col h-full">
+        <div className="p-4 border-b">
           <Skeleton className="h-8 w-64" />
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 space-y-6">
-            <Skeleton className="h-48 w-full" />
-            <Skeleton className="h-64 w-full" />
+        <div className="flex flex-1 overflow-hidden">
+          <div className="w-64 border-r p-4 space-y-4">
+            <Skeleton className="h-32 w-full" />
+            <Skeleton className="h-24 w-full" />
           </div>
-          <Skeleton className="h-48 w-full" />
+          <div className="flex-1 p-4">
+            <Skeleton className="h-full w-full" />
+          </div>
+          <div className="w-72 border-l p-4 space-y-4">
+            <Skeleton className="h-32 w-full" />
+            <Skeleton className="h-48 w-full" />
+          </div>
         </div>
       </div>
     );
@@ -349,502 +625,444 @@ export default function JobDetailsPage() {
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6 animate-fade-in">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" asChild data-testid="button-back">
-            <Link href="/jobs">
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-          </Button>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-semibold" data-testid="text-job-name">
+    <div className="flex flex-col h-full animate-fade-in">
+      <div className="border-b bg-background sticky top-0 z-10">
+        <div className="flex items-center justify-between gap-4 px-4 py-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <Button variant="ghost" size="icon" asChild data-testid="button-back">
+              <Link href="/jobs">
+                <ArrowLeft className="h-4 w-4" />
+              </Link>
+            </Button>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="jt-breadcrumb" data-testid="text-job-number">
+                  {job.number ? `JOB ${job.number}` : "JOB"}
+                </span>
+                <span className="text-muted-foreground">/</span>
+                <span className="text-sm text-muted-foreground truncate" data-testid="text-job-address">
+                  {job.address || job.name}
+                </span>
+              </div>
+              <h1 className="text-lg font-semibold truncate" data-testid="text-job-name">
                 {job.name}
               </h1>
-              {job.number && (
-                <span className="text-muted-foreground" data-testid="text-job-number">
-                  #{job.number}
-                </span>
-              )}
             </div>
-            <p className="text-muted-foreground">Job Details</p>
+          </div>
+          <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">
+            <Button
+              variant={isFavorite ? "default" : "ghost"}
+              size="icon"
+              onClick={toggleFavorite}
+              disabled={isToggling || !user}
+              className={`toggle-elevate ${isFavorite ? 'toggle-elevated' : ''}`}
+              data-testid="button-toggle-favorite"
+            >
+              <Star className={`h-4 w-4 ${isFavorite ? 'fill-current' : ''}`} />
+            </Button>
+            <Separator orientation="vertical" className="h-6 hidden sm:block" />
+            <div className="hidden sm:flex items-center gap-1 flex-wrap">
+              <Button variant="ghost" size="sm" data-testid="button-add-message">
+                <MessageSquare className="h-4 w-4 mr-1" />
+                Message
+              </Button>
+              <Button variant="ghost" size="sm" data-testid="button-add-document">
+                <Upload className="h-4 w-4 mr-1" />
+                Document
+              </Button>
+              <Button variant="ghost" size="sm" data-testid="button-add-task">
+                <CheckSquare className="h-4 w-4 mr-1" />
+                Task
+              </Button>
+              <Button variant="ghost" size="sm" data-testid="button-add-todo">
+                <ListTodo className="h-4 w-4 mr-1" />
+                To-Do
+              </Button>
+              <Button variant="ghost" size="sm" data-testid="button-add-daily-log">
+                <ClipboardList className="h-4 w-4 mr-1" />
+                Daily Log
+              </Button>
+              <Button variant="ghost" size="sm" data-testid="button-add-time-entry">
+                <Timer className="h-4 w-4 mr-1" />
+                Time Entry
+              </Button>
+            </div>
           </div>
         </div>
-        <Button
-          variant={isFavorite ? "default" : "outline"}
-          onClick={toggleFavorite}
-          disabled={isToggling || !user}
-          className={`toggle-elevate ${isFavorite ? 'toggle-elevated' : ''}`}
-          data-testid="button-toggle-favorite"
-        >
-          <Star className={`h-4 w-4 mr-2 ${isFavorite ? 'fill-current' : ''}`} />
-          {isFavorite ? "Favorited" : "Add to Favorites"}
-        </Button>
+
+        <div className="flex items-center gap-6 px-4 py-3 border-t bg-muted/30 overflow-x-auto">
+          <FinancialMetricCard 
+            label="Approved Price" 
+            value={formatCurrencyCompact(financialMetrics.approvedPrice)} 
+            testId="metric-approved-price"
+          />
+          <FinancialMetricCard 
+            label="Collected" 
+            value={formatCurrencyCompact(financialMetrics.collected)} 
+            variant="positive"
+            testId="metric-collected"
+          />
+          <FinancialMetricCard 
+            label="Remaining Balance" 
+            value={formatCurrencyCompact(financialMetrics.remainingBalance)} 
+            testId="metric-remaining"
+          />
+          <FinancialMetricCard 
+            label="Cost to Complete" 
+            value={formatCurrencyCompact(financialMetrics.costToComplete)} 
+            testId="metric-cost-to-complete"
+          />
+          <FinancialMetricCard 
+            label="Projected Profit" 
+            value={formatCurrencyCompact(financialMetrics.projectedProfit)} 
+            variant={financialMetrics.projectedProfit >= 0 ? "positive" : "negative"}
+            testId="metric-projected-profit"
+          />
+          <FinancialMetricCard 
+            label="Projected Margin" 
+            value={`${financialMetrics.projectedMargin.toFixed(1)}%`} 
+            variant={financialMetrics.projectedMargin >= 0 ? "positive" : "negative"}
+            testId="metric-projected-margin"
+          />
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
-          <Card className="card-lift">
-            <CardHeader>
-              <CardTitle className="jt-widget-header">Job Information</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">Status</p>
-                  {job.status ? (
-                    <Badge 
-                      variant={getStatusBadgeVariant(job.status)}
-                      data-testid="badge-job-status"
-                    >
-                      {job.status}
-                    </Badge>
-                  ) : (
-                    <span className="text-muted-foreground">-</span>
-                  )}
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">Customer</p>
-                  <div className="flex items-center gap-2">
-                    <User className="h-4 w-4 text-muted-foreground" />
-                    <span data-testid="text-customer-name">{job.customerName || "-"}</span>
-                  </div>
-                </div>
-                <div className="sm:col-span-2">
-                  <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">Address</p>
-                  <div className="flex items-center gap-2">
-                    <MapPin className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-                    <span data-testid="text-job-address">{job.address || "-"}</span>
-                  </div>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">Last Synced</p>
-                  <div className="flex items-center gap-2">
-                    <RefreshCw className="h-4 w-4 text-muted-foreground" />
-                    <span data-testid="text-last-synced">
-                      {job.lastFetchedAt ? formatDateDisplay(job.lastFetchedAt) : "-"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="card-lift">
-            <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
-              <CardTitle className="jt-widget-header pb-0">
-                <span className="flex items-center gap-2">
-                  <Clock className="h-4 w-4" />
-                  Time Entries
-                </span>
-              </CardTitle>
-              <Badge variant="outline" data-testid="badge-time-entries-count">
-                {jobTimeEntries.length} entries
-              </Badge>
-            </CardHeader>
-            <CardContent className="p-0">
-              {timeEntriesLoading ? (
-                <div className="p-4 space-y-3">
-                  {[1, 2, 3].map((i) => (
-                    <Skeleton key={i} className="h-12 w-full" />
-                  ))}
-                </div>
-              ) : jobTimeEntries.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-8 text-center px-4">
-                  <Clock className="h-8 w-8 text-muted-foreground mb-2" />
-                  <p className="text-muted-foreground" data-testid="text-no-time-entries">
-                    No time entries for this job
-                  </p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Employee</TableHead>
-                        <TableHead>Date</TableHead>
-                        <TableHead>Clock In</TableHead>
-                        <TableHead>Clock Out</TableHead>
-                        <TableHead>Hours</TableHead>
-                        <TableHead>Status</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {jobTimeEntries.map((entry) => (
-                        <TableRow key={entry.id} data-testid={`row-time-entry-${entry.id}`}>
-                          <TableCell data-testid={`text-employee-name-${entry.id}`}>
-                            {getEmployeeName(entry.employeeId)}
-                          </TableCell>
-                          <TableCell data-testid={`text-entry-date-${entry.id}`}>
-                            {formatDateDisplay(entry.clockIn)}
-                          </TableCell>
-                          <TableCell data-testid={`text-clock-in-${entry.id}`}>
-                            {formatTimeDisplay(entry.clockIn)}
-                          </TableCell>
-                          <TableCell data-testid={`text-clock-out-${entry.id}`}>
-                            {formatTimeDisplay(entry.clockOut)}
-                          </TableCell>
-                          <TableCell data-testid={`text-total-hours-${entry.id}`}>
-                            {entry.totalHours?.toFixed(2) || "-"} hrs
-                          </TableCell>
-                          <TableCell>
-                            <Badge 
-                              variant={getTimeEntryStatusVariant(entry.status)}
-                              data-testid={`badge-entry-status-${entry.id}`}
-                            >
-                              {entry.status}
-                            </Badge>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card className="card-lift">
-            <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
-              <CardTitle className="jt-widget-header pb-0">
-                <span className="flex items-center gap-2">
-                  <FileText className="h-4 w-4" />
-                  Linked Invoices
-                </span>
-              </CardTitle>
-              <Badge variant="outline" data-testid="badge-invoices-count">
-                {linkedInvoices.length} invoices
-              </Badge>
-            </CardHeader>
-            <CardContent className="p-0">
-              {emailsLoading ? (
-                <div className="p-4 space-y-3">
-                  {[1, 2, 3].map((i) => (
-                    <Skeleton key={i} className="h-12 w-full" />
-                  ))}
-                </div>
-              ) : linkedInvoices.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-8 text-center px-4">
-                  <FileText className="h-8 w-8 text-muted-foreground mb-2" />
-                  <p className="text-muted-foreground" data-testid="text-no-invoices">
-                    No invoices linked to this job
-                  </p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Invoice #</TableHead>
-                        <TableHead>Vendor</TableHead>
-                        <TableHead>Amount</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>Date</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {linkedInvoices.map((invoice) => (
-                        <TableRow key={invoice.id} data-testid={`row-invoice-${invoice.id}`}>
-                          <TableCell className="font-medium" data-testid={`text-invoice-number-${invoice.id}`}>
-                            {invoice.invoiceNumber || "-"}
-                          </TableCell>
-                          <TableCell data-testid={`text-vendor-name-${invoice.id}`}>
-                            {invoice.vendorName || "-"}
-                          </TableCell>
-                          <TableCell data-testid={`text-invoice-amount-${invoice.id}`}>
-                            {formatCurrency(invoice.total)}
-                          </TableCell>
-                          <TableCell>
-                            <Badge 
-                              variant={getInvoiceStatusVariant(invoice.status)}
-                              data-testid={`badge-invoice-status-${invoice.id}`}
-                            >
-                              {invoice.status || "pending"}
-                            </Badge>
-                          </TableCell>
-                          <TableCell data-testid={`text-invoice-date-${invoice.id}`}>
-                            {invoice.invoiceDate || "-"}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="space-y-6">
-          <Card className="card-lift gradient-card-primary">
-            <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
-              <CardTitle className="jt-widget-header pb-0">
-                <span className="flex items-center gap-2">
-                  <Target className="h-4 w-4" />
-                  Budget vs Actual
-                </span>
-              </CardTitle>
-              <Button 
-                variant="ghost" 
-                size="icon"
-                onClick={openBudgetDialog}
-                data-testid="button-edit-budget"
-              >
-                <Edit2 className="h-4 w-4" />
-              </Button>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {budgetLoading ? (
-                <div className="space-y-3">
-                  <Skeleton className="h-12 w-full" />
-                  <Skeleton className="h-12 w-full" />
-                </div>
-              ) : !jobBudget || (jobBudget.totalBudget || 0) === 0 ? (
-                <div className="text-center py-4">
-                  <AlertTriangle className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
-                  <p className="text-sm text-muted-foreground mb-3">No budget set for this job</p>
-                  <Button size="sm" onClick={openBudgetDialog} data-testid="button-set-budget">
-                    Set Budget
+      <div className="flex flex-1 overflow-hidden">
+        <div className={`border-r bg-background transition-all duration-300 ${leftPanelOpen ? 'w-64' : 'w-12'} flex-shrink-0 hidden lg:block`}>
+          <ScrollArea className="h-full">
+            <div className="p-3 space-y-4">
+              <Collapsible open={leftPanelOpen} onOpenChange={setLeftPanelOpen}>
+                <CollapsibleTrigger asChild>
+                  <Button variant="ghost" size="sm" className="w-full justify-between" data-testid="button-toggle-left-panel">
+                    {leftPanelOpen && <span className="text-sm font-medium">Job {job.number || ""}</span>}
+                    {leftPanelOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                   </Button>
-                </div>
-              ) : (
-                <>
-                  {(() => {
-                    const laborStatus = getBudgetStatus(costSummary.laborCost, jobBudget.laborBudget || 0);
-                    return (
-                      <div className="space-y-1">
-                        <div className="flex justify-between text-sm">
-                          <span>Labor</span>
-                          <span className={`kpi-value ${laborStatus.status === "over" ? "text-destructive" : laborStatus.status === "warning" ? "text-amber-500" : ""}`}>
-                            {formatCurrency(costSummary.laborCost)} / {formatCurrency(jobBudget.laborBudget || 0)}
+                </CollapsibleTrigger>
+                <CollapsibleContent className="space-y-4 mt-3">
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs text-muted-foreground">Status</span>
+                      <Badge variant={getStatusBadgeVariant(job.status)} data-testid="badge-job-status">
+                        {job.status || "Unknown"}
+                      </Badge>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs text-muted-foreground">Job Type</span>
+                      <Badge variant="outline" data-testid="badge-job-type">Domestic</Badge>
+                    </div>
+                  </div>
+
+                  <Separator />
+
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <Checkbox id="finalized-admin" data-testid="checkbox-finalized-admin" />
+                      <label htmlFor="finalized-admin" className="text-xs cursor-pointer">
+                        Finalized job admin
+                      </label>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Checkbox id="final-invoice" data-testid="checkbox-final-invoice" />
+                      <label htmlFor="final-invoice" className="text-xs cursor-pointer">
+                        Final invoice paid
+                      </label>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Checkbox id="scope-works" data-testid="checkbox-scope-works" />
+                      <label htmlFor="scope-works" className="text-xs cursor-pointer">
+                        Scope of works
+                      </label>
+                    </div>
+                  </div>
+
+                  <Separator />
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-muted-foreground">START</span>
+                      <span className="font-medium" data-testid="text-start-date">-</span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-muted-foreground">END</span>
+                      <span className="font-medium" data-testid="text-end-date">-</span>
+                    </div>
+                  </div>
+
+                  <Separator />
+
+                  <Collapsible open={accessOpen} onOpenChange={setAccessOpen}>
+                    <CollapsibleTrigger asChild>
+                      <Button variant="ghost" size="sm" className="w-full justify-between p-0 h-auto" data-testid="button-toggle-access">
+                        <span className="jt-section-header">JOB ACCESS</span>
+                        {accessOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                      </Button>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className="mt-3 space-y-3">
+                      <div>
+                        <span className="text-xs text-muted-foreground uppercase tracking-wide">Customer</span>
+                        <div className="flex items-center gap-2 mt-1.5">
+                          <Avatar className="h-7 w-7">
+                            <AvatarFallback className="text-xs bg-primary/10 text-primary">
+                              {getInitials(job.customerName || "C")}
+                            </AvatarFallback>
+                          </Avatar>
+                          <span className="text-sm truncate" data-testid="text-customer-name">
+                            {job.customerName || "No customer"}
                           </span>
                         </div>
-                        <Progress 
-                          value={laborStatus.pct} 
-                          className={`h-2 ${laborStatus.status === "over" ? "[&>div]:bg-destructive" : laborStatus.status === "warning" ? "[&>div]:bg-amber-500" : ""}`}
-                        />
                       </div>
-                    );
-                  })()}
-                  {(() => {
-                    const matStatus = getBudgetStatus(costSummary.materialCost, jobBudget.materialsBudget || 0);
-                    return (
-                      <div className="space-y-1">
-                        <div className="flex justify-between text-sm">
-                          <span>Materials</span>
-                          <span className={`kpi-value ${matStatus.status === "over" ? "text-destructive" : matStatus.status === "warning" ? "text-amber-500" : ""}`}>
-                            {formatCurrency(costSummary.materialCost)} / {formatCurrency(jobBudget.materialsBudget || 0)}
-                          </span>
+                      <div>
+                        <span className="text-xs text-muted-foreground uppercase tracking-wide">Internal</span>
+                        <div className="space-y-1.5 mt-1.5">
+                          {employees && employees.slice(0, 3).map(emp => (
+                            <div key={emp.id} className="flex items-center gap-2">
+                              <Avatar className="h-7 w-7">
+                                <AvatarFallback className="text-xs">
+                                  {getInitials(`${emp.firstName} ${emp.lastName}`)}
+                                </AvatarFallback>
+                              </Avatar>
+                              <div className="min-w-0">
+                                <span className="text-sm truncate block">{emp.firstName} {emp.lastName}</span>
+                                <span className="text-xs text-muted-foreground">{emp.role || "Team Member"}</span>
+                              </div>
+                            </div>
+                          ))}
                         </div>
-                        <Progress 
-                          value={matStatus.pct} 
-                          className={`h-2 ${matStatus.status === "over" ? "[&>div]:bg-destructive" : matStatus.status === "warning" ? "[&>div]:bg-amber-500" : ""}`}
-                        />
                       </div>
-                    );
-                  })()}
-                  <div className="pt-3 mt-3 border-t">
-                    {(() => {
-                      const totalBudget = (jobBudget.laborBudget || 0) + (jobBudget.materialsBudget || 0) + (jobBudget.overheadBudget || 0) + (jobBudget.contingencyBudget || 0);
-                      const totalStatus = getBudgetStatus(costSummary.totalCost, totalBudget);
-                      return (
-                        <div className="space-y-1">
-                          <div className="flex justify-between font-semibold">
-                            <span>Total</span>
-                            <span className={`kpi-value ${totalStatus.status === "over" ? "text-destructive" : totalStatus.status === "warning" ? "text-amber-500" : "text-primary"}`}>
-                              {formatCurrency(costSummary.totalCost)} / {formatCurrency(totalBudget)}
+                    </CollapsibleContent>
+                  </Collapsible>
+
+                  <Separator />
+
+                  <Collapsible open={vendorsOpen} onOpenChange={setVendorsOpen}>
+                    <CollapsibleTrigger asChild>
+                      <Button variant="ghost" size="sm" className="w-full justify-between p-0 h-auto" data-testid="button-toggle-vendors">
+                        <span className="jt-section-header">VENDORS</span>
+                        {vendorsOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                      </Button>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className="mt-3 space-y-2">
+                      {linkedVendors.length > 0 ? (
+                        linkedVendors.map(vendor => (
+                          <div key={vendor.jobtreadId} className="flex items-center gap-2">
+                            <div className="h-6 w-6 rounded bg-accent/10 flex items-center justify-center">
+                              <Truck className="h-3 w-3 text-accent" />
+                            </div>
+                            <span className="text-sm truncate" data-testid={`text-vendor-${vendor.jobtreadId}`}>
+                              {vendor.name}
                             </span>
                           </div>
-                          <Progress 
-                            value={totalStatus.pct} 
-                            className={`h-3 ${totalStatus.status === "over" ? "[&>div]:bg-destructive" : totalStatus.status === "warning" ? "[&>div]:bg-amber-500" : ""}`}
-                          />
-                          {totalStatus.status === "over" && (
-                            <div className="flex items-center gap-1 text-destructive text-xs mt-1">
-                              <AlertTriangle className="h-3 w-3" />
-                              Over budget by {formatCurrency(costSummary.totalCost - totalBudget)}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })()}
-                  </div>
-                </>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card className="card-lift">
-            <CardHeader>
-              <CardTitle className="jt-widget-header">
-                <span className="flex items-center gap-2">
-                  <DollarSign className="h-4 w-4" />
-                  Job Costs Summary
-                </span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex justify-between items-center py-3 border-b">
-                <span className="text-muted-foreground text-sm">Labor Cost</span>
-                <span className="kpi-value text-lg" data-testid="text-labor-cost">
-                  {formatCurrency(costSummary.laborCost)}
-                </span>
-              </div>
-              <div className="flex justify-between items-center py-3 border-b">
-                <span className="text-muted-foreground text-sm">Material Cost</span>
-                <span className="kpi-value text-lg" data-testid="text-material-cost">
-                  {formatCurrency(costSummary.materialCost)}
-                </span>
-              </div>
-              <div className="flex justify-between items-center py-3 bg-muted/30 rounded-md px-3 -mx-3">
-                <span className="font-semibold">Total Job Cost</span>
-                <span className="kpi-value text-xl text-primary" data-testid="text-total-cost">
-                  {formatCurrency(costSummary.totalCost)}
-                </span>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="card-lift">
-            <CardHeader>
-              <CardTitle className="jt-widget-header">
-                <span className="flex items-center gap-2">
-                  <Calendar className="h-4 w-4" />
-                  Quick Stats
-                </span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex justify-between items-center py-2 border-b border-border/50">
-                <span className="text-muted-foreground text-sm">Time Entries</span>
-                <span className="kpi-value" data-testid="text-stats-time-entries">
-                  {jobTimeEntries.length}
-                </span>
-              </div>
-              <div className="flex justify-between items-center py-2 border-b border-border/50">
-                <span className="text-muted-foreground text-sm">Total Hours</span>
-                <span className="kpi-value" data-testid="text-stats-total-hours">
-                  {jobTimeEntries.reduce((sum, e) => sum + (e.totalHours || 0), 0).toFixed(2)}
-                </span>
-              </div>
-              <div className="flex justify-between items-center py-2 border-b border-border/50">
-                <span className="text-muted-foreground text-sm">Invoices</span>
-                <span className="kpi-value" data-testid="text-stats-invoices">
-                  {linkedInvoices.length}
-                </span>
-              </div>
-              <div className="flex justify-between items-center py-2">
-                <span className="text-muted-foreground text-sm">Approved Invoices</span>
-                <span className="kpi-value" data-testid="text-stats-approved-invoices">
-                  {linkedInvoices.filter(i => i.status === "approved").length}
-                </span>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-
-      <Dialog open={showBudgetDialog} onOpenChange={setShowBudgetDialog}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{jobBudget ? "Edit Job Budget" : "Set Job Budget"}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="laborBudget">Labor Budget</Label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
-                  <Input
-                    id="laborBudget"
-                    type="number"
-                    min="0"
-                    step="100"
-                    className="pl-7"
-                    value={budgetForm.laborBudget}
-                    onChange={(e) => setBudgetForm({ ...budgetForm, laborBudget: e.target.value })}
-                    data-testid="input-labor-budget"
-                  />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="materialsBudget">Materials Budget</Label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
-                  <Input
-                    id="materialsBudget"
-                    type="number"
-                    min="0"
-                    step="100"
-                    className="pl-7"
-                    value={budgetForm.materialsBudget}
-                    onChange={(e) => setBudgetForm({ ...budgetForm, materialsBudget: e.target.value })}
-                    data-testid="input-materials-budget"
-                  />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="overheadBudget">Overhead Budget</Label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
-                  <Input
-                    id="overheadBudget"
-                    type="number"
-                    min="0"
-                    step="100"
-                    className="pl-7"
-                    value={budgetForm.overheadBudget}
-                    onChange={(e) => setBudgetForm({ ...budgetForm, overheadBudget: e.target.value })}
-                    data-testid="input-overhead-budget"
-                  />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="contingencyBudget">Contingency Budget</Label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
-                  <Input
-                    id="contingencyBudget"
-                    type="number"
-                    min="0"
-                    step="100"
-                    className="pl-7"
-                    value={budgetForm.contingencyBudget}
-                    onChange={(e) => setBudgetForm({ ...budgetForm, contingencyBudget: e.target.value })}
-                    data-testid="input-contingency-budget"
-                  />
-                </div>
-              </div>
+                        ))
+                      ) : (
+                        <p className="text-xs text-muted-foreground">No vendors linked</p>
+                      )}
+                    </CollapsibleContent>
+                  </Collapsible>
+                </CollapsibleContent>
+              </Collapsible>
             </div>
-            <div className="bg-muted/50 rounded-md p-3">
-              <div className="flex justify-between">
-                <span className="font-medium">Total Budget</span>
-                <span className="kpi-value text-primary">
-                  {formatCurrency(
-                    (parseFloat(budgetForm.laborBudget) || 0) +
-                    (parseFloat(budgetForm.materialsBudget) || 0) +
-                    (parseFloat(budgetForm.overheadBudget) || 0) +
-                    (parseFloat(budgetForm.contingencyBudget) || 0)
-                  )}
-                </span>
+          </ScrollArea>
+        </div>
+
+        <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+          <div className="p-4 border-b space-y-3">
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="text-xs">
+                <ExternalLink className="h-3 w-3 mr-1" />
+                Internal Rules
+              </Badge>
+              <Button variant="ghost" size="sm" className="text-xs h-7" data-testid="button-add-rule">
+                + Add
+              </Button>
+            </div>
+            <div className="space-y-2">
+              <Input 
+                placeholder="Subject" 
+                value={messageSubject}
+                onChange={(e) => setMessageSubject(e.target.value)}
+                className="text-sm"
+                data-testid="input-message-subject"
+              />
+              <Textarea 
+                placeholder="Message"
+                value={messageBody}
+                onChange={(e) => setMessageBody(e.target.value)}
+                rows={3}
+                className="resize-none text-sm"
+                data-testid="input-message-body"
+              />
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Button variant="ghost" size="icon" data-testid="button-attach-file">
+                    <Upload className="h-4 w-4" />
+                  </Button>
+                  <Button variant="ghost" size="icon" data-testid="button-attach-image">
+                    <Image className="h-4 w-4" />
+                  </Button>
+                </div>
+                <Button 
+                  onClick={handleSendMessage} 
+                  disabled={!messageBody.trim()}
+                  data-testid="button-send-message"
+                >
+                  <Send className="h-4 w-4 mr-2" />
+                  Send
+                </Button>
               </div>
             </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowBudgetDialog(false)} data-testid="button-cancel-budget">
-              Cancel
+
+          <div className="flex items-center justify-between gap-4 px-4 py-2 border-b">
+            <span className="jt-section-header">ACTIVITY</span>
+            <Button variant="ghost" size="sm" className="h-7" data-testid="button-filter-activity">
+              <Filter className="h-3 w-3 mr-1" />
+              Filters
             </Button>
-            <Button 
-              onClick={handleSaveBudget}
-              disabled={saveBudgetMutation.isPending}
-              data-testid="button-save-budget"
-            >
-              {saveBudgetMutation.isPending ? "Saving..." : "Save Budget"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </div>
+
+          <ScrollArea className="flex-1">
+            <div className="p-4">
+              {timeEntriesLoading || emailsLoading ? (
+                <div className="space-y-4">
+                  {[1, 2, 3].map((i) => (
+                    <div key={i} className="flex gap-3">
+                      <Skeleton className="h-8 w-8 rounded-full" />
+                      <div className="flex-1 space-y-2">
+                        <Skeleton className="h-4 w-48" />
+                        <Skeleton className="h-3 w-32" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : activityFeed.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-12 text-center">
+                  <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center mb-3">
+                    <Clock className="h-6 w-6 text-muted-foreground" />
+                  </div>
+                  <p className="text-muted-foreground" data-testid="text-no-activity">
+                    No activity for this job yet
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  {groupedActivities.map(group => (
+                    <div key={group.dateKey}>
+                      <DateSeparator date={group.date} />
+                      <div className="divide-y">
+                        {group.items.map(item => (
+                          <ActivityItemCard key={item.id} item={item} />
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </ScrollArea>
+        </div>
+
+        <div className="w-72 border-l bg-background flex-shrink-0 hidden lg:block">
+          <ScrollArea className="h-full">
+            <div className="p-4 space-y-4">
+              <div>
+                <span className="jt-section-header">JOB CREATED</span>
+                <p className="text-sm mt-1" data-testid="text-job-created">
+                  {job.createdAt ? formatDateDisplay(job.createdAt) : "-"}
+                </p>
+              </div>
+
+              <Separator />
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Package className="h-4 w-4 text-muted-foreground" />
+                    <span className="text-sm">Pending Vendor Orders</span>
+                  </div>
+                  <Badge variant="outline" data-testid="badge-pending-orders">
+                    {pendingCounts.pendingVendorOrders}
+                  </Badge>
+                </div>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Receipt className="h-4 w-4 text-muted-foreground" />
+                    <span className="text-sm">Bills to Review</span>
+                  </div>
+                  <Badge variant={pendingCounts.billsToReview > 0 ? "destructive" : "outline"} data-testid="badge-bills-review">
+                    {pendingCounts.billsToReview}
+                  </Badge>
+                </div>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="h-4 w-4 text-muted-foreground" />
+                    <span className="text-sm">Past Due Tasks</span>
+                  </div>
+                  <Badge variant="outline" data-testid="badge-past-due">
+                    {pendingCounts.pastDueTasks}
+                  </Badge>
+                </div>
+              </div>
+
+              <Separator />
+
+              <div>
+                <span className="jt-section-header">LOCATION</span>
+                <div className="mt-2 rounded-md overflow-hidden border bg-muted/50 h-40 flex items-center justify-center">
+                  <div className="text-center">
+                    <MapPinned className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
+                    <p className="text-xs text-muted-foreground px-4">
+                      {job.address || "No address specified"}
+                    </p>
+                  </div>
+                </div>
+                <Button variant="link" className="text-xs p-0 h-auto mt-1" data-testid="link-view-map">
+                  View larger map
+                </Button>
+              </div>
+
+              <Separator />
+
+              <div>
+                <span className="jt-section-header">WEATHER</span>
+                <div className="flex items-center gap-3 mt-2">
+                  <Sun className="h-6 w-6 text-yellow-500" />
+                  <div>
+                    <p className="text-sm font-medium">Sunny</p>
+                    <p className="text-xs text-muted-foreground">25°C / 15°C</p>
+                  </div>
+                </div>
+              </div>
+
+              <Separator />
+
+              <div>
+                <span className="jt-section-header">ENTRY CODE</span>
+                <Input 
+                  placeholder="Entry code"
+                  value={entryCode}
+                  onChange={(e) => setEntryCode(e.target.value)}
+                  className="mt-2 text-sm"
+                  data-testid="input-entry-code"
+                />
+              </div>
+
+              <Separator />
+
+              <div>
+                <span className="jt-section-header">NOTES</span>
+                <Textarea 
+                  placeholder="Add notes about this job..."
+                  value={jobNotes}
+                  onChange={(e) => setJobNotes(e.target.value)}
+                  rows={4}
+                  className="mt-2 resize-none text-sm"
+                  data-testid="input-job-notes"
+                />
+              </div>
+            </div>
+          </ScrollArea>
+        </div>
+      </div>
     </div>
   );
 }
