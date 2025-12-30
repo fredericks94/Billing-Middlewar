@@ -190,12 +190,15 @@ Search these areas thoroughly:
 - ANY field that contains a reference-like code
 
 CRITICAL - LINE ITEM EXTRACTION:
-- You MUST extract EVERY individual line item from the invoice
+- You MUST extract EVERY individual line item from the invoice - this is VERY IMPORTANT
+- The PDF TEXT section contains data from ALL pages - use it to find ALL line items
 - Look for tables, itemized lists, product codes, descriptions with prices
 - Each distinct product/service with its own price = separate line item
 - Include quantity x unit price calculations where visible
-- Common plastering items: plasterboard sheets, cornice, compounds, fasteners, labor hours
-- If the invoice has multiple pages or sections, extract ALL items
+- Common plastering items: plasterboard sheets, cornice, compounds, fasteners, angles, beads, screws, battens, channels, clips
+- For Gyprock/CSR orders: look for product codes (e.g., "P35", "129", "140") and descriptions
+- If the text shows items on multiple pages, extract ALL items from the text
+- A $500+ order typically has 5-20+ line items - extract ALL of them
 
 VENDOR IDENTIFICATION:
 - Look for company name in letterhead, ABN, or "From" section
@@ -2413,9 +2416,13 @@ export async function registerRoutes(
                 if (extractedText && extractedText.trim().length > 100) {
                   pdfTextContent = extractedText;
                   attachmentInfo.push(`[Additional PDF text extracted - ${extractedText.length} characters]`);
-                  const truncatedText = extractedText.slice(0, 5000);
-                  attachmentInfo.push('--- BEGIN PDF TEXT ---');
+                  // Allow up to 15000 chars for larger invoices with many line items
+                  const truncatedText = extractedText.slice(0, 15000);
+                  attachmentInfo.push('--- BEGIN PDF TEXT (ALL PAGES) ---');
                   attachmentInfo.push(truncatedText);
+                  if (extractedText.length > 15000) {
+                    attachmentInfo.push('[... text truncated, extract line items from above ...]');
+                  }
                   attachmentInfo.push('--- END PDF TEXT ---');
                 }
               } else if (att.contentType?.startsWith('image/') || 
@@ -3966,9 +3973,13 @@ ${lineItemsText}`;
                 if (extractedText && extractedText.trim().length > 100) {
                   pdfTextContent = extractedText;
                   attachmentInfo.push(`[Additional PDF text extracted - ${extractedText.length} characters]`);
-                  const truncatedText = extractedText.slice(0, 5000);
-                  attachmentInfo.push('--- BEGIN PDF TEXT ---');
+                  // Allow up to 15000 chars for larger invoices with many line items
+                  const truncatedText = extractedText.slice(0, 15000);
+                  attachmentInfo.push('--- BEGIN PDF TEXT (ALL PAGES) ---');
                   attachmentInfo.push(truncatedText);
+                  if (extractedText.length > 15000) {
+                    attachmentInfo.push('[... text truncated, extract line items from above ...]');
+                  }
                   attachmentInfo.push('--- END PDF TEXT ---');
                 }
               } else if (att.contentType?.startsWith('image/') || 
