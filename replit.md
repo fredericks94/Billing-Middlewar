@@ -42,6 +42,28 @@ This is an AI-powered email intake and billing middleware for DPS Plastering. Th
   - Automatic conversion to standard units (meters for length, sqm for area)
   - Zoom and pan controls for detailed plan navigation
   - Real-time measurement display while drawing
+- **Job Budgets**:
+  - Set labor, materials, overhead, and contingency budgets per job
+  - Budget vs Actual tracking with visual progress bars
+  - Color-coded status: green (on track), amber (warning 80%+), red (over budget)
+  - Edit budget dialog on Job Details page
+- **Parameters / Formulas System**:
+  - Define reusable calculation formulas (e.g., "plaster_per_sqm = area * 1.1 * unitRate")
+  - Categories: materials, labor, equipment, overhead
+  - Variables can source from takeoff measurements or manual entry
+  - Parameters can feed into quotes, purchase orders, and work orders
+- **Purchase Orders**:
+  - Create and manage vendor purchase orders
+  - Status workflow: Draft, Sent, Confirmed, Delivered, Cancelled
+  - Link to jobs and takeoffs for quantity derivation
+  - Auto-generated PO numbers (PO-0001 format)
+- **Work Orders / Job Orders**:
+  - Create work assignments for field workers
+  - Status workflow: Draft, Scheduled, In Progress, Completed, Cancelled
+  - Priority levels: Low, Normal, High, Urgent
+  - Schedule with date/time and estimated hours
+  - Link to jobs, takeoffs, and employees
+  - Auto-generated order numbers (WO-0001 format)
 - **Productivity Features**:
   - Advanced invoice filtering (date range, amount range, vendor, due status)
   - Dashboard quick actions (sync emails, upload invoice, view pending, sync JobTread)

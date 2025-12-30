@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -6,6 +6,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Progress } from "@/components/ui/progress";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { 
@@ -18,9 +22,13 @@ import {
   DollarSign,
   Calendar,
   User,
-  RefreshCw
+  RefreshCw,
+  Target,
+  TrendingUp,
+  AlertTriangle,
+  Edit2
 } from "lucide-react";
-import type { JobtreadJob, FavoriteJob, TimeEntry, Employee, ProcessedEmail } from "@shared/schema";
+import type { JobtreadJob, FavoriteJob, TimeEntry, Employee, ProcessedEmail, JobBudget } from "@shared/schema";
 import { useAuth } from "@/hooks/use-auth";
 
 function getStatusBadgeVariant(status: string | null): "default" | "secondary" | "outline" {
@@ -105,6 +113,27 @@ export default function JobDetailsPage() {
 
   const { data: allEmails, isLoading: emailsLoading } = useQuery<ProcessedEmail[]>({
     queryKey: ["/api/emails"],
+  });
+
+  const { data: jobBudget, isLoading: budgetLoading } = useQuery<JobBudget>({
+    queryKey: ["/api/job-budgets/job", jobtreadId],
+    queryFn: async () => {
+      const res = await fetch(`/api/job-budgets/job/${encodeURIComponent(jobtreadId!)}`);
+      if (!res.ok) {
+        if (res.status === 404) return null;
+        throw new Error("Failed to fetch budget");
+      }
+      return res.json();
+    },
+    enabled: !!jobtreadId,
+  });
+
+  const [showBudgetDialog, setShowBudgetDialog] = useState(false);
+  const [budgetForm, setBudgetForm] = useState({
+    laborBudget: "",
+    materialsBudget: "",
+    overheadBudget: "",
+    contingencyBudget: "",
   });
 
   const job = useMemo(() => {
@@ -212,6 +241,66 @@ export default function JobDetailsPage() {
     } else {
       addFavoriteMutation.mutate(jobtreadId);
     }
+  };
+
+  const saveBudgetMutation = useMutation({
+    mutationFn: async (data: { laborBudget: number; materialsBudget: number; overheadBudget: number; contingencyBudget: number }) => {
+      const totalBudget = data.laborBudget + data.materialsBudget + data.overheadBudget + data.contingencyBudget;
+      if (jobBudget) {
+        const res = await apiRequest("PATCH", `/api/job-budgets/${jobBudget.id}`, { ...data, totalBudget });
+        return res.json();
+      } else {
+        const res = await apiRequest("POST", "/api/job-budgets", { 
+          ...data, 
+          totalBudget,
+          jobId: jobtreadId,
+          jobName: job?.name,
+        });
+        return res.json();
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/job-budgets/job", jobtreadId] });
+      setShowBudgetDialog(false);
+      toast({
+        title: "Budget Saved",
+        description: "Job budget has been updated.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to save budget.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const openBudgetDialog = () => {
+    setBudgetForm({
+      laborBudget: jobBudget?.laborBudget?.toString() || "",
+      materialsBudget: jobBudget?.materialsBudget?.toString() || "",
+      overheadBudget: jobBudget?.overheadBudget?.toString() || "",
+      contingencyBudget: jobBudget?.contingencyBudget?.toString() || "",
+    });
+    setShowBudgetDialog(true);
+  };
+
+  const handleSaveBudget = () => {
+    saveBudgetMutation.mutate({
+      laborBudget: parseFloat(budgetForm.laborBudget) || 0,
+      materialsBudget: parseFloat(budgetForm.materialsBudget) || 0,
+      overheadBudget: parseFloat(budgetForm.overheadBudget) || 0,
+      contingencyBudget: parseFloat(budgetForm.contingencyBudget) || 0,
+    });
+  };
+
+  const getBudgetStatus = (actual: number, budget: number) => {
+    if (budget <= 0) return { pct: 0, status: "no-budget" };
+    const pct = (actual / budget) * 100;
+    if (pct >= 100) return { pct: Math.min(pct, 100), status: "over" };
+    if (pct >= 80) return { pct, status: "warning" };
+    return { pct, status: "ok" };
   };
 
   const isLoading = jobsLoading || favoritesLoading;
@@ -489,6 +578,104 @@ export default function JobDetailsPage() {
 
         <div className="space-y-6">
           <Card className="card-lift gradient-card-primary">
+            <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
+              <CardTitle className="jt-widget-header pb-0">
+                <span className="flex items-center gap-2">
+                  <Target className="h-4 w-4" />
+                  Budget vs Actual
+                </span>
+              </CardTitle>
+              <Button 
+                variant="ghost" 
+                size="icon"
+                onClick={openBudgetDialog}
+                data-testid="button-edit-budget"
+              >
+                <Edit2 className="h-4 w-4" />
+              </Button>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {budgetLoading ? (
+                <div className="space-y-3">
+                  <Skeleton className="h-12 w-full" />
+                  <Skeleton className="h-12 w-full" />
+                </div>
+              ) : !jobBudget || (jobBudget.totalBudget || 0) === 0 ? (
+                <div className="text-center py-4">
+                  <AlertTriangle className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
+                  <p className="text-sm text-muted-foreground mb-3">No budget set for this job</p>
+                  <Button size="sm" onClick={openBudgetDialog} data-testid="button-set-budget">
+                    Set Budget
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  {(() => {
+                    const laborStatus = getBudgetStatus(costSummary.laborCost, jobBudget.laborBudget || 0);
+                    return (
+                      <div className="space-y-1">
+                        <div className="flex justify-between text-sm">
+                          <span>Labor</span>
+                          <span className={`kpi-value ${laborStatus.status === "over" ? "text-destructive" : laborStatus.status === "warning" ? "text-amber-500" : ""}`}>
+                            {formatCurrency(costSummary.laborCost)} / {formatCurrency(jobBudget.laborBudget || 0)}
+                          </span>
+                        </div>
+                        <Progress 
+                          value={laborStatus.pct} 
+                          className={`h-2 ${laborStatus.status === "over" ? "[&>div]:bg-destructive" : laborStatus.status === "warning" ? "[&>div]:bg-amber-500" : ""}`}
+                        />
+                      </div>
+                    );
+                  })()}
+                  {(() => {
+                    const matStatus = getBudgetStatus(costSummary.materialCost, jobBudget.materialsBudget || 0);
+                    return (
+                      <div className="space-y-1">
+                        <div className="flex justify-between text-sm">
+                          <span>Materials</span>
+                          <span className={`kpi-value ${matStatus.status === "over" ? "text-destructive" : matStatus.status === "warning" ? "text-amber-500" : ""}`}>
+                            {formatCurrency(costSummary.materialCost)} / {formatCurrency(jobBudget.materialsBudget || 0)}
+                          </span>
+                        </div>
+                        <Progress 
+                          value={matStatus.pct} 
+                          className={`h-2 ${matStatus.status === "over" ? "[&>div]:bg-destructive" : matStatus.status === "warning" ? "[&>div]:bg-amber-500" : ""}`}
+                        />
+                      </div>
+                    );
+                  })()}
+                  <div className="pt-3 mt-3 border-t">
+                    {(() => {
+                      const totalBudget = (jobBudget.laborBudget || 0) + (jobBudget.materialsBudget || 0) + (jobBudget.overheadBudget || 0) + (jobBudget.contingencyBudget || 0);
+                      const totalStatus = getBudgetStatus(costSummary.totalCost, totalBudget);
+                      return (
+                        <div className="space-y-1">
+                          <div className="flex justify-between font-semibold">
+                            <span>Total</span>
+                            <span className={`kpi-value ${totalStatus.status === "over" ? "text-destructive" : totalStatus.status === "warning" ? "text-amber-500" : "text-primary"}`}>
+                              {formatCurrency(costSummary.totalCost)} / {formatCurrency(totalBudget)}
+                            </span>
+                          </div>
+                          <Progress 
+                            value={totalStatus.pct} 
+                            className={`h-3 ${totalStatus.status === "over" ? "[&>div]:bg-destructive" : totalStatus.status === "warning" ? "[&>div]:bg-amber-500" : ""}`}
+                          />
+                          {totalStatus.status === "over" && (
+                            <div className="flex items-center gap-1 text-destructive text-xs mt-1">
+                              <AlertTriangle className="h-3 w-3" />
+                              Over budget by {formatCurrency(costSummary.totalCost - totalBudget)}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="card-lift">
             <CardHeader>
               <CardTitle className="jt-widget-header">
                 <span className="flex items-center gap-2">
@@ -557,6 +744,107 @@ export default function JobDetailsPage() {
           </Card>
         </div>
       </div>
+
+      <Dialog open={showBudgetDialog} onOpenChange={setShowBudgetDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{jobBudget ? "Edit Job Budget" : "Set Job Budget"}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="laborBudget">Labor Budget</Label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+                  <Input
+                    id="laborBudget"
+                    type="number"
+                    min="0"
+                    step="100"
+                    className="pl-7"
+                    value={budgetForm.laborBudget}
+                    onChange={(e) => setBudgetForm({ ...budgetForm, laborBudget: e.target.value })}
+                    data-testid="input-labor-budget"
+                  />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="materialsBudget">Materials Budget</Label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+                  <Input
+                    id="materialsBudget"
+                    type="number"
+                    min="0"
+                    step="100"
+                    className="pl-7"
+                    value={budgetForm.materialsBudget}
+                    onChange={(e) => setBudgetForm({ ...budgetForm, materialsBudget: e.target.value })}
+                    data-testid="input-materials-budget"
+                  />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="overheadBudget">Overhead Budget</Label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+                  <Input
+                    id="overheadBudget"
+                    type="number"
+                    min="0"
+                    step="100"
+                    className="pl-7"
+                    value={budgetForm.overheadBudget}
+                    onChange={(e) => setBudgetForm({ ...budgetForm, overheadBudget: e.target.value })}
+                    data-testid="input-overhead-budget"
+                  />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="contingencyBudget">Contingency Budget</Label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+                  <Input
+                    id="contingencyBudget"
+                    type="number"
+                    min="0"
+                    step="100"
+                    className="pl-7"
+                    value={budgetForm.contingencyBudget}
+                    onChange={(e) => setBudgetForm({ ...budgetForm, contingencyBudget: e.target.value })}
+                    data-testid="input-contingency-budget"
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="bg-muted/50 rounded-md p-3">
+              <div className="flex justify-between">
+                <span className="font-medium">Total Budget</span>
+                <span className="kpi-value text-primary">
+                  {formatCurrency(
+                    (parseFloat(budgetForm.laborBudget) || 0) +
+                    (parseFloat(budgetForm.materialsBudget) || 0) +
+                    (parseFloat(budgetForm.overheadBudget) || 0) +
+                    (parseFloat(budgetForm.contingencyBudget) || 0)
+                  )}
+                </span>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowBudgetDialog(false)} data-testid="button-cancel-budget">
+              Cancel
+            </Button>
+            <Button 
+              onClick={handleSaveBudget}
+              disabled={saveBudgetMutation.isPending}
+              data-testid="button-save-budget"
+            >
+              {saveBudgetMutation.isPending ? "Saving..." : "Save Budget"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
