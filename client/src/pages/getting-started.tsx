@@ -177,7 +177,7 @@ export default function GettingStartedPage() {
           description="Receive invoices directly from your email inbox"
           icon={<Mail className="h-5 w-5" />}
           isConnected={outlookConnected}
-          connectionLabel="Connected via Replit"
+          connectionLabel="Email Connected"
           actionLabel="Configure"
           actionUrl="/inbox"
         />
