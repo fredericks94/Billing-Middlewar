@@ -55,6 +55,14 @@ import {
   type InsertEmployee,
   type TimeEntry,
   type InsertTimeEntry,
+  type Quote,
+  type InsertQuote,
+  type QuoteLineItem,
+  type InsertQuoteLineItem,
+  type Takeoff,
+  type InsertTakeoff,
+  type TakeoffMeasurement,
+  type InsertTakeoffMeasurement,
   auditLogs,
   processedEmails,
   expenseCategories,
@@ -83,7 +91,11 @@ import {
   jobtreadCustomerInvoices,
   financialSyncStatus,
   employees,
-  timeEntries
+  timeEntries,
+  quotes,
+  quoteLineItems,
+  takeoffs,
+  takeoffMeasurements
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -352,6 +364,33 @@ export interface IStorage {
   updateTimeEntry(id: number, data: Partial<InsertTimeEntry>): Promise<TimeEntry>;
   approveTimeEntries(ids: number[], approvedBy: string): Promise<void>;
   rejectTimeEntry(id: number, reason: string): Promise<void>;
+  
+  // Quotes
+  getQuotes(): Promise<Quote[]>;
+  getQuoteById(id: number): Promise<Quote | undefined>;
+  createQuote(quote: InsertQuote): Promise<Quote>;
+  updateQuote(id: number, quote: Partial<InsertQuote>): Promise<Quote | undefined>;
+  deleteQuote(id: number): Promise<void>;
+  getNextQuoteNumber(): Promise<string>;
+  
+  // Quote Line Items
+  getQuoteLineItems(quoteId: number): Promise<QuoteLineItem[]>;
+  createQuoteLineItem(item: InsertQuoteLineItem): Promise<QuoteLineItem>;
+  updateQuoteLineItem(id: number, item: Partial<InsertQuoteLineItem>): Promise<QuoteLineItem | undefined>;
+  deleteQuoteLineItem(id: number): Promise<void>;
+  
+  // Takeoffs
+  getTakeoffs(): Promise<Takeoff[]>;
+  getTakeoffById(id: number): Promise<Takeoff | undefined>;
+  createTakeoff(takeoff: InsertTakeoff): Promise<Takeoff>;
+  updateTakeoff(id: number, takeoff: Partial<InsertTakeoff>): Promise<Takeoff | undefined>;
+  deleteTakeoff(id: number): Promise<void>;
+  
+  // Takeoff Measurements
+  getTakeoffMeasurements(takeoffId: number): Promise<TakeoffMeasurement[]>;
+  createTakeoffMeasurement(measurement: InsertTakeoffMeasurement): Promise<TakeoffMeasurement>;
+  updateTakeoffMeasurement(id: number, measurement: Partial<InsertTakeoffMeasurement>): Promise<TakeoffMeasurement | undefined>;
+  deleteTakeoffMeasurement(id: number): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
@@ -3446,6 +3485,120 @@ export class DatabaseStorage implements IStorage {
         updatedAt: new Date() 
       })
       .where(eq(timeEntries.id, id));
+  }
+
+  // ============================================
+  // QUOTES AND TAKEOFFS MODULE
+  // ============================================
+
+  // Quotes
+  async getQuotes(): Promise<Quote[]> {
+    return db.select().from(quotes).orderBy(desc(quotes.createdAt));
+  }
+
+  async getQuoteById(id: number): Promise<Quote | undefined> {
+    const [result] = await db.select().from(quotes).where(eq(quotes.id, id)).limit(1);
+    return result;
+  }
+
+  async createQuote(quote: InsertQuote): Promise<Quote> {
+    const [result] = await db.insert(quotes).values(quote).returning();
+    return result;
+  }
+
+  async updateQuote(id: number, quote: Partial<InsertQuote>): Promise<Quote | undefined> {
+    const [result] = await db.update(quotes)
+      .set({ ...quote, updatedAt: new Date() })
+      .where(eq(quotes.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteQuote(id: number): Promise<void> {
+    await db.delete(quoteLineItems).where(eq(quoteLineItems.quoteId, id));
+    await db.delete(quotes).where(eq(quotes.id, id));
+  }
+
+  async getNextQuoteNumber(): Promise<string> {
+    const result = await db.select({ maxId: sql<number>`COALESCE(MAX(id), 0)` }).from(quotes);
+    const nextNum = (result[0]?.maxId || 0) + 1;
+    return `Q-${String(nextNum).padStart(4, '0')}`;
+  }
+
+  // Quote Line Items
+  async getQuoteLineItems(quoteId: number): Promise<QuoteLineItem[]> {
+    return db.select().from(quoteLineItems)
+      .where(eq(quoteLineItems.quoteId, quoteId))
+      .orderBy(quoteLineItems.sortOrder);
+  }
+
+  async createQuoteLineItem(item: InsertQuoteLineItem): Promise<QuoteLineItem> {
+    const [result] = await db.insert(quoteLineItems).values(item).returning();
+    return result;
+  }
+
+  async updateQuoteLineItem(id: number, item: Partial<InsertQuoteLineItem>): Promise<QuoteLineItem | undefined> {
+    const [result] = await db.update(quoteLineItems)
+      .set({ ...item, updatedAt: new Date() })
+      .where(eq(quoteLineItems.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteQuoteLineItem(id: number): Promise<void> {
+    await db.delete(quoteLineItems).where(eq(quoteLineItems.id, id));
+  }
+
+  // Takeoffs
+  async getTakeoffs(): Promise<Takeoff[]> {
+    return db.select().from(takeoffs).orderBy(desc(takeoffs.createdAt));
+  }
+
+  async getTakeoffById(id: number): Promise<Takeoff | undefined> {
+    const [result] = await db.select().from(takeoffs).where(eq(takeoffs.id, id)).limit(1);
+    return result;
+  }
+
+  async createTakeoff(takeoff: InsertTakeoff): Promise<Takeoff> {
+    const [result] = await db.insert(takeoffs).values(takeoff).returning();
+    return result;
+  }
+
+  async updateTakeoff(id: number, takeoff: Partial<InsertTakeoff>): Promise<Takeoff | undefined> {
+    const [result] = await db.update(takeoffs)
+      .set({ ...takeoff, updatedAt: new Date() })
+      .where(eq(takeoffs.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteTakeoff(id: number): Promise<void> {
+    await db.delete(takeoffMeasurements).where(eq(takeoffMeasurements.takeoffId, id));
+    await db.delete(takeoffs).where(eq(takeoffs.id, id));
+  }
+
+  // Takeoff Measurements
+  async getTakeoffMeasurements(takeoffId: number): Promise<TakeoffMeasurement[]> {
+    return db.select().from(takeoffMeasurements)
+      .where(eq(takeoffMeasurements.takeoffId, takeoffId))
+      .orderBy(takeoffMeasurements.id);
+  }
+
+  async createTakeoffMeasurement(measurement: InsertTakeoffMeasurement): Promise<TakeoffMeasurement> {
+    const [result] = await db.insert(takeoffMeasurements).values(measurement).returning();
+    return result;
+  }
+
+  async updateTakeoffMeasurement(id: number, measurement: Partial<InsertTakeoffMeasurement>): Promise<TakeoffMeasurement | undefined> {
+    const [result] = await db.update(takeoffMeasurements)
+      .set({ ...measurement, updatedAt: new Date() })
+      .where(eq(takeoffMeasurements.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteTakeoffMeasurement(id: number): Promise<void> {
+    await db.delete(takeoffMeasurements).where(eq(takeoffMeasurements.id, id));
   }
 }
 

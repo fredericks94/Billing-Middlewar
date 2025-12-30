@@ -936,3 +936,171 @@ export const insertTimeEntrySchema = createInsertSchema(timeEntries).omit({
 
 export type TimeEntry = typeof timeEntries.$inferSelect;
 export type InsertTimeEntry = z.infer<typeof insertTimeEntrySchema>;
+
+// Quotes table - estimates for jobs
+export const quotes = pgTable("quotes", {
+  id: serial("id").primaryKey(),
+  quoteNumber: text("quote_number").notNull().unique(),
+  
+  // Customer info
+  customerName: text("customer_name").notNull(),
+  customerEmail: text("customer_email"),
+  customerPhone: text("customer_phone"),
+  customerAddress: text("customer_address"),
+  
+  // Job reference (optional - may link to existing job or create new)
+  jobId: text("job_id"),
+  jobName: text("job_name"),
+  
+  // Quote details
+  title: text("title").notNull(),
+  description: text("description"),
+  
+  // Pricing
+  subtotal: real("subtotal").default(0),
+  gst: real("gst").default(0),
+  total: real("total").default(0),
+  
+  // Status workflow
+  status: text("status").notNull().default("draft"), // draft, sent, accepted, rejected, expired
+  
+  // Dates
+  issueDate: timestamp("issue_date"),
+  expiryDate: timestamp("expiry_date"),
+  acceptedAt: timestamp("accepted_at"),
+  rejectedAt: timestamp("rejected_at"),
+  
+  // Notes
+  internalNotes: text("internal_notes"),
+  termsAndConditions: text("terms_and_conditions"),
+  
+  // Tracking
+  createdBy: text("created_by"),
+  sentAt: timestamp("sent_at"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertQuoteSchema = createInsertSchema(quotes).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type Quote = typeof quotes.$inferSelect;
+export type InsertQuote = z.infer<typeof insertQuoteSchema>;
+
+// Quote Line Items
+export const quoteLineItems = pgTable("quote_line_items", {
+  id: serial("id").primaryKey(),
+  quoteId: integer("quote_id").notNull(),
+  
+  // Item details
+  description: text("description").notNull(),
+  category: text("category"), // labor, materials, equipment, other
+  
+  // Quantities and pricing
+  quantity: real("quantity").notNull().default(1),
+  unit: text("unit"), // sqm, lm, hours, each, etc.
+  unitPrice: real("unit_price").notNull().default(0),
+  amount: real("amount").notNull().default(0),
+  
+  // Sorting
+  sortOrder: integer("sort_order").default(0),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertQuoteLineItemSchema = createInsertSchema(quoteLineItems).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type QuoteLineItem = typeof quoteLineItems.$inferSelect;
+export type InsertQuoteLineItem = z.infer<typeof insertQuoteLineItemSchema>;
+
+// Digital Takeoffs table - measurements from plans
+export const takeoffs = pgTable("takeoffs", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  
+  // Link to job or quote
+  jobId: text("job_id"),
+  jobName: text("job_name"),
+  quoteId: integer("quote_id"),
+  
+  // Plan file
+  planFileName: text("plan_file_name"),
+  planFilePath: text("plan_file_path"),
+  planContentType: text("plan_content_type"),
+  
+  // Scale settings
+  scaleRatio: real("scale_ratio"), // e.g., 1:100
+  scaleUnit: text("scale_unit").default("mm"), // mm, m, inches
+  
+  // Status
+  status: text("status").notNull().default("in_progress"), // in_progress, completed
+  
+  // Notes
+  notes: text("notes"),
+  
+  // Tracking
+  createdBy: text("created_by"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertTakeoffSchema = createInsertSchema(takeoffs).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type Takeoff = typeof takeoffs.$inferSelect;
+export type InsertTakeoff = z.infer<typeof insertTakeoffSchema>;
+
+// Takeoff Measurements - individual measured areas/lengths
+export const takeoffMeasurements = pgTable("takeoff_measurements", {
+  id: serial("id").primaryKey(),
+  takeoffId: integer("takeoff_id").notNull(),
+  
+  // Measurement details
+  name: text("name").notNull(),
+  measurementType: text("measurement_type").notNull(), // area, length, count
+  
+  // Values
+  value: real("value").notNull(), // sqm, lm, or count
+  unit: text("unit").notNull(), // sqm, lm, each
+  
+  // Material calculation
+  materialName: text("material_name"),
+  materialQuantity: real("material_quantity"),
+  materialUnit: text("material_unit"),
+  wasteFactor: real("waste_factor").default(1.1), // 10% waste default
+  
+  // Visual data for marking on plans (JSON coordinates)
+  coordinates: jsonb("coordinates").$type<{
+    type: "polygon" | "line" | "point";
+    points: { x: number; y: number }[];
+  }>(),
+  color: text("color").default("#E26B3C"),
+  
+  // Notes
+  notes: text("notes"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertTakeoffMeasurementSchema = createInsertSchema(takeoffMeasurements).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type TakeoffMeasurement = typeof takeoffMeasurements.$inferSelect;
+export type InsertTakeoffMeasurement = z.infer<typeof insertTakeoffMeasurementSchema>;

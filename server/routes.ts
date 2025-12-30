@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement } from "@shared/schema";
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
@@ -5598,6 +5598,537 @@ Keep the tone professional but clear.`;
         return res.status(400).json({ error: "Invalid rejection data", details: error.errors });
       }
       res.status(500).json({ error: "Failed to reject time entry" });
+    }
+  });
+
+  // ============================================
+  // QUOTES API ROUTES
+  // ============================================
+
+  // GET /api/quotes - List all quotes
+  app.get("/api/quotes", async (req, res) => {
+    try {
+      const quotes = await storage.getQuotes();
+      res.json(quotes);
+    } catch (error) {
+      console.error("Error fetching quotes:", error);
+      res.status(500).json({ error: "Failed to fetch quotes" });
+    }
+  });
+
+  // GET /api/quotes/:id - Get single quote with line items
+  app.get("/api/quotes/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid quote ID" });
+      }
+      
+      const quote = await storage.getQuoteById(id);
+      if (!quote) {
+        return res.status(404).json({ error: "Quote not found" });
+      }
+      
+      const lineItems = await storage.getQuoteLineItems(id);
+      res.json({ ...quote, lineItems });
+    } catch (error) {
+      console.error("Error fetching quote:", error);
+      res.status(500).json({ error: "Failed to fetch quote" });
+    }
+  });
+
+  // POST /api/quotes - Create quote
+  app.post("/api/quotes", async (req, res) => {
+    try {
+      const data = insertQuoteSchema.parse(req.body);
+      
+      // Generate quote number if not provided
+      if (!data.quoteNumber) {
+        data.quoteNumber = await storage.getNextQuoteNumber();
+      }
+      
+      const quote = await storage.createQuote(data);
+      
+      await storage.createAuditLog({
+        eventType: "quote_created",
+        payload: { quoteId: quote.id, quoteNumber: quote.quoteNumber },
+      });
+      
+      res.status(201).json(quote);
+    } catch (error) {
+      console.error("Error creating quote:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid quote data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create quote" });
+    }
+  });
+
+  // PATCH /api/quotes/:id - Update quote
+  app.patch("/api/quotes/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid quote ID" });
+      }
+      
+      const existing = await storage.getQuoteById(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Quote not found" });
+      }
+      
+      const data = insertQuoteSchema.partial().parse(req.body);
+      const quote = await storage.updateQuote(id, data);
+      
+      await storage.createAuditLog({
+        eventType: "quote_updated",
+        payload: { quoteId: id, updates: data },
+      });
+      
+      res.json(quote);
+    } catch (error) {
+      console.error("Error updating quote:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid quote data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update quote" });
+    }
+  });
+
+  // DELETE /api/quotes/:id - Delete quote
+  app.delete("/api/quotes/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid quote ID" });
+      }
+      
+      const existing = await storage.getQuoteById(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Quote not found" });
+      }
+      
+      await storage.deleteQuote(id);
+      
+      await storage.createAuditLog({
+        eventType: "quote_deleted",
+        payload: { quoteId: id, quoteNumber: existing.quoteNumber },
+      });
+      
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting quote:", error);
+      res.status(500).json({ error: "Failed to delete quote" });
+    }
+  });
+
+  // POST /api/quotes/:id/send - Mark quote as sent
+  app.post("/api/quotes/:id/send", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid quote ID" });
+      }
+      
+      const existing = await storage.getQuoteById(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Quote not found" });
+      }
+      
+      const quote = await storage.updateQuote(id, { 
+        status: 'sent',
+        sentAt: new Date()
+      });
+      
+      await storage.createAuditLog({
+        eventType: "quote_sent",
+        payload: { quoteId: id, quoteNumber: existing.quoteNumber },
+      });
+      
+      res.json(quote);
+    } catch (error) {
+      console.error("Error sending quote:", error);
+      res.status(500).json({ error: "Failed to send quote" });
+    }
+  });
+
+  // POST /api/quotes/:id/accept - Mark quote as accepted
+  app.post("/api/quotes/:id/accept", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid quote ID" });
+      }
+      
+      const existing = await storage.getQuoteById(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Quote not found" });
+      }
+      
+      const quote = await storage.updateQuote(id, { 
+        status: 'accepted',
+        acceptedAt: new Date()
+      });
+      
+      await storage.createAuditLog({
+        eventType: "quote_accepted",
+        payload: { quoteId: id, quoteNumber: existing.quoteNumber },
+      });
+      
+      res.json(quote);
+    } catch (error) {
+      console.error("Error accepting quote:", error);
+      res.status(500).json({ error: "Failed to accept quote" });
+    }
+  });
+
+  // POST /api/quotes/:id/reject - Mark quote as rejected
+  app.post("/api/quotes/:id/reject", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid quote ID" });
+      }
+      
+      const existing = await storage.getQuoteById(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Quote not found" });
+      }
+      
+      const quote = await storage.updateQuote(id, { status: 'rejected' });
+      
+      await storage.createAuditLog({
+        eventType: "quote_rejected",
+        payload: { quoteId: id, quoteNumber: existing.quoteNumber },
+      });
+      
+      res.json(quote);
+    } catch (error) {
+      console.error("Error rejecting quote:", error);
+      res.status(500).json({ error: "Failed to reject quote" });
+    }
+  });
+
+  // ============================================
+  // QUOTE LINE ITEMS API ROUTES
+  // ============================================
+
+  // GET /api/quotes/:quoteId/items - Get line items
+  app.get("/api/quotes/:quoteId/items", async (req, res) => {
+    try {
+      const quoteId = parseInt(req.params.quoteId);
+      if (isNaN(quoteId)) {
+        return res.status(400).json({ error: "Invalid quote ID" });
+      }
+      
+      const quote = await storage.getQuoteById(quoteId);
+      if (!quote) {
+        return res.status(404).json({ error: "Quote not found" });
+      }
+      
+      const items = await storage.getQuoteLineItems(quoteId);
+      res.json(items);
+    } catch (error) {
+      console.error("Error fetching quote line items:", error);
+      res.status(500).json({ error: "Failed to fetch line items" });
+    }
+  });
+
+  // POST /api/quotes/:quoteId/items - Add line item
+  app.post("/api/quotes/:quoteId/items", async (req, res) => {
+    try {
+      const quoteId = parseInt(req.params.quoteId);
+      if (isNaN(quoteId)) {
+        return res.status(400).json({ error: "Invalid quote ID" });
+      }
+      
+      const quote = await storage.getQuoteById(quoteId);
+      if (!quote) {
+        return res.status(404).json({ error: "Quote not found" });
+      }
+      
+      const data = insertQuoteLineItemSchema.parse({ ...req.body, quoteId });
+      const item = await storage.createQuoteLineItem(data);
+      
+      res.status(201).json(item);
+    } catch (error) {
+      console.error("Error creating quote line item:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid line item data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create line item" });
+    }
+  });
+
+  // PATCH /api/quotes/:quoteId/items/:itemId - Update line item
+  app.patch("/api/quotes/:quoteId/items/:itemId", async (req, res) => {
+    try {
+      const quoteId = parseInt(req.params.quoteId);
+      const itemId = parseInt(req.params.itemId);
+      if (isNaN(quoteId) || isNaN(itemId)) {
+        return res.status(400).json({ error: "Invalid ID" });
+      }
+      
+      const quote = await storage.getQuoteById(quoteId);
+      if (!quote) {
+        return res.status(404).json({ error: "Quote not found" });
+      }
+      
+      const data = insertQuoteLineItemSchema.partial().parse(req.body);
+      const item = await storage.updateQuoteLineItem(itemId, data);
+      
+      if (!item) {
+        return res.status(404).json({ error: "Line item not found" });
+      }
+      
+      res.json(item);
+    } catch (error) {
+      console.error("Error updating quote line item:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid line item data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update line item" });
+    }
+  });
+
+  // DELETE /api/quotes/:quoteId/items/:itemId - Delete line item
+  app.delete("/api/quotes/:quoteId/items/:itemId", async (req, res) => {
+    try {
+      const quoteId = parseInt(req.params.quoteId);
+      const itemId = parseInt(req.params.itemId);
+      if (isNaN(quoteId) || isNaN(itemId)) {
+        return res.status(400).json({ error: "Invalid ID" });
+      }
+      
+      const quote = await storage.getQuoteById(quoteId);
+      if (!quote) {
+        return res.status(404).json({ error: "Quote not found" });
+      }
+      
+      await storage.deleteQuoteLineItem(itemId);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting quote line item:", error);
+      res.status(500).json({ error: "Failed to delete line item" });
+    }
+  });
+
+  // ============================================
+  // TAKEOFFS API ROUTES
+  // ============================================
+
+  // GET /api/takeoffs - List all takeoffs
+  app.get("/api/takeoffs", async (req, res) => {
+    try {
+      const takeoffs = await storage.getTakeoffs();
+      res.json(takeoffs);
+    } catch (error) {
+      console.error("Error fetching takeoffs:", error);
+      res.status(500).json({ error: "Failed to fetch takeoffs" });
+    }
+  });
+
+  // GET /api/takeoffs/:id - Get single takeoff with measurements
+  app.get("/api/takeoffs/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+      
+      const takeoff = await storage.getTakeoffById(id);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+      
+      const measurements = await storage.getTakeoffMeasurements(id);
+      res.json({ ...takeoff, measurements });
+    } catch (error) {
+      console.error("Error fetching takeoff:", error);
+      res.status(500).json({ error: "Failed to fetch takeoff" });
+    }
+  });
+
+  // POST /api/takeoffs - Create takeoff
+  app.post("/api/takeoffs", async (req, res) => {
+    try {
+      const data = insertTakeoffSchema.parse(req.body);
+      const takeoff = await storage.createTakeoff(data);
+      
+      await storage.createAuditLog({
+        eventType: "takeoff_created",
+        payload: { takeoffId: takeoff.id, name: takeoff.name },
+      });
+      
+      res.status(201).json(takeoff);
+    } catch (error) {
+      console.error("Error creating takeoff:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid takeoff data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create takeoff" });
+    }
+  });
+
+  // PATCH /api/takeoffs/:id - Update takeoff
+  app.patch("/api/takeoffs/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+      
+      const existing = await storage.getTakeoffById(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+      
+      const data = insertTakeoffSchema.partial().parse(req.body);
+      const takeoff = await storage.updateTakeoff(id, data);
+      
+      await storage.createAuditLog({
+        eventType: "takeoff_updated",
+        payload: { takeoffId: id, updates: data },
+      });
+      
+      res.json(takeoff);
+    } catch (error) {
+      console.error("Error updating takeoff:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid takeoff data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update takeoff" });
+    }
+  });
+
+  // DELETE /api/takeoffs/:id - Delete takeoff
+  app.delete("/api/takeoffs/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+      
+      const existing = await storage.getTakeoffById(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+      
+      await storage.deleteTakeoff(id);
+      
+      await storage.createAuditLog({
+        eventType: "takeoff_deleted",
+        payload: { takeoffId: id, name: existing.name },
+      });
+      
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting takeoff:", error);
+      res.status(500).json({ error: "Failed to delete takeoff" });
+    }
+  });
+
+  // ============================================
+  // TAKEOFF MEASUREMENTS API ROUTES
+  // ============================================
+
+  // GET /api/takeoffs/:takeoffId/measurements - Get measurements
+  app.get("/api/takeoffs/:takeoffId/measurements", async (req, res) => {
+    try {
+      const takeoffId = parseInt(req.params.takeoffId);
+      if (isNaN(takeoffId)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+      
+      const takeoff = await storage.getTakeoffById(takeoffId);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+      
+      const measurements = await storage.getTakeoffMeasurements(takeoffId);
+      res.json(measurements);
+    } catch (error) {
+      console.error("Error fetching takeoff measurements:", error);
+      res.status(500).json({ error: "Failed to fetch measurements" });
+    }
+  });
+
+  // POST /api/takeoffs/:takeoffId/measurements - Add measurement
+  app.post("/api/takeoffs/:takeoffId/measurements", async (req, res) => {
+    try {
+      const takeoffId = parseInt(req.params.takeoffId);
+      if (isNaN(takeoffId)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+      
+      const takeoff = await storage.getTakeoffById(takeoffId);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+      
+      const data = insertTakeoffMeasurementSchema.parse({ ...req.body, takeoffId });
+      const measurement = await storage.createTakeoffMeasurement(data);
+      
+      res.status(201).json(measurement);
+    } catch (error) {
+      console.error("Error creating takeoff measurement:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid measurement data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create measurement" });
+    }
+  });
+
+  // PATCH /api/takeoffs/:takeoffId/measurements/:measurementId - Update measurement
+  app.patch("/api/takeoffs/:takeoffId/measurements/:measurementId", async (req, res) => {
+    try {
+      const takeoffId = parseInt(req.params.takeoffId);
+      const measurementId = parseInt(req.params.measurementId);
+      if (isNaN(takeoffId) || isNaN(measurementId)) {
+        return res.status(400).json({ error: "Invalid ID" });
+      }
+      
+      const takeoff = await storage.getTakeoffById(takeoffId);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+      
+      const data = insertTakeoffMeasurementSchema.partial().parse(req.body);
+      const measurement = await storage.updateTakeoffMeasurement(measurementId, data);
+      
+      if (!measurement) {
+        return res.status(404).json({ error: "Measurement not found" });
+      }
+      
+      res.json(measurement);
+    } catch (error) {
+      console.error("Error updating takeoff measurement:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid measurement data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update measurement" });
+    }
+  });
+
+  // DELETE /api/takeoffs/:takeoffId/measurements/:measurementId - Delete measurement
+  app.delete("/api/takeoffs/:takeoffId/measurements/:measurementId", async (req, res) => {
+    try {
+      const takeoffId = parseInt(req.params.takeoffId);
+      const measurementId = parseInt(req.params.measurementId);
+      if (isNaN(takeoffId) || isNaN(measurementId)) {
+        return res.status(400).json({ error: "Invalid ID" });
+      }
+      
+      const takeoff = await storage.getTakeoffById(takeoffId);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+      
+      await storage.deleteTakeoffMeasurement(measurementId);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting takeoff measurement:", error);
+      res.status(500).json({ error: "Failed to delete measurement" });
     }
   });
 
