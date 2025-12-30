@@ -1211,6 +1211,69 @@ export type TakeoffMeasurement = typeof takeoffMeasurements.$inferSelect;
 export type InsertTakeoffMeasurement = z.infer<typeof insertTakeoffMeasurementSchema>;
 
 // ========================================
+// AI SCOPE OF WORKS MODULE
+// ========================================
+
+// Scope Item type for AI-extracted data
+export const scopeItemSchema = z.object({
+  category: z.string(),
+  description: z.string(),
+  area: z.string().optional(),
+  specifications: z.array(z.string()).optional(),
+  estimatedQuantity: z.string().optional(),
+  notes: z.string().optional(),
+});
+
+export type ScopeItem = z.infer<typeof scopeItemSchema>;
+
+// Scope of Works - AI-generated scope documents from plans
+export const scopeOfWorks = pgTable("scope_of_works", {
+  id: serial("id").primaryKey(),
+  
+  // Link to takeoff or job
+  takeoffId: integer("takeoff_id"),
+  jobId: text("job_id"),
+  jobName: text("job_name"),
+  
+  // Document info
+  name: text("name").notNull(),
+  status: text("status").notNull().default("draft"), // draft, finalized
+  
+  // AI-generated content (markdown format)
+  content: text("content"),
+  
+  // Structured data extracted by AI
+  scopeItems: jsonb("scope_items").$type<ScopeItem[]>(),
+  
+  // Metadata
+  projectSummary: text("project_summary"),
+  buildingType: text("building_type"), // residential, commercial, industrial
+  totalRooms: integer("total_rooms"),
+  
+  // Generation info
+  pagesAnalyzed: integer("pages_analyzed"),
+  generatedAt: timestamp("generated_at"),
+  aiModel: text("ai_model").default("gpt-4o"),
+  confidence: real("confidence"),
+  
+  // User edits
+  editedAt: timestamp("edited_at"),
+  editedBy: text("edited_by"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertScopeOfWorksSchema = createInsertSchema(scopeOfWorks).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type ScopeOfWorks = typeof scopeOfWorks.$inferSelect;
+export type InsertScopeOfWorks = z.infer<typeof insertScopeOfWorksSchema>;
+
+// ========================================
 // JOB BUDGETS MODULE
 // ========================================
 

@@ -6700,6 +6700,280 @@ Keep the tone professional but clear.`;
   });
 
   // ============================================
+  // SCOPE OF WORKS API ROUTES
+  // ============================================
+
+  const SCOPE_OF_WORKS_PROMPT = `You are an expert construction estimator specializing in plastering, drywall, insulation, and ceiling systems for DPS Plastering, an Australian company.
+
+Analyze these construction plan images and generate a detailed Scope of Works document.
+
+For each room/area you can identify, document:
+
+1. **PLASTERBOARD INSTALLATION**
+   - Wall areas requiring plasterboard (10mm, 13mm standard, fire-rated, water-resistant)
+   - Ceiling areas requiring plasterboard
+   - Bulkheads, soffits, and feature walls
+   - Double/triple layer requirements
+
+2. **INSULATION**
+   - Wall insulation (R-values, types: batts, rigid boards)
+   - Ceiling insulation
+   - Acoustic insulation requirements
+   - Thermal requirements for external walls
+
+3. **CEILING BATTENS/FRAMING**
+   - Ceiling batten installation areas
+   - Steel vs timber framing
+   - Rondo/similar system requirements
+   - Suspension systems for commercial ceilings
+
+4. **CORNICES & FINISHING**
+   - Cornice types and sizes (55mm, 75mm, 90mm)
+   - Shadow line details
+   - Feature profiles
+   - Stopping and sanding levels (L3, L4, L5)
+
+5. **ACCESS & SPECIAL REQUIREMENTS**
+   - Access panels locations
+   - Fire-rated assemblies (FRL ratings)
+   - Acoustic ratings required
+   - Wet area treatments
+
+Format your response as a structured Markdown document with clear sections for each area identified.
+
+At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`\` with the following structure:
+{
+  "projectSummary": "Brief description of the project",
+  "buildingType": "residential" | "commercial" | "industrial",
+  "totalRooms": number,
+  "confidence": number (0-1),
+  "scopeItems": [
+    {
+      "category": "Plasterboard Installation" | "Insulation" | "Ceiling Battens" | "Cornices & Finishing" | "Access & Special",
+      "description": "Description of the work item",
+      "area": "Room or area name",
+      "specifications": ["spec1", "spec2"],
+      "estimatedQuantity": "e.g., 120 sqm",
+      "notes": "any additional notes"
+    }
+  ]
+}`;
+
+  // POST /api/takeoffs/:takeoffId/generate-scope - Generate AI scope of works
+  app.post("/api/takeoffs/:takeoffId/generate-scope", async (req, res) => {
+    try {
+      const takeoffId = parseInt(req.params.takeoffId);
+      if (isNaN(takeoffId)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+      
+      const takeoff = await storage.getTakeoffById(takeoffId);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+      
+      if (!takeoff.planFilePath) {
+        return res.status(400).json({ error: "No PDF plan attached to this takeoff" });
+      }
+
+      console.log(`Starting scope generation for takeoff ${takeoffId}, plan: ${takeoff.planFilePath}`);
+      
+      // Fetch PDF file from object storage
+      const file = await getAttachmentFile(takeoff.planFilePath);
+      const [pdfBuffer] = await file.download();
+      const base64Content = pdfBuffer.toString('base64');
+      
+      // Convert PDF pages to images
+      const images = await convertPdfToImages(base64Content);
+      if (images.length === 0) {
+        return res.status(400).json({ error: "Failed to convert PDF to images for analysis" });
+      }
+      
+      console.log(`Converted ${images.length} PDF pages to images for analysis`);
+      
+      // Build vision request with all pages
+      const imageContent = images.map((img) => ({
+        type: "image_url" as const,
+        image_url: {
+          url: `data:${img.mimeType};base64,${img.base64}`,
+          detail: "high" as const,
+        },
+      }));
+      
+      // Call GPT-4o vision
+      const response = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [
+          {
+            role: "system",
+            content: SCOPE_OF_WORKS_PROMPT,
+          },
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: `Please analyze these ${images.length} construction plan pages and generate a comprehensive Scope of Works for plastering work.`,
+              },
+              ...imageContent,
+            ],
+          },
+        ],
+        max_tokens: 4000,
+        temperature: 0.3,
+      });
+      
+      const aiResponse = response.choices[0]?.message?.content || "";
+      console.log(`Received AI response: ${aiResponse.length} characters`);
+      
+      // Parse the JSON summary from the response
+      let scopeItems = [];
+      let projectSummary = "";
+      let buildingType = "residential";
+      let totalRooms = 0;
+      let confidence = 0.7;
+      
+      // Extract JSON block from the response
+      const jsonMatch = aiResponse.match(/```json\s*([\s\S]*?)\s*```/);
+      if (jsonMatch) {
+        try {
+          const parsed = JSON.parse(jsonMatch[1]);
+          scopeItems = parsed.scopeItems || [];
+          projectSummary = parsed.projectSummary || "";
+          buildingType = parsed.buildingType || "residential";
+          totalRooms = parsed.totalRooms || 0;
+          confidence = parsed.confidence || 0.7;
+        } catch (parseError) {
+          console.error("Failed to parse JSON from AI response:", parseError);
+        }
+      }
+      
+      // Extract markdown content (everything before the JSON block)
+      const markdownContent = aiResponse.replace(/```json[\s\S]*?```/, "").trim();
+      
+      // Create the scope of works record
+      const scopeData = {
+        takeoffId,
+        jobId: takeoff.jobId || null,
+        jobName: takeoff.jobName || null,
+        name: `Scope of Works - ${takeoff.name}`,
+        status: "draft",
+        content: markdownContent,
+        scopeItems,
+        projectSummary,
+        buildingType,
+        totalRooms,
+        pagesAnalyzed: images.length,
+        generatedAt: new Date(),
+        aiModel: "gpt-4o",
+        confidence,
+      };
+      
+      const scope = await storage.createScopeOfWorks(scopeData);
+      console.log(`Created scope of works #${scope.id} for takeoff ${takeoffId}`);
+      
+      res.status(201).json(scope);
+    } catch (error) {
+      console.error("Error generating scope of works:", error);
+      res.status(500).json({ error: "Failed to generate scope of works" });
+    }
+  });
+
+  // GET /api/scope-of-works - List all scope documents
+  app.get("/api/scope-of-works", async (req, res) => {
+    try {
+      const scopes = await storage.listScopeOfWorks();
+      res.json(scopes);
+    } catch (error) {
+      console.error("Error fetching scope of works list:", error);
+      res.status(500).json({ error: "Failed to fetch scope of works" });
+    }
+  });
+
+  // GET /api/scope-of-works/:id - Get a scope document by ID
+  app.get("/api/scope-of-works/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid scope ID" });
+      }
+      
+      const scope = await storage.getScopeOfWorks(id);
+      if (!scope) {
+        return res.status(404).json({ error: "Scope of works not found" });
+      }
+      
+      res.json(scope);
+    } catch (error) {
+      console.error("Error fetching scope of works:", error);
+      res.status(500).json({ error: "Failed to fetch scope of works" });
+    }
+  });
+
+  // GET /api/takeoffs/:takeoffId/scopes - Get scopes for a takeoff
+  app.get("/api/takeoffs/:takeoffId/scopes", async (req, res) => {
+    try {
+      const takeoffId = parseInt(req.params.takeoffId);
+      if (isNaN(takeoffId)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+      
+      const scopes = await storage.getScopeOfWorksForTakeoff(takeoffId);
+      res.json(scopes);
+    } catch (error) {
+      console.error("Error fetching scopes for takeoff:", error);
+      res.status(500).json({ error: "Failed to fetch scopes" });
+    }
+  });
+
+  // PATCH /api/scope-of-works/:id - Update a scope document
+  app.patch("/api/scope-of-works/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid scope ID" });
+      }
+      
+      const existing = await storage.getScopeOfWorks(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Scope of works not found" });
+      }
+      
+      const updateData: any = { ...req.body };
+      if (req.body.content) {
+        updateData.editedAt = new Date();
+      }
+      
+      const scope = await storage.updateScopeOfWorks(id, updateData);
+      res.json(scope);
+    } catch (error) {
+      console.error("Error updating scope of works:", error);
+      res.status(500).json({ error: "Failed to update scope of works" });
+    }
+  });
+
+  // DELETE /api/scope-of-works/:id - Delete a scope document
+  app.delete("/api/scope-of-works/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid scope ID" });
+      }
+      
+      const existing = await storage.getScopeOfWorks(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Scope of works not found" });
+      }
+      
+      await storage.deleteScopeOfWorks(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting scope of works:", error);
+      res.status(500).json({ error: "Failed to delete scope of works" });
+    }
+  });
+
+  // ============================================
   // JOB BUDGETS API ROUTES
   // ============================================
 

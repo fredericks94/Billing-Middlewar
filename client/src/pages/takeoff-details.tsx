@@ -35,9 +35,16 @@ import {
   Square,
   Hexagon,
   Hash,
-  Upload
+  Upload,
+  Sparkles,
+  Copy,
+  Download,
+  Loader2,
+  Eye
 } from "lucide-react";
-import type { Takeoff, TakeoffMeasurement, InsertTakeoffMeasurement, Quote, TakeoffPage } from "@shared/schema";
+import type { Takeoff, TakeoffMeasurement, InsertTakeoffMeasurement, Quote, TakeoffPage, ScopeOfWorks } from "@shared/schema";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 const measurementFormSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -166,6 +173,12 @@ export default function TakeoffDetailsPage() {
   const [calibrationInputValue, setCalibrationInputValue] = useState("");
   const [calibrationUnit, setCalibrationUnit] = useState("mm");
 
+  // Scope of Works state
+  const [isScopeDialogOpen, setIsScopeDialogOpen] = useState(false);
+  const [selectedScope, setSelectedScope] = useState<ScopeOfWorks | null>(null);
+  const [editedScopeContent, setEditedScopeContent] = useState("");
+  const [isEditingScope, setIsEditingScope] = useState(false);
+
   const { data: takeoff, isLoading: takeoffLoading } = useQuery<TakeoffWithMeasurements>({
     queryKey: ["/api/takeoffs", takeoffId],
     enabled: takeoffId !== null && !isNaN(takeoffId),
@@ -184,6 +197,12 @@ export default function TakeoffDetailsPage() {
   // Fetch takeoff pages for PDF
   const { data: takeoffPages, isLoading: pagesLoading } = useQuery<TakeoffPage[]>({
     queryKey: ["/api/takeoffs", takeoffId, "pages"],
+    enabled: takeoffId !== null && !isNaN(takeoffId),
+  });
+
+  // Fetch scope of works for takeoff
+  const { data: scopes, isLoading: scopesLoading } = useQuery<ScopeOfWorks[]>({
+    queryKey: ["/api/takeoffs", takeoffId, "scopes"],
     enabled: takeoffId !== null && !isNaN(takeoffId),
   });
 
@@ -381,6 +400,82 @@ export default function TakeoffDetailsPage() {
       toast({ title: "Error", description: error.message || "Failed to add measurement.", variant: "destructive" });
     },
   });
+
+  // Generate Scope of Works mutation
+  const generateScopeMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", `/api/takeoffs/${takeoffId}/generate-scope`);
+      return response.json();
+    },
+    onSuccess: (data: ScopeOfWorks) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "scopes"] });
+      setSelectedScope(data);
+      setEditedScopeContent(data.content || "");
+      setIsScopeDialogOpen(true);
+      toast({ title: "Scope generated", description: "AI has analyzed the plans and generated a scope of works." });
+    },
+    onError: (error) => {
+      toast({ title: "Error", description: error.message || "Failed to generate scope of works.", variant: "destructive" });
+    },
+  });
+
+  // Update Scope of Works mutation
+  const updateScopeMutation = useMutation({
+    mutationFn: async ({ id, content }: { id: number; content: string }) => {
+      const response = await apiRequest("PATCH", `/api/scope-of-works/${id}`, { content });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "scopes"] });
+      setIsEditingScope(false);
+      toast({ title: "Scope saved", description: "Your changes have been saved." });
+    },
+    onError: (error) => {
+      toast({ title: "Error", description: error.message || "Failed to save changes.", variant: "destructive" });
+    },
+  });
+
+  // Handlers for scope of works
+  const handleGenerateScope = () => {
+    if (!takeoff?.planFilePath) {
+      toast({ title: "No PDF attached", description: "Please upload a PDF plan before generating a scope.", variant: "destructive" });
+      return;
+    }
+    generateScopeMutation.mutate();
+  };
+
+  const handleViewScope = (scope: ScopeOfWorks) => {
+    setSelectedScope(scope);
+    setEditedScopeContent(scope.content || "");
+    setIsEditingScope(false);
+    setIsScopeDialogOpen(true);
+  };
+
+  const handleSaveScope = () => {
+    if (selectedScope && editedScopeContent) {
+      updateScopeMutation.mutate({ id: selectedScope.id, content: editedScopeContent });
+    }
+  };
+
+  const handleCopyScope = () => {
+    const content = selectedScope?.content || "";
+    navigator.clipboard.writeText(content);
+    toast({ title: "Copied", description: "Scope of works copied to clipboard." });
+  };
+
+  const handleDownloadScope = () => {
+    if (!selectedScope) return;
+    const content = selectedScope.content || "";
+    const blob = new Blob([content], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${selectedScope.name || "scope-of-works"}.md`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   const handleOpenMeasurementDialog = (measurement?: TakeoffMeasurement) => {
     if (measurement) {
@@ -590,6 +685,23 @@ export default function TakeoffDetailsPage() {
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            onClick={handleGenerateScope}
+            disabled={generateScopeMutation.isPending || !takeoff.planFilePath}
+            data-testid="button-generate-scope"
+          >
+            {generateScopeMutation.isPending ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                Analyzing plans with AI...
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-4 w-4 mr-2" />
+                Generate Scope of Works
+              </>
+            )}
+          </Button>
           {takeoff.status === "in_progress" && (
             <Button
               onClick={() => markAsCompleteMutation.mutate()}
@@ -911,6 +1023,46 @@ export default function TakeoffDetailsPage() {
           )}
         </CardContent>
       </Card>
+
+      {scopes && scopes.length > 0 && (
+        <Card data-testid="card-existing-scopes">
+          <CardHeader className="flex flex-row items-center justify-between gap-4">
+            <CardTitle className="text-sm font-semibold uppercase tracking-wide text-primary">
+              Generated Scope Documents
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {scopes.map((scope) => (
+                <div
+                  key={scope.id}
+                  className="flex items-center justify-between p-3 border rounded-md hover-elevate cursor-pointer"
+                  onClick={() => handleViewScope(scope)}
+                  data-testid={`row-scope-${scope.id}`}
+                >
+                  <div className="flex items-center gap-3">
+                    <FileText className="h-4 w-4 text-muted-foreground" />
+                    <div>
+                      <p className="text-sm font-medium">{scope.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Generated {formatDate(scope.generatedAt)} | {scope.pagesAnalyzed || 0} pages analyzed
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant={scope.status === "finalized" ? "default" : "secondary"}>
+                      {scope.status}
+                    </Badge>
+                    <Button variant="ghost" size="icon" data-testid={`button-view-scope-${scope.id}`}>
+                      <Eye className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <Dialog open={isMeasurementDialogOpen} onOpenChange={setIsMeasurementDialogOpen}>
         <DialogContent className="sm:max-w-[500px]">
@@ -1287,6 +1439,135 @@ export default function TakeoffDetailsPage() {
             >
               {calibratePageMutation.isPending ? "Saving..." : "Save Calibration"}
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isScopeDialogOpen} onOpenChange={setIsScopeDialogOpen}>
+        <DialogContent className="sm:max-w-[900px] max-h-[90vh]" data-testid="dialog-scope">
+          <DialogHeader>
+            <DialogTitle data-testid="text-scope-title">
+              {selectedScope?.name || "Scope of Works"}
+            </DialogTitle>
+            <DialogDescription>
+              {selectedScope?.projectSummary || "AI-generated scope of works from construction plans"}
+            </DialogDescription>
+          </DialogHeader>
+          <Tabs defaultValue="content" className="w-full">
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="content" data-testid="tab-scope-content">Document</TabsTrigger>
+              <TabsTrigger value="items" data-testid="tab-scope-items">Scope Items</TabsTrigger>
+            </TabsList>
+            <TabsContent value="content" className="mt-4">
+              <div className="flex items-center gap-2 mb-4">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleCopyScope}
+                  data-testid="button-copy-scope"
+                >
+                  <Copy className="h-4 w-4 mr-2" />
+                  Copy
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleDownloadScope}
+                  data-testid="button-download-scope"
+                >
+                  <Download className="h-4 w-4 mr-2" />
+                  Download
+                </Button>
+                <Button
+                  variant={isEditingScope ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setIsEditingScope(!isEditingScope)}
+                  data-testid="button-toggle-edit-scope"
+                >
+                  <Pencil className="h-4 w-4 mr-2" />
+                  {isEditingScope ? "Preview" : "Edit"}
+                </Button>
+              </div>
+              <ScrollArea className="h-[400px] border rounded-md p-4">
+                {isEditingScope ? (
+                  <Textarea
+                    value={editedScopeContent}
+                    onChange={(e) => setEditedScopeContent(e.target.value)}
+                    className="min-h-[380px] font-mono text-sm resize-none border-0"
+                    data-testid="textarea-scope-content"
+                  />
+                ) : (
+                  <div className="prose prose-sm dark:prose-invert max-w-none" data-testid="text-scope-content">
+                    <pre className="whitespace-pre-wrap text-sm">{selectedScope?.content || "No content generated yet."}</pre>
+                  </div>
+                )}
+              </ScrollArea>
+            </TabsContent>
+            <TabsContent value="items" className="mt-4">
+              <ScrollArea className="h-[400px]">
+                {selectedScope?.scopeItems && selectedScope.scopeItems.length > 0 ? (
+                  <div className="space-y-3">
+                    {selectedScope.scopeItems.map((item, index) => (
+                      <Card key={index} className="p-3" data-testid={`card-scope-item-${index}`}>
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 mb-1">
+                              <Badge variant="secondary">{item.category}</Badge>
+                              {item.area && <span className="text-xs text-muted-foreground">{item.area}</span>}
+                            </div>
+                            <p className="text-sm">{item.description}</p>
+                            {item.specifications && item.specifications.length > 0 && (
+                              <div className="flex flex-wrap gap-1 mt-2">
+                                {item.specifications.map((spec, i) => (
+                                  <Badge key={i} variant="outline">{spec}</Badge>
+                                ))}
+                              </div>
+                            )}
+                            {item.notes && <p className="text-xs text-muted-foreground mt-2">{item.notes}</p>}
+                          </div>
+                          {item.estimatedQuantity && (
+                            <div className="text-right">
+                              <p className="text-sm font-medium">{item.estimatedQuantity}</p>
+                            </div>
+                          )}
+                        </div>
+                      </Card>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-8 text-muted-foreground">
+                    No structured scope items available.
+                  </div>
+                )}
+              </ScrollArea>
+            </TabsContent>
+          </Tabs>
+          <DialogFooter className="mt-4">
+            <div className="flex items-center justify-between w-full">
+              <div className="text-xs text-muted-foreground">
+                {selectedScope && (
+                  <>
+                    Generated: {formatDate(selectedScope.generatedAt)} |
+                    Pages analyzed: {selectedScope.pagesAnalyzed || 0} |
+                    Confidence: {((selectedScope.confidence || 0) * 100).toFixed(0)}%
+                  </>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <Button variant="outline" onClick={() => setIsScopeDialogOpen(false)} data-testid="button-close-scope">
+                  Close
+                </Button>
+                {isEditingScope && (
+                  <Button
+                    onClick={handleSaveScope}
+                    disabled={updateScopeMutation.isPending}
+                    data-testid="button-save-scope"
+                  >
+                    {updateScopeMutation.isPending ? "Saving..." : "Save Changes"}
+                  </Button>
+                )}
+              </div>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>

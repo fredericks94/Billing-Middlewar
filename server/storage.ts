@@ -67,6 +67,8 @@ import {
   type InsertTravelSegment,
   type TakeoffPage,
   type InsertTakeoffPage,
+  type ScopeOfWorks,
+  type InsertScopeOfWorks,
   type JobBudget,
   type InsertJobBudget,
   type ParameterDefinition,
@@ -120,6 +122,7 @@ import {
   takeoffMeasurements,
   takeoffPages,
   travelSegments,
+  scopeOfWorks,
   jobBudgets,
   parameterDefinitions,
   parameterVariables,
@@ -518,6 +521,15 @@ export interface IStorage {
   createOverheadItem(data: InsertOverheadItem): Promise<OverheadItem>;
   updateOverheadItem(id: number, data: Partial<InsertOverheadItem>): Promise<OverheadItem | undefined>;
   deleteOverheadItem(id: number): Promise<void>;
+  
+  // Scope of Works
+  getScopeOfWorks(id: number): Promise<ScopeOfWorks | undefined>;
+  getScopeOfWorksForTakeoff(takeoffId: number): Promise<ScopeOfWorks[]>;
+  getScopeOfWorksForJob(jobId: string): Promise<ScopeOfWorks[]>;
+  listScopeOfWorks(): Promise<ScopeOfWorks[]>;
+  createScopeOfWorks(data: InsertScopeOfWorks): Promise<ScopeOfWorks>;
+  updateScopeOfWorks(id: number, data: Partial<InsertScopeOfWorks>): Promise<ScopeOfWorks | undefined>;
+  deleteScopeOfWorks(id: number): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
@@ -4192,6 +4204,48 @@ export class DatabaseStorage implements IStorage {
 
   async deleteOverheadItem(id: number): Promise<void> {
     await db.delete(overheadItems).where(eq(overheadItems.id, id));
+  }
+
+  // ============================================
+  // SCOPE OF WORKS MODULE
+  // ============================================
+
+  async getScopeOfWorks(id: number): Promise<ScopeOfWorks | undefined> {
+    const [result] = await db.select().from(scopeOfWorks).where(eq(scopeOfWorks.id, id)).limit(1);
+    return result;
+  }
+
+  async getScopeOfWorksForTakeoff(takeoffId: number): Promise<ScopeOfWorks[]> {
+    return db.select().from(scopeOfWorks)
+      .where(eq(scopeOfWorks.takeoffId, takeoffId))
+      .orderBy(desc(scopeOfWorks.createdAt));
+  }
+
+  async getScopeOfWorksForJob(jobId: string): Promise<ScopeOfWorks[]> {
+    return db.select().from(scopeOfWorks)
+      .where(eq(scopeOfWorks.jobId, jobId))
+      .orderBy(desc(scopeOfWorks.createdAt));
+  }
+
+  async listScopeOfWorks(): Promise<ScopeOfWorks[]> {
+    return db.select().from(scopeOfWorks).orderBy(desc(scopeOfWorks.createdAt));
+  }
+
+  async createScopeOfWorks(data: InsertScopeOfWorks): Promise<ScopeOfWorks> {
+    const [result] = await db.insert(scopeOfWorks).values(data).returning();
+    return result;
+  }
+
+  async updateScopeOfWorks(id: number, data: Partial<InsertScopeOfWorks>): Promise<ScopeOfWorks | undefined> {
+    const [result] = await db.update(scopeOfWorks)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(scopeOfWorks.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteScopeOfWorks(id: number): Promise<void> {
+    await db.delete(scopeOfWorks).where(eq(scopeOfWorks.id, id));
   }
 }
 
