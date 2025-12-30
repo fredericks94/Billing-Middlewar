@@ -34,6 +34,14 @@ This is an AI-powered email intake and billing middleware for DPS Plastering. Th
   - Per-user favorite/pin jobs for quick access
   - Labor cost calculation (time entries hours x employee hourly rate)
   - Material cost calculation (approved invoices linked to job)
+- **Digital Takeoffs with PDF Measurement**:
+  - Upload PDF plans to takeoffs for on-screen measurement
+  - PDF viewer with pdf.js rendering and Konva overlay
+  - Per-page scale calibration (draw reference line, enter real-world dimension)
+  - Measurement tools: Line (length), Rectangle (area), Polygon (area), Count (markers)
+  - Automatic conversion to standard units (meters for length, sqm for area)
+  - Zoom and pan controls for detailed plan navigation
+  - Real-time measurement display while drawing
 - **Productivity Features**:
   - Advanced invoice filtering (date range, amount range, vendor, due status)
   - Dashboard quick actions (sync emails, upload invoice, view pending, sync JobTread)
