@@ -109,29 +109,31 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
 
   return (
     <Card 
-      className="hover-elevate transition-shadow duration-200"
+      className="invoice-card-premium shadow-premium hover-glow-primary transition-all duration-200"
       data-testid={`invoice-card-${email.id}`}
     >
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between gap-4">
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-1 flex-wrap">
-              <Building2 className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+            <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+              <div className="h-7 w-7 rounded-md icon-gradient-primary flex items-center justify-center flex-shrink-0">
+                <Building2 className="h-4 w-4 text-white" />
+              </div>
               <FieldWithConfidence
                 value={email.vendorName || "Unknown Vendor"}
                 confidence={fieldConfidences?.vendor ?? email.vendorConfidence}
                 fieldName="Vendor"
-                className="font-semibold text-base truncate"
+                className="font-bold text-lg truncate"
                 testId="text-vendor-name"
               />
               {email.status === "approved" && (
-                <Badge className="bg-green-500/10 text-green-700 dark:text-green-400 text-xs">
+                <Badge className="badge-gradient-success text-xs">
                   Approved
                 </Badge>
               )}
               {email.status === "rejected" && (
                 <>
-                  <Badge className="bg-red-500/10 text-red-700 dark:text-red-400 text-xs">
+                  <Badge className="badge-gradient-destructive text-xs">
                     Rejected
                   </Badge>
                   {email.rejectedAt && (() => {
@@ -164,12 +166,12 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
                 </>
               )}
               {email.status === "draft" && (
-                <Badge className="bg-blue-500/10 text-blue-700 dark:text-blue-400 text-xs">
+                <Badge className="badge-gradient-primary text-xs">
                   Draft
                 </Badge>
               )}
               {email.status === "escalated" && (
-                <Badge className="bg-orange-500/10 text-orange-700 dark:text-orange-400 text-xs">
+                <Badge className="badge-gradient-warning text-xs">
                   <AlertTriangle className="h-3 w-3 mr-1" />
                   Escalated
                 </Badge>
@@ -178,7 +180,7 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Badge 
-                      className="bg-amber-500/10 text-amber-700 dark:text-amber-400 text-xs cursor-pointer"
+                      className="badge-gradient-warning text-xs cursor-pointer"
                       data-testid={`badge-duplicate-${email.id}`}
                     >
                       <Copy className="h-3 w-3 mr-1" />
@@ -199,7 +201,7 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
                 if (dueDateInfo.status === "overdue") {
                   return (
                     <Badge 
-                      className="bg-red-500/10 text-red-700 dark:text-red-400 text-xs"
+                      className="badge-gradient-destructive text-xs"
                       data-testid={`badge-due-status-${email.id}`}
                     >
                       <AlertTriangle className="h-3 w-3 mr-1" />
@@ -209,7 +211,7 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
                 } else if (dueDateInfo.status === "due-soon") {
                   return (
                     <Badge 
-                      className="bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 text-xs"
+                      className="badge-gradient-warning text-xs"
                       data-testid={`badge-due-status-${email.id}`}
                     >
                       <CalendarClock className="h-3 w-3 mr-1" />
@@ -263,7 +265,7 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
               value={formatCurrency(email.total, email.currency || "AUD")}
               confidence={fieldConfidences?.total}
               fieldName="Total Amount"
-              className="font-mono text-lg font-semibold"
+              className="amount-premium text-gradient-primary"
               testId="text-invoice-total"
             />
           </div>

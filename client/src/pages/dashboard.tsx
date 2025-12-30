@@ -289,15 +289,15 @@ export default function Dashboard() {
       case "stats":
         return (
           <div key="stats" className={cn("border-t", sectionPadding)}>
-            <h2 className={cn("jt-section-header", headerMargin)} data-testid="section-overview">OVERVIEW</h2>
+            <h2 className={cn("section-header-premium", headerMargin)} data-testid="section-overview">OVERVIEW</h2>
             
             {statsLoading ? (
               <div className={cn("grid md:grid-cols-2 lg:grid-cols-4", gapSize)}>
                 {[1, 2, 3, 4].map((i) => (
-                  <Card key={i} className="border">
+                  <Card key={i} className="border shadow-premium">
                     <CardContent className={cardPadding}>
-                      <Skeleton className="h-4 w-24 mb-2" />
-                      <Skeleton className="h-8 w-16" />
+                      <Skeleton className="h-4 w-24 mb-3" />
+                      <Skeleton className="h-10 w-20" />
                     </CardContent>
                   </Card>
                 ))}
@@ -305,53 +305,61 @@ export default function Dashboard() {
             ) : (
               <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid md:grid-cols-2 lg:grid-cols-4", gapSize)}>
                 <motion.div variants={cardVariant}>
-                  <Card className="border">
-                    <CardContent className={cardPadding}>
-                      <div className="flex items-center justify-between gap-2 mb-2">
-                        <span className={cn("text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Pending Review</span>
-                        <Clock className={cn("text-muted-foreground", isCompact ? "h-3 w-3" : "h-4 w-4")} />
+                  <Card className="border stat-card stat-card-primary shadow-premium gradient-card-primary">
+                    <CardContent className={cn(cardPadding, "space-y-3")}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Pending Review</span>
+                        <div className={cn("rounded-lg icon-gradient-primary flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                          <Clock className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
+                        </div>
                       </div>
-                      <div className={cn("font-bold", isCompact ? "text-lg" : "text-2xl")}><AnimatedCounter value={stats?.pendingReview || 0} /></div>
-                      {!isCompact && <p className="text-xs text-muted-foreground"><AnimatedCurrency value={totalPendingValue} /></p>}
+                      <div className={cn("font-bold tracking-tight", isCompact ? "text-xl" : "stat-value-premium")}><AnimatedCounter value={stats?.pendingReview || 0} /></div>
+                      {!isCompact && <p className="text-sm text-muted-foreground font-medium"><AnimatedCurrency value={totalPendingValue} /></p>}
                     </CardContent>
                   </Card>
                 </motion.div>
 
                 <motion.div variants={cardVariant}>
-                  <Card className="border">
-                    <CardContent className={cardPadding}>
-                      <div className="flex items-center justify-between gap-2 mb-2">
-                        <span className={cn("text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Approved</span>
-                        <CheckCircle2 className={cn("text-green-500", isCompact ? "h-3 w-3" : "h-4 w-4")} />
+                  <Card className="border stat-card stat-card-success shadow-premium gradient-success-subtle">
+                    <CardContent className={cn(cardPadding, "space-y-3")}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Approved</span>
+                        <div className={cn("rounded-lg icon-gradient-success flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                          <CheckCircle2 className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
+                        </div>
                       </div>
-                      <div className={cn("font-bold text-green-600 dark:text-green-400", isCompact ? "text-lg" : "text-2xl")}><AnimatedCounter value={approvedEmails?.length || 0} /></div>
-                      {!isCompact && <p className="text-xs text-green-600 dark:text-green-400"><AnimatedCurrency value={totalApprovedValue} /></p>}
+                      <div className={cn("font-bold tracking-tight text-green-600 dark:text-green-400", isCompact ? "text-xl" : "stat-value-premium")}><AnimatedCounter value={approvedEmails?.length || 0} /></div>
+                      {!isCompact && <p className="text-sm text-green-600 dark:text-green-400 font-medium"><AnimatedCurrency value={totalApprovedValue} /></p>}
                     </CardContent>
                   </Card>
                 </motion.div>
 
                 <motion.div variants={cardVariant}>
-                  <Card className="border">
-                    <CardContent className={cardPadding}>
-                      <div className="flex items-center justify-between gap-2 mb-2">
-                        <span className={cn("text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Flagged</span>
-                        <AlertTriangle className={cn("text-yellow-500", isCompact ? "h-3 w-3" : "h-4 w-4")} />
+                  <Card className="border stat-card stat-card-warning shadow-premium gradient-warning-subtle">
+                    <CardContent className={cn(cardPadding, "space-y-3")}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Flagged</span>
+                        <div className={cn("rounded-lg icon-gradient-warning flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                          <AlertTriangle className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
+                        </div>
                       </div>
-                      <div className={cn("font-bold text-yellow-600 dark:text-yellow-400", isCompact ? "text-lg" : "text-2xl")}><AnimatedCounter value={stats?.flagged || 0} /></div>
-                      {!isCompact && <p className="text-xs text-muted-foreground">Need attention</p>}
+                      <div className={cn("font-bold tracking-tight text-yellow-600 dark:text-yellow-400", isCompact ? "text-xl" : "stat-value-premium")}><AnimatedCounter value={stats?.flagged || 0} /></div>
+                      {!isCompact && <p className="text-sm text-muted-foreground font-medium">Need attention</p>}
                     </CardContent>
                   </Card>
                 </motion.div>
 
                 <motion.div variants={cardVariant}>
-                  <Card className="border">
-                    <CardContent className={cardPadding}>
-                      <div className="flex items-center justify-between gap-2 mb-2">
-                        <span className={cn("text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Total Processed</span>
-                        <Receipt className={cn("text-muted-foreground", isCompact ? "h-3 w-3" : "h-4 w-4")} />
+                  <Card className="border stat-card stat-card-accent shadow-premium gradient-card-accent">
+                    <CardContent className={cn(cardPadding, "space-y-3")}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Total Processed</span>
+                        <div className={cn("rounded-lg icon-gradient-accent flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                          <Receipt className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
+                        </div>
                       </div>
-                      <div className={cn("font-bold", isCompact ? "text-lg" : "text-2xl")}><AnimatedCounter value={stats?.totalProcessed || 0} /></div>
-                      {!isCompact && <p className="text-xs text-muted-foreground">All time</p>}
+                      <div className={cn("font-bold tracking-tight", isCompact ? "text-xl" : "stat-value-premium")}><AnimatedCounter value={stats?.totalProcessed || 0} /></div>
+                      {!isCompact && <p className="text-sm text-muted-foreground font-medium">All time</p>}
                     </CardContent>
                   </Card>
                 </motion.div>
@@ -363,73 +371,73 @@ export default function Dashboard() {
       case "quick-actions":
         return (
           <div key="quick-actions" className={cn("border-t", sectionPadding)}>
-            <h2 className={cn("jt-section-header", headerMargin)} data-testid="section-quick-actions">QUICK ACTIONS</h2>
+            <h2 className={cn("section-header-premium", headerMargin)} data-testid="section-quick-actions">QUICK ACTIONS</h2>
             
             <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid grid-cols-2 md:grid-cols-4", gapSize)}>
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer hover-elevate"
+                  className="border cursor-pointer quick-action-card shadow-premium glass"
                   onClick={() => syncEmailsMutation.mutate()}
                   data-testid="button-sync-emails"
                 >
-                  <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-1" : "gap-2")}>
-                    <div className={cn("rounded-md bg-primary/10 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                  <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-2" : "gap-3")}>
+                    <div className={cn("rounded-lg icon-gradient-primary flex items-center justify-center transition-transform duration-200", isCompact ? "h-10 w-10" : "h-12 w-12")}>
                       {syncEmailsMutation.isPending ? (
-                        <Loader2 className={cn("text-primary animate-spin", isCompact ? "h-4 w-4" : "h-5 w-5")} />
+                        <Loader2 className={cn("text-white animate-spin", isCompact ? "h-5 w-5" : "h-6 w-6")} />
                       ) : (
-                        <Mail className={cn("text-primary", isCompact ? "h-4 w-4" : "h-5 w-5")} />
+                        <Mail className={cn("text-white", isCompact ? "h-5 w-5" : "h-6 w-6")} />
                       )}
                     </div>
-                    <span className={cn("font-medium", isCompact ? "text-xs" : "text-sm")}>Sync Emails</span>
+                    <span className={cn("font-semibold", isCompact ? "text-xs" : "text-sm")}>Sync Emails</span>
                   </CardContent>
                 </Card>
               </motion.div>
 
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer hover-elevate"
+                  className="border cursor-pointer quick-action-card shadow-premium glass"
                   onClick={() => setLocation("/upload-invoice")}
                   data-testid="button-upload-invoice"
                 >
-                  <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-1" : "gap-2")}>
-                    <div className={cn("rounded-md bg-primary/10 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
-                      <Upload className={cn("text-primary", isCompact ? "h-4 w-4" : "h-5 w-5")} />
+                  <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-2" : "gap-3")}>
+                    <div className={cn("rounded-lg icon-gradient-accent flex items-center justify-center transition-transform duration-200", isCompact ? "h-10 w-10" : "h-12 w-12")}>
+                      <Upload className={cn("text-white", isCompact ? "h-5 w-5" : "h-6 w-6")} />
                     </div>
-                    <span className={cn("font-medium", isCompact ? "text-xs" : "text-sm")}>Upload Invoice</span>
+                    <span className={cn("font-semibold", isCompact ? "text-xs" : "text-sm")}>Upload Invoice</span>
                   </CardContent>
                 </Card>
               </motion.div>
 
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer hover-elevate"
+                  className="border cursor-pointer quick-action-card shadow-premium glass"
                   onClick={() => setLocation("/review?status=pending")}
                   data-testid="button-view-pending"
                 >
-                  <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-1" : "gap-2")}>
-                    <div className={cn("rounded-md bg-primary/10 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
-                      <Eye className={cn("text-primary", isCompact ? "h-4 w-4" : "h-5 w-5")} />
+                  <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-2" : "gap-3")}>
+                    <div className={cn("rounded-lg icon-gradient-success flex items-center justify-center transition-transform duration-200", isCompact ? "h-10 w-10" : "h-12 w-12")}>
+                      <Eye className={cn("text-white", isCompact ? "h-5 w-5" : "h-6 w-6")} />
                     </div>
-                    <span className={cn("font-medium", isCompact ? "text-xs" : "text-sm")}>View Pending</span>
+                    <span className={cn("font-semibold", isCompact ? "text-xs" : "text-sm")}>View Pending</span>
                   </CardContent>
                 </Card>
               </motion.div>
 
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer hover-elevate"
+                  className="border cursor-pointer quick-action-card shadow-premium glass"
                   onClick={() => syncJobtreadMutation.mutate()}
                   data-testid="button-sync-jobtread"
                 >
-                  <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-1" : "gap-2")}>
-                    <div className={cn("rounded-md bg-primary/10 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                  <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-2" : "gap-3")}>
+                    <div className={cn("rounded-lg icon-gradient-warning flex items-center justify-center transition-transform duration-200", isCompact ? "h-10 w-10" : "h-12 w-12")}>
                       {syncJobtreadMutation.isPending ? (
-                        <Loader2 className={cn("text-primary animate-spin", isCompact ? "h-4 w-4" : "h-5 w-5")} />
+                        <Loader2 className={cn("text-white animate-spin", isCompact ? "h-5 w-5" : "h-6 w-6")} />
                       ) : (
-                        <RefreshCw className={cn("text-primary", isCompact ? "h-4 w-4" : "h-5 w-5")} />
+                        <RefreshCw className={cn("text-white", isCompact ? "h-5 w-5" : "h-6 w-6")} />
                       )}
                     </div>
-                    <span className={cn("font-medium", isCompact ? "text-xs" : "text-sm")}>Sync JobTread</span>
+                    <span className={cn("font-semibold", isCompact ? "text-xs" : "text-sm")}>Sync JobTread</span>
                   </CardContent>
                 </Card>
               </motion.div>
@@ -441,7 +449,7 @@ export default function Dashboard() {
         return (
           <div key="due-soon" className={cn("border-t", sectionPadding)}>
             <div className={cn("flex items-center justify-between gap-2 flex-wrap", headerMargin)}>
-              <h2 className="jt-section-header" data-testid="section-due-soon">DUE DATE ALERTS</h2>
+              <h2 className="section-header-premium" data-testid="section-due-soon">DUE DATE ALERTS</h2>
               <Link href="/review?dueStatus=due-soon" className="jt-view-all" data-testid="link-view-due-soon">
                 View All
                 <ArrowRight className="h-3 w-3" />
@@ -451,10 +459,10 @@ export default function Dashboard() {
             {emailsLoading ? (
               <div className={cn("grid md:grid-cols-2", gapSize)}>
                 {[1, 2].map((i) => (
-                  <Card key={i} className="border">
+                  <Card key={i} className="border shadow-premium">
                     <CardContent className={cardPadding}>
-                      <Skeleton className="h-4 w-32 mb-2" />
-                      <Skeleton className="h-6 w-24" />
+                      <Skeleton className="h-4 w-32 mb-3" />
+                      <Skeleton className="h-10 w-24" />
                     </CardContent>
                   </Card>
                 ))}
@@ -463,14 +471,16 @@ export default function Dashboard() {
               <>
                 <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid md:grid-cols-2", gapSize, headerMargin)}>
                   <motion.div variants={cardVariant}>
-                    <Card className="border border-red-200 dark:border-red-900/50 bg-red-50/50 dark:bg-red-950/20">
-                      <CardContent className={cardPadding}>
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <span className={cn("text-red-700 dark:text-red-400", isCompact ? "text-xs" : "text-sm")}>Overdue</span>
-                          <AlertTriangle className={cn("text-red-500", isCompact ? "h-3 w-3" : "h-4 w-4")} />
+                    <Card className="border stat-card stat-card-destructive shadow-premium gradient-destructive-subtle">
+                      <CardContent className={cn(cardPadding, "space-y-3")}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={cn("font-medium text-red-700 dark:text-red-400", isCompact ? "text-xs" : "text-sm")}>Overdue</span>
+                          <div className={cn("rounded-lg bg-red-500 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")} style={{ boxShadow: '0 4px 12px -2px hsl(0 71% 61% / 0.3)' }}>
+                            <AlertTriangle className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
+                          </div>
                         </div>
-                        <div className={cn("font-bold text-red-600 dark:text-red-400", isCompact ? "text-lg" : "text-2xl")}><AnimatedCounter value={overdueInvoices.length} /></div>
-                        {!isCompact && <p className="text-xs text-red-600/70 dark:text-red-400/70">
+                        <div className={cn("font-bold tracking-tight text-red-600 dark:text-red-400", isCompact ? "text-xl" : "stat-value-premium")}><AnimatedCounter value={overdueInvoices.length} /></div>
+                        {!isCompact && <p className="text-sm text-red-600/70 dark:text-red-400/70 font-medium">
                           <AnimatedCurrency value={overdueInvoices.reduce((sum, e) => sum + (e.total || 0), 0)} />
                         </p>}
                       </CardContent>
@@ -478,14 +488,16 @@ export default function Dashboard() {
                   </motion.div>
 
                   <motion.div variants={cardVariant}>
-                    <Card className="border border-yellow-200 dark:border-yellow-900/50 bg-yellow-50/50 dark:bg-yellow-950/20">
-                      <CardContent className={cardPadding}>
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <span className={cn("text-yellow-700 dark:text-yellow-400", isCompact ? "text-xs" : "text-sm")}>Due Soon</span>
-                          <CalendarClock className={cn("text-yellow-500", isCompact ? "h-3 w-3" : "h-4 w-4")} />
+                    <Card className="border stat-card stat-card-warning shadow-premium gradient-warning-subtle">
+                      <CardContent className={cn(cardPadding, "space-y-3")}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={cn("font-medium text-yellow-700 dark:text-yellow-400", isCompact ? "text-xs" : "text-sm")}>Due Soon</span>
+                          <div className={cn("rounded-lg icon-gradient-warning flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                            <CalendarClock className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
+                          </div>
                         </div>
-                        <div className={cn("font-bold text-yellow-600 dark:text-yellow-400", isCompact ? "text-lg" : "text-2xl")}><AnimatedCounter value={dueSoonInvoices.length} /></div>
-                        {!isCompact && <p className="text-xs text-yellow-600/70 dark:text-yellow-400/70">
+                        <div className={cn("font-bold tracking-tight text-yellow-600 dark:text-yellow-400", isCompact ? "text-xl" : "stat-value-premium")}><AnimatedCounter value={dueSoonInvoices.length} /></div>
+                        {!isCompact && <p className="text-sm text-yellow-600/70 dark:text-yellow-400/70 font-medium">
                           <AnimatedCurrency value={dueSoonInvoices.reduce((sum, e) => sum + (e.total || 0), 0)} />
                         </p>}
                       </CardContent>
@@ -566,14 +578,14 @@ export default function Dashboard() {
         return (
           <div key="pending-bills" className={cn("border-t", sectionPadding)}>
             <div className={cn("flex items-center justify-between gap-2 flex-wrap", headerMargin)}>
-              <h2 className="jt-section-header" data-testid="section-pending">PENDING BILLS</h2>
+              <h2 className="section-header-premium" data-testid="section-pending">PENDING BILLS</h2>
               <Link href="/review" className="jt-view-all" data-testid="link-view-all-pending">
                 View All
                 <ArrowRight className="h-3 w-3" />
               </Link>
             </div>
             
-            <Card className="border">
+            <Card className="border shadow-premium">
               <CardContent className="p-0">
                 {emailsLoading ? (
                   <div className={cn("space-y-3", cardPadding)}>
@@ -648,9 +660,9 @@ export default function Dashboard() {
       case "activity":
         return (
           <div key="activity" className={cn("border-t", sectionPadding)}>
-            <h2 className={cn("jt-section-header", headerMargin)} data-testid="section-approvals">RECENT APPROVALS</h2>
+            <h2 className={cn("section-header-premium", headerMargin)} data-testid="section-approvals">RECENT APPROVALS</h2>
             
-            <Card className="border">
+            <Card className="border shadow-premium">
               <CardContent className="p-0">
                 {approvedLoading ? (
                   <div className={cn("space-y-3", cardPadding)}>
@@ -742,45 +754,45 @@ export default function Dashboard() {
       case "integrations":
         return (
           <div key="integrations" className={cn("border-t", sectionPadding)}>
-            <h2 className={cn("jt-section-header", headerMargin)} data-testid="section-integrations">INTEGRATIONS</h2>
+            <h2 className={cn("section-header-premium", headerMargin)} data-testid="section-integrations">INTEGRATIONS</h2>
             
             <div className={cn("grid md:grid-cols-3", gapSize)}>
-              <Card className="border">
+              <Card className="border shadow-premium glass">
                 <CardContent className={cardPadding}>
                   <div className={cn("flex items-center gap-3", isCompact ? "mb-2" : "mb-3")}>
-                    <div className={cn("rounded-md bg-blue-500/10 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
-                      <Mail className={cn("text-blue-500", isCompact ? "h-4 w-4" : "h-5 w-5")} />
+                    <div className={cn("rounded-lg flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")} style={{ background: 'linear-gradient(135deg, #0078D4 0%, #0078D4aa 100%)', boxShadow: '0 4px 12px -2px rgba(0, 120, 212, 0.3)' }}>
+                      <Mail className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                     </div>
                     <div>
-                      <p className={cn("font-medium", isCompact && "text-sm")}>Outlook</p>
+                      <p className={cn("font-semibold", isCompact && "text-sm")}>Outlook</p>
                       {!isCompact && <p className="text-xs text-muted-foreground">Email sync</p>}
                     </div>
                   </div>
-                  <Badge variant="outline" className="bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20">
+                  <Badge className="badge-gradient-success text-xs">
                     Connected
                   </Badge>
                 </CardContent>
               </Card>
 
-              <Card className="border">
+              <Card className="border shadow-premium glass">
                 <CardContent className={cardPadding}>
                   <div className={cn("flex items-center gap-3", isCompact ? "mb-2" : "mb-3")}>
-                    <div className={cn("rounded-md bg-[#13B5EA]/10 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
-                      <SiXero className={cn("text-[#13B5EA]", isCompact ? "h-4 w-4" : "h-5 w-5")} />
+                    <div className={cn("rounded-lg flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")} style={{ background: 'linear-gradient(135deg, #13B5EA 0%, #13B5EAaa 100%)', boxShadow: '0 4px 12px -2px rgba(19, 181, 234, 0.3)' }}>
+                      <SiXero className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                     </div>
                     <div>
-                      <p className={cn("font-medium", isCompact && "text-sm")}>Xero</p>
+                      <p className={cn("font-semibold", isCompact && "text-sm")}>Xero</p>
                       {!isCompact && <p className="text-xs text-muted-foreground">
                         {xeroStatus?.connected ? xeroStatus.tenantName || "Accounting" : "Accounting"}
                       </p>}
                     </div>
                   </div>
                   <Badge 
-                    variant="outline" 
                     className={cn(
+                      "text-xs",
                       xeroStatus?.connected 
-                        ? "bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20"
-                        : "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20"
+                        ? "badge-gradient-success"
+                        : "badge-gradient-warning"
                     )}
                   >
                     {xeroStatus?.connected ? "Connected" : "Setup Required"}
@@ -788,25 +800,25 @@ export default function Dashboard() {
                 </CardContent>
               </Card>
 
-              <Card className="border">
+              <Card className="border shadow-premium glass">
                 <CardContent className={cardPadding}>
                   <div className={cn("flex items-center gap-3", isCompact ? "mb-2" : "mb-3")}>
-                    <div className={cn("rounded-md bg-purple-500/10 flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
-                      <Briefcase className={cn("text-purple-500", isCompact ? "h-4 w-4" : "h-5 w-5")} />
+                    <div className={cn("rounded-lg flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")} style={{ background: 'linear-gradient(135deg, #8B5CF6 0%, #8B5CF6aa 100%)', boxShadow: '0 4px 12px -2px rgba(139, 92, 246, 0.3)' }}>
+                      <Briefcase className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                     </div>
                     <div>
-                      <p className={cn("font-medium", isCompact && "text-sm")}>JobTread</p>
+                      <p className={cn("font-semibold", isCompact && "text-sm")}>JobTread</p>
                       {!isCompact && <p className="text-xs text-muted-foreground">
                         {jobtreadStatus?.connected ? jobtreadStatus.organizationName || "Jobs" : "Project management"}
                       </p>}
                     </div>
                   </div>
                   <Badge 
-                    variant="outline" 
                     className={cn(
+                      "text-xs",
                       jobtreadStatus?.connected 
-                        ? "bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20"
-                        : "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20"
+                        ? "badge-gradient-success"
+                        : "badge-gradient-warning"
                     )}
                   >
                     {jobtreadStatus?.connected ? "Connected" : "Setup Required"}
@@ -825,12 +837,13 @@ export default function Dashboard() {
   return (
     <div className="p-4 md:p-6 space-y-0 max-w-7xl mx-auto">
       <div className="flex items-center justify-between gap-2 flex-wrap pb-4">
-        <h1 className="text-lg font-semibold" data-testid="text-page-title">DPS Plastering PTY LTD</h1>
+        <h1 className="text-xl font-bold tracking-tight text-gradient-primary" data-testid="text-page-title">DPS Plastering PTY LTD</h1>
         <Button 
           variant="ghost" 
-          size="sm" 
+          size="icon" 
           onClick={openCustomizeDialog}
           data-testid="button-customize-dashboard"
+          className="transition-all duration-200"
         >
           <Settings className="h-4 w-4" />
         </Button>
