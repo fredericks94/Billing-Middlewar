@@ -937,6 +937,65 @@ export const insertTimeEntrySchema = createInsertSchema(timeEntries).omit({
 export type TimeEntry = typeof timeEntries.$inferSelect;
 export type InsertTimeEntry = z.infer<typeof insertTimeEntrySchema>;
 
+// Travel Segments table - separate from work time entries
+export const travelSegments = pgTable("travel_segments", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id").notNull(),
+  
+  // Destination job (traveling TO this job)
+  jobId: text("job_id"),
+  jobName: text("job_name"),
+  
+  // Optional: traveling FROM another job (inter-job travel)
+  fromJobId: text("from_job_id"),
+  fromJobName: text("from_job_name"),
+  
+  // Travel times
+  startTime: timestamp("start_time").notNull(),
+  endTime: timestamp("end_time"),
+  
+  // GPS at travel start
+  startLat: real("start_lat"),
+  startLng: real("start_lng"),
+  startAddress: text("start_address"),
+  
+  // GPS at travel end (arrival)
+  endLat: real("end_lat"),
+  endLng: real("end_lng"),
+  endAddress: text("end_address"),
+  
+  // Distance tracking
+  distanceKm: real("distance_km"), // Calculated from GPS or manual entry
+  manualDistanceOverride: boolean("manual_distance_override").default(false),
+  
+  // Calculated travel time in hours
+  travelHours: real("travel_hours"),
+  
+  // Status and notes
+  status: text("status").notNull().default("in_progress"), // in_progress, completed, approved, rejected
+  notes: text("notes"),
+  
+  // Approval tracking
+  approvedBy: text("approved_by"),
+  approvedAt: timestamp("approved_at"),
+  rejectionReason: text("rejection_reason"),
+  
+  // Link to subsequent work time entry (if travel led to clocking in)
+  linkedTimeEntryId: integer("linked_time_entry_id"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertTravelSegmentSchema = createInsertSchema(travelSegments).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type TravelSegment = typeof travelSegments.$inferSelect;
+export type InsertTravelSegment = z.infer<typeof insertTravelSegmentSchema>;
+
 // Quotes table - estimates for jobs
 export const quotes = pgTable("quotes", {
   id: serial("id").primaryKey(),
