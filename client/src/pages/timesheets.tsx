@@ -16,7 +16,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Clock, CalendarIcon, CheckCircle, XCircle, Filter, Users, Briefcase, Timer } from "lucide-react";
+import { Clock, CalendarIcon, CheckCircle, XCircle, Filter, Users, Briefcase, Timer, Download } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { TimeEntry, Employee, JobtreadJob } from "@shared/schema";
 
@@ -202,6 +202,59 @@ export default function TimesheetsPage() {
   const pendingApprovalCount = completedEntries.filter((e) => e.status === "pending").length;
   const totalHours = completedEntries.reduce((sum, e) => sum + (e.totalHours || 0), 0);
 
+  const handleExportPayroll = () => {
+    if (!completedEntries.length) {
+      toast({
+        title: "No Data",
+        description: "There are no entries to export.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const csvRows: string[] = [];
+    csvRows.push("Employee,Job,Date,Clock In,Clock Out,Break (mins),Hours,Hourly Rate,Total Pay,Status");
+    
+    completedEntries.forEach((entry) => {
+      const emp = employees?.find((e) => e.id === entry.employeeId);
+      const empName = emp ? `${emp.firstName} ${emp.lastName}` : `Employee ${entry.employeeId}`;
+      const rate = emp?.hourlyRate || 0;
+      const hours = entry.totalHours || 0;
+      const totalPay = (hours * rate).toFixed(2);
+      
+      const row = [
+        `"${empName}"`,
+        `"${entry.jobName || "No Job"}"`,
+        formatDateDisplay(entry.clockIn),
+        formatTimeDisplay(entry.clockIn),
+        formatTimeDisplay(entry.clockOut),
+        entry.breakMinutes || 0,
+        hours.toFixed(2),
+        rate.toFixed(2),
+        totalPay,
+        entry.status,
+      ];
+      csvRows.push(row.join(","));
+    });
+
+    const csvContent = csvRows.join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    const dateStr = format(new Date(), "yyyy-MM-dd");
+    link.setAttribute("download", `payroll-export-${dateStr}.csv`);
+    link.style.visibility = "hidden";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    toast({
+      title: "Export Complete",
+      description: `Exported ${completedEntries.length} entries to CSV.`,
+    });
+  };
+
   const selectableEntries = completedEntries.filter((e) => e.status === "pending");
   const allSelectableSelected = selectableEntries.length > 0 && 
     selectableEntries.every((e) => selectedIds.has(e.id));
@@ -213,16 +266,27 @@ export default function TimesheetsPage() {
           <h1 className="text-2xl font-semibold" data-testid="text-page-title">Timesheets</h1>
           <p className="text-muted-foreground">View and manage all time entries</p>
         </div>
-        {selectedIds.size > 0 && (
+        <div className="flex flex-wrap gap-2">
           <Button
-            onClick={handleApproveSelected}
-            disabled={approveMutation.isPending}
-            data-testid="button-approve-selected"
+            variant="outline"
+            onClick={handleExportPayroll}
+            disabled={!completedEntries.length}
+            data-testid="button-export-payroll"
           >
-            <CheckCircle className="h-4 w-4 mr-2" />
-            {approveMutation.isPending ? "Approving..." : `Approve Selected (${selectedIds.size})`}
+            <Download className="h-4 w-4 mr-2" />
+            Export Payroll
           </Button>
-        )}
+          {selectedIds.size > 0 && (
+            <Button
+              onClick={handleApproveSelected}
+              disabled={approveMutation.isPending}
+              data-testid="button-approve-selected"
+            >
+              <CheckCircle className="h-4 w-4 mr-2" />
+              {approveMutation.isPending ? "Approving..." : `Approve Selected (${selectedIds.size})`}
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
