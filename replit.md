@@ -13,6 +13,18 @@ This is an AI-powered email intake and billing middleware for DPS Plastering. Th
 - Dashboard with processing statistics
 - Approve/reject workflow for vendor bills
 - DPS Plastering branded design (teal/cyan theme with light/dark mode)
+- **GPS Time Tracking** (separate module from invoice processing):
+  - Employee management (name, phone, email, hourly rate, employee number, active status)
+  - Mobile-optimized time clock with GPS location capture at clock in/out
+  - Timesheets page with filtering by employee, date range, and approval status
+  - Approval workflow for supervisors/office staff
+  - Payroll export functionality
+- **Enhanced Job Management**:
+  - Jobs page with list view, search, status filters, and favorites toggle
+  - Job Details page showing job info, linked time entries, linked invoices, and cost summary
+  - Per-user favorite/pin jobs for quick access
+  - Labor cost calculation (time entries hours x employee hourly rate)
+  - Material cost calculation (approved invoices linked to job)
 - **Productivity Features**:
   - Advanced invoice filtering (date range, amount range, vendor, due status)
   - Dashboard quick actions (sync emails, upload invoice, view pending, sync JobTread)
