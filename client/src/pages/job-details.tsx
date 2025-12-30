@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -555,6 +556,53 @@ export default function JobDetailsPage() {
     },
   });
 
+  const updateJobSettingsMutation = useMutation({
+    mutationFn: async (settings: { travelApplies?: boolean; geofenceRadiusMeters?: number }) => {
+      const res = await apiRequest("PATCH", `/api/jobtread/jobs/${encodeURIComponent(jobtreadId!)}/settings`, settings);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobtread/cached-jobs"] });
+      toast({
+        title: "Settings Updated",
+        description: "Job settings have been saved.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update settings.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const geocodeMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/jobtread/jobs/${encodeURIComponent(jobtreadId!)}/geocode`);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobtread/cached-jobs"] });
+      toast({
+        title: "Geofence Set",
+        description: "Geofence coordinates have been set from the job address.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Geocoding Failed",
+        description: error.message || "Could not get coordinates for the address.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const geocodeJobAddress = () => {
+    if (!jobtreadId || !job?.address) return;
+    geocodeMutation.mutate();
+  };
+
   const toggleFavorite = () => {
     if (!jobtreadId) return;
     if (isFavorite) {
@@ -1058,6 +1106,77 @@ export default function JobDetailsPage() {
                   className="mt-2 resize-none text-sm"
                   data-testid="input-job-notes"
                 />
+              </div>
+
+              <Separator />
+
+              <div>
+                <span className="jt-section-header">GEOFENCING & TRAVEL</span>
+                <div className="mt-3 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Truck className="h-4 w-4 text-muted-foreground" />
+                      <Label htmlFor="travel-applies" className="text-sm cursor-pointer">
+                        Travel tracking applies
+                      </Label>
+                    </div>
+                    <Checkbox
+                      id="travel-applies"
+                      checked={job.travelApplies ?? true}
+                      onCheckedChange={(checked) => {
+                        updateJobSettingsMutation.mutate({ travelApplies: !!checked });
+                      }}
+                      disabled={updateJobSettingsMutation.isPending}
+                      data-testid="checkbox-travel-applies"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <MapPinned className="h-4 w-4 text-muted-foreground" />
+                      <Label className="text-sm">Geofence Radius</Label>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="number"
+                        min={50}
+                        max={5000}
+                        value={job.geofenceRadiusMeters ?? 100}
+                        onChange={(e) => {
+                          const val = parseInt(e.target.value) || 100;
+                          updateJobSettingsMutation.mutate({ geofenceRadiusMeters: val });
+                        }}
+                        className="w-24 text-sm"
+                        data-testid="input-geofence-radius"
+                      />
+                      <span className="text-sm text-muted-foreground">meters</span>
+                    </div>
+                  </div>
+
+                  <div className="p-3 bg-muted/50 rounded-md">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <AlertCircle className="h-3 w-3" />
+                      <span>
+                        {(job.geofenceLat && job.geofenceLng)
+                          ? `Geofence set at ${job.geofenceLat.toFixed(6)}, ${job.geofenceLng.toFixed(6)}`
+                          : "No geofence coordinates set"
+                        }
+                      </span>
+                    </div>
+                    {job.address && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="mt-2 w-full"
+                        onClick={() => geocodeJobAddress()}
+                        disabled={geocodeMutation.isPending}
+                        data-testid="button-set-geofence"
+                      >
+                        {geocodeMutation.isPending ? "Setting..." : "Set Geofence from Address"}
+                      </Button>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
           </ScrollArea>

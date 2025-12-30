@@ -253,6 +253,12 @@ export interface IStorage {
   upsertJobtreadJob(job: InsertJobtreadJob): Promise<JobtreadJob>;
   clearCachedJobtreadJobs(): Promise<void>;
   getJobById(jobtreadId: string): Promise<JobtreadJob | undefined>;
+  updateJobtreadJobSettings(jobtreadId: string, settings: {
+    travelApplies?: boolean;
+    geofenceRadiusMeters?: number;
+    geofenceLat?: number;
+    geofenceLng?: number;
+  }): Promise<JobtreadJob | undefined>;
   
   // Cached JobTread Vendors
   getCachedJobtreadVendors(): Promise<JobtreadVendorCached[]>;
@@ -1218,6 +1224,29 @@ export class MemStorage implements IStorage {
   async getJobById(jobtreadId: string): Promise<JobtreadJob | undefined> {
     const [job] = await db.select().from(jobtreadJobs).where(eq(jobtreadJobs.jobtreadId, jobtreadId)).limit(1);
     return job;
+  }
+
+  async updateJobtreadJobSettings(jobtreadId: string, settings: {
+    travelApplies?: boolean;
+    geofenceRadiusMeters?: number;
+    geofenceLat?: number;
+    geofenceLng?: number;
+  }): Promise<JobtreadJob | undefined> {
+    const updateData: Record<string, unknown> = {};
+    if (settings.travelApplies !== undefined) updateData.travelApplies = settings.travelApplies;
+    if (settings.geofenceRadiusMeters !== undefined) updateData.geofenceRadiusMeters = settings.geofenceRadiusMeters;
+    if (settings.geofenceLat !== undefined) updateData.geofenceLat = settings.geofenceLat;
+    if (settings.geofenceLng !== undefined) updateData.geofenceLng = settings.geofenceLng;
+
+    if (Object.keys(updateData).length === 0) {
+      return this.getJobById(jobtreadId);
+    }
+
+    const [result] = await db.update(jobtreadJobs)
+      .set(updateData)
+      .where(eq(jobtreadJobs.jobtreadId, jobtreadId))
+      .returning();
+    return result;
   }
 
   // Cached JobTread Vendors - using database for persistence
@@ -2389,6 +2418,34 @@ export class DatabaseStorage implements IStorage {
 
   async clearCachedJobtreadJobs(): Promise<void> {
     await db.delete(jobtreadJobs);
+  }
+
+  async getJobById(jobtreadId: string): Promise<JobtreadJob | undefined> {
+    const [job] = await db.select().from(jobtreadJobs).where(eq(jobtreadJobs.jobtreadId, jobtreadId)).limit(1);
+    return job;
+  }
+
+  async updateJobtreadJobSettings(jobtreadId: string, settings: {
+    travelApplies?: boolean;
+    geofenceRadiusMeters?: number;
+    geofenceLat?: number;
+    geofenceLng?: number;
+  }): Promise<JobtreadJob | undefined> {
+    const updateData: Record<string, unknown> = {};
+    if (settings.travelApplies !== undefined) updateData.travelApplies = settings.travelApplies;
+    if (settings.geofenceRadiusMeters !== undefined) updateData.geofenceRadiusMeters = settings.geofenceRadiusMeters;
+    if (settings.geofenceLat !== undefined) updateData.geofenceLat = settings.geofenceLat;
+    if (settings.geofenceLng !== undefined) updateData.geofenceLng = settings.geofenceLng;
+
+    if (Object.keys(updateData).length === 0) {
+      return this.getJobById(jobtreadId);
+    }
+
+    const [result] = await db.update(jobtreadJobs)
+      .set(updateData)
+      .where(eq(jobtreadJobs.jobtreadId, jobtreadId))
+      .returning();
+    return result;
   }
 
   // Cached JobTread Vendors - database backed

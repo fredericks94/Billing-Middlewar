@@ -3846,6 +3846,93 @@ ${lineItemsText}`;
     }
   });
 
+  // Update job geofence and travel settings
+  app.patch("/api/jobtread/jobs/:jobtreadId/settings", async (req, res) => {
+    try {
+      const { jobtreadId } = req.params;
+      const { travelApplies, geofenceRadiusMeters, geofenceLat, geofenceLng } = req.body;
+
+      const updatedJob = await storage.updateJobtreadJobSettings(jobtreadId, {
+        travelApplies,
+        geofenceRadiusMeters,
+        geofenceLat,
+        geofenceLng,
+      });
+
+      if (!updatedJob) {
+        return res.status(404).json({ error: "Job not found" });
+      }
+
+      await storage.createAuditLog({
+        eventType: "job_settings_updated",
+        payload: { jobtreadId, travelApplies, geofenceRadiusMeters },
+      });
+
+      res.json(updatedJob);
+    } catch (error) {
+      console.error("Error updating job settings:", error);
+      res.status(500).json({ error: "Failed to update job settings" });
+    }
+  });
+
+  // Geocode job address to get geofence coordinates
+  app.post("/api/jobtread/jobs/:jobtreadId/geocode", async (req, res) => {
+    try {
+      const { jobtreadId } = req.params;
+
+      // Get the job to find its address
+      const jobs = await storage.getCachedJobtreadJobs();
+      const job = jobs.find((j) => j.jobtreadId === jobtreadId);
+
+      if (!job) {
+        return res.status(404).json({ error: "Job not found" });
+      }
+
+      if (!job.address) {
+        return res.status(400).json({ error: "Job has no address to geocode" });
+      }
+
+      // Use a simple geocoding approach - call the Nominatim OpenStreetMap API
+      const encodedAddress = encodeURIComponent(job.address);
+      const geocodeResponse = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&q=${encodedAddress}&limit=1`,
+        {
+          headers: {
+            "User-Agent": "DPS-Plastering-App/1.0",
+          },
+        }
+      );
+
+      if (!geocodeResponse.ok) {
+        throw new Error("Geocoding service unavailable");
+      }
+
+      const results = await geocodeResponse.json();
+      if (!results || results.length === 0) {
+        return res.status(400).json({ error: "Could not geocode address" });
+      }
+
+      const lat = parseFloat(results[0].lat);
+      const lng = parseFloat(results[0].lon);
+
+      // Update the job with the geofence coordinates
+      const updatedJob = await storage.updateJobtreadJobSettings(jobtreadId, {
+        geofenceLat: lat,
+        geofenceLng: lng,
+      });
+
+      await storage.createAuditLog({
+        eventType: "job_geocoded",
+        payload: { jobtreadId, lat, lng, address: job.address },
+      });
+
+      res.json(updatedJob);
+    } catch (error) {
+      console.error("Error geocoding job address:", error);
+      res.status(500).json({ error: "Failed to geocode job address" });
+    }
+  });
+
   // ============== FAVORITE JOBS ROUTES ==============
   
   // Get user's favorite jobs

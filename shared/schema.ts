@@ -334,6 +334,13 @@ export const jobtreadJobs = pgTable("jobtread_jobs", {
   customerName: text("customer_name"),
   address: text("address"),
   isFavorite: boolean("is_favorite").default(false),
+  
+  // Travel and Geofencing settings
+  travelApplies: boolean("travel_applies").default(true), // Whether travel tracking applies to this job
+  geofenceLat: real("geofence_lat"), // Geofence center latitude
+  geofenceLng: real("geofence_lng"), // Geofence center longitude
+  geofenceRadiusMeters: integer("geofence_radius_meters").default(100), // Geofence radius in meters
+  
   lastFetchedAt: timestamp("last_fetched_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -923,6 +930,14 @@ export const timeEntries = pgTable("time_entries", {
   approvedBy: text("approved_by"),
   approvedAt: timestamp("approved_at"),
   rejectionReason: text("rejection_reason"),
+  
+  // Geofence validation at clock in
+  geofenceStatusIn: text("geofence_status_in"), // inside, outside, unknown
+  geofenceDistanceInMeters: real("geofence_distance_in_meters"),
+  
+  // Geofence validation at clock out
+  geofenceStatusOut: text("geofence_status_out"), // inside, outside, unknown
+  geofenceDistanceOutMeters: real("geofence_distance_out_meters"),
   
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
