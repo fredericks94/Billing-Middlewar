@@ -4513,6 +4513,61 @@ ${lineItemsText}`;
     }
   });
   
+  app.post("/api/notifications/on-my-way", async (req, res) => {
+    try {
+      const { jobId, customerEmail, customerPhone, customerName, employeeName, destinationAddress, estimatedMinutes } = req.body;
+      
+      if (!jobId) {
+        return res.status(400).json({ error: "Job ID is required" });
+      }
+      
+      if (!customerEmail && !customerPhone) {
+        return res.status(400).json({ error: "Customer email or phone is required" });
+      }
+      
+      let message = `Hi${customerName ? ` ${customerName}` : ""}, this is ${employeeName || "a team member"} from DPS Plastering. I'm on my way to ${destinationAddress || "your location"}`;
+      
+      if (estimatedMinutes) {
+        message += `, and I should arrive in approximately ${estimatedMinutes} minutes`;
+      }
+      
+      message += ". See you soon!";
+      
+      const notification = await storage.createNotification({
+        type: "on_my_way",
+        channel: customerEmail ? "email" : "sms",
+        recipient: customerEmail || customerPhone || undefined,
+        message,
+        subject: "DPS Plastering - On My Way",
+        status: "pending",
+        metadata: {
+          jobId,
+          customerName,
+          employeeName,
+          destinationAddress,
+          estimatedMinutes,
+        },
+      });
+      
+      await storage.createAuditLog({
+        eventType: "client_notification_sent",
+        payload: { 
+          notificationId: notification.id,
+          jobId,
+          type: "on_my_way",
+          channel: customerEmail ? "email" : "sms",
+        },
+      });
+      
+      console.log(`On-my-way notification created for job ${jobId}:`, message);
+      
+      res.json({ success: true, notification, message });
+    } catch (error) {
+      console.error("Error sending on-my-way notification:", error);
+      res.status(500).json({ error: "Failed to send notification" });
+    }
+  });
+  
   // Get notification preferences
   app.get("/api/notification-preferences", async (req, res) => {
     try {

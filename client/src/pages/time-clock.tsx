@@ -8,9 +8,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Clock, MapPin, Loader2, Play, Square, Coffee, FileText, Briefcase, AlertCircle, Car, User } from "lucide-react";
+import { Clock, MapPin, Loader2, Play, Square, Coffee, FileText, Briefcase, AlertCircle, Car, User, MessageSquare, Send, X, Navigation } from "lucide-react";
 import type { TimeEntry, JobtreadJob, TravelSegment } from "@shared/schema";
 
 const EMPLOYEE_ID = 1;
@@ -203,6 +204,18 @@ export default function TimeClockPage() {
     distanceKm: string;
   } | null>(null);
 
+  const [clientNotifyDialog, setClientNotifyDialog] = useState<{
+    open: boolean;
+    job: JobtreadJob | null;
+    employeePosition: GPSPosition | null;
+    estimatedMinutes: number | null;
+  }>({
+    open: false,
+    job: null,
+    employeePosition: null,
+    estimatedMinutes: null,
+  });
+
   const { data: activeEntry, isLoading: isLoadingActive } = useQuery<TimeEntry | null>({
     queryKey: ["/api/time-entries/active", EMPLOYEE_ID],
     refetchInterval: 5000,
@@ -311,12 +324,12 @@ export default function TimeClockPage() {
   });
 
   const startTravelMutation = useMutation({
-    mutationFn: async (position: GPSPosition | null) => {
-      const selectedJob = jobs?.find((j) => j.jobtreadId === selectedJobId);
+    mutationFn: async (params: { position: GPSPosition | null; targetJob: JobtreadJob | null }) => {
+      const { position, targetJob } = params;
       const body: Record<string, unknown> = {
         employeeId: EMPLOYEE_ID,
-        jobId: selectedJobId,
-        jobName: selectedJob?.name || "",
+        jobId: targetJob?.jobtreadId || selectedJobId,
+        jobName: targetJob?.name || "",
       };
       
       if (position) {
@@ -326,20 +339,71 @@ export default function TimeClockPage() {
       }
       
       const response = await apiRequest("POST", "/api/travel-segments/start", body);
-      return response.json();
+      return { result: await response.json(), position, targetJob };
     },
-    onSuccess: () => {
+    onSuccess: ({ position, targetJob }) => {
       queryClient.invalidateQueries({ queryKey: ["/api/travel-segments/active", EMPLOYEE_ID] });
       setSelectedJobId("");
       toast({
         title: "Travel Started",
         description: "Your travel time is now being tracked.",
       });
+      
+      if (targetJob && (targetJob.customerEmail || targetJob.customerPhone)) {
+        let estimatedMinutes: number | null = null;
+        
+        if (position && targetJob.geofenceLat && targetJob.geofenceLng) {
+          const distanceMeters = calculateDistance(
+            position.lat,
+            position.lng,
+            Number(targetJob.geofenceLat),
+            Number(targetJob.geofenceLng)
+          );
+          const averageSpeedKmh = 40;
+          estimatedMinutes = Math.ceil((distanceMeters / 1000) / averageSpeedKmh * 60);
+        }
+        
+        setClientNotifyDialog({
+          open: true,
+          job: targetJob,
+          employeePosition: position,
+          estimatedMinutes,
+        });
+      }
     },
     onError: (error) => {
       toast({
         title: "Error",
         description: error.message || "Failed to start travel.",
+        variant: "destructive",
+      });
+    },
+  });
+  
+  const sendClientNotificationMutation = useMutation({
+    mutationFn: async (params: {
+      jobId: string;
+      customerEmail?: string | null;
+      customerPhone?: string | null;
+      customerName?: string | null;
+      employeeName: string;
+      destinationAddress?: string | null;
+      estimatedMinutes?: number | null;
+    }) => {
+      const response = await apiRequest("POST", "/api/notifications/on-my-way", params);
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Message Sent",
+        description: "The client has been notified that you're on your way.",
+      });
+      setClientNotifyDialog({ open: false, job: null, employeePosition: null, estimatedMinutes: null });
+    },
+    onError: (error) => {
+      toast({
+        title: "Failed to Send",
+        description: error.message || "Could not send the notification.",
         variant: "destructive",
       });
     },
@@ -503,7 +567,8 @@ export default function TimeClockPage() {
       position = await gps.getPosition();
     } catch {
     }
-    startTravelMutation.mutate(position);
+    const targetJob = jobs?.find((j) => j.jobtreadId === selectedJobId) || null;
+    startTravelMutation.mutate({ position, targetJob });
   };
 
   const handleArrivedStartWork = async () => {
@@ -925,6 +990,106 @@ export default function TimeClockPage() {
       <div className="text-center text-xs text-muted-foreground pt-2">
         <p>Location is captured automatically on each action</p>
       </div>
+
+      <Dialog 
+        open={clientNotifyDialog.open} 
+        onOpenChange={(open) => {
+          if (!open) {
+            setClientNotifyDialog({ open: false, job: null, employeePosition: null, estimatedMinutes: null });
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Navigation className="h-5 w-5 text-primary" />
+              Notify Client?
+            </DialogTitle>
+            <DialogDescription>
+              Would you like to let the client know you're on your way?
+            </DialogDescription>
+          </DialogHeader>
+          
+          {clientNotifyDialog.job && (
+            <div className="space-y-4 py-4">
+              <div className="p-4 rounded-lg bg-muted/50 space-y-3">
+                <div className="flex items-start gap-3">
+                  <Briefcase className="h-5 w-5 text-muted-foreground mt-0.5" />
+                  <div>
+                    <p className="font-medium">{clientNotifyDialog.job.name}</p>
+                    <p className="text-sm text-muted-foreground">{clientNotifyDialog.job.customerName || "Customer"}</p>
+                  </div>
+                </div>
+                
+                {clientNotifyDialog.job.address && (
+                  <div className="flex items-start gap-3">
+                    <MapPin className="h-5 w-5 text-muted-foreground mt-0.5" />
+                    <p className="text-sm">{clientNotifyDialog.job.address}</p>
+                  </div>
+                )}
+                
+                {clientNotifyDialog.estimatedMinutes && (
+                  <div className="flex items-center gap-3">
+                    <Clock className="h-5 w-5 text-muted-foreground" />
+                    <p className="text-sm">
+                      Estimated arrival: <span className="font-medium">{clientNotifyDialog.estimatedMinutes} min</span>
+                    </p>
+                  </div>
+                )}
+              </div>
+              
+              <div className="p-4 rounded-lg border bg-card">
+                <p className="text-sm text-muted-foreground mb-2">Preview message:</p>
+                <p className="text-sm italic">
+                  "Hi, this is a team member from DPS Plastering. I'm on my way to{" "}
+                  {clientNotifyDialog.job.address || "your location"}
+                  {clientNotifyDialog.estimatedMinutes && (
+                    <>, and I should arrive in approximately {clientNotifyDialog.estimatedMinutes} minutes</>
+                  )}
+                  . See you soon!"
+                </p>
+              </div>
+            </div>
+          )}
+          
+          <DialogFooter className="flex-col gap-2 sm:flex-row">
+            <Button
+              variant="outline"
+              onClick={() => setClientNotifyDialog({ open: false, job: null, employeePosition: null, estimatedMinutes: null })}
+              className="w-full sm:w-auto"
+              data-testid="button-skip-notify"
+            >
+              <X className="h-4 w-4 mr-2" />
+              Skip
+            </Button>
+            <Button
+              onClick={() => {
+                if (clientNotifyDialog.job) {
+                  sendClientNotificationMutation.mutate({
+                    jobId: clientNotifyDialog.job.jobtreadId,
+                    customerEmail: clientNotifyDialog.job.customerEmail,
+                    customerPhone: clientNotifyDialog.job.customerPhone,
+                    customerName: clientNotifyDialog.job.customerName,
+                    employeeName: "Team Member",
+                    destinationAddress: clientNotifyDialog.job.address,
+                    estimatedMinutes: clientNotifyDialog.estimatedMinutes,
+                  });
+                }
+              }}
+              disabled={sendClientNotificationMutation.isPending}
+              className="w-full sm:w-auto"
+              data-testid="button-send-notify"
+            >
+              {sendClientNotificationMutation.isPending ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <Send className="h-4 w-4 mr-2" />
+              )}
+              Send Message
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
