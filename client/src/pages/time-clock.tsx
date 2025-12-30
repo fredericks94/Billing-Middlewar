@@ -537,8 +537,8 @@ export default function TimeClockPage() {
   const currentStatus = isClockedIn ? "working" : isTraveling ? "traveling" : "idle";
 
   return (
-    <div className="min-h-screen p-4 pb-8 max-w-lg mx-auto space-y-4">
-      <div className="text-center space-y-1 pt-2 animate-fade-in">
+    <div className="min-h-[100dvh] px-4 py-4 pb-safe max-w-lg mx-auto space-y-4 overflow-y-auto">
+      <div className="text-center space-y-1 pt-safe animate-fade-in">
         <div className="flex items-center justify-center gap-2 text-muted-foreground">
           <User className="h-4 w-4" />
           <span className="text-sm">Field Worker</span>
@@ -660,7 +660,7 @@ export default function TimeClockPage() {
             <Button
               size="lg"
               variant="destructive"
-              className="w-full min-h-[56px] text-lg"
+              className="w-full min-h-[56px] text-lg touch-highlight"
               onClick={handleClockOut}
               disabled={isLoadingWithGps}
               data-testid="button-clock-out"
@@ -730,7 +730,7 @@ export default function TimeClockPage() {
             <div className="space-y-3 pt-2">
               <Button
                 size="lg"
-                className="w-full min-h-[56px] text-lg bg-green-600 hover:bg-green-700 dark:bg-green-600 dark:hover:bg-green-700"
+                className="w-full min-h-[56px] text-lg bg-green-600 hover:bg-green-700 dark:bg-green-600 dark:hover:bg-green-700 touch-highlight"
                 onClick={handleArrivedStartWork}
                 disabled={isLoadingWithGps}
                 data-testid="button-arrived-start-work"
@@ -750,7 +750,7 @@ export default function TimeClockPage() {
               <Button
                 size="lg"
                 variant="outline"
-                className="w-full min-h-[56px] text-lg"
+                className="w-full min-h-[56px] text-lg touch-highlight"
                 onClick={handleEndTravel}
                 disabled={isLoadingWithGps}
                 data-testid="button-end-travel"
@@ -816,20 +816,22 @@ export default function TimeClockPage() {
             )}
 
             {geofenceOverride && (
-              <div className="p-4 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-3 animate-fade-in">
-                <div className="flex items-start gap-2">
-                  <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div className="p-4 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-4 animate-fade-in">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-md flex items-center justify-center bg-amber-100 dark:bg-amber-900/50 shrink-0">
+                    <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+                  </div>
                   <div>
                     <div className="font-medium text-amber-800 dark:text-amber-300">Outside Job Site</div>
                     <div className="text-sm text-amber-700 dark:text-amber-400">
-                      You are {geofenceOverride.distanceKm}km away from the job location.
+                      You are {geofenceOverride.distanceKm}km from the job location
                     </div>
                   </div>
                 </div>
-                <div className="space-y-2">
+                <div className="space-y-3">
                   <Button
                     size="lg"
-                    className="w-full min-h-[48px] bg-amber-500 hover:bg-amber-600 dark:bg-amber-500 dark:hover:bg-amber-600 text-white"
+                    className="w-full min-h-[56px] text-base bg-amber-500 hover:bg-amber-600 dark:bg-amber-500 dark:hover:bg-amber-600 text-white touch-highlight"
                     onClick={() => {
                       cancelGeofenceOverride();
                       handleStartTravel();
@@ -843,7 +845,7 @@ export default function TimeClockPage() {
                   <Button
                     size="lg"
                     variant="outline"
-                    className="w-full min-h-[48px]"
+                    className="w-full min-h-[56px] text-base touch-highlight"
                     onClick={handleClockInAnyway}
                     disabled={clockInMutation.isPending}
                     data-testid="button-clock-in-anyway"
@@ -856,9 +858,8 @@ export default function TimeClockPage() {
                     Clock In Anyway
                   </Button>
                   <Button
-                    size="sm"
                     variant="ghost"
-                    className="w-full"
+                    className="w-full min-h-[44px] touch-highlight"
                     onClick={cancelGeofenceOverride}
                     data-testid="button-cancel-override"
                   >
@@ -871,7 +872,7 @@ export default function TimeClockPage() {
             <div className="space-y-3 pt-2" style={{ display: geofenceOverride ? 'none' : undefined }}>
               <Button
                 size="lg"
-                className="w-full min-h-[56px] text-lg bg-amber-500 hover:bg-amber-600 dark:bg-amber-500 dark:hover:bg-amber-600 text-white"
+                className="w-full min-h-[56px] text-lg bg-amber-500 hover:bg-amber-600 dark:bg-amber-500 dark:hover:bg-amber-600 text-white touch-highlight"
                 onClick={handleStartTravel}
                 disabled={isLoadingWithGps || !isJobSelected}
                 data-testid="button-start-travel"
@@ -890,7 +891,7 @@ export default function TimeClockPage() {
               </Button>
               <Button
                 size="lg"
-                className="w-full min-h-[56px] text-lg bg-green-600 hover:bg-green-700 dark:bg-green-600 dark:hover:bg-green-700"
+                className="w-full min-h-[56px] text-lg bg-green-600 hover:bg-green-700 dark:bg-green-600 dark:hover:bg-green-700 touch-highlight"
                 onClick={handleClockIn}
                 disabled={isLoadingWithGps || !isJobSelected}
                 data-testid="button-start-work"
