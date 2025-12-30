@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem } from "@shared/schema";
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
@@ -7283,6 +7283,101 @@ Keep the tone professional but clear.`;
     } catch (error) {
       console.error("Error deleting job order task:", error);
       res.status(500).json({ error: "Failed to delete job order task" });
+    }
+  });
+
+  // ============================================
+  // BUSINESS COSTING API ROUTES
+  // ============================================
+
+  app.get("/api/costing/settings", async (req, res) => {
+    try {
+      const settings = await storage.getBusinessCostingSettings();
+      res.json(settings);
+    } catch (error) {
+      console.error("Error fetching costing settings:", error);
+      res.status(500).json({ error: "Failed to fetch costing settings" });
+    }
+  });
+
+  app.patch("/api/costing/settings", async (req, res) => {
+    try {
+      const settings = await storage.getBusinessCostingSettings();
+      const data = insertBusinessCostingSettingsSchema.partial().parse(req.body);
+      const updated = await storage.updateBusinessCostingSettings(settings.id, data);
+      if (!updated) {
+        return res.status(404).json({ error: "Settings not found" });
+      }
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating costing settings:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid settings data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update costing settings" });
+    }
+  });
+
+  app.get("/api/costing/overheads", async (req, res) => {
+    try {
+      const items = await storage.getOverheadItems();
+      res.json(items);
+    } catch (error) {
+      console.error("Error fetching overhead items:", error);
+      res.status(500).json({ error: "Failed to fetch overhead items" });
+    }
+  });
+
+  app.post("/api/costing/overheads", async (req, res) => {
+    try {
+      const data = insertOverheadItemSchema.parse(req.body);
+      const item = await storage.createOverheadItem(data);
+      res.status(201).json(item);
+    } catch (error) {
+      console.error("Error creating overhead item:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid overhead item data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create overhead item" });
+    }
+  });
+
+  app.patch("/api/costing/overheads/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid overhead item ID" });
+      }
+      const data = insertOverheadItemSchema.partial().parse(req.body);
+      const item = await storage.updateOverheadItem(id, data);
+      if (!item) {
+        return res.status(404).json({ error: "Overhead item not found" });
+      }
+      res.json(item);
+    } catch (error) {
+      console.error("Error updating overhead item:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid overhead item data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update overhead item" });
+    }
+  });
+
+  app.delete("/api/costing/overheads/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid overhead item ID" });
+      }
+      const existing = await storage.getOverheadItemById(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Overhead item not found" });
+      }
+      await storage.deleteOverheadItem(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting overhead item:", error);
+      res.status(500).json({ error: "Failed to delete overhead item" });
     }
   });
 

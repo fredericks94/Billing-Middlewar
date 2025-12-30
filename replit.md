@@ -64,6 +64,13 @@ This is an AI-powered email intake and billing middleware for DPS Plastering. Th
   - Schedule with date/time and estimated hours
   - Link to jobs, takeoffs, and employees
   - Auto-generated order numbers (WO-0001 format)
+- **Business Costing**:
+  - Employee cost calculator: Base wage + on-costs (super, workers comp, leave loading, etc.)
+  - Business overhead tracker: Premises, vehicles, equipment, insurance, admin costs
+  - Charge-out rate calculator: Formula = Total Cost / (1 - Target Margin)
+  - Per-employee cost breakdown table showing true hourly cost for each worker
+  - Configurable on-cost percentages and billable hours settings
+  - Overhead distribution across all field workers' billable hours
 - **Productivity Features**:
   - Advanced invoice filtering (date range, amount range, vendor, due status)
   - Dashboard quick actions (sync emails, upload invoice, view pending, sync JobTread)

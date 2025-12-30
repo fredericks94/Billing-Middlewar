@@ -1536,3 +1536,79 @@ export const insertJobOrderTaskSchema = createInsertSchema(jobOrderTasks).omit({
 
 export type JobOrderTask = typeof jobOrderTasks.$inferSelect;
 export type InsertJobOrderTask = z.infer<typeof insertJobOrderTaskSchema>;
+
+// ========================================
+// BUSINESS COSTING MODULE
+// ========================================
+
+// Business Costing Settings - Global settings for cost calculations
+export const businessCostingSettings = pgTable("business_costing_settings", {
+  id: serial("id").primaryKey(),
+  
+  // Employee On-Costs (as percentages)
+  superannuationPct: real("superannuation_pct").default(11.5), // Current super rate
+  workersCompPct: real("workers_comp_pct").default(3.0),
+  payrollTaxPct: real("payroll_tax_pct").default(0), // Only if over threshold
+  leaveLoadingPct: real("leave_loading_pct").default(4.0), // Annual leave loading
+  sickLeavePct: real("sick_leave_pct").default(4.0), // Sick leave provision
+  publicHolidaysPct: real("public_holidays_pct").default(4.0), // Public holiday provision
+  otherOnCostsPct: real("other_on_costs_pct").default(0), // Training, uniforms, etc.
+  
+  // Billable Hours Configuration
+  weeksPerYear: integer("weeks_per_year").default(48), // Accounting for leave
+  hoursPerWeek: integer("hours_per_week").default(38),
+  utilizationPct: real("utilization_pct").default(75), // % of time that's billable
+  
+  // Number of employees (for overhead distribution)
+  numFieldWorkers: integer("num_field_workers").default(1),
+  
+  // Profit Target
+  targetProfitMarginPct: real("target_profit_margin_pct").default(20),
+  
+  // Notes
+  notes: text("notes"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertBusinessCostingSettingsSchema = createInsertSchema(businessCostingSettings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type BusinessCostingSettings = typeof businessCostingSettings.$inferSelect;
+export type InsertBusinessCostingSettings = z.infer<typeof insertBusinessCostingSettingsSchema>;
+
+// Overhead Items - Individual business overhead costs
+export const overheadItems = pgTable("overhead_items", {
+  id: serial("id").primaryKey(),
+  
+  // Item details
+  name: text("name").notNull(),
+  category: text("category").notNull(), // premises, vehicles, equipment, insurance, admin, other
+  
+  // Cost (annual or monthly with frequency)
+  amount: real("amount").notNull(),
+  frequency: text("frequency").notNull().default("monthly"), // monthly, quarterly, annually
+  annualAmount: real("annual_amount").notNull(), // Calculated annual total
+  
+  // Notes
+  notes: text("notes"),
+  
+  // Status
+  isActive: boolean("is_active").default(true),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertOverheadItemSchema = createInsertSchema(overheadItems).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type OverheadItem = typeof overheadItems.$inferSelect;
+export type InsertOverheadItem = z.infer<typeof insertOverheadItemSchema>;

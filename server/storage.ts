@@ -81,6 +81,10 @@ import {
   type InsertJobOrder,
   type JobOrderTask,
   type InsertJobOrderTask,
+  type BusinessCostingSettings,
+  type InsertBusinessCostingSettings,
+  type OverheadItem,
+  type InsertOverheadItem,
   auditLogs,
   processedEmails,
   expenseCategories,
@@ -122,7 +126,9 @@ import {
   purchaseOrders,
   purchaseOrderItems,
   jobOrders,
-  jobOrderTasks
+  jobOrderTasks,
+  businessCostingSettings,
+  overheadItems
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -501,6 +507,17 @@ export interface IStorage {
   createJobOrderTask(data: InsertJobOrderTask): Promise<JobOrderTask>;
   updateJobOrderTask(id: number, data: Partial<InsertJobOrderTask>): Promise<JobOrderTask | undefined>;
   deleteJobOrderTask(id: number): Promise<void>;
+  
+  // Business Costing Settings
+  getBusinessCostingSettings(): Promise<BusinessCostingSettings>;
+  updateBusinessCostingSettings(id: number, data: Partial<InsertBusinessCostingSettings>): Promise<BusinessCostingSettings | undefined>;
+  
+  // Overhead Items
+  getOverheadItems(): Promise<OverheadItem[]>;
+  getOverheadItemById(id: number): Promise<OverheadItem | undefined>;
+  createOverheadItem(data: InsertOverheadItem): Promise<OverheadItem>;
+  updateOverheadItem(id: number, data: Partial<InsertOverheadItem>): Promise<OverheadItem | undefined>;
+  deleteOverheadItem(id: number): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
@@ -4128,6 +4145,53 @@ export class DatabaseStorage implements IStorage {
 
   async deleteJobOrderTask(id: number): Promise<void> {
     await db.delete(jobOrderTasks).where(eq(jobOrderTasks.id, id));
+  }
+
+  // ============================================
+  // BUSINESS COSTING MODULE
+  // ============================================
+
+  async getBusinessCostingSettings(): Promise<BusinessCostingSettings> {
+    const [existing] = await db.select().from(businessCostingSettings).limit(1);
+    if (existing) {
+      return existing;
+    }
+    const [created] = await db.insert(businessCostingSettings).values({}).returning();
+    return created;
+  }
+
+  async updateBusinessCostingSettings(id: number, data: Partial<InsertBusinessCostingSettings>): Promise<BusinessCostingSettings | undefined> {
+    const [result] = await db.update(businessCostingSettings)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(businessCostingSettings.id, id))
+      .returning();
+    return result;
+  }
+
+  async getOverheadItems(): Promise<OverheadItem[]> {
+    return db.select().from(overheadItems).orderBy(overheadItems.category, overheadItems.name);
+  }
+
+  async getOverheadItemById(id: number): Promise<OverheadItem | undefined> {
+    const [result] = await db.select().from(overheadItems).where(eq(overheadItems.id, id)).limit(1);
+    return result;
+  }
+
+  async createOverheadItem(data: InsertOverheadItem): Promise<OverheadItem> {
+    const [result] = await db.insert(overheadItems).values(data).returning();
+    return result;
+  }
+
+  async updateOverheadItem(id: number, data: Partial<InsertOverheadItem>): Promise<OverheadItem | undefined> {
+    const [result] = await db.update(overheadItems)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(overheadItems.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteOverheadItem(id: number): Promise<void> {
+    await db.delete(overheadItems).where(eq(overheadItems.id, id));
   }
 }
 

@@ -30,7 +30,8 @@ import {
   Ruler,
   ShoppingCart,
   ClipboardCheck,
-  Variable
+  Variable,
+  DollarSign
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { SiXero } from "react-icons/si";
@@ -99,6 +100,7 @@ const estimatingNavItems: NavItem[] = [
 const operationsNavItems: NavItem[] = [
   { title: "Purchase Orders", url: "/purchase-orders", icon: ShoppingCart },
   { title: "Work Orders", url: "/work-orders", icon: ClipboardCheck },
+  { title: "Costing", url: "/costing", icon: DollarSign },
 ];
 
 const adminNavItems: NavItem[] = [
