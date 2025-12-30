@@ -42,6 +42,15 @@ import {
   type InsertInvoiceAttachment,
   type InvoiceSplit,
   type InsertInvoiceSplit,
+  type XeroBill,
+  type InsertXeroBill,
+  type XeroSalesInvoice,
+  type InsertXeroSalesInvoice,
+  type JobtreadVendorBill,
+  type InsertJobtreadVendorBill,
+  type JobtreadCustomerInvoice,
+  type InsertJobtreadCustomerInvoice,
+  type FinancialSyncStatus,
   auditLogs,
   processedEmails,
   expenseCategories,
@@ -63,7 +72,12 @@ import {
   dashboardSettings,
   notificationPreferences,
   invoiceAttachments,
-  invoiceSplits
+  invoiceSplits,
+  xeroBills,
+  xeroSalesInvoices,
+  jobtreadVendorBills,
+  jobtreadCustomerInvoices,
+  financialSyncStatus
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -285,6 +299,34 @@ export interface IStorage {
   deleteInvoiceSplit(id: number): Promise<void>;
   clearInvoiceSplits(emailId: number): Promise<void>;
   setInvoiceSplitStatus(emailId: number, isSplit: boolean): Promise<void>;
+  
+  // Financial Comparison - Xero Bills
+  upsertXeroBill(bill: InsertXeroBill): Promise<XeroBill>;
+  getXeroBills(): Promise<XeroBill[]>;
+  getXeroBillsByYear(year: number): Promise<XeroBill[]>;
+  clearXeroBills(): Promise<void>;
+  
+  // Financial Comparison - Xero Sales Invoices
+  upsertXeroSalesInvoice(invoice: InsertXeroSalesInvoice): Promise<XeroSalesInvoice>;
+  getXeroSalesInvoices(): Promise<XeroSalesInvoice[]>;
+  getXeroSalesInvoicesByYear(year: number): Promise<XeroSalesInvoice[]>;
+  clearXeroSalesInvoices(): Promise<void>;
+  
+  // Financial Comparison - JobTread Vendor Bills
+  upsertJobtreadVendorBill(bill: InsertJobtreadVendorBill): Promise<JobtreadVendorBill>;
+  getJobtreadVendorBills(): Promise<JobtreadVendorBill[]>;
+  getJobtreadVendorBillsByYear(year: number): Promise<JobtreadVendorBill[]>;
+  clearJobtreadVendorBills(): Promise<void>;
+  
+  // Financial Comparison - JobTread Customer Invoices
+  upsertJobtreadCustomerInvoice(invoice: InsertJobtreadCustomerInvoice): Promise<JobtreadCustomerInvoice>;
+  getJobtreadCustomerInvoices(): Promise<JobtreadCustomerInvoice[]>;
+  getJobtreadCustomerInvoicesByYear(year: number): Promise<JobtreadCustomerInvoice[]>;
+  clearJobtreadCustomerInvoices(): Promise<void>;
+  
+  // Financial Sync Status
+  getFinancialSyncStatus(system?: string): Promise<FinancialSyncStatus[]>;
+  updateFinancialSyncStatus(system: string, status: Partial<Omit<FinancialSyncStatus, 'id' | 'createdAt'>>): Promise<FinancialSyncStatus>;
 }
 
 export class MemStorage implements IStorage {
@@ -1716,6 +1758,82 @@ export class MemStorage implements IStorage {
   async deleteAttachment(_id: number): Promise<void> {
     return;
   }
+
+  // Invoice Splits - MemStorage stubs
+  async createInvoiceSplit(_data: InsertInvoiceSplit): Promise<InvoiceSplit> {
+    throw new Error("Not implemented in MemStorage");
+  }
+  async getInvoiceSplits(_emailId: number): Promise<InvoiceSplit[]> {
+    return [];
+  }
+  async updateInvoiceSplit(_id: number, _data: Partial<InsertInvoiceSplit>): Promise<InvoiceSplit | undefined> {
+    return undefined;
+  }
+  async deleteInvoiceSplit(_id: number): Promise<void> {
+    return;
+  }
+  async clearInvoiceSplits(_emailId: number): Promise<void> {
+    return;
+  }
+  async setInvoiceSplitStatus(_emailId: number, _isSplit: boolean): Promise<void> {
+    return;
+  }
+
+  // Financial Comparison - MemStorage stubs
+  async upsertXeroBill(_bill: InsertXeroBill): Promise<XeroBill> {
+    throw new Error("Not implemented in MemStorage");
+  }
+  async getXeroBills(): Promise<XeroBill[]> {
+    return [];
+  }
+  async getXeroBillsByYear(_year: number): Promise<XeroBill[]> {
+    return [];
+  }
+  async clearXeroBills(): Promise<void> {
+    return;
+  }
+  async upsertXeroSalesInvoice(_invoice: InsertXeroSalesInvoice): Promise<XeroSalesInvoice> {
+    throw new Error("Not implemented in MemStorage");
+  }
+  async getXeroSalesInvoices(): Promise<XeroSalesInvoice[]> {
+    return [];
+  }
+  async getXeroSalesInvoicesByYear(_year: number): Promise<XeroSalesInvoice[]> {
+    return [];
+  }
+  async clearXeroSalesInvoices(): Promise<void> {
+    return;
+  }
+  async upsertJobtreadVendorBill(_bill: InsertJobtreadVendorBill): Promise<JobtreadVendorBill> {
+    throw new Error("Not implemented in MemStorage");
+  }
+  async getJobtreadVendorBills(): Promise<JobtreadVendorBill[]> {
+    return [];
+  }
+  async getJobtreadVendorBillsByYear(_year: number): Promise<JobtreadVendorBill[]> {
+    return [];
+  }
+  async clearJobtreadVendorBills(): Promise<void> {
+    return;
+  }
+  async upsertJobtreadCustomerInvoice(_invoice: InsertJobtreadCustomerInvoice): Promise<JobtreadCustomerInvoice> {
+    throw new Error("Not implemented in MemStorage");
+  }
+  async getJobtreadCustomerInvoices(): Promise<JobtreadCustomerInvoice[]> {
+    return [];
+  }
+  async getJobtreadCustomerInvoicesByYear(_year: number): Promise<JobtreadCustomerInvoice[]> {
+    return [];
+  }
+  async clearJobtreadCustomerInvoices(): Promise<void> {
+    return;
+  }
+  async getFinancialSyncStatus(_system?: string): Promise<FinancialSyncStatus[]> {
+    return [];
+  }
+  async updateFinancialSyncStatus(_system: string, _status: Partial<Omit<FinancialSyncStatus, 'id' | 'createdAt'>>): Promise<FinancialSyncStatus> {
+    throw new Error("Not implemented in MemStorage");
+  }
 }
 
 // Database-backed storage implementation for production use
@@ -2914,6 +3032,264 @@ export class DatabaseStorage implements IStorage {
     await db.update(processedEmails)
       .set({ isSplit, updatedAt: new Date() })
       .where(eq(processedEmails.id, emailId));
+  }
+
+  // Financial Comparison - Xero Bills
+  async upsertXeroBill(bill: InsertXeroBill): Promise<XeroBill> {
+    const existing = await db.select().from(xeroBills)
+      .where(eq(xeroBills.xeroInvoiceId, bill.xeroInvoiceId))
+      .limit(1);
+    
+    if (existing.length > 0) {
+      const [result] = await db.update(xeroBills)
+        .set({
+          invoiceNumber: bill.invoiceNumber,
+          vendorName: bill.vendorName,
+          vendorId: bill.vendorId,
+          invoiceDate: bill.invoiceDate,
+          dueDate: bill.dueDate,
+          total: bill.total,
+          subtotal: bill.subtotal,
+          taxAmount: bill.taxAmount,
+          currencyCode: bill.currencyCode,
+          status: bill.status,
+          amountPaid: bill.amountPaid,
+          amountDue: bill.amountDue,
+          fullyPaidOnDate: bill.fullyPaidOnDate,
+          lineItems: bill.lineItems,
+          reference: bill.reference,
+          lastFetchedAt: new Date(),
+        })
+        .where(eq(xeroBills.xeroInvoiceId, bill.xeroInvoiceId))
+        .returning();
+      return result;
+    }
+    
+    const [result] = await db.insert(xeroBills).values({
+      ...bill,
+      lastFetchedAt: new Date(),
+    }).returning();
+    return result;
+  }
+
+  async getXeroBills(): Promise<XeroBill[]> {
+    return db.select().from(xeroBills).orderBy(desc(xeroBills.invoiceDate));
+  }
+
+  async getXeroBillsByYear(year: number): Promise<XeroBill[]> {
+    const startDate = `${year}-01-01`;
+    const endDate = `${year}-12-31`;
+    const results = await db.select().from(xeroBills).orderBy(desc(xeroBills.invoiceDate));
+    return results.filter(bill => {
+      if (!bill.invoiceDate) return false;
+      return bill.invoiceDate >= startDate && bill.invoiceDate <= endDate;
+    });
+  }
+
+  async clearXeroBills(): Promise<void> {
+    await db.delete(xeroBills);
+  }
+
+  // Financial Comparison - Xero Sales Invoices
+  async upsertXeroSalesInvoice(invoice: InsertXeroSalesInvoice): Promise<XeroSalesInvoice> {
+    const existing = await db.select().from(xeroSalesInvoices)
+      .where(eq(xeroSalesInvoices.xeroInvoiceId, invoice.xeroInvoiceId))
+      .limit(1);
+    
+    if (existing.length > 0) {
+      const [result] = await db.update(xeroSalesInvoices)
+        .set({
+          invoiceNumber: invoice.invoiceNumber,
+          customerName: invoice.customerName,
+          customerId: invoice.customerId,
+          invoiceDate: invoice.invoiceDate,
+          dueDate: invoice.dueDate,
+          total: invoice.total,
+          subtotal: invoice.subtotal,
+          taxAmount: invoice.taxAmount,
+          currencyCode: invoice.currencyCode,
+          status: invoice.status,
+          amountPaid: invoice.amountPaid,
+          amountDue: invoice.amountDue,
+          fullyPaidOnDate: invoice.fullyPaidOnDate,
+          lineItems: invoice.lineItems,
+          reference: invoice.reference,
+          lastFetchedAt: new Date(),
+        })
+        .where(eq(xeroSalesInvoices.xeroInvoiceId, invoice.xeroInvoiceId))
+        .returning();
+      return result;
+    }
+    
+    const [result] = await db.insert(xeroSalesInvoices).values({
+      ...invoice,
+      lastFetchedAt: new Date(),
+    }).returning();
+    return result;
+  }
+
+  async getXeroSalesInvoices(): Promise<XeroSalesInvoice[]> {
+    return db.select().from(xeroSalesInvoices).orderBy(desc(xeroSalesInvoices.invoiceDate));
+  }
+
+  async getXeroSalesInvoicesByYear(year: number): Promise<XeroSalesInvoice[]> {
+    const startDate = `${year}-01-01`;
+    const endDate = `${year}-12-31`;
+    const results = await db.select().from(xeroSalesInvoices).orderBy(desc(xeroSalesInvoices.invoiceDate));
+    return results.filter(invoice => {
+      if (!invoice.invoiceDate) return false;
+      return invoice.invoiceDate >= startDate && invoice.invoiceDate <= endDate;
+    });
+  }
+
+  async clearXeroSalesInvoices(): Promise<void> {
+    await db.delete(xeroSalesInvoices);
+  }
+
+  // Financial Comparison - JobTread Vendor Bills
+  async upsertJobtreadVendorBill(bill: InsertJobtreadVendorBill): Promise<JobtreadVendorBill> {
+    const existing = await db.select().from(jobtreadVendorBills)
+      .where(eq(jobtreadVendorBills.jobtreadId, bill.jobtreadId))
+      .limit(1);
+    
+    if (existing.length > 0) {
+      const [result] = await db.update(jobtreadVendorBills)
+        .set({
+          billNumber: bill.billNumber,
+          vendorName: bill.vendorName,
+          vendorId: bill.vendorId,
+          jobId: bill.jobId,
+          jobName: bill.jobName,
+          jobNumber: bill.jobNumber,
+          billDate: bill.billDate,
+          dueDate: bill.dueDate,
+          total: bill.total,
+          status: bill.status,
+          lineItems: bill.lineItems,
+          reference: bill.reference,
+          lastFetchedAt: new Date(),
+        })
+        .where(eq(jobtreadVendorBills.jobtreadId, bill.jobtreadId))
+        .returning();
+      return result;
+    }
+    
+    const [result] = await db.insert(jobtreadVendorBills).values({
+      ...bill,
+      lastFetchedAt: new Date(),
+    }).returning();
+    return result;
+  }
+
+  async getJobtreadVendorBills(): Promise<JobtreadVendorBill[]> {
+    return db.select().from(jobtreadVendorBills).orderBy(desc(jobtreadVendorBills.billDate));
+  }
+
+  async getJobtreadVendorBillsByYear(year: number): Promise<JobtreadVendorBill[]> {
+    const startDate = `${year}-01-01`;
+    const endDate = `${year}-12-31`;
+    const results = await db.select().from(jobtreadVendorBills).orderBy(desc(jobtreadVendorBills.billDate));
+    return results.filter(bill => {
+      if (!bill.billDate) return false;
+      return bill.billDate >= startDate && bill.billDate <= endDate;
+    });
+  }
+
+  async clearJobtreadVendorBills(): Promise<void> {
+    await db.delete(jobtreadVendorBills);
+  }
+
+  // Financial Comparison - JobTread Customer Invoices
+  async upsertJobtreadCustomerInvoice(invoice: InsertJobtreadCustomerInvoice): Promise<JobtreadCustomerInvoice> {
+    const existing = await db.select().from(jobtreadCustomerInvoices)
+      .where(eq(jobtreadCustomerInvoices.jobtreadId, invoice.jobtreadId))
+      .limit(1);
+    
+    if (existing.length > 0) {
+      const [result] = await db.update(jobtreadCustomerInvoices)
+        .set({
+          invoiceNumber: invoice.invoiceNumber,
+          customerName: invoice.customerName,
+          customerId: invoice.customerId,
+          jobId: invoice.jobId,
+          jobName: invoice.jobName,
+          jobNumber: invoice.jobNumber,
+          invoiceDate: invoice.invoiceDate,
+          dueDate: invoice.dueDate,
+          total: invoice.total,
+          status: invoice.status,
+          amountPaid: invoice.amountPaid,
+          lineItems: invoice.lineItems,
+          reference: invoice.reference,
+          lastFetchedAt: new Date(),
+        })
+        .where(eq(jobtreadCustomerInvoices.jobtreadId, invoice.jobtreadId))
+        .returning();
+      return result;
+    }
+    
+    const [result] = await db.insert(jobtreadCustomerInvoices).values({
+      ...invoice,
+      lastFetchedAt: new Date(),
+    }).returning();
+    return result;
+  }
+
+  async getJobtreadCustomerInvoices(): Promise<JobtreadCustomerInvoice[]> {
+    return db.select().from(jobtreadCustomerInvoices).orderBy(desc(jobtreadCustomerInvoices.invoiceDate));
+  }
+
+  async getJobtreadCustomerInvoicesByYear(year: number): Promise<JobtreadCustomerInvoice[]> {
+    const startDate = `${year}-01-01`;
+    const endDate = `${year}-12-31`;
+    const results = await db.select().from(jobtreadCustomerInvoices).orderBy(desc(jobtreadCustomerInvoices.invoiceDate));
+    return results.filter(invoice => {
+      if (!invoice.invoiceDate) return false;
+      return invoice.invoiceDate >= startDate && invoice.invoiceDate <= endDate;
+    });
+  }
+
+  async clearJobtreadCustomerInvoices(): Promise<void> {
+    await db.delete(jobtreadCustomerInvoices);
+  }
+
+  // Financial Sync Status
+  async getFinancialSyncStatus(system?: string): Promise<FinancialSyncStatus[]> {
+    if (system) {
+      return db.select().from(financialSyncStatus)
+        .where(eq(financialSyncStatus.system, system));
+    }
+    return db.select().from(financialSyncStatus).orderBy(financialSyncStatus.system);
+  }
+
+  async updateFinancialSyncStatus(
+    system: string, 
+    status: Partial<Omit<FinancialSyncStatus, 'id' | 'createdAt'>>
+  ): Promise<FinancialSyncStatus> {
+    const existing = await db.select().from(financialSyncStatus)
+      .where(eq(financialSyncStatus.system, system))
+      .limit(1);
+    
+    if (existing.length > 0) {
+      const [result] = await db.update(financialSyncStatus)
+        .set({
+          ...status,
+          updatedAt: new Date(),
+        })
+        .where(eq(financialSyncStatus.system, system))
+        .returning();
+      return result;
+    }
+    
+    const [result] = await db.insert(financialSyncStatus).values({
+      system,
+      lastSyncAt: status.lastSyncAt ?? null,
+      recordCount: status.recordCount ?? 0,
+      yearSynced: status.yearSynced ?? null,
+      status: status.status ?? 'pending',
+      errorMessage: status.errorMessage ?? null,
+    }).returning();
+    return result;
   }
 }
 

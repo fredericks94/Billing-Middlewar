@@ -4602,5 +4602,337 @@ ${lineItemsText}`;
     }
   });
 
+  // ============= Financial Comparison API Endpoints =============
+  
+  // Get financial sync status for all systems
+  app.get("/api/financials/sync-status", async (_req, res) => {
+    try {
+      const syncStatuses = await storage.getFinancialSyncStatus();
+      res.json(syncStatuses);
+    } catch (error) {
+      console.error("Error fetching financial sync status:", error);
+      res.status(500).json({ error: "Failed to fetch sync status" });
+    }
+  });
+
+  // Sync Xero bills (ACCPAY) for a specific year
+  app.post("/api/financials/sync-xero-bills", async (req, res) => {
+    try {
+      const year = parseInt(req.body.year || req.query.year as string) || new Date().getFullYear();
+      
+      await storage.updateFinancialSyncStatus("xero_bills", {
+        status: "syncing",
+        yearSynced: year,
+      });
+
+      const bills = await xero.getAllBillsByYear(year);
+      
+      let syncedCount = 0;
+      for (const bill of bills) {
+        await storage.upsertXeroBill({
+          xeroInvoiceId: bill.invoiceId,
+          invoiceNumber: bill.invoiceNumber,
+          vendorName: bill.vendorName,
+          vendorId: bill.vendorId,
+          invoiceDate: bill.invoiceDate,
+          dueDate: bill.dueDate,
+          total: String(bill.total),
+          subtotal: String(bill.subtotal),
+          taxAmount: String(bill.taxAmount),
+          currencyCode: bill.currencyCode,
+          status: bill.status,
+          amountPaid: String(bill.amountPaid),
+          amountDue: String(bill.amountDue),
+          fullyPaidOnDate: bill.fullyPaidOnDate,
+          lineItems: bill.lineItems,
+          reference: bill.reference,
+        });
+        syncedCount++;
+      }
+
+      await storage.updateFinancialSyncStatus("xero_bills", {
+        status: "success",
+        lastSyncAt: new Date(),
+        recordCount: syncedCount,
+        yearSynced: year,
+        errorMessage: null,
+      });
+
+      res.json({ success: true, count: syncedCount, year });
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : "Unknown error";
+      await storage.updateFinancialSyncStatus("xero_bills", {
+        status: "error",
+        errorMessage,
+      });
+      console.error("Error syncing Xero bills:", error);
+      res.status(500).json({ error: "Failed to sync Xero bills", details: errorMessage });
+    }
+  });
+
+  // Sync Xero sales invoices (ACCREC) for a specific year
+  app.post("/api/financials/sync-xero-sales", async (req, res) => {
+    try {
+      const year = parseInt(req.body.year || req.query.year as string) || new Date().getFullYear();
+      
+      await storage.updateFinancialSyncStatus("xero_sales", {
+        status: "syncing",
+        yearSynced: year,
+      });
+
+      const invoices = await xero.getAllSalesInvoicesByYear(year);
+      
+      let syncedCount = 0;
+      for (const invoice of invoices) {
+        await storage.upsertXeroSalesInvoice({
+          xeroInvoiceId: invoice.invoiceId,
+          invoiceNumber: invoice.invoiceNumber,
+          customerName: invoice.customerName,
+          customerId: invoice.customerId,
+          invoiceDate: invoice.invoiceDate,
+          dueDate: invoice.dueDate,
+          total: String(invoice.total),
+          subtotal: String(invoice.subtotal),
+          taxAmount: String(invoice.taxAmount),
+          currencyCode: invoice.currencyCode,
+          status: invoice.status,
+          amountPaid: String(invoice.amountPaid),
+          amountDue: String(invoice.amountDue),
+          fullyPaidOnDate: invoice.fullyPaidOnDate,
+          lineItems: invoice.lineItems,
+          reference: invoice.reference,
+        });
+        syncedCount++;
+      }
+
+      await storage.updateFinancialSyncStatus("xero_sales", {
+        status: "success",
+        lastSyncAt: new Date(),
+        recordCount: syncedCount,
+        yearSynced: year,
+        errorMessage: null,
+      });
+
+      res.json({ success: true, count: syncedCount, year });
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : "Unknown error";
+      await storage.updateFinancialSyncStatus("xero_sales", {
+        status: "error",
+        errorMessage,
+      });
+      console.error("Error syncing Xero sales invoices:", error);
+      res.status(500).json({ error: "Failed to sync Xero sales invoices", details: errorMessage });
+    }
+  });
+
+  // Sync JobTread vendor bills
+  app.post("/api/financials/sync-jobtread-bills", async (req, res) => {
+    try {
+      const year = parseInt(req.body.year || req.query.year as string) || new Date().getFullYear();
+      
+      const jobtreadSettings = await storage.getJobtreadSettings();
+      if (!jobtreadSettings?.grantKey) {
+        return res.status(400).json({ error: "JobTread not configured" });
+      }
+
+      await storage.updateFinancialSyncStatus("jobtread_bills", {
+        status: "syncing",
+        yearSynced: year,
+      });
+
+      const jobtreadService = new JobTreadService(jobtreadSettings.grantKey, jobtreadSettings.organizationId ?? undefined);
+      const vendorBills = await jobtreadService.getAllVendorBills();
+      
+      // Filter by year
+      const startDate = `${year}-01-01`;
+      const endDate = `${year}-12-31`;
+      const filteredBills = vendorBills.filter(bill => {
+        if (!bill.date) return false;
+        return bill.date >= startDate && bill.date <= endDate;
+      });
+
+      let syncedCount = 0;
+      for (const bill of filteredBills) {
+        await storage.upsertJobtreadVendorBill({
+          jobtreadId: bill.id,
+          billNumber: bill.number,
+          vendorName: bill.vendorName,
+          vendorId: bill.vendorId,
+          jobId: bill.jobId,
+          jobName: bill.jobName,
+          jobNumber: bill.jobNumber,
+          billDate: bill.date,
+          dueDate: bill.dueDate,
+          total: bill.total ? String(bill.total) : null,
+          status: bill.status,
+          lineItems: bill.lineItems,
+          reference: bill.name,
+        });
+        syncedCount++;
+      }
+
+      await storage.updateFinancialSyncStatus("jobtread_bills", {
+        status: "success",
+        lastSyncAt: new Date(),
+        recordCount: syncedCount,
+        yearSynced: year,
+        errorMessage: null,
+      });
+
+      res.json({ success: true, count: syncedCount, year });
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : "Unknown error";
+      await storage.updateFinancialSyncStatus("jobtread_bills", {
+        status: "error",
+        errorMessage,
+      });
+      console.error("Error syncing JobTread vendor bills:", error);
+      res.status(500).json({ error: "Failed to sync JobTread vendor bills", details: errorMessage });
+    }
+  });
+
+  // Sync JobTread customer invoices
+  app.post("/api/financials/sync-jobtread-invoices", async (req, res) => {
+    try {
+      const year = parseInt(req.body.year || req.query.year as string) || new Date().getFullYear();
+      
+      const jobtreadSettings = await storage.getJobtreadSettings();
+      if (!jobtreadSettings?.grantKey) {
+        return res.status(400).json({ error: "JobTread not configured" });
+      }
+
+      await storage.updateFinancialSyncStatus("jobtread_invoices", {
+        status: "syncing",
+        yearSynced: year,
+      });
+
+      const jobtreadService = new JobTreadService(jobtreadSettings.grantKey, jobtreadSettings.organizationId ?? undefined);
+      const customerInvoices = await jobtreadService.getAllCustomerInvoices();
+      
+      // Filter by year
+      const startDate = `${year}-01-01`;
+      const endDate = `${year}-12-31`;
+      const filteredInvoices = customerInvoices.filter(inv => {
+        if (!inv.date) return false;
+        return inv.date >= startDate && inv.date <= endDate;
+      });
+
+      let syncedCount = 0;
+      for (const invoice of filteredInvoices) {
+        await storage.upsertJobtreadCustomerInvoice({
+          jobtreadId: invoice.id,
+          invoiceNumber: invoice.number,
+          customerName: invoice.customerName,
+          customerId: invoice.customerId,
+          jobId: invoice.jobId,
+          jobName: invoice.jobName,
+          jobNumber: invoice.jobNumber,
+          invoiceDate: invoice.date,
+          dueDate: invoice.dueDate,
+          total: invoice.total ? String(invoice.total) : null,
+          status: invoice.status,
+          amountPaid: null,
+          lineItems: invoice.lineItems,
+          reference: invoice.name,
+        });
+        syncedCount++;
+      }
+
+      await storage.updateFinancialSyncStatus("jobtread_invoices", {
+        status: "success",
+        lastSyncAt: new Date(),
+        recordCount: syncedCount,
+        yearSynced: year,
+        errorMessage: null,
+      });
+
+      res.json({ success: true, count: syncedCount, year });
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : "Unknown error";
+      await storage.updateFinancialSyncStatus("jobtread_invoices", {
+        status: "error",
+        errorMessage,
+      });
+      console.error("Error syncing JobTread customer invoices:", error);
+      res.status(500).json({ error: "Failed to sync JobTread customer invoices", details: errorMessage });
+    }
+  });
+
+  // Get cached Xero bills
+  app.get("/api/financials/xero-bills", async (req, res) => {
+    try {
+      const year = req.query.year ? parseInt(req.query.year as string) : undefined;
+      
+      let bills;
+      if (year) {
+        bills = await storage.getXeroBillsByYear(year);
+      } else {
+        bills = await storage.getXeroBills();
+      }
+      
+      res.json(bills);
+    } catch (error) {
+      console.error("Error fetching Xero bills:", error);
+      res.status(500).json({ error: "Failed to fetch Xero bills" });
+    }
+  });
+
+  // Get cached Xero sales invoices
+  app.get("/api/financials/xero-sales", async (req, res) => {
+    try {
+      const year = req.query.year ? parseInt(req.query.year as string) : undefined;
+      
+      let invoices;
+      if (year) {
+        invoices = await storage.getXeroSalesInvoicesByYear(year);
+      } else {
+        invoices = await storage.getXeroSalesInvoices();
+      }
+      
+      res.json(invoices);
+    } catch (error) {
+      console.error("Error fetching Xero sales invoices:", error);
+      res.status(500).json({ error: "Failed to fetch Xero sales invoices" });
+    }
+  });
+
+  // Get cached JobTread vendor bills
+  app.get("/api/financials/jobtread-bills", async (req, res) => {
+    try {
+      const year = req.query.year ? parseInt(req.query.year as string) : undefined;
+      
+      let bills;
+      if (year) {
+        bills = await storage.getJobtreadVendorBillsByYear(year);
+      } else {
+        bills = await storage.getJobtreadVendorBills();
+      }
+      
+      res.json(bills);
+    } catch (error) {
+      console.error("Error fetching JobTread vendor bills:", error);
+      res.status(500).json({ error: "Failed to fetch JobTread vendor bills" });
+    }
+  });
+
+  // Get cached JobTread customer invoices
+  app.get("/api/financials/jobtread-invoices", async (req, res) => {
+    try {
+      const year = req.query.year ? parseInt(req.query.year as string) : undefined;
+      
+      let invoices;
+      if (year) {
+        invoices = await storage.getJobtreadCustomerInvoicesByYear(year);
+      } else {
+        invoices = await storage.getJobtreadCustomerInvoices();
+      }
+      
+      res.json(invoices);
+    } catch (error) {
+      console.error("Error fetching JobTread customer invoices:", error);
+      res.status(500).json({ error: "Failed to fetch JobTread customer invoices" });
+    }
+  });
+
   return httpServer;
 }

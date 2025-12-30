@@ -983,3 +983,175 @@ export async function getMultipleInvoicesPaymentStatus(invoiceIds: string[]): Pr
 
   return results;
 }
+
+// Full bill details for financial comparison
+export interface XeroBillFull {
+  invoiceId: string;
+  invoiceNumber: string;
+  vendorName: string;
+  vendorId?: string;
+  invoiceDate?: string;
+  dueDate?: string;
+  total: number;
+  subtotal: number;
+  taxAmount: number;
+  currencyCode: string;
+  status: string;
+  amountPaid: number;
+  amountDue: number;
+  fullyPaidOnDate?: string;
+  lineItems: unknown[];
+  reference?: string;
+}
+
+// Fetch all bills (ACCPAY) for a specific year with pagination
+export async function getAllBillsByYear(year: number): Promise<XeroBillFull[]> {
+  const auth = await getValidAccessToken();
+  if (!auth) {
+    throw new Error("Not connected to Xero");
+  }
+
+  const startDate = `${year}-01-01`;
+  const endDate = `${year}-12-31`;
+  const results: XeroBillFull[] = [];
+  let page = 1;
+  const pageSize = 100;
+  let hasMore = true;
+
+  while (hasMore) {
+    const whereClause = encodeURIComponent(`Type=="ACCPAY" AND Date>=DateTime(${year},1,1) AND Date<=DateTime(${year},12,31)`);
+    const url = `${XERO_API_URL}/Invoices?where=${whereClause}&page=${page}&order=Date DESC`;
+    
+    const response = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${auth.accessToken}`,
+        "Xero-tenant-id": auth.tenantId,
+        "Content-Type": "application/json",
+      },
+    });
+
+    if (!response.ok) {
+      const error = await response.text();
+      throw new Error(`Failed to fetch bills: ${error}`);
+    }
+
+    const data = await response.json();
+    const invoices = data.Invoices || [];
+
+    for (const inv of invoices) {
+      results.push({
+        invoiceId: inv.InvoiceID,
+        invoiceNumber: inv.InvoiceNumber || "",
+        vendorName: inv.Contact?.Name || "",
+        vendorId: inv.Contact?.ContactID,
+        invoiceDate: inv.Date?.split("T")[0],
+        dueDate: inv.DueDate?.split("T")[0],
+        total: inv.Total || 0,
+        subtotal: inv.SubTotal || 0,
+        taxAmount: inv.TotalTax || 0,
+        currencyCode: inv.CurrencyCode || "AUD",
+        status: inv.Status,
+        amountPaid: inv.AmountPaid || 0,
+        amountDue: inv.AmountDue || 0,
+        fullyPaidOnDate: inv.FullyPaidOnDate?.split("T")[0],
+        lineItems: inv.LineItems || [],
+        reference: inv.Reference,
+      });
+    }
+
+    hasMore = invoices.length === pageSize;
+    page++;
+    
+    if (page > 50) {
+      console.warn("Reached max pagination limit for Xero bills");
+      break;
+    }
+  }
+
+  return results;
+}
+
+// Full sales invoice details for financial comparison
+export interface XeroSalesInvoiceFull {
+  invoiceId: string;
+  invoiceNumber: string;
+  customerName: string;
+  customerId?: string;
+  invoiceDate?: string;
+  dueDate?: string;
+  total: number;
+  subtotal: number;
+  taxAmount: number;
+  currencyCode: string;
+  status: string;
+  amountPaid: number;
+  amountDue: number;
+  fullyPaidOnDate?: string;
+  lineItems: unknown[];
+  reference?: string;
+}
+
+// Fetch all sales invoices (ACCREC) for a specific year with pagination
+export async function getAllSalesInvoicesByYear(year: number): Promise<XeroSalesInvoiceFull[]> {
+  const auth = await getValidAccessToken();
+  if (!auth) {
+    throw new Error("Not connected to Xero");
+  }
+
+  const results: XeroSalesInvoiceFull[] = [];
+  let page = 1;
+  const pageSize = 100;
+  let hasMore = true;
+
+  while (hasMore) {
+    const whereClause = encodeURIComponent(`Type=="ACCREC" AND Date>=DateTime(${year},1,1) AND Date<=DateTime(${year},12,31)`);
+    const url = `${XERO_API_URL}/Invoices?where=${whereClause}&page=${page}&order=Date DESC`;
+    
+    const response = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${auth.accessToken}`,
+        "Xero-tenant-id": auth.tenantId,
+        "Content-Type": "application/json",
+      },
+    });
+
+    if (!response.ok) {
+      const error = await response.text();
+      throw new Error(`Failed to fetch sales invoices: ${error}`);
+    }
+
+    const data = await response.json();
+    const invoices = data.Invoices || [];
+
+    for (const inv of invoices) {
+      results.push({
+        invoiceId: inv.InvoiceID,
+        invoiceNumber: inv.InvoiceNumber || "",
+        customerName: inv.Contact?.Name || "",
+        customerId: inv.Contact?.ContactID,
+        invoiceDate: inv.Date?.split("T")[0],
+        dueDate: inv.DueDate?.split("T")[0],
+        total: inv.Total || 0,
+        subtotal: inv.SubTotal || 0,
+        taxAmount: inv.TotalTax || 0,
+        currencyCode: inv.CurrencyCode || "AUD",
+        status: inv.Status,
+        amountPaid: inv.AmountPaid || 0,
+        amountDue: inv.AmountDue || 0,
+        fullyPaidOnDate: inv.FullyPaidOnDate?.split("T")[0],
+        lineItems: inv.LineItems || [],
+        reference: inv.Reference,
+      });
+    }
+
+    hasMore = invoices.length === pageSize;
+    page++;
+    
+    if (page > 50) {
+      console.warn("Reached max pagination limit for Xero sales invoices");
+      break;
+    }
+  }
+
+  return results;
+}

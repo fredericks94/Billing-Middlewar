@@ -102,6 +102,30 @@ export interface JobTreadPaidVendorBill {
   paidDate?: string;
 }
 
+export interface JobTreadVendorBillFull {
+  id: string;
+  name: string;
+  number?: string;
+  type: string;
+  status: string;
+  date?: string;
+  dueDate?: string;
+  total?: number;
+  jobId?: string;
+  jobName?: string;
+  jobNumber?: string;
+  vendorId?: string;
+  vendorName?: string;
+  lineItems: Array<{
+    id: string;
+    name?: string;
+    description?: string;
+    quantity?: number;
+    unitPrice?: number;
+    total?: number;
+  }>;
+}
+
 export class JobTreadService {
   private grantKey: string;
   private organizationId: string | null = null;
@@ -827,6 +851,216 @@ export class JobTreadService {
         error: error instanceof Error ? error.message : "Unknown error updating bill status",
       };
     }
+  }
+
+  // Fetch all vendor bills with pagination for financial comparison
+  async getAllVendorBills(limit = 1000): Promise<JobTreadVendorBillFull[]> {
+    const orgId = await this.getOrganizationId();
+    if (!orgId) throw new Error("Organization ID not available");
+
+    const results: JobTreadVendorBillFull[] = [];
+    let cursor: string | null = null;
+    const pageSize = 100;
+    let totalFetched = 0;
+
+    while (totalFetched < limit) {
+      const paginationParams: Record<string, unknown> = {
+        size: Math.min(pageSize, limit - totalFetched),
+        where: { and: [["type", "=", "vendorBill"]] },
+        sortBy: [{ field: "createdAt", order: "desc" }],
+      };
+      
+      if (cursor) {
+        paginationParams.after = cursor;
+      }
+
+      const response = await this.executeQuery({
+        organization: {
+          $: { id: orgId },
+          id: {},
+          documents: {
+            $: paginationParams,
+            nodes: {
+              id: {},
+              name: {},
+              number: {},
+              type: {},
+              status: {},
+              date: {},
+              dueDate: {},
+              total: {},
+              job: {
+                id: {},
+                name: {},
+                number: {},
+              },
+              account: {
+                id: {},
+                name: {},
+              },
+              lineItems: {
+                nodes: {
+                  id: {},
+                  name: {},
+                  description: {},
+                  quantity: {},
+                  unitPrice: {},
+                  total: {},
+                },
+              },
+            },
+            pageInfo: {
+              hasNextPage: {},
+              endCursor: {},
+            },
+          },
+        },
+      });
+
+      const docs = (response as any)?.organization?.documents?.nodes || [];
+      const pageInfo = (response as any)?.organization?.documents?.pageInfo;
+
+      for (const doc of docs) {
+        results.push({
+          id: doc.id,
+          name: doc.name,
+          number: doc.number,
+          type: doc.type,
+          status: doc.status,
+          date: doc.date,
+          dueDate: doc.dueDate,
+          total: doc.total,
+          jobId: doc.job?.id,
+          jobName: doc.job?.name,
+          jobNumber: doc.job?.number,
+          vendorId: doc.account?.id,
+          vendorName: doc.account?.name,
+          lineItems: (doc.lineItems?.nodes || []).map((item: any) => ({
+            id: item.id,
+            name: item.name,
+            description: item.description,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            total: item.total,
+          })),
+        });
+      }
+
+      totalFetched += docs.length;
+      
+      if (!pageInfo?.hasNextPage || docs.length < pageSize) {
+        break;
+      }
+      
+      cursor = pageInfo.endCursor;
+    }
+
+    return results;
+  }
+
+  // Fetch all customer invoices with pagination for financial comparison
+  async getAllCustomerInvoices(limit = 1000): Promise<JobTreadCustomerInvoice[]> {
+    const orgId = await this.getOrganizationId();
+    if (!orgId) throw new Error("Organization ID not available");
+
+    const results: JobTreadCustomerInvoice[] = [];
+    let cursor: string | null = null;
+    const pageSize = 100;
+    let totalFetched = 0;
+
+    while (totalFetched < limit) {
+      const paginationParams: Record<string, unknown> = {
+        size: Math.min(pageSize, limit - totalFetched),
+        where: { and: [["type", "=", "invoice"]] },
+        sortBy: [{ field: "createdAt", order: "desc" }],
+      };
+      
+      if (cursor) {
+        paginationParams.after = cursor;
+      }
+
+      const response = await this.executeQuery({
+        organization: {
+          $: { id: orgId },
+          id: {},
+          documents: {
+            $: paginationParams,
+            nodes: {
+              id: {},
+              name: {},
+              number: {},
+              type: {},
+              status: {},
+              date: {},
+              dueDate: {},
+              total: {},
+              job: {
+                id: {},
+                name: {},
+                number: {},
+              },
+              account: {
+                id: {},
+                name: {},
+              },
+              lineItems: {
+                nodes: {
+                  id: {},
+                  name: {},
+                  description: {},
+                  quantity: {},
+                  unitPrice: {},
+                  total: {},
+                },
+              },
+            },
+            pageInfo: {
+              hasNextPage: {},
+              endCursor: {},
+            },
+          },
+        },
+      });
+
+      const docs = (response as any)?.organization?.documents?.nodes || [];
+      const pageInfo = (response as any)?.organization?.documents?.pageInfo;
+
+      for (const doc of docs) {
+        results.push({
+          id: doc.id,
+          name: doc.name,
+          number: doc.number,
+          type: doc.type,
+          status: doc.status,
+          date: doc.date,
+          dueDate: doc.dueDate,
+          total: doc.total,
+          jobId: doc.job?.id,
+          jobName: doc.job?.name,
+          jobNumber: doc.job?.number,
+          customerId: doc.account?.id,
+          customerName: doc.account?.name,
+          lineItems: (doc.lineItems?.nodes || []).map((item: any) => ({
+            id: item.id,
+            name: item.name,
+            description: item.description,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            total: item.total,
+          })),
+        });
+      }
+
+      totalFetched += docs.length;
+      
+      if (!pageInfo?.hasNextPage || docs.length < pageSize) {
+        break;
+      }
+      
+      cursor = pageInfo.endCursor;
+    }
+
+    return results;
   }
 }
 
