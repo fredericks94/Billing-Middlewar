@@ -115,6 +115,7 @@ const estimatingNavItems: NavItem[] = [
   { title: "Quotes", url: "/quotes", icon: Calculator },
   { title: "Digital Takeoffs", url: "/takeoffs", icon: Ruler },
   { title: "Parameters", url: "/parameters", icon: Variable },
+  { title: "Scope Builder", url: "/scope-builder", icon: FileText },
 ];
 
 // Operations - hidden from field workers
