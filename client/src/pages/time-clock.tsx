@@ -12,7 +12,15 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Clock, MapPin, Loader2, Play, Square, Coffee, FileText, Briefcase, AlertCircle, Car, User, MessageSquare, Send, X, Navigation } from "lucide-react";
+import { SwmsSigningDialog } from "@/components/swms-signing-dialog";
 import type { TimeEntry, JobtreadJob, TravelSegment, Employee } from "@shared/schema";
+
+interface PendingSwmsSignature {
+  templateId: number;
+  templateName: string;
+  taskType: string;
+  jobSwmsId?: number;
+}
 
 const EMPLOYEE_ID = 1;
 
@@ -231,6 +239,18 @@ export default function TimeClockPage() {
     job: null,
     employeePosition: null,
     estimatedMinutes: null,
+  });
+
+  const [swmsDialog, setSwmsDialog] = useState<{
+    open: boolean;
+    position: GPSPosition | null;
+    geofence: GeofenceStatus | null;
+    pendingSignatures: PendingSwmsSignature[];
+  }>({
+    open: false,
+    position: null,
+    geofence: null,
+    pendingSignatures: [],
   });
 
   const { data: activeEntry, isLoading: isLoadingActive } = useQuery<TimeEntry | null>({
@@ -536,6 +556,52 @@ export default function TimeClockPage() {
     };
   };
 
+  const checkSwmsAndClockIn = async (position: GPSPosition | null, geofence: GeofenceStatus) => {
+    if (!selectedJobId || selectedJobId === "__none__") {
+      clockInMutation.mutate({ position, geofence });
+      return;
+    }
+
+    try {
+      const response = await apiRequest("GET", `/api/job-swms/check-signed/${selectedJobId}/${EMPLOYEE_ID}`);
+      const data = await response.json();
+      
+      if (!data.allSigned && data.pendingSignatures && data.pendingSignatures.length > 0) {
+        setSwmsDialog({
+          open: true,
+          position,
+          geofence,
+          pendingSignatures: data.pendingSignatures,
+        });
+        return;
+      }
+      
+      clockInMutation.mutate({ position, geofence });
+    } catch (error) {
+      console.error("Error checking SWMS status:", error);
+      clockInMutation.mutate({ position, geofence });
+    }
+  };
+
+  const handleSwmsComplete = () => {
+    setSwmsDialog({ open: false, position: null, geofence: null, pendingSignatures: [] });
+    if (swmsDialog.position !== null || swmsDialog.geofence !== null) {
+      clockInMutation.mutate({ 
+        position: swmsDialog.position, 
+        geofence: swmsDialog.geofence || { isWithinGeofence: null, distanceFromGeofence: null, geofenceConfigured: false, travelApplies: false }
+      });
+    }
+  };
+
+  const handleSwmsCancel = () => {
+    setSwmsDialog({ open: false, position: null, geofence: null, pendingSignatures: [] });
+    toast({
+      title: "SWMS Required",
+      description: "You must sign the safety document before clocking in.",
+      variant: "destructive",
+    });
+  };
+
   const handleClockIn = async () => {
     let position: GPSPosition | null = null;
     try {
@@ -562,16 +628,13 @@ export default function TimeClockPage() {
       }
     }
 
-    clockInMutation.mutate({ position, geofence });
+    await checkSwmsAndClockIn(position, geofence);
   };
 
-  const handleClockInAnyway = () => {
+  const handleClockInAnyway = async () => {
     if (!geofenceOverride) return;
-    clockInMutation.mutate({ 
-      position: geofenceOverride.position, 
-      geofence: geofenceOverride.geofence! 
-    });
     setGeofenceOverride(null);
+    await checkSwmsAndClockIn(geofenceOverride.position, geofenceOverride.geofence!);
   };
 
   const cancelGeofenceOverride = () => {
@@ -1329,6 +1392,25 @@ export default function TimeClockPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <SwmsSigningDialog
+        open={swmsDialog.open}
+        onOpenChange={(open) => {
+          if (!open) {
+            handleSwmsCancel();
+          }
+        }}
+        jobId={selectedJobId}
+        jobName={jobs?.find((j) => j.jobtreadId === selectedJobId)?.name || ""}
+        jobAddress={jobs?.find((j) => j.jobtreadId === selectedJobId)?.address || undefined}
+        employeeId={EMPLOYEE_ID}
+        employeeName={currentEmployee?.name || "Employee"}
+        gpsLatitude={swmsDialog.position?.lat}
+        gpsLongitude={swmsDialog.position?.lng}
+        pendingSignatures={swmsDialog.pendingSignatures}
+        onComplete={handleSwmsComplete}
+        onCancel={handleSwmsCancel}
+      />
     </div>
   );
 }
