@@ -903,6 +903,7 @@ export const timeEntries = pgTable("time_entries", {
   employeeId: integer("employee_id").notNull(),
   jobId: text("job_id"), // JobTread job ID
   jobName: text("job_name"),
+  task: text("task"), // Work task type: battens, hanging, trowelling
   
   // Clock times
   clockIn: timestamp("clock_in").notNull(),
@@ -2021,6 +2022,7 @@ export const jobDefects = pgTable("job_defects", {
   fixStartedAt: timestamp("fix_started_at"),
   fixCompletedAt: timestamp("fix_completed_at"),
   fixHours: real("fix_hours"), // Time taken to fix
+  estimatedFixHours: real("estimated_fix_hours"), // Estimated hours to fix (for costing)
   
   // Cost tracking
   materialsCost: real("materials_cost").default(0),

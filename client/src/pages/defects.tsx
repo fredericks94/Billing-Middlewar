@@ -43,12 +43,12 @@ import type { JobDefect, InsertJobDefect, DefectPhoto, InsertDefectPhoto, Jobtre
 const defectFormSchema = z.object({
   title: z.string().min(1, "Title is required"),
   description: z.string().min(1, "Description is required"),
-  location: z.string().optional(),
   jobId: z.string().optional(),
   jobName: z.string().optional(),
   severity: z.enum(["minor", "moderate", "major", "critical"]).default("minor"),
   responsibleEmployeeId: z.coerce.number().optional(),
   reportedBy: z.string().optional(),
+  estimatedFixHours: z.coerce.number().min(0).optional(),
 });
 
 type DefectFormData = z.infer<typeof defectFormSchema>;
@@ -719,12 +719,12 @@ export default function DefectsPage() {
     defaultValues: {
       title: "",
       description: "",
-      location: "",
       jobId: "",
       jobName: "",
       severity: "minor",
       responsibleEmployeeId: undefined,
       reportedBy: "",
+      estimatedFixHours: undefined,
     },
   });
   
@@ -832,12 +832,13 @@ export default function DefectsPage() {
     const payload: InsertJobDefect = {
       title: data.title,
       description: data.description,
-      location: data.location || null,
+      location: selectedJob?.address || null,
       jobId: data.jobId || null,
       jobName: selectedJob?.name || data.jobName || null,
       severity: data.severity,
       responsibleEmployeeId: data.responsibleEmployeeId || null,
       reportedBy: data.reportedBy || null,
+      estimatedFixHours: data.estimatedFixHours || null,
     };
     createMutation.mutate(payload);
   };
@@ -1123,20 +1124,6 @@ export default function DefectsPage() {
                 )}
               />
               
-              <FormField
-                control={form.control}
-                name="location"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Location (optional)</FormLabel>
-                    <FormControl>
-                      <Input placeholder="Where on the job site" {...field} data-testid="input-defect-location" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              
               <div className="grid grid-cols-2 gap-4">
                 <FormField
                   control={form.control}
@@ -1188,33 +1175,57 @@ export default function DefectsPage() {
                 />
               </div>
               
-              <FormField
-                control={form.control}
-                name="responsibleEmployeeId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Responsible Employee (optional)</FormLabel>
-                    <Select 
-                      value={field.value?.toString() || ""} 
-                      onValueChange={(val) => field.onChange(val ? parseInt(val) : undefined)}
-                    >
+              <div className="grid grid-cols-2 gap-4">
+                <FormField
+                  control={form.control}
+                  name="responsibleEmployeeId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Responsible Employee (optional)</FormLabel>
+                      <Select 
+                        value={field.value?.toString() || ""} 
+                        onValueChange={(val) => field.onChange(val ? parseInt(val) : undefined)}
+                      >
+                        <FormControl>
+                          <SelectTrigger data-testid="select-defect-responsible">
+                            <SelectValue placeholder="Select employee" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {employees?.filter(e => e.status === "active").map(emp => (
+                            <SelectItem key={emp.id} value={emp.id.toString()}>
+                              {emp.firstName} {emp.lastName}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                
+                <FormField
+                  control={form.control}
+                  name="estimatedFixHours"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Estimated Fix Hours</FormLabel>
                       <FormControl>
-                        <SelectTrigger data-testid="select-defect-responsible">
-                          <SelectValue placeholder="Select employee" />
-                        </SelectTrigger>
+                        <Input 
+                          type="number" 
+                          min="0" 
+                          step="0.5" 
+                          placeholder="e.g. 2.5" 
+                          {...field} 
+                          value={field.value ?? ""}
+                          data-testid="input-defect-estimated-hours" 
+                        />
                       </FormControl>
-                      <SelectContent>
-                        {employees?.filter(e => e.status === "active").map(emp => (
-                          <SelectItem key={emp.id} value={emp.id.toString()}>
-                            {emp.firstName} {emp.lastName}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
               
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>

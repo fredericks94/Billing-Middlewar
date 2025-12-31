@@ -1,10 +1,12 @@
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { format, startOfWeek, endOfWeek, addWeeks, subWeeks } from "date-fns";
+import { format, startOfWeek, endOfWeek, addWeeks, subWeeks, startOfDay, endOfDay } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar as CalendarPicker } from "@/components/ui/calendar";
 import { useToast } from "@/hooks/use-toast";
 import { 
   ChevronLeft, 
@@ -16,11 +18,14 @@ import {
   Fuel, 
   Receipt,
   Calendar,
+  CalendarRange,
   ArrowUpDown,
   Users,
   Printer
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+type DateRangeMode = "weekly" | "custom";
 
 interface PayrollSummaryRow {
   employeeId: number;
@@ -54,15 +59,26 @@ export default function PayrollPage() {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [sortField, setSortField] = useState<SortField>("employeeName");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
+  const [dateRangeMode, setDateRangeMode] = useState<DateRangeMode>("weekly");
+  const [customStartDate, setCustomStartDate] = useState<Date | undefined>(undefined);
+  const [customEndDate, setCustomEndDate] = useState<Date | undefined>(undefined);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
 
   const weekStart = startOfWeek(currentDate, { weekStartsOn: 1 });
   const weekEnd = endOfWeek(currentDate, { weekStartsOn: 1 });
 
-  const weekStartStr = weekStart.toISOString();
-  const weekEndStr = weekEnd.toISOString();
+  const effectiveStartDate = dateRangeMode === "custom" && customStartDate 
+    ? startOfDay(customStartDate) 
+    : weekStart;
+  const effectiveEndDate = dateRangeMode === "custom" && customEndDate 
+    ? endOfDay(customEndDate) 
+    : weekEnd;
+
+  const startDateStr = effectiveStartDate.toISOString();
+  const endDateStr = effectiveEndDate.toISOString();
 
   const { data: summaryData, isLoading, error } = useQuery<PayrollSummaryRow[]>({
-    queryKey: ["/api/payroll/weekly-summary", `?weekStart=${weekStartStr}&weekEnd=${weekEndStr}`],
+    queryKey: ["/api/payroll/weekly-summary", `?weekStart=${startDateStr}&weekEnd=${endDateStr}`],
   });
 
   const handlePreviousWeek = () => {
@@ -76,7 +92,7 @@ export default function PayrollPage() {
   const handleExportCSV = async () => {
     try {
       const response = await fetch(
-        `/api/payroll/weekly-summary/export?weekStart=${weekStartStr}&weekEnd=${weekEndStr}`
+        `/api/payroll/weekly-summary/export?weekStart=${startDateStr}&weekEnd=${endDateStr}`
       );
       
       if (!response.ok) {
@@ -87,7 +103,7 @@ export default function PayrollPage() {
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      const dateStr = format(weekStart, "yyyy-MM-dd");
+      const dateStr = format(effectiveStartDate, "yyyy-MM-dd");
       link.download = `payroll-summary-${dateStr}.csv`;
       document.body.appendChild(link);
       link.click();
@@ -105,6 +121,30 @@ export default function PayrollPage() {
         variant: "destructive",
       });
     }
+  };
+
+  const handleSetCustomRange = () => {
+    if (!customStartDate) {
+      setCustomStartDate(weekStart);
+    }
+    if (!customEndDate) {
+      setCustomEndDate(weekEnd);
+    }
+    setDateRangeMode("custom");
+    setDatePickerOpen(false);
+  };
+
+  const handleResetToWeekly = () => {
+    setDateRangeMode("weekly");
+    setCustomStartDate(undefined);
+    setCustomEndDate(undefined);
+  };
+
+  const getDateRangeLabel = () => {
+    if (dateRangeMode === "custom" && customStartDate && customEndDate) {
+      return `${format(customStartDate, "d MMM yyyy")} - ${format(customEndDate, "d MMM yyyy")}`;
+    }
+    return `${format(weekStart, "d MMM yyyy")} - ${format(weekEnd, "d MMM yyyy")}`;
   };
 
   const handlePrint = () => {
@@ -270,37 +310,120 @@ export default function PayrollPage() {
       </div>
 
       <div className="print:block hidden">
-        <h1 className="text-xl font-semibold text-center mb-2">Weekly Payroll Summary</h1>
+        <h1 className="text-xl font-semibold text-center mb-2">
+          {dateRangeMode === "custom" ? "Custom Range Payroll Summary" : "Weekly Payroll Summary"}
+        </h1>
         <p className="text-center text-sm text-muted-foreground">
-          Week of {format(weekStart, "d MMM yyyy")} - {format(weekEnd, "d MMM yyyy")}
+          {getDateRangeLabel()}
         </p>
       </div>
 
       <Card className="print:hidden">
         <CardContent className="py-4">
-          <div className="flex items-center justify-center gap-4">
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={handlePreviousWeek}
-              data-testid="button-previous-week"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <div className="flex items-center gap-2 min-w-[260px] justify-center">
-              <Calendar className="h-4 w-4 text-muted-foreground" />
-              <span className="font-medium" data-testid="text-week-range">
-                {format(weekStart, "d MMM yyyy")} - {format(weekEnd, "d MMM yyyy")}
-              </span>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+            <div className="flex items-center gap-2">
+              <Button
+                variant={dateRangeMode === "weekly" ? "default" : "outline"}
+                size="sm"
+                onClick={handleResetToWeekly}
+                data-testid="button-weekly-mode"
+              >
+                <Calendar className="h-4 w-4 mr-2" />
+                Weekly
+              </Button>
+              <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant={dateRangeMode === "custom" ? "default" : "outline"}
+                    size="sm"
+                    data-testid="button-custom-range"
+                  >
+                    <CalendarRange className="h-4 w-4 mr-2" />
+                    Custom Range
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-4" align="center">
+                  <div className="space-y-4">
+                    <div className="text-sm font-medium text-center">Select Date Range</div>
+                    <div className="flex flex-col sm:flex-row gap-4">
+                      <div className="space-y-2">
+                        <div className="text-xs text-muted-foreground text-center">Start Date</div>
+                        <CalendarPicker
+                          mode="single"
+                          selected={customStartDate}
+                          onSelect={(date) => setCustomStartDate(date)}
+                          disabled={(date) => customEndDate ? date > customEndDate : false}
+                          data-testid="calendar-start-date"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <div className="text-xs text-muted-foreground text-center">End Date</div>
+                        <CalendarPicker
+                          mode="single"
+                          selected={customEndDate}
+                          onSelect={(date) => setCustomEndDate(date)}
+                          disabled={(date) => customStartDate ? date < customStartDate : false}
+                          data-testid="calendar-end-date"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex justify-end gap-2 pt-2 border-t">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setDatePickerOpen(false)}
+                        data-testid="button-cancel-range"
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={handleSetCustomRange}
+                        disabled={!customStartDate || !customEndDate}
+                        data-testid="button-apply-range"
+                      >
+                        Apply Range
+                      </Button>
+                    </div>
+                  </div>
+                </PopoverContent>
+              </Popover>
             </div>
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={handleNextWeek}
-              data-testid="button-next-week"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
+
+            {dateRangeMode === "weekly" && (
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={handlePreviousWeek}
+                  data-testid="button-previous-week"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+                <div className="flex items-center gap-2 min-w-[220px] justify-center">
+                  <span className="font-medium text-sm" data-testid="text-week-range">
+                    {format(weekStart, "d MMM yyyy")} - {format(weekEnd, "d MMM yyyy")}
+                  </span>
+                </div>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={handleNextWeek}
+                  data-testid="button-next-week"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+              </div>
+            )}
+
+            {dateRangeMode === "custom" && customStartDate && customEndDate && (
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-muted">
+                <CalendarRange className="h-4 w-4 text-muted-foreground" />
+                <span className="font-medium text-sm" data-testid="text-custom-range">
+                  {format(customStartDate, "d MMM yyyy")} - {format(customEndDate, "d MMM yyyy")}
+                </span>
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>

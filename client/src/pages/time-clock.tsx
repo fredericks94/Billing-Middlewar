@@ -24,6 +24,12 @@ interface PendingSwmsSignature {
 
 const EMPLOYEE_ID = 1;
 
+const WORK_TASKS = [
+  { value: "battens", label: "Battens" },
+  { value: "hanging", label: "Hanging" },
+  { value: "trowelling", label: "Trowelling" },
+];
+
 interface GPSPosition {
   lat: number;
   lng: number;
@@ -203,6 +209,7 @@ export default function TimeClockPage() {
   const gps = useGPS();
   
   const [selectedJobId, setSelectedJobId] = useState<string>("");
+  const [selectedTask, setSelectedTask] = useState<string>("");
   const [breakMinutes, setBreakMinutes] = useState<string>("");
   const [notes, setNotes] = useState<string>("");
   const [geofenceOverride, setGeofenceOverride] = useState<{
@@ -286,6 +293,10 @@ export default function TimeClockPage() {
         body.jobId = selectedJobId;
         body.jobName = selectedJob?.name || "";
       }
+
+      if (selectedTask) {
+        body.task = selectedTask;
+      }
       
       if (position) {
         body.clockInLat = position.lat;
@@ -307,6 +318,7 @@ export default function TimeClockPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/time-entries/active", EMPLOYEE_ID] });
       queryClient.invalidateQueries({ queryKey: ["/api/time-entries"] });
       setSelectedJobId("");
+      setSelectedTask("");
       toast({
         title: "Clocked In",
         description: "You have successfully clocked in.",
@@ -322,7 +334,7 @@ export default function TimeClockPage() {
   });
 
   const clockOutMutation = useMutation({
-    mutationFn: async ({ id, position, geofence }: { id: number; position: GPSPosition | null; geofence?: GeofenceStatus }) => {
+    mutationFn: async ({ id, position, geofence, supervisorId }: { id: number; position: GPSPosition | null; geofence?: GeofenceStatus; supervisorId?: number }) => {
       const body: Record<string, unknown> = {};
       
       if (position) {
@@ -742,6 +754,8 @@ export default function TimeClockPage() {
   const isLoading = clockInMutation.isPending || clockOutMutation.isPending || startTravelMutation.isPending || completeAndClockInMutation.isPending || endTravelMutation.isPending;
   const isLoadingWithGps = isLoading || gps.loading;
   const isJobSelected = selectedJobId && selectedJobId !== "__none__";
+  const isTaskSelected = selectedTask !== "";
+  const isReadyToClockIn = isJobSelected && isTaskSelected;
 
   const currentStatus = isClockedIn ? "working" : isTraveling ? "traveling" : "idle";
 
@@ -808,6 +822,15 @@ export default function TimeClockPage() {
               <div className="flex items-center gap-2 px-3 py-2 rounded-md bg-muted/50">
                 <Briefcase className="h-4 w-4 text-muted-foreground shrink-0" />
                 <span className="text-sm font-medium truncate" data-testid="text-active-job">{activeEntry.jobName}</span>
+              </div>
+            )}
+
+            {activeEntry.task && (
+              <div className="flex items-center gap-2 px-3 py-2 rounded-md bg-muted/50">
+                <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
+                <span className="text-sm font-medium" data-testid="text-active-task">
+                  Task: {WORK_TASKS.find(t => t.value === activeEntry.task)?.label || activeEntry.task}
+                </span>
               </div>
             )}
             
@@ -988,7 +1011,7 @@ export default function TimeClockPage() {
               </div>
               <div>
                 <div className="font-medium">Ready to Start</div>
-                <div className="text-xs text-muted-foreground">Select a job to begin</div>
+                <div className="text-xs text-muted-foreground">Select a job and task to begin</div>
               </div>
             </div>
 
@@ -1017,10 +1040,29 @@ export default function TimeClockPage() {
               )}
             </div>
 
-            {!isJobSelected && !geofenceOverride && (
+            <div className="space-y-2">
+              <Label htmlFor="task-select" className="flex items-center gap-2 text-sm">
+                <FileText className="h-4 w-4" />
+                Select Task
+              </Label>
+              <Select value={selectedTask} onValueChange={setSelectedTask}>
+                <SelectTrigger id="task-select" className="h-12 text-base" data-testid="select-task">
+                  <SelectValue placeholder="Choose a task..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {WORK_TASKS.map((task) => (
+                    <SelectItem key={task.value} value={task.value}>
+                      {task.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {(!isReadyToClockIn) && !geofenceOverride && (
               <div className="flex items-center gap-2 text-sm text-muted-foreground justify-center py-2">
                 <AlertCircle className="h-4 w-4" />
-                <span>Select a job to enable actions</span>
+                <span>Select a job and task to enable actions</span>
               </div>
             )}
 
@@ -1102,7 +1144,7 @@ export default function TimeClockPage() {
                 size="lg"
                 className="w-full min-h-[56px] text-lg bg-green-600 hover:bg-green-700 dark:bg-green-600 dark:hover:bg-green-700 touch-highlight"
                 onClick={handleClockIn}
-                disabled={isLoadingWithGps || !isJobSelected}
+                disabled={isLoadingWithGps || !isReadyToClockIn}
                 data-testid="button-start-work"
               >
                 {isLoadingWithGps && clockInMutation.isPending ? (
@@ -1356,7 +1398,7 @@ export default function TimeClockPage() {
                   </SelectTrigger>
                   <SelectContent>
                     {employees?.filter(e => ['project_manager', 'admin', 'director'].includes(e.role)).map(emp => (
-                      <SelectItem key={emp.id} value={String(emp.id)}>{emp.name}</SelectItem>
+                      <SelectItem key={emp.id} value={String(emp.id)}>{emp.firstName} {emp.lastName}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -1404,7 +1446,7 @@ export default function TimeClockPage() {
         jobName={jobs?.find((j) => j.jobtreadId === selectedJobId)?.name || ""}
         jobAddress={jobs?.find((j) => j.jobtreadId === selectedJobId)?.address || undefined}
         employeeId={EMPLOYEE_ID}
-        employeeName={currentEmployee?.name || "Employee"}
+        employeeName={currentEmployee ? `${currentEmployee.firstName} ${currentEmployee.lastName}` : "Employee"}
         gpsLatitude={swmsDialog.position?.lat}
         gpsLongitude={swmsDialog.position?.lng}
         pendingSignatures={swmsDialog.pendingSignatures}

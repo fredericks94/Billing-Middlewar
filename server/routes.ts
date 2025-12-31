@@ -1101,7 +1101,7 @@ export async function registerRoutes(
         filePath: saveResult.objectPath,
         fileType: file.mimetype,
         fileSize: file.size,
-        uploadedBy: req.user?.id || null,
+        uploadedBy: (req.user as any)?.claims?.sub || null,
       });
 
       await storage.createAuditLog({
@@ -1111,7 +1111,7 @@ export async function registerRoutes(
           emailId,
           fileName: file.originalname,
           fileSize: file.size,
-          userId: req.user?.id || "anonymous",
+          userId: (req.user as any)?.claims?.sub || "anonymous",
         },
       });
 
@@ -1139,7 +1139,7 @@ export async function registerRoutes(
           attachmentId: id,
           emailId: attachment.emailId,
           fileName: attachment.fileName,
-          userId: req.user?.id || "anonymous",
+          userId: (req.user as any)?.claims?.sub || "anonymous",
         },
       });
 
@@ -1242,7 +1242,7 @@ export async function registerRoutes(
           amount: split.amount,
           percentage: split.percentage || null,
           notes: split.notes || null,
-          createdBy: req.user?.id || null,
+          createdBy: (req.user as any)?.claims?.sub || null,
         });
         createdSplits.push(created);
       }
@@ -1256,7 +1256,7 @@ export async function registerRoutes(
           emailId,
           splitCount: createdSplits.length,
           totalAmount,
-          userId: req.user?.id || "anonymous",
+          userId: (req.user as any)?.claims?.sub || "anonymous",
         },
       });
 
@@ -1283,7 +1283,7 @@ export async function registerRoutes(
         eventType: "invoice_splits_cleared",
         payload: {
           emailId,
-          userId: req.user?.id || "anonymous",
+          userId: (req.user as any)?.claims?.sub || "anonymous",
         },
       });
 
@@ -1306,7 +1306,7 @@ export async function registerRoutes(
       }
       
       const amount = emailBefore.total || 0;
-      const userId = req.user?.id || "system";
+      const userId = (req.user as any)?.claims?.sub || "system";
       
       // Check if user can approve this amount
       const approvalDecision = await approvalService.determineApprovalAction(userId, id);
@@ -1567,7 +1567,7 @@ export async function registerRoutes(
     try {
       const id = parseInt(req.params.id);
       const { reason, notes } = req.body as { reason?: string; notes?: string };
-      const userId = req.user?.id || "system";
+      const userId = (req.user as any)?.claims?.sub || "system";
       
       const emailBefore = await storage.getProcessedEmailById(id);
       if (!emailBefore) {
@@ -1708,7 +1708,7 @@ export async function registerRoutes(
   app.get("/api/approval/check", async (req, res) => {
     try {
       const amount = parseFloat(req.query.amount as string);
-      const userId = req.user?.id;
+      const userId = (req.user as any)?.claims?.sub;
       
       if (isNaN(amount)) {
         return res.status(400).json({ error: "Valid amount is required" });
@@ -4931,7 +4931,7 @@ ${lineItemsText}`;
       // Get budget data from job budgets
       const allBudgets = await storage.getAllJobBudgets();
       const totalBudget = allBudgets.reduce((sum, b) => sum + (b.totalBudget || 0), 0);
-      const totalSpent = allBudgets.reduce((sum, b) => sum + (b.laborCost || 0) + (b.materialCost || 0), 0);
+      const totalSpent = allBudgets.reduce((sum, b) => sum + (b.laborBudget || 0) + (b.materialsBudget || 0), 0);
       
       res.json({
         totalActiveProjects: activeJobs.length,
@@ -5012,7 +5012,7 @@ ${lineItemsText}`;
       const completedJobs = jobs.filter(j => j.status === "closed" || j.status === "completed");
       const allBudgets = await storage.getAllJobBudgets();
       const totalBudget = allBudgets.reduce((sum, b) => sum + (b.totalBudget || 0), 0);
-      const totalSpent = allBudgets.reduce((sum, b) => sum + (b.laborCost || 0) + (b.materialCost || 0), 0);
+      const totalSpent = allBudgets.reduce((sum, b) => sum + (b.laborBudget || 0) + (b.materialsBudget || 0), 0);
       
       const projectManagerData = {
         totalActiveProjects: activeJobs.length,
@@ -6021,6 +6021,7 @@ Keep the tone professional but clear.`;
         employeeId: z.number(),
         jobId: z.string().optional(),
         jobName: z.string().optional(),
+        task: z.string().optional(),
         clockInLat: z.number().optional(),
         clockInLng: z.number().optional(),
         clockInAddress: z.string().optional(),
@@ -6046,6 +6047,7 @@ Keep the tone professional but clear.`;
         employeeId: data.employeeId,
         jobId: data.jobId,
         jobName: data.jobName,
+        task: data.task,
         clockIn: new Date(),
         clockInLat: data.clockInLat,
         clockInLng: data.clockInLng,
@@ -9205,8 +9207,7 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
         });
       }
       const updated = await storage.updateDailyLog(id, { 
-        status: 'submitted',
-        submittedAt: new Date()
+        status: 'submitted'
       });
       res.json(updated);
     } catch (error) {
@@ -9232,7 +9233,7 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
       }
       const updated = await storage.updateDailyLog(id, { 
         status: 'reviewed',
-        reviewedById,
+        reviewedBy: reviewedById,
         reviewedAt: new Date(),
         reviewNotes
       });
@@ -9372,7 +9373,7 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
       
       if (!document) {
         // Get the job details for address
-        const job = await storage.getCachedJobtreadJob(jobId);
+        const job = await storage.getJobById(jobId);
         
         // Create new document
         document = await storage.createJobSwmsDocument({
@@ -9467,7 +9468,7 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
       let signerName = employeeName;
       if (!signerName) {
         const employee = await storage.getEmployee(employeeId);
-        signerName = employee?.name || 'Unknown';
+        signerName = employee ? `${employee.firstName} ${employee.lastName}` : 'Unknown';
       }
       
       // Get IP address from request (prefer x-forwarded-for for proxied requests)
@@ -9481,7 +9482,7 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
         jobSwmsId,
         employeeId,
         employeeName: signerName,
-        signatureImage,
+        signatureData: signatureImage,
         gpsLatitude: gpsLatitude ? parseFloat(gpsLatitude) : null,
         gpsLongitude: gpsLongitude ? parseFloat(gpsLongitude) : null,
         ipAddress: clientIp
