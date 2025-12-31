@@ -160,10 +160,6 @@ export async function setupAuth(app: Express) {
 }
 
 export const isAuthenticated: RequestHandler = async (req, res, next) => {
-  // DEMO MODE: Bypass authentication for demo purposes
-  // TODO: Remove this bypass when ready to enable login
-  return next();
-  
   const user = req.user as any;
 
   if (!req.isAuthenticated() || !user.expires_at) {
