@@ -1,0 +1,267 @@
+I need you to build/extend my web app into a JobTread-style construction operating system with one backend + one database and three role-based portals (Internal Ops, Client Portal, Vendor Portal).
+
+Non-negotiable constraints
+
+Single client per job
+
+Multiple internal users per job
+
+Vendor portal included
+
+No Stripe / no online payments (manual receipting only)
+
+Must support PDF takeoffs + parameterised estimating
+
+Must support vendor remittance advice (send vendor confirmation of what we paid and which bills were paid)
+
+1) Product areas
+A) Internal Ops (staff)
+
+Must include modules:
+
+Jobs (create/manage)
+
+Estimate builder (versioned)
+
+Contract snapshot (created on acceptance)
+
+Budget baseline + Budget Lock
+
+Schedule (tasks + milestones)
+
+Change Orders (client approval workflow)
+
+Vendors (portal invites, access control, compliance)
+
+Procurement (Work Orders + Purchase Orders with PDFs)
+
+Vendor Bills (submission review, line mapping, approvals)
+
+Vendor Payments (record payments, allocate to bills, remittance)
+
+Invoicing (PDFs) + receipting (manual payments)
+
+Files + Messages (internal/client/vendor channels)
+
+Audit log (critical actions)
+
+B) Client Portal (1 client/job)
+
+Client can:
+
+View milestones (not all tasks)
+
+Approve change orders + selections (approvals inbox)
+
+Download invoices (with bank payment instructions)
+
+View job documents
+
+Message the team
+
+C) Vendor Portal
+
+Vendor can:
+
+View assigned jobs (only those they’re granted access to)
+
+View/acknowledge POs and work orders
+
+Update vendor-visible tasks
+
+Upload compliance documents (insurance/licence/SWMS with expiry)
+
+Submit vendor bills with attachments and line items
+
+Receive and download remittance advice when paid
+
+2) Financial governance rules (must enforce)
+
+Budget Lock: once job is Active, baseline budget is locked. Changes only via approved change order (or Admin override + audit log).
+
+Cost Allocation Gate: a vendor bill cannot be approved unless each bill line is mapped to either:
+
+a budget item, or
+
+an approved change order item
+
+No silent recalculations on estimates. Any recalculation must show a diff preview and store a calculation snapshot.
+
+3) PDF Takeoffs + parameterised estimating (MVP + structure)
+
+We need a built-in PDF viewer and takeoff tools:
+
+PDF viewer + calibration
+
+PDF upload per job (multi-page)
+
+Per-page scale calibration: click two points, enter real distance
+
+Takeoff tools
+
+Length tool (polyline)
+
+Area tool (polygon)
+
+Count tool
+
+Layers + toggle visibility
+
+Measurement list panel
+
+Takeoff rollups
+
+Group measurements into takeoff items (e.g., “Standard plaster m² walls”, “External angles LM”)
+
+Support takeoff session versioning (Takeoff v1/v2) with lock
+
+Parameter engine + assemblies
+
+Global parameters (org defaults) + job overrides (waste %, markup %, labour rate, unit costs, etc.)
+
+Assembly templates that convert takeoff quantities into estimate line items using safe formulas (no raw JS exec)
+
+Generated estimate items must store a calculation snapshot and link back to the takeoff item.
+
+Recommended implementation:
+
+PDF.js for rendering
+
+Konva.js or Fabric.js for drawing overlays
+
+Store geometry normalized 0..1 relative coords
+
+Use Postgres + Prisma
+
+4) Vendor Payments + Remittance Advice (REQUIRED)
+
+We need the ability to record payments we make to vendors and notify them what we paid.
+
+Requirements
+
+Create vendor payment (date, amount, method, bank reference)
+
+Allocate one payment to multiple vendor bills (support partial allocations)
+
+When allocations are posted, system can generate remittance advice:
+
+payment date + amount + reference
+
+list of bills paid (bill number/date/amount applied)
+
+remaining balances if partial
+
+Deliver remittance:
+
+visible in vendor portal as a remittance history list
+
+downloadable remittance PDF
+
+optional email send (configurable)
+
+5) Data model (minimum tables)
+
+We need a clean relational model. Minimum entities:
+
+Access
+
+users, roles, user_roles, orgs
+
+Jobs (single client/job; multiple staff)
+
+jobs (client_contact_id single)
+
+contacts (client)
+
+job_members (multiple internal users)
+
+Estimating/contract
+
+estimates + estimate_items (versioned)
+
+contracts (accepted snapshot)
+
+Budget + cost codes
+
+cost_codes
+
+budgets + budget_items (status draft/locked)
+
+Change orders + approvals
+
+change_orders + change_order_items
+
+approvals (generic)
+
+Schedule/execution
+
+task_templates + template_items
+
+tasks + milestones
+
+daily_logs
+
+time_entries
+
+Files + comms
+
+files (visibility internal/client/vendor)
+
+messages (channels internal/client/vendor)
+
+Vendors + procurement
+
+vendors
+
+vendor_users
+
+job_vendor_access
+
+work_orders
+
+purchase_orders + po_items
+
+vendor_bills + vendor_bill_items (each line maps to budget_item or approved CO item)
+
+vendor_compliance_docs
+
+Vendor payments + remittances
+
+vendor_payments
+
+vendor_payment_allocations
+
+vendor_remittances
+
+Invoices + receipting (no Stripe)
+
+invoices + invoice_items
+
+payments (manual receipts)
+
+Auditing
+
+audit_log (immutable)
+
+6) Build order (so it ships fast)
+
+Phase 1: Jobs + members + RBAC + files/messages + estimate v1 + contract snapshot
+Phase 2: Budget + budget lock + change orders approvals + milestones/tasks
+Phase 3: Vendor portal + POs/WOs + vendor bills + approval mapping gate
+Phase 4: Vendor payments + allocations + remittance PDF + portal history + notifications
+Phase 5: PDF takeoffs + assemblies + formula engine + estimate linkage + diff previews
+Phase 6: Invoicing PDFs + manual receipting + dashboards/reporting
+
+7) Deliverables I expect
+
+Working app with all three portals and RBAC scoping
+
+Postgres schema + Prisma migrations
+
+PDF generation for: estimates, POs, WOs, invoices, remittances
+
+Admin screens to manage cost codes, parameters, templates, users
+
+Audit logging on every approval/lock/payment action
+
+Deployment instructions + environment variables list
