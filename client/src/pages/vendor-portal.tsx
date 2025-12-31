@@ -147,6 +147,19 @@ function getComplianceStatusVariant(status: string): "default" | "secondary" | "
   }
 }
 
+function getPaymentStatusVariant(status: string): "default" | "secondary" | "outline" | "destructive" {
+  switch (status) {
+    case "posted":
+      return "default";
+    case "draft":
+      return "secondary";
+    case "void":
+      return "destructive";
+    default:
+      return "outline";
+  }
+}
+
 function LoadingSkeleton() {
   return (
     <div className="space-y-4">
@@ -224,13 +237,30 @@ interface ComplianceDoc {
   uploadedAt: string;
 }
 
+interface PaymentAllocation {
+  billId: number | undefined;
+  billNumber: string;
+  amountApplied: number;
+}
+
+interface PaymentRemittance {
+  id: number;
+  sentAt: string | null;
+  sentVia: string | null;
+  recipientEmail: string | null;
+  pdfFilePath: string | null;
+}
+
 interface VendorPayment {
   id: number;
-  date: string;
-  amount: number;
+  paymentDate: string;
+  amountTotal: number;
   method: string;
-  reference: string;
+  paymentReference: string | null;
+  status: string;
   billNumbers: string[];
+  allocations: PaymentAllocation[];
+  remittances: PaymentRemittance[];
 }
 
 function JobsTab({ vendorId }: { vendorId: string }) {
@@ -1045,10 +1075,36 @@ function ComplianceDocsTab({ vendorId }: { vendorId: string }) {
 
 function PaymentsTab({ vendorId }: { vendorId: string }) {
   const { toast } = useToast();
+  const [expandedPaymentId, setExpandedPaymentId] = useState<number | null>(null);
 
   const { data: payments, isLoading } = useQuery<VendorPayment[]>({
     queryKey: ["/api/vendors", vendorId, "payments"],
   });
+
+  const handleRemittanceDownload = async (remittanceId: number) => {
+    try {
+      const res = await fetch(`/api/remittances/${remittanceId}/download`);
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to get download URL");
+      }
+      const data = await res.json();
+      
+      // Open the download URL in a new tab
+      window.open(data.url, "_blank");
+      
+      toast({
+        title: "Download Started",
+        description: `Downloading ${data.filename}`,
+      });
+    } catch (error) {
+      toast({
+        title: "Download Failed",
+        description: error instanceof Error ? error.message : "Failed to download remittance",
+        variant: "destructive",
+      });
+    }
+  };
 
   if (isLoading) {
     return <LoadingSkeleton />;
@@ -1064,49 +1120,173 @@ function PaymentsTab({ vendorId }: { vendorId: string }) {
     );
   }
 
+  // Calculate summary totals
+  const totalPaymentsReceived = payments.reduce((sum, p) => sum + (p.amountTotal || 0), 0);
+  const totalRemittances = payments.reduce((sum, p) => sum + (p.remittances?.length || 0), 0);
+
   return (
-    <div className="space-y-3">
-      {payments.map((payment) => (
-        <Card key={payment.id} data-testid={`card-payment-${payment.id}`}>
-          <CardContent className="flex items-center justify-between gap-4 py-4">
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              <div className="h-10 w-10 rounded-md bg-green-100 dark:bg-green-900/30 flex items-center justify-center shrink-0">
-                <CreditCard className="h-5 w-5 text-green-600 dark:text-green-400" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-medium">{formatCurrency(payment.amount)}</p>
-                <p className="text-xs text-muted-foreground">
-                  {formatDate(payment.date)} via {payment.method}
-                </p>
-              </div>
+    <div className="space-y-6">
+      {/* Summary Cards */}
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card data-testid="card-payments-summary-total">
+          <CardContent className="flex items-center gap-4 py-4">
+            <div className="h-12 w-12 rounded-md bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
+              <CreditCard className="h-6 w-6 text-green-600 dark:text-green-400" />
             </div>
-            <div className="flex items-center gap-3 shrink-0">
-              <div className="text-right">
-                <p className="text-xs text-muted-foreground">Ref: {payment.reference}</p>
-                {payment.billNumbers && payment.billNumbers.length > 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    Bills: {payment.billNumbers.join(", ")}
-                  </p>
-                )}
-              </div>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  toast({
-                    title: "Remittance",
-                    description: "Remittance advice download coming soon.",
-                  });
-                }}
-                data-testid={`button-view-remittance-${payment.id}`}
-              >
-                <ExternalLink className="h-4 w-4 mr-1" />
-                Remittance
-              </Button>
+            <div>
+              <p className="text-xs text-muted-foreground uppercase tracking-wide">Total Payments Received</p>
+              <p className="text-2xl font-semibold" data-testid="text-total-payments">{formatCurrency(totalPaymentsReceived)}</p>
             </div>
           </CardContent>
         </Card>
-      ))}
+        <Card data-testid="card-payments-summary-remittances">
+          <CardContent className="flex items-center gap-4 py-4">
+            <div className="h-12 w-12 rounded-md bg-primary/10 flex items-center justify-center">
+              <FileText className="h-6 w-6 text-primary" />
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground uppercase tracking-wide">Remittances</p>
+              <p className="text-2xl font-semibold" data-testid="text-total-remittances">{totalRemittances}</p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Payments List */}
+      <div className="space-y-3">
+        <h3 className="text-sm font-semibold">Payment History</h3>
+        {payments.map((payment) => (
+          <Collapsible
+            key={payment.id}
+            open={expandedPaymentId === payment.id}
+            onOpenChange={(open) => setExpandedPaymentId(open ? payment.id : null)}
+          >
+            <Card data-testid={`card-payment-${payment.id}`}>
+              <CollapsibleTrigger className="w-full">
+                <CardHeader className="flex flex-row items-center justify-between gap-4 pb-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="h-10 w-10 rounded-md bg-green-100 dark:bg-green-900/30 flex items-center justify-center shrink-0">
+                      <CreditCard className="h-5 w-5 text-green-600 dark:text-green-400" />
+                    </div>
+                    <div className="text-left min-w-0">
+                      <p className="text-sm font-medium" data-testid={`text-payment-amount-${payment.id}`}>
+                        {formatCurrency(payment.amountTotal)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {formatDate(payment.paymentDate)} via {payment.method?.replace("_", " ")}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <Badge 
+                      variant={getPaymentStatusVariant(payment.status)}
+                      data-testid={`badge-payment-status-${payment.id}`}
+                    >
+                      {payment.status}
+                    </Badge>
+                    {expandedPaymentId === payment.id ? (
+                      <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                    )}
+                  </div>
+                </CardHeader>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <CardContent className="pt-0 border-t">
+                  <div className="pt-4 space-y-4">
+                    {/* Payment Details */}
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <p className="text-xs text-muted-foreground">Payment Reference</p>
+                        <p className="text-sm font-medium" data-testid={`text-payment-ref-${payment.id}`}>
+                          {payment.paymentReference || "N/A"}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">Payment Method</p>
+                        <p className="text-sm">{payment.method?.replace("_", " ") || "N/A"}</p>
+                      </div>
+                    </div>
+
+                    {/* Bills Paid Section */}
+                    {payment.allocations && payment.allocations.length > 0 && (
+                      <div>
+                        <p className="text-xs text-muted-foreground mb-2">Bills Paid</p>
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Bill Number</TableHead>
+                              <TableHead className="text-right">Amount Applied</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {payment.allocations.map((allocation, index) => (
+                              <TableRow key={index} data-testid={`row-allocation-${payment.id}-${index}`}>
+                                <TableCell className="font-medium">{allocation.billNumber}</TableCell>
+                                <TableCell className="text-right">{formatCurrency(allocation.amountApplied)}</TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    )}
+
+                    {/* Remittances Section */}
+                    {payment.remittances && payment.remittances.length > 0 && (
+                      <div>
+                        <p className="text-xs text-muted-foreground mb-2">Remittance History</p>
+                        <div className="space-y-2">
+                          {payment.remittances.map((remittance) => (
+                            <div
+                              key={remittance.id}
+                              className="flex items-center justify-between p-3 bg-muted/50 rounded-md"
+                              data-testid={`remittance-${remittance.id}`}
+                            >
+                              <div className="flex items-center gap-3">
+                                <FileText className="h-4 w-4 text-muted-foreground" />
+                                <div>
+                                  <p className="text-sm">
+                                    Sent {remittance.sentAt ? formatDate(remittance.sentAt) : "Pending"}
+                                  </p>
+                                  <p className="text-xs text-muted-foreground">
+                                    {remittance.sentVia ? `Via ${remittance.sentVia}` : ""}
+                                    {remittance.recipientEmail ? ` to ${remittance.recipientEmail}` : ""}
+                                  </p>
+                                </div>
+                              </div>
+                              {remittance.pdfFilePath && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleRemittanceDownload(remittance.id);
+                                  }}
+                                  data-testid={`button-download-remittance-${remittance.id}`}
+                                >
+                                  <Download className="h-4 w-4 mr-1" />
+                                  Download PDF
+                                </Button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* No allocations or remittances */}
+                    {(!payment.allocations || payment.allocations.length === 0) && 
+                     (!payment.remittances || payment.remittances.length === 0) && (
+                      <p className="text-sm text-muted-foreground">No additional details available.</p>
+                    )}
+                  </div>
+                </CardContent>
+              </CollapsibleContent>
+            </Card>
+          </Collapsible>
+        ))}
+      </div>
     </div>
   );
 }

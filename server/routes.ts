@@ -12781,10 +12781,83 @@ Generate the scope text only, without any additional commentary.`;
     try {
       const { vendorId } = req.params;
       const paymentsList = await db.select().from(vendorPayments).where(eq(vendorPayments.vendorId, vendorId));
-      res.json(paymentsList);
+      
+      // Enhance each payment with allocations, bill numbers, and remittances
+      const enhancedPayments = await Promise.all(paymentsList.map(async (payment) => {
+        // Get allocations for this payment
+        const allocations = await db.select().from(vendorPaymentAllocations)
+          .where(eq(vendorPaymentAllocations.vendorPaymentId, payment.id));
+        
+        // Get bill details for each allocation
+        const billsWithAllocations = await Promise.all(allocations.map(async (allocation) => {
+          const [bill] = await db.select().from(vendorBills)
+            .where(eq(vendorBills.id, allocation.vendorBillId));
+          return {
+            billId: bill?.id,
+            billNumber: bill?.billNumber || 'Unknown',
+            amountApplied: allocation.amountApplied,
+          };
+        }));
+        
+        // Get remittances for this payment
+        const remittancesList = await db.select().from(vendorRemittances)
+          .where(eq(vendorRemittances.vendorPaymentId, payment.id));
+        
+        // Extract bill numbers array for backward compatibility
+        const billNumbers = billsWithAllocations.map(b => b.billNumber);
+        
+        return {
+          id: payment.id,
+          paymentDate: payment.paymentDate,
+          amountTotal: payment.amountTotal,
+          method: payment.method,
+          paymentReference: payment.paymentReference,
+          status: payment.status,
+          billNumbers,
+          allocations: billsWithAllocations,
+          remittances: remittancesList.map(r => ({
+            id: r.id,
+            sentAt: r.sentAt,
+            sentVia: r.sentVia,
+            recipientEmail: r.recipientEmail,
+            pdfFilePath: r.pdfFilePath,
+          })),
+        };
+      }));
+      
+      res.json(enhancedPayments);
     } catch (error) {
       console.error("Error fetching vendor payments:", error);
       res.status(500).json({ error: "Failed to fetch vendor payments" });
+    }
+  });
+
+  // Remittance PDF download endpoint - generates signed URL for object storage
+  app.get("/api/remittances/:id/download", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [remittance] = await db.select().from(vendorRemittances)
+        .where(eq(vendorRemittances.id, id));
+      
+      if (!remittance) {
+        return res.status(404).json({ error: "Remittance not found" });
+      }
+      
+      if (!remittance.pdfFilePath) {
+        return res.status(404).json({ error: "No PDF file available for this remittance" });
+      }
+      
+      // If it's an object storage path, generate signed URL
+      if (remittance.pdfFilePath.startsWith('gs://') || remittance.pdfFilePath.includes('.private/')) {
+        const signedUrl = await objectStorageClient.getSignedDownloadUrl(remittance.pdfFilePath, 3600);
+        return res.json({ url: signedUrl, filename: `remittance-${id}.pdf` });
+      }
+      
+      // For local files, return the direct path
+      res.json({ url: remittance.pdfFilePath, filename: `remittance-${id}.pdf` });
+    } catch (error) {
+      console.error("Error getting remittance download URL:", error);
+      res.status(500).json({ error: "Failed to get remittance download URL" });
     }
   });
 
