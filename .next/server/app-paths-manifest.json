@@ -1,3 +1,6 @@
 {
-  "/page": "app/page.js"
+  "/_not-found/page": "app/_not-found/page.js",
+  "/page": "app/page.js",
+  "/(public)/vendor-portal/page": "app/(public)/vendor-portal/page.js",
+  "/dashboard/[[...slug]]/page": "app/dashboard/[[...slug]]/page.js"
 }
