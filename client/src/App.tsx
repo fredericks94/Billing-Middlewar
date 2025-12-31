@@ -49,6 +49,7 @@ import TakeoffsPage from "@/pages/takeoffs";
 import TakeoffDetailsPage from "@/pages/takeoff-details";
 import ParametersPage from "@/pages/parameters";
 import PurchaseOrdersPage from "@/pages/purchase-orders";
+import VendorPaymentsPage from "@/pages/vendor-payments";
 import WorkOrdersPage from "@/pages/work-orders";
 import CostingPage from "@/pages/costing";
 import PayrollPage from "@/pages/payroll";
@@ -99,6 +100,7 @@ const routeTitles: Record<string, string> = {
   "/takeoffs": "Takeoffs",
   "/parameters": "Parameters",
   "/purchase-orders": "Purchase Orders",
+  "/vendor-payments": "Vendor Payments",
   "/work-orders": "Work Orders",
   "/costing": "Business Costing",
   "/payroll": "Weekly Payroll",
@@ -171,6 +173,7 @@ function Router() {
       <Route path="/takeoffs/:id" component={TakeoffDetailsPage} />
       <Route path="/parameters" component={ParametersPage} />
       <Route path="/purchase-orders" component={PurchaseOrdersPage} />
+      <Route path="/vendor-payments" component={VendorPaymentsPage} />
       <Route path="/work-orders" component={WorkOrdersPage} />
       <Route path="/costing" component={CostingPage} />
       <Route path="/payroll" component={PayrollPage} />

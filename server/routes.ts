@@ -12766,6 +12766,17 @@ Generate the scope text only, without any additional commentary.`;
   // ============================================
 
   // ----- VENDOR PAYMENTS CRUD -----
+  // Get all vendor payments
+  app.get("/api/vendor-payments", async (req, res) => {
+    try {
+      const paymentsList = await db.select().from(vendorPayments);
+      res.json(paymentsList);
+    } catch (error) {
+      console.error("Error fetching all vendor payments:", error);
+      res.status(500).json({ error: "Failed to fetch vendor payments" });
+    }
+  });
+
   app.get("/api/vendors/:vendorId/payments", async (req, res) => {
     try {
       const { vendorId } = req.params;
