@@ -196,16 +196,17 @@ export function AppSidebar() {
     return location.startsWith(url);
   };
 
-  const renderNavItem = (item: NavItem) => {
+  const renderNavItem = (item: NavItem, index: number = 0) => {
     const active = isActive(item.url);
     const IconComponent = item.icon;
+    const staggerClass = `stagger-${Math.min(index + 1, 6)}`;
     
     return (
-      <SidebarMenuItem key={item.title} className="relative group">
+      <SidebarMenuItem key={item.title} className={cn("relative group animate-fade-in-up opacity-0", staggerClass)}>
         {/* Active indicator bar with smooth animation */}
         <div 
           className={cn(
-            "absolute left-0 top-1 bottom-1 w-0.5 bg-primary rounded-r transition-all duration-200 ease-out",
+            "absolute left-0 top-1 bottom-1 w-0.5 bg-primary rounded-r transition-premium",
             active ? "opacity-100 scale-y-100" : "opacity-0 scale-y-0"
           )} 
         />
@@ -213,7 +214,7 @@ export function AppSidebar() {
           asChild
           isActive={active}
           className={cn(
-            "w-full justify-start gap-3 pl-5 pr-4 py-2.5 rounded-none transition-all duration-150 ease-out",
+            "w-full justify-start gap-3 pl-5 pr-4 py-2.5 rounded-none transition-premium",
             "text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent/70",
             active && "text-sidebar-foreground bg-sidebar-accent font-medium"
           )}
@@ -221,7 +222,7 @@ export function AppSidebar() {
         >
           <Link href={item.url}>
             <IconComponent className={cn(
-              "h-4 w-4 shrink-0 transition-colors duration-150",
+              "h-4 w-4 shrink-0 transition-premium",
               active ? "text-primary" : "text-sidebar-foreground/50 group-hover:text-sidebar-foreground/80"
             )} />
             <span className="text-sm">{item.title}</span>
@@ -233,18 +234,22 @@ export function AppSidebar() {
 
   return (
     <Sidebar className="border-r-0 bg-sidebar">
-      <SidebarHeader className="px-4 py-6 border-b border-sidebar-border bg-gradient-to-b from-sidebar-accent/30 to-transparent">
+      <SidebarHeader className="px-4 py-6 border-b border-sidebar-border bg-gradient-to-b from-sidebar-accent/30 to-transparent animate-fade-in">
         <Link href="/" className="flex items-center">
-          <img src={crewIqLogo} alt="CrewIQ" className="h-10 w-auto" />
+          <img 
+            src={crewIqLogo} 
+            alt="CrewIQ" 
+            className="h-10 w-auto transition-premium hover:scale-[1.02]" 
+          />
         </Link>
       </SidebarHeader>
       
       <SidebarContent className="py-1">
         {/* Main navigation - filtered by role */}
-        <SidebarGroup className="py-0">
+        <SidebarGroup className="py-0 animate-fade-in-up opacity-0 stagger-1">
           <SidebarGroupContent>
             <SidebarMenu className="gap-0">
-              {filterByRole(mainNavItems).map(renderNavItem)}
+              {filterByRole(mainNavItems).map((item, index) => renderNavItem(item, index))}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -252,42 +257,42 @@ export function AppSidebar() {
         {/* Finance section - hidden from field workers */}
         {!isFieldWorker && (
           <>
-            <div className="mx-4 my-3 border-t border-sidebar-border/50" />
-            <SidebarGroup className="py-0">
-              <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest">
+            <div className="mx-4 my-3 border-t border-sidebar-border/50 transition-premium" />
+            <SidebarGroup className="py-0 animate-fade-in-up opacity-0 stagger-2">
+              <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest transition-premium">
                 Finance
               </div>
               <SidebarGroupContent>
                 <SidebarMenu className="gap-0">
-                  {financeNavItems.map(renderNavItem)}
+                  {financeNavItems.map((item, index) => renderNavItem(item, index))}
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
 
-            <div className="mx-4 my-3 border-t border-sidebar-border/50" />
-            <SidebarGroup className="py-0">
-              <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest">
+            <div className="mx-4 my-3 border-t border-sidebar-border/50 transition-premium" />
+            <SidebarGroup className="py-0 animate-fade-in-up opacity-0 stagger-3">
+              <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest transition-premium">
                 Financial Data
               </div>
               <SidebarGroupContent>
                 <SidebarMenu className="gap-0">
-                  {financialComparisonNavItems.map(renderNavItem)}
+                  {financialComparisonNavItems.map((item, index) => renderNavItem(item, index))}
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
           </>
         )}
 
-        <div className="mx-4 my-3 border-t border-sidebar-border/50" />
+        <div className="mx-4 my-3 border-t border-sidebar-border/50 transition-premium" />
         
         {/* Time Tracking - field workers only see Time Clock */}
-        <SidebarGroup className="py-0">
-          <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest">
+        <SidebarGroup className="py-0 animate-fade-in-up opacity-0 stagger-4">
+          <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest transition-premium">
             Time Tracking
           </div>
           <SidebarGroupContent>
             <SidebarMenu className="gap-0">
-              {filterByRole(timeTrackingNavItems).map(renderNavItem)}
+              {filterByRole(timeTrackingNavItems).map((item, index) => renderNavItem(item, index))}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -295,26 +300,26 @@ export function AppSidebar() {
         {/* Estimating section - hidden from field workers */}
         {!isFieldWorker && (
           <>
-            <div className="mx-4 my-3 border-t border-sidebar-border/50" />
-            <SidebarGroup className="py-0">
-              <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest">
+            <div className="mx-4 my-3 border-t border-sidebar-border/50 transition-premium" />
+            <SidebarGroup className="py-0 animate-fade-in-up opacity-0 stagger-5">
+              <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest transition-premium">
                 Estimating
               </div>
               <SidebarGroupContent>
                 <SidebarMenu className="gap-0">
-                  {estimatingNavItems.map(renderNavItem)}
+                  {estimatingNavItems.map((item, index) => renderNavItem(item, index))}
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
 
-            <div className="mx-4 my-3 border-t border-sidebar-border/50" />
-            <SidebarGroup className="py-0">
-              <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest">
+            <div className="mx-4 my-3 border-t border-sidebar-border/50 transition-premium" />
+            <SidebarGroup className="py-0 animate-fade-in-up opacity-0 stagger-6">
+              <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest transition-premium">
                 Operations
               </div>
               <SidebarGroupContent>
                 <SidebarMenu className="gap-0">
-                  {operationsNavItems.map(renderNavItem)}
+                  {operationsNavItems.map((item, index) => renderNavItem(item, index))}
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
@@ -324,14 +329,14 @@ export function AppSidebar() {
         {/* Admin section - only for admin and director roles */}
         {(userRole === "admin" || userRole === "director") && (
           <>
-            <div className="mx-4 my-3 border-t border-sidebar-border/50" />
-            <SidebarGroup className="py-0">
-              <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest">
+            <div className="mx-4 my-3 border-t border-sidebar-border/50 transition-premium" />
+            <SidebarGroup className="py-0 animate-fade-in-up opacity-0 stagger-6">
+              <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest transition-premium">
                 Admin
               </div>
               <SidebarGroupContent>
                 <SidebarMenu className="gap-0">
-                  {adminNavItems.map(renderNavItem)}
+                  {adminNavItems.map((item, index) => renderNavItem(item, index))}
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
@@ -339,9 +344,9 @@ export function AppSidebar() {
         )}
       </SidebarContent>
       
-      <SidebarFooter className="border-t border-sidebar-border py-2 mt-auto">
-        <div className="px-4 py-2 flex items-center gap-3">
-          <Avatar className="h-8 w-8">
+      <SidebarFooter className="border-t border-sidebar-border py-2 mt-auto animate-fade-in">
+        <div className="px-4 py-2 flex items-center gap-3 transition-premium">
+          <Avatar className="h-8 w-8 transition-premium hover:scale-105">
             <AvatarImage src={user?.profileImageUrl || undefined} alt={getUserDisplayName()} />
             <AvatarFallback className="bg-primary text-primary-foreground text-xs font-semibold">
               {getUserInitials()}
@@ -393,37 +398,37 @@ export function AppSidebar() {
         )}
         
         <SidebarMenu className="gap-0">
-          <SidebarMenuItem>
+          <SidebarMenuItem className="animate-fade-in-up opacity-0 stagger-1">
             <SidebarMenuButton
               asChild
-              className="w-full justify-start gap-3 pl-5 pr-4 py-2 text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent rounded-none transition-colors"
+              className="w-full justify-start gap-3 pl-5 pr-4 py-2 text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent rounded-none transition-premium"
               data-testid="nav-help"
             >
               <Link href="/chat">
-                <HelpCircle className="h-4 w-4 shrink-0" />
+                <HelpCircle className="h-4 w-4 shrink-0 transition-premium" />
                 <span className="text-sm font-normal">Help Desk</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
-          <SidebarMenuItem>
+          <SidebarMenuItem className="animate-fade-in-up opacity-0 stagger-2">
             <SidebarMenuButton
               asChild
-              className="w-full justify-start gap-3 pl-5 pr-4 py-2 text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent rounded-none transition-colors"
+              className="w-full justify-start gap-3 pl-5 pr-4 py-2 text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent rounded-none transition-premium"
               data-testid="nav-logout"
             >
               <a href="/api/logout">
-                <LogOut className="h-4 w-4 shrink-0" />
+                <LogOut className="h-4 w-4 shrink-0 transition-premium" />
                 <span className="text-sm font-normal">Log Out</span>
               </a>
             </SidebarMenuButton>
           </SidebarMenuItem>
-          <SidebarMenuItem>
+          <SidebarMenuItem className="animate-fade-in-up opacity-0 stagger-3">
             <SidebarMenuButton
               onClick={toggleSidebar}
-              className="w-full justify-start gap-3 pl-5 pr-4 py-2 text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent rounded-none transition-colors"
+              className="w-full justify-start gap-3 pl-5 pr-4 py-2 text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent rounded-none transition-premium"
               data-testid="nav-collapse"
             >
-              <ChevronLeft className="h-4 w-4 shrink-0" />
+              <ChevronLeft className="h-4 w-4 shrink-0 transition-premium" />
               <span className="text-sm font-normal">Collapse</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
