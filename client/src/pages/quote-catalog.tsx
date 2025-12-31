@@ -249,18 +249,35 @@ export default function QuoteCatalogPage() {
   });
 
   const importMutation = useMutation({
-    mutationFn: async (items: InsertQuoteCatalogItem[]) => {
-      return apiRequest("/api/quote-catalog/import", { method: "POST", body: JSON.stringify({ items }) });
+    mutationFn: async (csvContent: string) => {
+      return apiRequest("/api/quote-catalog/import-csv", { 
+        method: "POST", 
+        body: JSON.stringify({ csv: csvContent, clearExisting: true }) 
+      });
     },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ["/api/quote-catalog"] });
       queryClient.invalidateQueries({ queryKey: ["/api/cost-groups"] });
-      toast({ title: `Imported ${data.imported} catalog items successfully` });
+      toast({ title: data.message || `Imported catalog items successfully` });
       setImportDialogOpen(false);
       setCsvData("");
     },
     onError: () => {
       toast({ title: "Failed to import catalog items", variant: "destructive" });
+    },
+  });
+
+  const seedMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("/api/quote-catalog/seed-from-files", { method: "POST" });
+    },
+    onSuccess: (data: any) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/quote-catalog"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/cost-groups"] });
+      toast({ title: data.message || "Database seeded successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to seed database from files", variant: "destructive" });
     },
   });
 
@@ -314,41 +331,22 @@ export default function QuoteCatalogPage() {
   };
 
   const handleImport = () => {
-    try {
-      const lines = csvData.trim().split("\n");
-      if (lines.length < 2) {
-        toast({ title: "CSV must have at least a header and one data row", variant: "destructive" });
-        return;
-      }
-      const headers = lines[0].split(",").map((h) => h.trim().toLowerCase());
-      const items: InsertQuoteCatalogItem[] = [];
+    if (!csvData.trim()) {
+      toast({ title: "Please paste CSV data or upload a file", variant: "destructive" });
+      return;
+    }
+    importMutation.mutate(csvData);
+  };
 
-      for (let i = 1; i < lines.length; i++) {
-        const values = lines[i].split(",").map((v) => v.trim());
-        const item: any = {};
-        headers.forEach((h, idx) => {
-          const val = values[idx] || "";
-          if (h === "name") item.name = val;
-          else if (h === "description") item.description = val || null;
-          else if (h === "costgrouppath" || h === "costgroup" || h === "group") item.costGroupPath = val || null;
-          else if (h === "quantityformula" || h === "quantity") item.quantityFormula = val || null;
-          else if (h === "defaultquantity") item.defaultQuantity = parseFloat(val) || 0;
-          else if (h === "unit") item.unit = val || null;
-          else if (h === "unitcost" || h === "cost") item.unitCost = parseFloat(val) || 0;
-          else if (h === "unitprice" || h === "price") item.unitPrice = parseFloat(val) || null;
-          else if (h === "costcode") item.costCode = val || null;
-          else if (h === "costtype") item.costType = val || null;
-        });
-        if (item.name) items.push(item as InsertQuoteCatalogItem);
-      }
-
-      if (items.length === 0) {
-        toast({ title: "No valid items found in CSV", variant: "destructive" });
-        return;
-      }
-      importMutation.mutate(items);
-    } catch {
-      toast({ title: "Invalid CSV format", variant: "destructive" });
+  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const text = e.target?.result as string;
+        setCsvData(text);
+      };
+      reader.readAsText(file);
     }
   };
 
@@ -382,6 +380,15 @@ export default function QuoteCatalogPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button 
+            variant="outline" 
+            onClick={() => seedMutation.mutate()} 
+            disabled={seedMutation.isPending}
+            data-testid="button-seed-catalog"
+          >
+            <Upload className="h-4 w-4 mr-2" />
+            {seedMutation.isPending ? "Seeding..." : "Seed from Files"}
+          </Button>
           <Button variant="outline" onClick={() => setImportDialogOpen(true)} data-testid="button-import-catalog">
             <Upload className="h-4 w-4 mr-2" />
             Import CSV
@@ -677,23 +684,42 @@ export default function QuoteCatalogPage() {
           <DialogHeader>
             <DialogTitle data-testid="text-import-catalog-title">Import Catalog Items from CSV</DialogTitle>
             <DialogDescription>
-              Paste CSV data with columns: name, description, costGroupPath, quantityFormula, unit, unitCost, unitPrice, costCode, costType
+              Upload a CSV file or paste CSV data. Expected format: Cost Group Template ID, Cost Group Template Name, Cost Group Name, Cost Item ID, Cost Item Name, etc.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
-            <Textarea
-              value={csvData}
-              onChange={(e) => setCsvData(e.target.value)}
-              placeholder="name,costGroupPath,quantityFormula,unit,unitCost,unitPrice,costCode&#10;Internal Plastering,Plaster Price; Labour; Hangers,{Ceilings}+{Walls},m²,25.00,35.00,LAB-001"
-              className="min-h-[200px] font-mono text-sm"
-              data-testid="textarea-csv-catalog"
-            />
+            <div className="space-y-2">
+              <Label htmlFor="csvFile">Upload CSV File</Label>
+              <Input
+                id="csvFile"
+                type="file"
+                accept=".csv"
+                onChange={handleFileUpload}
+                data-testid="input-csv-file"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="csvText">Or paste CSV data</Label>
+              <Textarea
+                id="csvText"
+                value={csvData}
+                onChange={(e) => setCsvData(e.target.value)}
+                placeholder="Paste CSV content here..."
+                className="min-h-[150px] font-mono text-xs"
+                data-testid="textarea-csv-catalog"
+              />
+            </div>
+            {csvData && (
+              <div className="text-sm text-muted-foreground">
+                CSV loaded: {csvData.split("\n").length} lines
+              </div>
+            )}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setImportDialogOpen(false)} data-testid="button-cancel-catalog-import">
+            <Button variant="outline" onClick={() => { setImportDialogOpen(false); setCsvData(""); }} data-testid="button-cancel-catalog-import">
               Cancel
             </Button>
-            <Button onClick={handleImport} disabled={importMutation.isPending} data-testid="button-submit-catalog-import">
+            <Button onClick={handleImport} disabled={importMutation.isPending || !csvData} data-testid="button-submit-catalog-import">
               {importMutation.isPending ? "Importing..." : "Import"}
             </Button>
           </DialogFooter>

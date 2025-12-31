@@ -5760,6 +5760,54 @@ export class DatabaseStorage implements IStorage {
     const results = await db.insert(quoteCatalogItems).values(items).returning();
     return results;
   }
+
+  async getCostGroupByPath(path: string): Promise<CostGroup | undefined> {
+    const [result] = await db.select().from(costGroups).where(eq(costGroups.path, path));
+    return result;
+  }
+
+  async getOrCreateCostGroupByPath(path: string, templateId?: string, templateName?: string): Promise<CostGroup> {
+    const existing = await this.getCostGroupByPath(path);
+    if (existing) return existing;
+
+    const parts = path.split(";").map(p => p.trim());
+    const name = parts[parts.length - 1];
+    
+    let parentId: number | null = null;
+    if (parts.length > 1) {
+      const parentPath = parts.slice(0, -1).join("; ");
+      const parent = await this.getOrCreateCostGroupByPath(parentPath, templateId, templateName);
+      parentId = parent.id;
+    }
+
+    const [result] = await db.insert(costGroups).values({
+      path,
+      name,
+      parentId,
+      templateId,
+      templateName,
+    }).returning();
+    
+    return result;
+  }
+
+  async clearCostGroups(): Promise<void> {
+    await db.delete(costGroups);
+  }
+
+  async clearQuoteCatalogItems(): Promise<void> {
+    await db.delete(quoteCatalogItems);
+  }
+
+  async clearQuotingParameters(): Promise<void> {
+    await db.delete(quotingParameters);
+  }
+
+  async importQuotingParameters(items: InsertQuotingParameter[]): Promise<QuotingParameter[]> {
+    if (items.length === 0) return [];
+    const results = await db.insert(quotingParameters).values(items).returning();
+    return results;
+  }
 }
 
 // Use DatabaseStorage for production persistence

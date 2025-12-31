@@ -10576,5 +10576,534 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
+  app.post("/api/quote-catalog/import-csv", async (req, res) => {
+    try {
+      const { csv, clearExisting } = req.body;
+      if (!csv || typeof csv !== "string") {
+        return res.status(400).json({ error: "CSV text content is required" });
+      }
+
+      if (clearExisting) {
+        await storage.clearQuoteCatalogItems();
+        await storage.clearCostGroups();
+      }
+
+      const parseCSV = (csvText: string): string[][] => {
+        const rows: string[][] = [];
+        let currentRow: string[] = [];
+        let currentValue = "";
+        let insideQuotes = false;
+        
+        for (let i = 0; i < csvText.length; i++) {
+          const char = csvText[i];
+          const nextChar = csvText[i + 1];
+          
+          if (char === '"') {
+            if (insideQuotes && nextChar === '"') {
+              currentValue += '"';
+              i++;
+            } else {
+              insideQuotes = !insideQuotes;
+            }
+          } else if (char === ',' && !insideQuotes) {
+            currentRow.push(currentValue.trim());
+            currentValue = "";
+          } else if ((char === '\n' || (char === '\r' && nextChar === '\n')) && !insideQuotes) {
+            currentRow.push(currentValue.trim());
+            if (currentRow.some(v => v !== "")) {
+              rows.push(currentRow);
+            }
+            currentRow = [];
+            currentValue = "";
+            if (char === '\r') i++;
+          } else if (char !== '\r') {
+            currentValue += char;
+          }
+        }
+        
+        if (currentValue || currentRow.length > 0) {
+          currentRow.push(currentValue.trim());
+          if (currentRow.some(v => v !== "")) {
+            rows.push(currentRow);
+          }
+        }
+        
+        return rows;
+      };
+
+      const rows = parseCSV(csv);
+      if (rows.length < 2) {
+        return res.status(400).json({ error: "CSV must have at least a header and one data row" });
+      }
+
+      const headers = rows[0].map(h => h.replace(/^\uFEFF/, "").toLowerCase().trim());
+      
+      const getCol = (name: string) => headers.indexOf(name);
+      const templateIdCol = getCol("cost group template id");
+      const templateNameCol = getCol("cost group template name");
+      const costGroupNameCol = getCol("cost group name");
+      const costItemIdCol = getCol("cost item id");
+      const costItemNameCol = getCol("cost item name");
+      const descriptionCol = getCol("description");
+      const quantityCol = getCol("quantity");
+      const quantityFormulaCol = getCol("quantity formula");
+      const unitCol = getCol("unit");
+      const unitCostCol = getCol("unit cost");
+      const unitCostFormulaCol = getCol("unit cost formula");
+      const unitPriceCol = getCol("unit price");
+      const unitPriceFormulaCol = getCol("unit price formula");
+      const costCodeCol = getCol("cost code");
+      const costTypeCol = getCol("cost type");
+      const taxableCol = getCol("taxable");
+      const allowsWriteInCol = getCol("allows customer write-in");
+      const requireSpecApprovalCol = getCol("require specification approval");
+      const showDescriptionCol = getCol("show description");
+      const showQuantityCol = getCol("show quantity");
+      const selectedCol = getCol("selected");
+
+      let templateId: string | undefined;
+      let templateName: string | undefined;
+      let groupsCreated = 0;
+      let itemsCreated = 0;
+      const seenPaths = new Set<string>();
+
+      for (let i = 1; i < rows.length; i++) {
+        const row = rows[i];
+        const getValue = (col: number) => col >= 0 && col < row.length ? row[col] || "" : "";
+        
+        if (templateIdCol >= 0 && getValue(templateIdCol)) {
+          templateId = getValue(templateIdCol);
+        }
+        if (templateNameCol >= 0 && getValue(templateNameCol)) {
+          templateName = getValue(templateNameCol);
+        }
+        
+        const costGroupName = getValue(costGroupNameCol);
+        const costItemId = getValue(costItemIdCol);
+        const costItemName = getValue(costItemNameCol);
+        
+        if (!costGroupName) continue;
+        
+        const fullPath = templateName ? `${templateName}; ${costGroupName}` : costGroupName;
+        
+        if (!seenPaths.has(fullPath)) {
+          await storage.getOrCreateCostGroupByPath(fullPath, templateId, templateName);
+          seenPaths.add(fullPath);
+          groupsCreated++;
+        }
+        
+        if (costItemId && costItemName) {
+          const costGroup = await storage.getCostGroupByPath(fullPath);
+          
+          const quantity = parseFloat(getValue(quantityCol)) || 0;
+          const unitCost = parseFloat(getValue(unitCostCol)) || 0;
+          const unitPrice = parseFloat(getValue(unitPriceCol)) || null;
+          const isTaxable = getValue(taxableCol).toLowerCase() === "true";
+          const allowsWriteIn = getValue(allowsWriteInCol).toLowerCase() === "true";
+          const requireSpecApproval = getValue(requireSpecApprovalCol).toLowerCase() === "true";
+          const showDescription = getValue(showDescriptionCol).toLowerCase() !== "false";
+          const showQuantity = getValue(showQuantityCol).toLowerCase() !== "false";
+          const isSelected = getValue(selectedCol).toLowerCase() === "true";
+          
+          await storage.createQuoteCatalogItem({
+            externalId: costItemId,
+            costGroupId: costGroup?.id,
+            costGroupPath: fullPath,
+            name: costItemName,
+            description: getValue(descriptionCol) || null,
+            defaultQuantity: quantity,
+            quantityFormula: getValue(quantityFormulaCol) || null,
+            unit: getValue(unitCol) || null,
+            unitCost,
+            unitCostFormula: getValue(unitCostFormulaCol) || null,
+            unitPrice,
+            unitPriceFormula: getValue(unitPriceFormulaCol) || null,
+            costCode: getValue(costCodeCol) || null,
+            costType: getValue(costTypeCol) || null,
+            isTaxable,
+            allowsCustomerWriteIn: allowsWriteIn,
+            requiresSpecApproval: requireSpecApproval,
+            showDescription,
+            showQuantity,
+            isSelected,
+            sortOrder: itemsCreated,
+          });
+          itemsCreated++;
+        }
+      }
+
+      res.status(201).json({ 
+        success: true,
+        groupsCreated, 
+        itemsCreated,
+        message: `Imported ${itemsCreated} catalog items and ${groupsCreated} cost groups`
+      });
+    } catch (error) {
+      console.error("Error importing quote catalog from CSV:", error);
+      res.status(500).json({ error: "Failed to import quote catalog from CSV" });
+    }
+  });
+
+  app.post("/api/quoting-parameters/import-csv", async (req, res) => {
+    try {
+      const { csv, clearExisting } = req.body;
+      if (!csv || typeof csv !== "string") {
+        return res.status(400).json({ error: "CSV text content is required" });
+      }
+
+      if (clearExisting) {
+        await storage.clearQuotingParameters();
+      }
+
+      const parseCSV = (csvText: string): string[][] => {
+        const rows: string[][] = [];
+        let currentRow: string[] = [];
+        let currentValue = "";
+        let insideQuotes = false;
+        
+        for (let i = 0; i < csvText.length; i++) {
+          const char = csvText[i];
+          const nextChar = csvText[i + 1];
+          
+          if (char === '"') {
+            if (insideQuotes && nextChar === '"') {
+              currentValue += '"';
+              i++;
+            } else {
+              insideQuotes = !insideQuotes;
+            }
+          } else if (char === ',' && !insideQuotes) {
+            currentRow.push(currentValue.trim());
+            currentValue = "";
+          } else if ((char === '\n' || (char === '\r' && nextChar === '\n')) && !insideQuotes) {
+            currentRow.push(currentValue.trim());
+            if (currentRow.some(v => v !== "")) {
+              rows.push(currentRow);
+            }
+            currentRow = [];
+            currentValue = "";
+            if (char === '\r') i++;
+          } else if (char !== '\r') {
+            currentValue += char;
+          }
+        }
+        
+        if (currentValue || currentRow.length > 0) {
+          currentRow.push(currentValue.trim());
+          if (currentRow.some(v => v !== "")) {
+            rows.push(currentRow);
+          }
+        }
+        
+        return rows;
+      };
+
+      const rows = parseCSV(csv);
+      if (rows.length < 2) {
+        return res.status(400).json({ error: "CSV must have at least a header and one data row" });
+      }
+
+      const headers = rows[0].map(h => h.replace(/^\uFEFF/, "").toLowerCase().trim());
+      
+      const getCol = (name: string) => headers.indexOf(name);
+      const parameterCol = getCol("parameter");
+      const typeCol = getCol("type");
+      const measurementCol = getCol("measurement");
+      const colorCol = getCol("color");
+      const valueCol = getCol("value");
+      const unitCol = getCol("unit");
+      const formulaCol = getCol("formula");
+      const optionsCol = getCol("options");
+
+      let currentSection = "";
+      let parametersCreated = 0;
+      const seenParams = new Map<string, number>();
+
+      for (let i = 1; i < rows.length; i++) {
+        const row = rows[i];
+        const getValue = (col: number) => col >= 0 && col < row.length ? row[col] || "" : "";
+        
+        const paramName = getValue(parameterCol);
+        const paramType = getValue(typeCol);
+        
+        if (!paramName) continue;
+        
+        if (!paramType || paramType === "Number") {
+          const hasOtherData = getValue(valueCol) || getValue(unitCol) || getValue(formulaCol) || getValue(optionsCol);
+          if (!hasOtherData) {
+            currentSection = paramName;
+            continue;
+          }
+        }
+        
+        const key = `${paramName}-${getValue(measurementCol)}`;
+        if (seenParams.has(key)) {
+          continue;
+        }
+        seenParams.set(key, i);
+        
+        await storage.createQuotingParameter({
+          name: paramName,
+          paramType: paramType || "Number",
+          measurementType: getValue(measurementCol) || null,
+          color: getValue(colorCol) || null,
+          defaultValue: getValue(valueCol) || null,
+          unit: getValue(unitCol) || null,
+          formula: getValue(formulaCol) || null,
+          options: getValue(optionsCol) || null,
+          section: currentSection || null,
+          sortOrder: parametersCreated,
+          isSystem: true,
+          isActive: true,
+        });
+        parametersCreated++;
+      }
+
+      res.status(201).json({ 
+        success: true,
+        parametersCreated,
+        message: `Imported ${parametersCreated} quoting parameters`
+      });
+    } catch (error) {
+      console.error("Error importing quoting parameters from CSV:", error);
+      res.status(500).json({ error: "Failed to import quoting parameters from CSV" });
+    }
+  });
+
+  app.post("/api/quote-catalog/seed-from-files", async (req, res) => {
+    try {
+      const catalogPath = path.join(process.cwd(), "attached_assets/catalog-2025-12-31_(1)_1767152773139.csv");
+      const parametersPath = path.join(process.cwd(), "attached_assets/catalog-parameters-2025-12-31_1767152773138.csv");
+      
+      if (!fs.existsSync(catalogPath) || !fs.existsSync(parametersPath)) {
+        return res.status(404).json({ error: "CSV files not found in attached_assets" });
+      }
+      
+      await storage.clearQuoteCatalogItems();
+      await storage.clearCostGroups();
+      await storage.clearQuotingParameters();
+      
+      const parseCSV = (csvText: string): string[][] => {
+        const rows: string[][] = [];
+        let currentRow: string[] = [];
+        let currentValue = "";
+        let insideQuotes = false;
+        
+        for (let i = 0; i < csvText.length; i++) {
+          const char = csvText[i];
+          const nextChar = csvText[i + 1];
+          
+          if (char === '"') {
+            if (insideQuotes && nextChar === '"') {
+              currentValue += '"';
+              i++;
+            } else {
+              insideQuotes = !insideQuotes;
+            }
+          } else if (char === ',' && !insideQuotes) {
+            currentRow.push(currentValue.trim());
+            currentValue = "";
+          } else if ((char === '\n' || (char === '\r' && nextChar === '\n')) && !insideQuotes) {
+            currentRow.push(currentValue.trim());
+            if (currentRow.some(v => v !== "")) {
+              rows.push(currentRow);
+            }
+            currentRow = [];
+            currentValue = "";
+            if (char === '\r') i++;
+          } else if (char !== '\r') {
+            currentValue += char;
+          }
+        }
+        
+        if (currentValue || currentRow.length > 0) {
+          currentRow.push(currentValue.trim());
+          if (currentRow.some(v => v !== "")) {
+            rows.push(currentRow);
+          }
+        }
+        
+        return rows;
+      };
+      
+      const catalogCsv = fs.readFileSync(catalogPath, "utf-8");
+      const catalogRows = parseCSV(catalogCsv);
+      
+      if (catalogRows.length < 2) {
+        return res.status(400).json({ error: "Catalog CSV must have at least a header and one data row" });
+      }
+
+      const catalogHeaders = catalogRows[0].map(h => h.replace(/^\uFEFF/, "").toLowerCase().trim());
+      
+      const getCatalogCol = (name: string) => catalogHeaders.indexOf(name);
+      const templateIdCol = getCatalogCol("cost group template id");
+      const templateNameCol = getCatalogCol("cost group template name");
+      const costGroupNameCol = getCatalogCol("cost group name");
+      const costItemIdCol = getCatalogCol("cost item id");
+      const costItemNameCol = getCatalogCol("cost item name");
+      const descriptionCol = getCatalogCol("description");
+      const quantityCol = getCatalogCol("quantity");
+      const quantityFormulaCol = getCatalogCol("quantity formula");
+      const unitCol = getCatalogCol("unit");
+      const unitCostCol = getCatalogCol("unit cost");
+      const unitCostFormulaCol = getCatalogCol("unit cost formula");
+      const unitPriceCol = getCatalogCol("unit price");
+      const unitPriceFormulaCol = getCatalogCol("unit price formula");
+      const costCodeCol = getCatalogCol("cost code");
+      const costTypeCol = getCatalogCol("cost type");
+      const taxableCol = getCatalogCol("taxable");
+      const allowsWriteInCol = getCatalogCol("allows customer write-in");
+      const requireSpecApprovalCol = getCatalogCol("require specification approval");
+      const showDescriptionCol = getCatalogCol("show description");
+      const showQuantityCol = getCatalogCol("show quantity");
+      const selectedCol = getCatalogCol("selected");
+
+      let templateId: string | undefined;
+      let templateName: string | undefined;
+      let groupsCreated = 0;
+      let itemsCreated = 0;
+      const seenPaths = new Set<string>();
+
+      for (let i = 1; i < catalogRows.length; i++) {
+        const row = catalogRows[i];
+        const getValue = (col: number) => col >= 0 && col < row.length ? row[col] || "" : "";
+        
+        if (templateIdCol >= 0 && getValue(templateIdCol)) {
+          templateId = getValue(templateIdCol);
+        }
+        if (templateNameCol >= 0 && getValue(templateNameCol)) {
+          templateName = getValue(templateNameCol);
+        }
+        
+        const costGroupName = getValue(costGroupNameCol);
+        const costItemId = getValue(costItemIdCol);
+        const costItemName = getValue(costItemNameCol);
+        
+        if (!costGroupName) continue;
+        
+        const fullPath = templateName ? `${templateName}; ${costGroupName}` : costGroupName;
+        
+        if (!seenPaths.has(fullPath)) {
+          await storage.getOrCreateCostGroupByPath(fullPath, templateId, templateName);
+          seenPaths.add(fullPath);
+          groupsCreated++;
+        }
+        
+        if (costItemId && costItemName) {
+          const costGroup = await storage.getCostGroupByPath(fullPath);
+          
+          const quantity = parseFloat(getValue(quantityCol)) || 0;
+          const unitCost = parseFloat(getValue(unitCostCol)) || 0;
+          const unitPrice = parseFloat(getValue(unitPriceCol)) || null;
+          const isTaxable = getValue(taxableCol).toLowerCase() === "true";
+          const allowsWriteIn = getValue(allowsWriteInCol).toLowerCase() === "true";
+          const requireSpecApproval = getValue(requireSpecApprovalCol).toLowerCase() === "true";
+          const showDescription = getValue(showDescriptionCol).toLowerCase() !== "false";
+          const showQuantity = getValue(showQuantityCol).toLowerCase() !== "false";
+          const isSelected = getValue(selectedCol).toLowerCase() === "true";
+          
+          await storage.createQuoteCatalogItem({
+            externalId: costItemId,
+            costGroupId: costGroup?.id,
+            costGroupPath: fullPath,
+            name: costItemName,
+            description: getValue(descriptionCol) || null,
+            defaultQuantity: quantity,
+            quantityFormula: getValue(quantityFormulaCol) || null,
+            unit: getValue(unitCol) || null,
+            unitCost,
+            unitCostFormula: getValue(unitCostFormulaCol) || null,
+            unitPrice,
+            unitPriceFormula: getValue(unitPriceFormulaCol) || null,
+            costCode: getValue(costCodeCol) || null,
+            costType: getValue(costTypeCol) || null,
+            isTaxable,
+            allowsCustomerWriteIn: allowsWriteIn,
+            requiresSpecApproval: requireSpecApproval,
+            showDescription,
+            showQuantity,
+            isSelected,
+            sortOrder: itemsCreated,
+          });
+          itemsCreated++;
+        }
+      }
+      
+      const parametersCsv = fs.readFileSync(parametersPath, "utf-8");
+      const paramsRows = parseCSV(parametersCsv);
+      
+      if (paramsRows.length < 2) {
+        return res.status(400).json({ error: "Parameters CSV must have at least a header and one data row" });
+      }
+
+      const paramsHeaders = paramsRows[0].map(h => h.replace(/^\uFEFF/, "").toLowerCase().trim());
+      
+      const getParamCol = (name: string) => paramsHeaders.indexOf(name);
+      const parameterCol = getParamCol("parameter");
+      const typeCol = getParamCol("type");
+      const measurementCol = getParamCol("measurement");
+      const colorCol = getParamCol("color");
+      const valueCol = getParamCol("value");
+      const paramUnitCol = getParamCol("unit");
+      const formulaCol = getParamCol("formula");
+      const optionsCol = getParamCol("options");
+
+      let currentSection = "";
+      let parametersCreated = 0;
+      const seenParams = new Map<string, number>();
+
+      for (let i = 1; i < paramsRows.length; i++) {
+        const row = paramsRows[i];
+        const getValue = (col: number) => col >= 0 && col < row.length ? row[col] || "" : "";
+        
+        const paramName = getValue(parameterCol);
+        const paramType = getValue(typeCol);
+        
+        if (!paramName) continue;
+        
+        if (!paramType || paramType === "Number") {
+          const hasOtherData = getValue(valueCol) || getValue(paramUnitCol) || getValue(formulaCol) || getValue(optionsCol);
+          if (!hasOtherData) {
+            currentSection = paramName;
+            continue;
+          }
+        }
+        
+        const key = `${paramName}-${getValue(measurementCol)}`;
+        if (seenParams.has(key)) {
+          continue;
+        }
+        seenParams.set(key, i);
+        
+        await storage.createQuotingParameter({
+          name: paramName,
+          paramType: paramType || "Number",
+          measurementType: getValue(measurementCol) || null,
+          color: getValue(colorCol) || null,
+          defaultValue: getValue(valueCol) || null,
+          unit: getValue(paramUnitCol) || null,
+          formula: getValue(formulaCol) || null,
+          options: getValue(optionsCol) || null,
+          section: currentSection || null,
+          sortOrder: parametersCreated,
+          isSystem: true,
+          isActive: true,
+        });
+        parametersCreated++;
+      }
+      
+      res.status(201).json({
+        success: true,
+        groupsCreated,
+        itemsCreated,
+        parametersCreated,
+        message: `Seeded ${itemsCreated} catalog items, ${groupsCreated} cost groups, and ${parametersCreated} parameters`
+      });
+    } catch (error) {
+      console.error("Error seeding database from files:", error);
+      res.status(500).json({ error: "Failed to seed database from files" });
+    }
+  });
+
   return httpServer;
 }
