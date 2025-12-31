@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem } from "@shared/schema";
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
@@ -8154,6 +8154,748 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
     } catch (error) {
       console.error("Error deleting overhead item:", error);
       res.status(500).json({ error: "Failed to delete overhead item" });
+    }
+  });
+
+  // ============================================
+  // ALLOWANCE TYPES API ROUTES
+  // ============================================
+
+  app.get("/api/allowance-types", async (req, res) => {
+    try {
+      const allowanceTypes = await storage.getAllowanceTypes();
+      res.json(allowanceTypes);
+    } catch (error) {
+      console.error("Error fetching allowance types:", error);
+      res.status(500).json({ error: "Failed to fetch allowance types" });
+    }
+  });
+
+  app.post("/api/allowance-types", async (req, res) => {
+    try {
+      const data = insertAllowanceTypeSchema.parse(req.body);
+      const allowanceType = await storage.createAllowanceType(data);
+      res.status(201).json(allowanceType);
+    } catch (error) {
+      console.error("Error creating allowance type:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid allowance type data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create allowance type" });
+    }
+  });
+
+  app.patch("/api/allowance-types/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid allowance type ID" });
+      }
+      const existing = await storage.getAllowanceType(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Allowance type not found" });
+      }
+      const data = insertAllowanceTypeSchema.partial().parse(req.body);
+      const updated = await storage.updateAllowanceType(id, data);
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating allowance type:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid allowance type data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update allowance type" });
+    }
+  });
+
+  // ============================================
+  // EMPLOYEE ALLOWANCES API ROUTES
+  // ============================================
+
+  app.get("/api/employees/:id/allowances", async (req, res) => {
+    try {
+      const employeeId = parseInt(req.params.id);
+      if (isNaN(employeeId)) {
+        return res.status(400).json({ error: "Invalid employee ID" });
+      }
+      const employee = await storage.getEmployee(employeeId);
+      if (!employee) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      const allowances = await storage.getEmployeeAllowances(employeeId);
+      res.json(allowances);
+    } catch (error) {
+      console.error("Error fetching employee allowances:", error);
+      res.status(500).json({ error: "Failed to fetch employee allowances" });
+    }
+  });
+
+  app.post("/api/employees/:id/allowances", async (req, res) => {
+    try {
+      const employeeId = parseInt(req.params.id);
+      if (isNaN(employeeId)) {
+        return res.status(400).json({ error: "Invalid employee ID" });
+      }
+      const employee = await storage.getEmployee(employeeId);
+      if (!employee) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      const data = insertEmployeeAllowanceSchema.parse({ ...req.body, employeeId });
+      const allowance = await storage.createEmployeeAllowance(data);
+      res.status(201).json(allowance);
+    } catch (error) {
+      console.error("Error creating employee allowance:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid allowance data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create employee allowance" });
+    }
+  });
+
+  app.patch("/api/employee-allowances/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid allowance ID" });
+      }
+      const data = insertEmployeeAllowanceSchema.partial().parse(req.body);
+      const updated = await storage.updateEmployeeAllowance(id, data);
+      if (!updated) {
+        return res.status(404).json({ error: "Employee allowance not found" });
+      }
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating employee allowance:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid allowance data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update employee allowance" });
+    }
+  });
+
+  app.delete("/api/employee-allowances/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid allowance ID" });
+      }
+      await storage.deleteEmployeeAllowance(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting employee allowance:", error);
+      res.status(500).json({ error: "Failed to delete employee allowance" });
+    }
+  });
+
+  // ============================================
+  // FUEL CARDS API ROUTES
+  // ============================================
+
+  app.get("/api/fuel-cards", async (req, res) => {
+    try {
+      const fuelCards = await storage.getFuelCards();
+      res.json(fuelCards);
+    } catch (error) {
+      console.error("Error fetching fuel cards:", error);
+      res.status(500).json({ error: "Failed to fetch fuel cards" });
+    }
+  });
+
+  app.get("/api/fuel-cards/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid fuel card ID" });
+      }
+      const fuelCard = await storage.getFuelCard(id);
+      if (!fuelCard) {
+        return res.status(404).json({ error: "Fuel card not found" });
+      }
+      res.json(fuelCard);
+    } catch (error) {
+      console.error("Error fetching fuel card:", error);
+      res.status(500).json({ error: "Failed to fetch fuel card" });
+    }
+  });
+
+  app.get("/api/employees/:id/fuel-cards", async (req, res) => {
+    try {
+      const employeeId = parseInt(req.params.id);
+      if (isNaN(employeeId)) {
+        return res.status(400).json({ error: "Invalid employee ID" });
+      }
+      const employee = await storage.getEmployee(employeeId);
+      if (!employee) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      const fuelCards = await storage.getEmployeeFuelCards(employeeId);
+      res.json(fuelCards);
+    } catch (error) {
+      console.error("Error fetching employee fuel cards:", error);
+      res.status(500).json({ error: "Failed to fetch employee fuel cards" });
+    }
+  });
+
+  app.post("/api/fuel-cards", async (req, res) => {
+    try {
+      const data = insertFuelCardSchema.parse(req.body);
+      const fuelCard = await storage.createFuelCard(data);
+      res.status(201).json(fuelCard);
+    } catch (error) {
+      console.error("Error creating fuel card:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid fuel card data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create fuel card" });
+    }
+  });
+
+  app.patch("/api/fuel-cards/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid fuel card ID" });
+      }
+      const existing = await storage.getFuelCard(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Fuel card not found" });
+      }
+      const data = insertFuelCardSchema.partial().parse(req.body);
+      const updated = await storage.updateFuelCard(id, data);
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating fuel card:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid fuel card data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update fuel card" });
+    }
+  });
+
+  // ============================================
+  // FUEL TRANSACTIONS API ROUTES
+  // ============================================
+
+  app.get("/api/fuel-transactions", async (req, res) => {
+    try {
+      const filters: { employeeId?: number; fuelCardId?: number; startDate?: Date; endDate?: Date } = {};
+      if (req.query.employeeId) {
+        filters.employeeId = parseInt(req.query.employeeId as string);
+      }
+      if (req.query.fuelCardId) {
+        filters.fuelCardId = parseInt(req.query.fuelCardId as string);
+      }
+      if (req.query.startDate) {
+        filters.startDate = new Date(req.query.startDate as string);
+      }
+      if (req.query.endDate) {
+        filters.endDate = new Date(req.query.endDate as string);
+      }
+      const transactions = await storage.getFuelTransactions(filters);
+      res.json(transactions);
+    } catch (error) {
+      console.error("Error fetching fuel transactions:", error);
+      res.status(500).json({ error: "Failed to fetch fuel transactions" });
+    }
+  });
+
+  app.post("/api/fuel-transactions", async (req, res) => {
+    try {
+      const data = insertFuelTransactionSchema.parse(req.body);
+      const transaction = await storage.createFuelTransaction(data);
+      res.status(201).json(transaction);
+    } catch (error) {
+      console.error("Error creating fuel transaction:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid fuel transaction data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create fuel transaction" });
+    }
+  });
+
+  // ============================================
+  // REIMBURSEMENTS API ROUTES
+  // ============================================
+
+  app.get("/api/reimbursements", async (req, res) => {
+    try {
+      const filters: { employeeId?: number; status?: string } = {};
+      if (req.query.employeeId) {
+        filters.employeeId = parseInt(req.query.employeeId as string);
+      }
+      if (req.query.status) {
+        filters.status = req.query.status as string;
+      }
+      const reimbursements = await storage.getReimbursements(filters);
+      res.json(reimbursements);
+    } catch (error) {
+      console.error("Error fetching reimbursements:", error);
+      res.status(500).json({ error: "Failed to fetch reimbursements" });
+    }
+  });
+
+  app.get("/api/reimbursements/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid reimbursement ID" });
+      }
+      const reimbursement = await storage.getReimbursement(id);
+      if (!reimbursement) {
+        return res.status(404).json({ error: "Reimbursement not found" });
+      }
+      res.json(reimbursement);
+    } catch (error) {
+      console.error("Error fetching reimbursement:", error);
+      res.status(500).json({ error: "Failed to fetch reimbursement" });
+    }
+  });
+
+  app.post("/api/reimbursements", async (req, res) => {
+    try {
+      const data = insertReimbursementSchema.parse(req.body);
+      const reimbursement = await storage.createReimbursement(data);
+      res.status(201).json(reimbursement);
+    } catch (error) {
+      console.error("Error creating reimbursement:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid reimbursement data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create reimbursement" });
+    }
+  });
+
+  app.patch("/api/reimbursements/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid reimbursement ID" });
+      }
+      const existing = await storage.getReimbursement(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Reimbursement not found" });
+      }
+      const data = insertReimbursementSchema.partial().parse(req.body);
+      const updated = await storage.updateReimbursement(id, data);
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating reimbursement:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid reimbursement data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update reimbursement" });
+    }
+  });
+
+  app.patch("/api/reimbursements/:id/approve", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid reimbursement ID" });
+      }
+      const existing = await storage.getReimbursement(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Reimbursement not found" });
+      }
+      const { reviewedBy } = req.body;
+      const updated = await storage.updateReimbursement(id, {
+        status: "approved",
+        reviewedBy,
+        reviewedAt: new Date(),
+      });
+      res.json(updated);
+    } catch (error) {
+      console.error("Error approving reimbursement:", error);
+      res.status(500).json({ error: "Failed to approve reimbursement" });
+    }
+  });
+
+  app.patch("/api/reimbursements/:id/reject", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid reimbursement ID" });
+      }
+      const existing = await storage.getReimbursement(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Reimbursement not found" });
+      }
+      const { reviewedBy, rejectionReason } = req.body;
+      const updated = await storage.updateReimbursement(id, {
+        status: "rejected",
+        reviewedBy,
+        reviewedAt: new Date(),
+        rejectionReason,
+      });
+      res.json(updated);
+    } catch (error) {
+      console.error("Error rejecting reimbursement:", error);
+      res.status(500).json({ error: "Failed to reject reimbursement" });
+    }
+  });
+
+  // ============================================
+  // STRIKE CATEGORIES API ROUTES
+  // ============================================
+
+  app.get("/api/strike-categories", async (req, res) => {
+    try {
+      const categories = await storage.getStrikeCategories();
+      res.json(categories);
+    } catch (error) {
+      console.error("Error fetching strike categories:", error);
+      res.status(500).json({ error: "Failed to fetch strike categories" });
+    }
+  });
+
+  app.post("/api/strike-categories", async (req, res) => {
+    try {
+      const data = insertStrikeCategorySchema.parse(req.body);
+      const category = await storage.createStrikeCategory(data);
+      res.status(201).json(category);
+    } catch (error) {
+      console.error("Error creating strike category:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid strike category data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create strike category" });
+    }
+  });
+
+  // ============================================
+  // EMPLOYEE STRIKES API ROUTES
+  // ============================================
+
+  app.get("/api/employees/:id/strikes", async (req, res) => {
+    try {
+      const employeeId = parseInt(req.params.id);
+      if (isNaN(employeeId)) {
+        return res.status(400).json({ error: "Invalid employee ID" });
+      }
+      const employee = await storage.getEmployee(employeeId);
+      if (!employee) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      const strikes = await storage.getEmployeeStrikes(employeeId);
+      res.json(strikes);
+    } catch (error) {
+      console.error("Error fetching employee strikes:", error);
+      res.status(500).json({ error: "Failed to fetch employee strikes" });
+    }
+  });
+
+  app.get("/api/strikes/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid strike ID" });
+      }
+      const strike = await storage.getEmployeeStrike(id);
+      if (!strike) {
+        return res.status(404).json({ error: "Strike not found" });
+      }
+      res.json(strike);
+    } catch (error) {
+      console.error("Error fetching strike:", error);
+      res.status(500).json({ error: "Failed to fetch strike" });
+    }
+  });
+
+  app.post("/api/employees/:id/strikes", async (req, res) => {
+    try {
+      const employeeId = parseInt(req.params.id);
+      if (isNaN(employeeId)) {
+        return res.status(400).json({ error: "Invalid employee ID" });
+      }
+      const employee = await storage.getEmployee(employeeId);
+      if (!employee) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      const data = insertEmployeeStrikeSchema.parse({ ...req.body, employeeId });
+      const strike = await storage.createEmployeeStrike(data);
+      res.status(201).json(strike);
+    } catch (error) {
+      console.error("Error creating employee strike:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid strike data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create employee strike" });
+    }
+  });
+
+  app.patch("/api/strikes/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid strike ID" });
+      }
+      const existing = await storage.getEmployeeStrike(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Strike not found" });
+      }
+      const data = insertEmployeeStrikeSchema.partial().parse(req.body);
+      const updated = await storage.updateEmployeeStrike(id, data);
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating strike:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid strike data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update strike" });
+    }
+  });
+
+  app.patch("/api/strikes/:id/acknowledge", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid strike ID" });
+      }
+      const existing = await storage.getEmployeeStrike(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Strike not found" });
+      }
+      const updated = await storage.updateEmployeeStrike(id, {
+        acknowledged: true,
+        acknowledgedAt: new Date(),
+      });
+      res.json(updated);
+    } catch (error) {
+      console.error("Error acknowledging strike:", error);
+      res.status(500).json({ error: "Failed to acknowledge strike" });
+    }
+  });
+
+  // ============================================
+  // JOB DEFECTS API ROUTES
+  // ============================================
+
+  app.get("/api/defects", async (req, res) => {
+    try {
+      const filters: { jobId?: string; status?: string; responsibleEmployeeId?: number } = {};
+      if (req.query.jobId) {
+        filters.jobId = req.query.jobId as string;
+      }
+      if (req.query.status) {
+        filters.status = req.query.status as string;
+      }
+      if (req.query.responsibleEmployeeId) {
+        filters.responsibleEmployeeId = parseInt(req.query.responsibleEmployeeId as string);
+      }
+      const defects = await storage.getJobDefects(filters);
+      res.json(defects);
+    } catch (error) {
+      console.error("Error fetching defects:", error);
+      res.status(500).json({ error: "Failed to fetch defects" });
+    }
+  });
+
+  app.get("/api/defects/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid defect ID" });
+      }
+      const defect = await storage.getJobDefect(id);
+      if (!defect) {
+        return res.status(404).json({ error: "Defect not found" });
+      }
+      const photos = await storage.getDefectPhotos(id);
+      res.json({ ...defect, photos });
+    } catch (error) {
+      console.error("Error fetching defect:", error);
+      res.status(500).json({ error: "Failed to fetch defect" });
+    }
+  });
+
+  app.post("/api/defects", async (req, res) => {
+    try {
+      const data = insertJobDefectSchema.parse(req.body);
+      const defect = await storage.createJobDefect(data);
+      res.status(201).json(defect);
+    } catch (error) {
+      console.error("Error creating defect:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid defect data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create defect" });
+    }
+  });
+
+  app.patch("/api/defects/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid defect ID" });
+      }
+      const existing = await storage.getJobDefect(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Defect not found" });
+      }
+      const data = insertJobDefectSchema.partial().parse(req.body);
+      const updated = await storage.updateJobDefect(id, data);
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating defect:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid defect data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update defect" });
+    }
+  });
+
+  app.get("/api/employees/:id/defects", async (req, res) => {
+    try {
+      const employeeId = parseInt(req.params.id);
+      if (isNaN(employeeId)) {
+        return res.status(400).json({ error: "Invalid employee ID" });
+      }
+      const employee = await storage.getEmployee(employeeId);
+      if (!employee) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      const defects = await storage.getEmployeeDefects(employeeId);
+      const stats = {
+        total: defects.length,
+        open: defects.filter(d => d.status === 'open').length,
+        inProgress: defects.filter(d => d.status === 'in_progress').length,
+        resolved: defects.filter(d => d.status === 'resolved').length,
+        closed: defects.filter(d => d.status === 'closed').length,
+      };
+      res.json({ defects, stats });
+    } catch (error) {
+      console.error("Error fetching employee defects:", error);
+      res.status(500).json({ error: "Failed to fetch employee defects" });
+    }
+  });
+
+  // ============================================
+  // DEFECT PHOTOS API ROUTES
+  // ============================================
+
+  app.get("/api/defects/:defectId/photos", async (req, res) => {
+    try {
+      const defectId = parseInt(req.params.defectId);
+      if (isNaN(defectId)) {
+        return res.status(400).json({ error: "Invalid defect ID" });
+      }
+      const defect = await storage.getJobDefect(defectId);
+      if (!defect) {
+        return res.status(404).json({ error: "Defect not found" });
+      }
+      const photos = await storage.getDefectPhotos(defectId);
+      res.json(photos);
+    } catch (error) {
+      console.error("Error fetching defect photos:", error);
+      res.status(500).json({ error: "Failed to fetch defect photos" });
+    }
+  });
+
+  app.post("/api/defects/:defectId/photos", async (req, res) => {
+    try {
+      const defectId = parseInt(req.params.defectId);
+      if (isNaN(defectId)) {
+        return res.status(400).json({ error: "Invalid defect ID" });
+      }
+      const defect = await storage.getJobDefect(defectId);
+      if (!defect) {
+        return res.status(404).json({ error: "Defect not found" });
+      }
+      const data = insertDefectPhotoSchema.parse({ ...req.body, defectId });
+      const photo = await storage.createDefectPhoto(data);
+      res.status(201).json(photo);
+    } catch (error) {
+      console.error("Error creating defect photo:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid photo data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create defect photo" });
+    }
+  });
+
+  app.delete("/api/defect-photos/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid photo ID" });
+      }
+      await storage.deleteDefectPhoto(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting defect photo:", error);
+      res.status(500).json({ error: "Failed to delete defect photo" });
+    }
+  });
+
+  // ============================================
+  // WEEKLY PAYROLL SUMMARY API ROUTES
+  // ============================================
+
+  app.get("/api/payroll/weekly-summary", async (req, res) => {
+    try {
+      const weekStart = req.query.weekStart ? new Date(req.query.weekStart as string) : undefined;
+      const weekEnd = req.query.weekEnd ? new Date(req.query.weekEnd as string) : undefined;
+      
+      if (!weekStart || !weekEnd) {
+        return res.status(400).json({ error: "weekStart and weekEnd query parameters are required" });
+      }
+      
+      const summary = await storage.getWeeklyPayrollSummary(weekStart, weekEnd);
+      res.json(summary);
+    } catch (error) {
+      console.error("Error fetching weekly payroll summary:", error);
+      res.status(500).json({ error: "Failed to fetch weekly payroll summary" });
+    }
+  });
+
+  app.get("/api/payroll/weekly-summary/export", async (req, res) => {
+    try {
+      const weekStart = req.query.weekStart ? new Date(req.query.weekStart as string) : undefined;
+      const weekEnd = req.query.weekEnd ? new Date(req.query.weekEnd as string) : undefined;
+      
+      if (!weekStart || !weekEnd) {
+        return res.status(400).json({ error: "weekStart and weekEnd query parameters are required" });
+      }
+      
+      const summary = await storage.getWeeklyPayrollSummary(weekStart, weekEnd);
+      
+      const csvHeaders = [
+        "Employee Name",
+        "Employee Email",
+        "Role",
+        "Total Hours",
+        "Regular Hours",
+        "Overtime Hours",
+        "Travel Distance (km)",
+        "Travel Allowance",
+        "Fuel Transactions",
+        "Reimbursements",
+        "Allowances",
+        "Total Pay",
+      ].join(",");
+      
+      const csvRows = summary.map((row: any) => [
+        `"${row.employeeName || ''}"`,
+        `"${row.employeeEmail || ''}"`,
+        `"${row.role || ''}"`,
+        row.totalHours || 0,
+        row.regularHours || 0,
+        row.overtimeHours || 0,
+        row.travelDistanceKm || 0,
+        row.travelAllowance || 0,
+        row.fuelTransactions || 0,
+        row.reimbursements || 0,
+        row.allowances || 0,
+        row.totalPay || 0,
+      ].join(","));
+      
+      const csv = [csvHeaders, ...csvRows].join("\n");
+      
+      res.setHeader("Content-Type", "text/csv");
+      res.setHeader("Content-Disposition", `attachment; filename="payroll-summary-${weekStart.toISOString().split('T')[0]}-${weekEnd.toISOString().split('T')[0]}.csv"`);
+      res.send(csv);
+    } catch (error) {
+      console.error("Error exporting weekly payroll summary:", error);
+      res.status(500).json({ error: "Failed to export weekly payroll summary" });
     }
   });
 
