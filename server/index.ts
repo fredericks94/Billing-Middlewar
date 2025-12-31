@@ -2,6 +2,7 @@ import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
+import { seedScopeData } from "./seed-scope-data";
 
 const app = express();
 const httpServer = createServer(app);
@@ -61,6 +62,13 @@ app.use((req, res, next) => {
 
 (async () => {
   await registerRoutes(httpServer, app);
+  
+  // Seed initial scope builder data
+  try {
+    await seedScopeData();
+  } catch (error) {
+    console.error("Error seeding scope data:", error);
+  }
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
