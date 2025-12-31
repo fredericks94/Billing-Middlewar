@@ -9329,6 +9329,13 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
         signerName = employee?.name || 'Unknown';
       }
       
+      // Get IP address from request (prefer x-forwarded-for for proxied requests)
+      const clientIp = ipAddress || 
+                       req.headers['x-forwarded-for']?.toString().split(',')[0]?.trim() || 
+                       req.ip || 
+                       req.socket?.remoteAddress || 
+                       'unknown';
+      
       const signature = await storage.createSwmsSignature({
         jobSwmsId,
         employeeId,
@@ -9336,7 +9343,7 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
         signatureImage,
         gpsLatitude: gpsLatitude ? parseFloat(gpsLatitude) : null,
         gpsLongitude: gpsLongitude ? parseFloat(gpsLongitude) : null,
-        ipAddress: ipAddress || req.ip || null
+        ipAddress: clientIp
       });
       
       res.status(201).json(signature);
