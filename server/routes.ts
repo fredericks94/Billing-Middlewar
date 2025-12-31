@@ -4748,11 +4748,7 @@ ${lineItemsText}`;
       const userId = sessionUser?.claims?.sub || sessionUser?.id;
       
       if (!userId) {
-        // AUTH DISABLED - return director role with full permissions
-        return res.json({ 
-          role: "director", 
-          permissions: ["view_own_data", "clock_in_out", "view_own_timesheets", "view_projects", "manage_jobs", "approve_timesheets", "manage_invoices", "export_payroll", "view_all_data", "manage_settings"]
-        });
+        return res.json({ role: "field_worker", permissions: ["view_own_data"] });
       }
       
       // Always fetch fresh user data from database to get current role (bypasses session cache)

@@ -1,4 +1,5 @@
 import { useRef, useState, useEffect, useCallback } from "react";
+import * as pdfjsLib from "pdfjs-dist";
 import { Stage, Layer, Line, Rect, Circle, Text, Group } from "react-konva";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,15 +17,7 @@ import {
 } from "lucide-react";
 import type { TakeoffMeasurement } from "@shared/schema";
 
-let pdfjsLib: typeof import("pdfjs-dist") | null = null;
-
-async function getPdfjs() {
-  if (!pdfjsLib) {
-    pdfjsLib = await import("pdfjs-dist");
-    pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`;
-  }
-  return pdfjsLib;
-}
+pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`;
 
 export type ToolMode = "select" | "calibrate" | "line" | "rectangle" | "polygon" | "count";
 
@@ -118,7 +111,7 @@ export function PdfMeasurementViewer({
 }: PdfMeasurementViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [pdfDoc, setPdfDoc] = useState<Awaited<ReturnType<Awaited<ReturnType<typeof getPdfjs>>["getDocument"]>["promise"]> | null>(null);
+  const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [canvasDimensions, setCanvasDimensions] = useState({ width: 800, height: 600 });
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -141,8 +134,7 @@ export function PdfMeasurementViewer({
     setError(null);
     
     try {
-      const pdfjs = await getPdfjs();
-      const loadingTask = pdfjs.getDocument(pdfUrl);
+      const loadingTask = pdfjsLib.getDocument(pdfUrl);
       const pdf = await loadingTask.promise;
       setPdfDoc(pdf);
     } catch (err) {
