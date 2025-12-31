@@ -69,6 +69,25 @@ Preferred communication style: Simple, everyday language.
   - Routes: /swms-templates (admin), integrated dialog in /time-clock
 - **Productivity Features**: Advanced filtering, dashboard quick actions, favorited jobs, email notifications, due date reminders, two-way Xero payment sync, document attachment, CSV/PDF export.
 
+### Three-Portal System (JobTread-Style)
+- **Internal Ops App**: Full staff access to all features
+- **Client Portal** (`/client-portal`): External clients view job milestones, approve/reject change orders, view invoices
+- **Vendor Portal** (`/vendor-portal`): External vendors/subcontractors view assigned jobs, work orders, POs, submit bills, upload compliance docs, view remittances
+
+### Financial Governance
+- **Budget Lock Mechanism**: Budgets must be in "locked" status before job can go Active
+- **Cost Allocation Gate**: Vendor bills cannot be approved unless ALL line items are mapped to:
+  - Budget items (from a locked budget), OR
+  - Change order items (from an approved change order)
+- **Versioned Estimates**: Multiple estimate versions per job, with accepted estimates becoming immutable contracts
+- **Change Order Workflow**: draft → submitted → approved/rejected with client portal approval
+
+### New Data Models (34+ Tables)
+- **Phase 1**: contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, fileAttachments, jobMessages
+- **Phase 2**: budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals
+- **Phase 3**: vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs
+- **Phase 4**: vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments
+
 ## External Dependencies
 
 ### APIs and Services
