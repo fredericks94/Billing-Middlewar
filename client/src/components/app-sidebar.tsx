@@ -245,12 +245,17 @@ export function AppSidebar() {
 
   return (
     <Sidebar className="border-r-0 bg-sidebar">
-      <SidebarHeader className="px-4 py-6 border-b border-sidebar-border bg-gradient-to-b from-sidebar-accent/30 to-transparent animate-fade-in">
-        <Link href="/" className="flex items-center">
+      <SidebarHeader className="px-4 py-6 border-b border-sidebar-border bg-gradient-to-b from-sidebar-accent/30 to-transparent animate-fade-in relative overflow-hidden">
+        {/* Ambient glow effect behind logo */}
+        <div className="absolute inset-0 pointer-events-none">
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-32 h-32 bg-primary/10 rounded-full blur-3xl floating-orb" />
+        </div>
+        <Link href="/" className="flex items-center relative z-10 group">
           <img 
             src={crewIqLogo} 
             alt="CrewIQ - Smart Construction. Powered by AI." 
-            className="h-12 w-auto" 
+            className="h-12 w-auto transition-all duration-300 group-hover:scale-105" 
+            style={{ filter: 'drop-shadow(0 0 8px hsl(160 84% 39% / 0.3))' }}
           />
         </Link>
       </SidebarHeader>

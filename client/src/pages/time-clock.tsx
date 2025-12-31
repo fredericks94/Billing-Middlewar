@@ -772,10 +772,10 @@ export default function TimeClockPage() {
         <h1 className="text-xl font-semibold" data-testid="text-page-title">Time Clock</h1>
       </div>
 
-      <Card className="card-lift animate-fade-in">
+      <Card className="card-lift animate-fade-in gradient-card-premium">
         <CardContent className={cn("pt-6 pb-4", isMobile && "pt-8 pb-6")}>
           <div className="text-center space-y-1">
-            <div className={cn("text-4xl font-mono font-bold kpi-value", isMobile && "text-5xl")} data-testid="text-current-time">
+            <div className={cn("text-4xl font-mono font-bold kpi-value text-shimmer", isMobile && "text-5xl")} data-testid="text-current-time">
               {formatTime(currentTime)}
             </div>
             <div className={cn("text-sm text-muted-foreground", isMobile && "text-base")} data-testid="text-current-date">
@@ -806,7 +806,7 @@ export default function TimeClockPage() {
           </CardContent>
         </Card>
       ) : isClockedIn && activeEntry ? (
-        <Card className="work-mode card-lift animate-fade-in" data-testid="status-working">
+        <Card className="work-mode card-lift animate-fade-in neon-green-glow" data-testid="status-working">
           <CardContent className="pt-6 space-y-4">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-2">
@@ -1147,7 +1147,15 @@ export default function TimeClockPage() {
               </Button>
               <Button
                 size="lg"
-                className={cn("w-full min-h-[56px] text-lg bg-green-600 hover:bg-green-700 dark:bg-green-600 dark:hover:bg-green-700 touch-highlight", isMobile && "min-h-16 text-xl")}
+                className={cn(
+                  "w-full min-h-[56px] text-lg touch-highlight button-emerald-glow",
+                  "bg-gradient-to-r from-green-600 to-emerald-500",
+                  "hover:from-green-700 hover:to-emerald-600",
+                  "dark:from-green-600 dark:to-emerald-500",
+                  "dark:hover:from-green-700 dark:hover:to-emerald-600",
+                  isReadyToClockIn && "pulse-glow-effect",
+                  isMobile && "min-h-16 text-xl"
+                )}
                 onClick={handleClockIn}
                 disabled={isLoadingWithGps || !isReadyToClockIn}
                 data-testid="button-start-work"

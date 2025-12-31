@@ -97,13 +97,15 @@ export default function FieldWorkerDashboard() {
 
   return (
     <div className={cn("p-6 space-y-6 animate-fade-in", isMobile && "p-4 space-y-4")}>
-      {/* Mobile-first prominent clock button */}
+      {/* Mobile-first prominent clock button - Premium WOW effect */}
       {isMobile && (
         <Link href="/time-clock">
           <Card 
             className={cn(
-              "border-2 border-primary bg-primary/5",
-              data?.activeEntry ? "border-green-500 bg-green-500/10" : ""
+              "border-2 gradient-card-premium card-electric-hover",
+              data?.activeEntry 
+                ? "border-green-500/50 neon-green-glow" 
+                : "border-primary/50 pulse-glow-effect"
             )}
             data-testid="card-mobile-clock"
           >
@@ -111,19 +113,22 @@ export default function FieldWorkerDashboard() {
               <div className="flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
                   <div className={cn(
-                    "h-14 w-14 rounded-full flex items-center justify-center",
+                    "h-16 w-16 rounded-full flex items-center justify-center transition-all duration-300",
                     data?.activeEntry 
-                      ? "bg-green-500 animate-pulse" 
-                      : "bg-primary"
+                      ? "bg-gradient-to-br from-green-500 to-emerald-600 neon-green-glow" 
+                      : "bg-gradient-to-br from-primary to-accent electric-blue-glow"
                   )}>
                     {data?.activeEntry ? (
-                      <Square className="h-7 w-7 text-white" />
+                      <Square className="h-8 w-8 text-white icon-glow-primary" />
                     ) : (
-                      <Play className="h-7 w-7 text-white ml-1" />
+                      <Play className="h-8 w-8 text-white ml-1 icon-glow-blue" />
                     )}
                   </div>
                   <div>
-                    <p className="text-lg font-semibold">
+                    <p className={cn(
+                      "text-lg font-bold",
+                      data?.activeEntry ? "text-shimmer" : ""
+                    )}>
                       {data?.activeEntry ? "Currently Clocked In" : "Clock In"}
                     </p>
                     <p className="text-sm text-muted-foreground">
@@ -134,8 +139,8 @@ export default function FieldWorkerDashboard() {
                     </p>
                   </div>
                 </div>
-                <div className="text-primary">
-                  <Clock className="h-6 w-6" />
+                <div className="text-primary icon-glow-primary">
+                  <Clock className="h-7 w-7" />
                 </div>
               </div>
             </CardContent>
