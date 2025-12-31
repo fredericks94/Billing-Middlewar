@@ -11,6 +11,7 @@ import { MobileNav } from "@/components/mobile-nav";
 import { BridgeLogo } from "@/components/bridge-logo";
 import { ChevronRight, Loader2 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
+import { ViewAsRoleProvider } from "@/contexts/view-as-role-context";
 import LandingPage from "@/pages/landing";
 import Dashboard from "@/pages/dashboard";
 import ReviewQueue from "@/pages/review-queue";
@@ -234,7 +235,9 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider defaultTheme="dark" storageKey="jobtread-ui-theme">
         <TooltipProvider>
-          <AppContent />
+          <ViewAsRoleProvider>
+            <AppContent />
+          </ViewAsRoleProvider>
           <Toaster />
         </TooltipProvider>
       </ThemeProvider>

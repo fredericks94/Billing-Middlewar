@@ -13,6 +13,7 @@ import FieldWorkerDashboard from "./field-worker-dashboard";
 import ProjectManagerDashboard from "./project-manager-dashboard";
 import AdminDashboard from "./admin-dashboard";
 import DirectorDashboard from "./director-dashboard";
+import { useViewAsRole } from "@/contexts/view-as-role-context";
 import { 
   Select,
   SelectContent,
@@ -103,6 +104,8 @@ export default function Dashboard() {
   const [tempHiddenWidgets, setTempHiddenWidgets] = useState<string[]>([]);
   const [tempLayoutMode, setTempLayoutMode] = useState<LayoutMode>("grid");
   const [tempWidgetSizes, setTempWidgetSizes] = useState<Record<string, WidgetSize>>({});
+
+  const { viewAsRole } = useViewAsRole();
 
   const { data: roleData, isLoading: roleLoading } = useQuery<UserRoleData>({
     queryKey: ["/api/dashboard/role"],
@@ -310,19 +313,19 @@ export default function Dashboard() {
     );
   }
 
-  if (roleData?.role === "field_worker") {
+  if (viewAsRole === "field_worker") {
     return <FieldWorkerDashboard />;
   }
 
-  if (roleData?.role === "project_manager") {
+  if (viewAsRole === "project_manager") {
     return <ProjectManagerDashboard />;
   }
 
-  if (roleData?.role === "director") {
+  if (viewAsRole === "director") {
     return <DirectorDashboard />;
   }
 
-  if (roleData?.role === "admin") {
+  if (viewAsRole === "admin") {
     return <AdminDashboard />;
   }
 

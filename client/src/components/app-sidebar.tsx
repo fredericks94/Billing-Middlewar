@@ -33,13 +33,23 @@ import {
   Variable,
   DollarSign,
   Banknote,
-  AlertTriangle
+  AlertTriangle,
+  Eye
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { SiXero } from "react-icons/si";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery } from "@tanstack/react-query";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useViewAsRole, type UserRole } from "@/contexts/view-as-role-context";
 import {
   Sidebar,
   SidebarContent,
@@ -134,18 +144,28 @@ interface RoleData {
   employeeId?: number;
 }
 
+const ROLE_LABELS: Record<UserRole, string> = {
+  director: "Director",
+  admin: "Admin",
+  project_manager: "Project Manager",
+  field_worker: "Field Worker",
+};
+
 export function AppSidebar() {
   const [location] = useLocation();
   const { toggleSidebar } = useSidebar();
   const { user } = useAuth();
+  const { viewAsRole, setViewAsRole, isViewingAsOther, canUseViewAs, actualRole } = useViewAsRole();
   
-  // Get user role from API
+  // Get user role from API (only needed to check if director for showing switcher)
   const { data: roleData } = useQuery<RoleData>({
     queryKey: ["/api/dashboard/role"],
   });
   
-  const userRole = roleData?.role || "field_worker";
-  const isFieldWorker = userRole === "field_worker";
+  // Use viewAsRole from context for navigation filtering
+  const userRole = viewAsRole;
+  const isFieldWorker = viewAsRole === "field_worker";
+  const isActualDirector = actualRole === "director";
   
   // Filter nav items based on role
   const filterByRole = (items: NavItem[]) => {
@@ -335,6 +355,42 @@ export function AppSidebar() {
             </div>
           </div>
         </div>
+        
+        {isActualDirector && (
+          <div className="px-4 py-2">
+            <div className="flex items-center gap-2 mb-2">
+              <Eye className="h-3.5 w-3.5 text-sidebar-foreground/60" />
+              <span className="text-xs text-sidebar-foreground/60">View as Role</span>
+              {isViewingAsOther && (
+                <Badge 
+                  variant="secondary" 
+                  className="text-[10px] px-1.5 py-0 h-4 bg-primary/20 text-primary border-0"
+                  data-testid="badge-viewing-as"
+                >
+                  Active
+                </Badge>
+              )}
+            </div>
+            <Select
+              value={viewAsRole}
+              onValueChange={(value) => setViewAsRole(value as UserRole)}
+            >
+              <SelectTrigger 
+                className="w-full h-8 text-xs bg-sidebar-accent/50 border-sidebar-border text-sidebar-foreground"
+                data-testid="select-view-as-role"
+              >
+                <SelectValue placeholder="Select role" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="director">Director</SelectItem>
+                <SelectItem value="admin">Admin</SelectItem>
+                <SelectItem value="project_manager">Project Manager</SelectItem>
+                <SelectItem value="field_worker">Field Worker</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+        
         <SidebarMenu className="gap-0">
           <SidebarMenuItem>
             <SidebarMenuButton
