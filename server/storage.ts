@@ -111,6 +111,12 @@ import {
   type InsertDailyLog,
   type DailyLogPhoto,
   type InsertDailyLogPhoto,
+  type SwmsTemplate,
+  type InsertSwmsTemplate,
+  type JobSwmsDocument,
+  type InsertJobSwmsDocument,
+  type SwmsSignature,
+  type InsertSwmsSignature,
   auditLogs,
   processedEmails,
   expenseCategories,
@@ -167,7 +173,10 @@ import {
   jobDefects,
   defectPhotos,
   dailyLogs,
-  dailyLogPhotos
+  dailyLogPhotos,
+  swmsTemplates,
+  jobSwmsDocuments,
+  swmsSignatures
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -651,6 +660,26 @@ export interface IStorage {
   createDailyLogPhoto(data: InsertDailyLogPhoto): Promise<DailyLogPhoto>;
   deleteDailyLogPhoto(id: number): Promise<void>;
   updateDailyLogPhotoCount(dailyLogId: number): Promise<void>;
+  
+  // SWMS Templates
+  getSwmsTemplates(filters?: { taskType?: string; isActive?: boolean }): Promise<SwmsTemplate[]>;
+  getSwmsTemplate(id: number): Promise<SwmsTemplate | undefined>;
+  createSwmsTemplate(data: InsertSwmsTemplate): Promise<SwmsTemplate>;
+  updateSwmsTemplate(id: number, data: Partial<InsertSwmsTemplate>): Promise<SwmsTemplate | undefined>;
+  deleteSwmsTemplate(id: number): Promise<void>;
+  
+  // Job SWMS Documents
+  getJobSwmsDocuments(filters?: { jobId?: string; templateId?: number; status?: string }): Promise<JobSwmsDocument[]>;
+  getJobSwmsDocument(id: number): Promise<JobSwmsDocument | undefined>;
+  getJobSwmsDocumentByJobAndTemplate(jobId: string, templateId: number): Promise<JobSwmsDocument | undefined>;
+  getJobSwmsDocumentByToken(token: string): Promise<JobSwmsDocument | undefined>;
+  createJobSwmsDocument(data: InsertJobSwmsDocument): Promise<JobSwmsDocument>;
+  updateJobSwmsDocument(id: number, data: Partial<InsertJobSwmsDocument>): Promise<JobSwmsDocument | undefined>;
+  
+  // SWMS Signatures
+  getSwmsSignatures(jobSwmsId: number): Promise<SwmsSignature[]>;
+  getEmployeeSignatureForSwms(jobSwmsId: number, employeeId: number): Promise<SwmsSignature | undefined>;
+  createSwmsSignature(data: InsertSwmsSignature): Promise<SwmsSignature>;
 }
 
 export class MemStorage implements IStorage {
@@ -4937,6 +4966,134 @@ export class DatabaseStorage implements IStorage {
     await db.update(dailyLogs)
       .set({ photosUploaded: photos.length, updatedAt: new Date() })
       .where(eq(dailyLogs.id, dailyLogId));
+  }
+
+  // ============================================
+  // SWMS TEMPLATES MODULE
+  // ============================================
+
+  async getSwmsTemplates(filters?: { taskType?: string; isActive?: boolean }): Promise<SwmsTemplate[]> {
+    const conditions = [];
+    if (filters?.taskType) conditions.push(eq(swmsTemplates.taskType, filters.taskType));
+    if (filters?.isActive !== undefined) conditions.push(eq(swmsTemplates.isActive, filters.isActive));
+    
+    return db.select().from(swmsTemplates)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(swmsTemplates.name);
+  }
+
+  async getSwmsTemplate(id: number): Promise<SwmsTemplate | undefined> {
+    const [result] = await db.select().from(swmsTemplates).where(eq(swmsTemplates.id, id));
+    return result;
+  }
+
+  async createSwmsTemplate(data: InsertSwmsTemplate): Promise<SwmsTemplate> {
+    const [result] = await db.insert(swmsTemplates).values(data).returning();
+    return result;
+  }
+
+  async updateSwmsTemplate(id: number, data: Partial<InsertSwmsTemplate>): Promise<SwmsTemplate | undefined> {
+    const [result] = await db.update(swmsTemplates)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(swmsTemplates.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteSwmsTemplate(id: number): Promise<void> {
+    await db.update(swmsTemplates).set({ isActive: false }).where(eq(swmsTemplates.id, id));
+  }
+
+  // ============================================
+  // JOB SWMS DOCUMENTS MODULE
+  // ============================================
+
+  async getJobSwmsDocuments(filters?: { jobId?: string; templateId?: number; status?: string }): Promise<JobSwmsDocument[]> {
+    const conditions = [];
+    if (filters?.jobId) conditions.push(eq(jobSwmsDocuments.jobId, filters.jobId));
+    if (filters?.templateId) conditions.push(eq(jobSwmsDocuments.templateId, filters.templateId));
+    if (filters?.status) conditions.push(eq(jobSwmsDocuments.status, filters.status));
+    
+    return db.select().from(jobSwmsDocuments)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(desc(jobSwmsDocuments.createdAt));
+  }
+
+  async getJobSwmsDocument(id: number): Promise<JobSwmsDocument | undefined> {
+    const [result] = await db.select().from(jobSwmsDocuments).where(eq(jobSwmsDocuments.id, id));
+    return result;
+  }
+
+  async getJobSwmsDocumentByJobAndTemplate(jobId: string, templateId: number): Promise<JobSwmsDocument | undefined> {
+    const [result] = await db.select().from(jobSwmsDocuments)
+      .where(and(
+        eq(jobSwmsDocuments.jobId, jobId),
+        eq(jobSwmsDocuments.templateId, templateId)
+      ));
+    return result;
+  }
+
+  async getJobSwmsDocumentByToken(token: string): Promise<JobSwmsDocument | undefined> {
+    const [result] = await db.select().from(jobSwmsDocuments)
+      .where(eq(jobSwmsDocuments.customerAccessToken, token));
+    return result;
+  }
+
+  async createJobSwmsDocument(data: InsertJobSwmsDocument): Promise<JobSwmsDocument> {
+    const [result] = await db.insert(jobSwmsDocuments).values({
+      ...data,
+      customerAccessToken: randomUUID()
+    }).returning();
+    return result;
+  }
+
+  async updateJobSwmsDocument(id: number, data: Partial<InsertJobSwmsDocument>): Promise<JobSwmsDocument | undefined> {
+    const [result] = await db.update(jobSwmsDocuments)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(jobSwmsDocuments.id, id))
+      .returning();
+    return result;
+  }
+
+  // ============================================
+  // SWMS SIGNATURES MODULE
+  // ============================================
+
+  async getSwmsSignatures(jobSwmsId: number): Promise<SwmsSignature[]> {
+    return db.select().from(swmsSignatures)
+      .where(eq(swmsSignatures.jobSwmsId, jobSwmsId))
+      .orderBy(swmsSignatures.signedAt);
+  }
+
+  async getEmployeeSignatureForSwms(jobSwmsId: number, employeeId: number): Promise<SwmsSignature | undefined> {
+    const [result] = await db.select().from(swmsSignatures)
+      .where(and(
+        eq(swmsSignatures.jobSwmsId, jobSwmsId),
+        eq(swmsSignatures.employeeId, employeeId)
+      ));
+    return result;
+  }
+
+  async createSwmsSignature(data: InsertSwmsSignature): Promise<SwmsSignature> {
+    const [result] = await db.insert(swmsSignatures).values(data).returning();
+    
+    // Update the job SWMS document signature count and last signed date
+    const signatures = await this.getSwmsSignatures(data.jobSwmsId);
+    const updateData: Partial<InsertJobSwmsDocument> = {
+      signatureCount: signatures.length,
+      lastSignedAt: new Date(),
+    };
+    
+    // If this is the first signature, also set firstSignedAt and firstSignedBy
+    if (signatures.length === 1) {
+      updateData.firstSignedAt = new Date();
+      updateData.firstSignedBy = data.employeeId;
+      updateData.status = 'active';
+    }
+    
+    await this.updateJobSwmsDocument(data.jobSwmsId, updateData);
+    
+    return result;
   }
 }
 

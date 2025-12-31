@@ -2179,3 +2179,131 @@ export const insertDailyLogPhotoSchema = createInsertSchema(dailyLogPhotos).omit
 
 export type DailyLogPhoto = typeof dailyLogPhotos.$inferSelect;
 export type InsertDailyLogPhoto = z.infer<typeof insertDailyLogPhotoSchema>;
+
+// ========================================
+// SWMS (Safe Work Method Statement) MODULE
+// ========================================
+
+// SWMS Templates - Master templates for different task types
+export const swmsTemplates = pgTable("swms_templates", {
+  id: serial("id").primaryKey(),
+  
+  // Template info
+  name: text("name").notNull(), // e.g., "Plastering - Residential", "Ceiling Installation"
+  description: text("description"),
+  taskType: text("task_type").notNull(), // plastering, ceiling, insulation, cornices, etc.
+  
+  // Template PDF stored in object storage
+  templatePath: text("template_path").notNull(), // Path to the base PDF template
+  
+  // Hazards and controls (structured data for the template)
+  hazards: jsonb("hazards").$type<Array<{
+    hazard: string;
+    risk: string;
+    controls: string[];
+  }>>(),
+  
+  // PPE requirements
+  ppeRequired: text("ppe_required").array(),
+  
+  // Version control
+  version: integer("version").default(1),
+  isActive: boolean("is_active").default(true),
+  
+  // Audit
+  createdBy: integer("created_by"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertSwmsTemplateSchema = createInsertSchema(swmsTemplates).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type SwmsTemplate = typeof swmsTemplates.$inferSelect;
+export type InsertSwmsTemplate = z.infer<typeof insertSwmsTemplateSchema>;
+
+// Job SWMS Documents - Generated SWMS for a specific job (ONE per job/task type)
+export const jobSwmsDocuments = pgTable("job_swms_documents", {
+  id: serial("id").primaryKey(),
+  
+  // Link to template
+  templateId: integer("template_id").notNull(),
+  
+  // Job reference
+  jobId: text("job_id").notNull(), // JobTread job ID
+  jobName: text("job_name"),
+  jobAddress: text("job_address"), // AI-filled from job data
+  
+  // Generated document (PDF with address filled in by AI)
+  documentPath: text("document_path"), // Path to the generated PDF in object storage
+  
+  // Document status
+  status: text("status").notNull().default("pending"), // pending, active, completed, archived
+  
+  // First signature creates the document
+  firstSignedAt: timestamp("first_signed_at"),
+  firstSignedBy: integer("first_signed_by"), // Employee ID
+  
+  // Last signature date
+  lastSignedAt: timestamp("last_signed_at"),
+  
+  // Total signatures count
+  signatureCount: integer("signature_count").default(0),
+  
+  // Customer portal access
+  customerAccessToken: text("customer_access_token"), // Unique token for customer portal
+  customerViewedAt: timestamp("customer_viewed_at"),
+  
+  // Audit
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobSwmsDocumentSchema = createInsertSchema(jobSwmsDocuments).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type JobSwmsDocument = typeof jobSwmsDocuments.$inferSelect;
+export type InsertJobSwmsDocument = z.infer<typeof insertJobSwmsDocumentSchema>;
+
+// SWMS Signatures - Individual signatures on a job's SWMS document
+export const swmsSignatures = pgTable("swms_signatures", {
+  id: serial("id").primaryKey(),
+  
+  // Link to the job SWMS document
+  jobSwmsId: integer("job_swms_id").notNull(),
+  
+  // Employee who signed
+  employeeId: integer("employee_id").notNull(),
+  employeeName: text("employee_name").notNull(),
+  
+  // Signature data
+  signatureData: text("signature_data").notNull(), // Base64 encoded signature image
+  signaturePath: text("signature_path"), // Path if stored as image file
+  
+  // When signed
+  signedAt: timestamp("signed_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  
+  // GPS location when signed (for verification)
+  lat: real("lat"),
+  lng: real("lng"),
+  
+  // IP address for audit
+  ipAddress: text("ip_address"),
+  
+  // Device info
+  deviceInfo: text("device_info"),
+});
+
+export const insertSwmsSignatureSchema = createInsertSchema(swmsSignatures).omit({
+  id: true,
+  signedAt: true,
+});
+
+export type SwmsSignature = typeof swmsSignatures.$inferSelect;
+export type InsertSwmsSignature = z.infer<typeof insertSwmsSignatureSchema>;
