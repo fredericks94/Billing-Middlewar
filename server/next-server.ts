@@ -12,6 +12,20 @@ const port = parseInt(process.env.PORT || "5000", 10);
 const app = next({ dev, hostname, port });
 const handle = app.getRequestHandler();
 
+const PUBLIC_PATHS = [
+  "/login",
+  "/api/login",
+  "/api/callback",
+  "/api/logout",
+  "/_next",
+  "/favicon",
+  "/static",
+];
+
+function isPublicPath(path: string): boolean {
+  return PUBLIC_PATHS.some((publicPath) => path.startsWith(publicPath));
+}
+
 declare module "http" {
   interface IncomingMessage {
     rawBody: unknown;
@@ -83,7 +97,13 @@ app.prepare().then(async () => {
   });
 
   expressApp.all("*", (req, res) => {
+    const path = req.path;
     const parsedUrl = parse(req.url!, true);
+
+    if (!isPublicPath(path) && !req.isAuthenticated?.()) {
+      return res.redirect("/login");
+    }
+
     handle(req, res, parsedUrl);
   });
 
