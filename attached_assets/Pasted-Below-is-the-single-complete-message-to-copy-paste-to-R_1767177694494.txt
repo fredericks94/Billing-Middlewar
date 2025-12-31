@@ -1,0 +1,320 @@
+Below is the single, complete message to copy/paste to Replit. It includes: (1) the step-by-step SPA → Next.js migration plan (without breaking your current app), (2) your full product scope (internal ops + client portal + vendor portal + takeoffs + parameterised estimating + vendor remittance + no Stripe), and (3) the AI chat module requirements.
+
+⸻
+
+Hi Replit team — I need you to extend and stabilise my app into a JobTread-style construction operating system with Internal Ops + Client Portal + Vendor Portal, plus PDF takeoffs + parameterised estimating, vendor remittances, and an AI chat feature.
+
+This project previously attempted a SPA→Next conversion and was reverted. The root cause is our current code has global SPA catch-alls that override Next:
+	•	Dev: setupVite() ends with app.use("*") returning client/index.html
+	•	Prod: serveStatic() ends with app.use("*") returning public/index.html
+
+We need a controlled migration that keeps the SPA alive during transition and avoids “blank shell / enable JS” routes.
+
+⸻
+
+PART A — SPA → Next.js migration plan (step-by-step, non-negotiable)
+
+Objective
+	•	Keep existing SPA working under /legacy
+	•	Run Next.js for / and all new routes (/user-management, etc.)
+	•	Keep one Express server (same port)
+	•	Keep existing /api/* routes unchanged
+	•	Do not allow global SPA catch-alls to override Next
+
+Step A1 — Install Next
+
+npm i next
+
+Step A2 — Create minimal Next App Router at repo root
+
+Create:
+
+app/layout.tsx
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>{children}</body>
+    </html>
+  );
+}
+
+app/page.tsx
+
+export default function Home() {
+  return <div>Next is running</div>;
+}
+
+Step A3 — Add a feature flag
+
+Use env var:
+	•	USE_NEXT=true enables Next routing (we’ll turn it on once verified)
+
+Step A4 — Scope Vite (dev) so SPA only serves /legacy/*
+
+We must remove the global app.use("*") SPA catch-all during Next mode.
+
+In server/vite.ts, keep setupVite() for legacy fallback, but add:
+
+import { type Express } from "express";
+import { createServer as createViteServer, createLogger } from "vite";
+import { type Server } from "http";
+import viteConfig from "../vite.config";
+import fs from "fs";
+import path from "path";
+import { nanoid } from "nanoid";
+
+const viteLogger = createLogger();
+
+export async function setupViteAtBase(server: Server, app: Express, basePath: string) {
+  const serverOptions = {
+    middlewareMode: true,
+    hmr: { server, path: `${basePath}/vite-hmr` },
+    allowedHosts: true as const,
+  };
+
+  const vite = await createViteServer({
+    ...viteConfig,
+    configFile: false,
+    customLogger: {
+      ...viteLogger,
+      error: (msg, options) => {
+        viteLogger.error(msg, options);
+        process.exit(1);
+      },
+    },
+    server: serverOptions,
+    appType: "custom",
+  });
+
+  // Vite middleware ONLY under /legacy
+  app.use(basePath, vite.middlewares);
+
+  // SPA HTML fallback ONLY under /legacy/*
+  app.use(new RegExp(`^${basePath}(?:/.*)?$`), async (req, res, next) => {
+    try {
+      const clientTemplate = path.resolve(import.meta.dirname, "..", "client", "index.html");
+      let template = await fs.promises.readFile(clientTemplate, "utf-8");
+
+      // Ensure entry script is scoped to /legacy
+      template = template.replace(
+        `src="/src/main.tsx"`,
+        `src="${basePath}/src/main.tsx?v=${nanoid()}"`,
+      );
+
+      const page = await vite.transformIndexHtml(req.originalUrl, template);
+      res.status(200).set({ "Content-Type": "text/html" }).end(page);
+    } catch (e) {
+      vite.ssrFixStacktrace(e as Error);
+      next(e);
+    }
+  });
+}
+
+Step A5 — Scope production static SPA to /legacy/* (no global app.use("*"))
+
+In server/static.ts, keep serveStatic() for fallback, but add:
+
+import express, { type Express } from "express";
+import fs from "fs";
+import path from "path";
+
+export function serveStaticAtBase(app: Express, basePath: string) {
+  const distPath = path.resolve(__dirname, "public");
+  if (!fs.existsSync(distPath)) {
+    throw new Error(`Could not find build dir: ${distPath}. Build client first.`);
+  }
+
+  app.use(basePath, express.static(distPath));
+
+  // SPA fallback ONLY under /legacy/*
+  app.use(new RegExp(`^${basePath}(?:/.*)?$`), (_req, res) => {
+    res.sendFile(path.resolve(distPath, "index.html"));
+  });
+}
+
+Step A6 — Mount Next in Express and route correctly
+
+In server/index.ts:
+	•	add import next from "next";
+	•	replace the current dev/prod Vite/static block with:
+
+const useNext = process.env.USE_NEXT === "true";
+const dev = process.env.NODE_ENV !== "production";
+
+if (useNext) {
+  // Keep SPA alive under /legacy during migration
+  if (dev) {
+    const { setupViteAtBase } = await import("./vite");
+    await setupViteAtBase(httpServer, app, "/legacy");
+  } else {
+    const { serveStaticAtBase } = await import("./static");
+    serveStaticAtBase(app, "/legacy");
+  }
+
+  // Next owns everything else
+  const nextApp = next({ dev });
+  const handle = nextApp.getRequestHandler();
+  await nextApp.prepare();
+
+  app.all("*", (req, res) => handle(req, res));
+} else {
+  // Old behaviour until migration flag enabled
+  if (process.env.NODE_ENV === "production") {
+    serveStatic(app);
+  } else {
+    const { setupVite } = await import("./vite");
+    await setupVite(httpServer, app);
+  }
+}
+
+Step A7 — Build pipeline
+
+Update package.json:
+	•	change build to:
+
+"build": "next build && tsx script/build.ts"
+
+Ensure script/build.ts bundles server only and does not delete .next/.
+
+Step A8 — Acceptance tests
+
+With USE_NEXT=true:
+	•	/ renders “Next is running” (SSR HTML)
+	•	/legacy renders existing SPA
+	•	/api/* still works
+	•	/user-management is a Next route once created
+
+⸻
+
+PART B — Application scope (what we are building)
+
+Core requirement
+
+One backend + one Postgres DB. Three role-based experiences:
+	1.	Internal Ops (staff)
+	2.	Client Portal (single client per job)
+	3.	Vendor Portal (vendors/subbies)
+
+Constraints:
+	•	Single client per job
+	•	Multiple internal users per job
+	•	Vendor portal included
+	•	No Stripe / no online payments (manual receipting only)
+	•	Must include vendor remittance advice
+	•	Must include PDF takeoffs + parameterised estimating
+	•	Must include AI chat
+
+⸻
+
+PART C — Modules and rules
+
+C1) Internal Ops modules
+	•	Jobs (create/manage)
+	•	Users + roles + job members
+	•	Estimates (versioned) → Contract snapshot on acceptance
+	•	Budget baseline + Budget Lock
+	•	Tasks + Scheduling + Milestones
+	•	Change Orders (client approval)
+	•	Vendors (invite vendor users, job access, compliance tracking)
+	•	Work Orders + Purchase Orders (PDF output)
+	•	Vendor Bills (submission, mapping, approvals)
+	•	Vendor Payments (record and allocate) + Remittance (PDF + portal history)
+	•	Invoices (PDF) + manual receipting (bank transfer etc.)
+	•	Files + Messages (channels internal/client/vendor)
+	•	Audit log on all critical actions
+
+C2) Client portal (1 client/job)
+	•	Milestones (client-safe view)
+	•	Approvals inbox (Change Orders + Selections)
+	•	Invoices download + payment instructions
+	•	Documents
+	•	Messaging
+
+C3) Vendor portal
+	•	Assigned jobs only
+	•	View/acknowledge POs and work orders
+	•	Vendor-visible tasks updates
+	•	Compliance doc upload with expiry flags
+	•	Bill submission with attachments + line items
+	•	Remittance history (see what was paid and which bills)
+
+C4) Non-negotiable governance rules
+	1.	Budget Lock: once job is Active, baseline budget locked; only change orders or admin override + audit.
+	2.	Cost Allocation Gate: vendor bills cannot be approved unless each line maps to a budget item or an approved change order item.
+	3.	No silent recalcs: takeoff/parameter changes must show a diff preview and store calculation snapshots.
+	4.	Audit log: approvals/locks/overrides/payments must write to an immutable audit record.
+
+⸻
+
+PART D — PDF Takeoffs + Parameterised estimating (MVP requirements)
+	•	PDF upload per job (multi-page)
+	•	Per-page scale calibration (two-point)
+	•	Tools: area/length/count + layers + measurement list
+	•	Takeoff items rollups
+	•	Takeoff session versioning + lock
+	•	Assembly templates with formulas that generate estimate lines
+	•	Store calculation snapshot per generated estimate line
+	•	Diff preview before recalculating estimate lines
+
+Recommended libraries already present: pdfjs-dist, konva, react-konva.
+
+⸻
+
+PART E — Vendor payments + remittance advice (required)
+	•	Record vendor payment: date, amount, method, bank reference
+	•	Allocate a payment across multiple vendor bills (support partial)
+	•	Generate remittance advice:
+	•	payment details
+	•	list of vendor bills paid (bill no/date/amount allocated)
+	•	remaining balances if partial
+	•	Deliver via:
+	•	vendor portal remittance history
+	•	downloadable remittance PDF
+	•	optional email
+
+⸻
+
+PART F — AI Chat module (required)
+
+We need an AI chat that supports both internal and controlled external use.
+
+F1) Chat UX
+	•	Chat panel accessible in Internal Ops (always)
+	•	Optional chat in Client/Vendor portals but scoped to that job only
+
+F2) Chat capabilities
+	•	“Ask about this job” (reads job data in scope)
+	•	“Draft” actions:
+	•	draft change order text from notes
+	•	draft emails/messages
+	•	summarise daily logs
+	•	extract key items from uploaded PDFs (takeoff notes / plan notes)
+	•	Strict permissions:
+	•	Client/Vendor chat can only access data for their job and only fields visible to them.
+	•	Internal chat can access job data per internal permission rules.
+
+F3) Safety/controls
+	•	Every chat request must include job_id and actor_role.
+	•	Server enforces scoping; never rely on frontend.
+	•	Log chat interactions (metadata only) in audit/activity feed (no sensitive secrets).
+
+⸻
+
+PART G — Deliverables
+	1.	Next.js mounted with SPA under /legacy until migration done
+	2.	Server-side route guards for admin routes (e.g., /user-management)
+	3.	Postgres schema + migrations
+	4.	PDFs generated for: estimate, PO, WO, invoice, remittance
+	5.	Vendor remittance working end-to-end
+	6.	Takeoff + parameter estimating MVP working end-to-end
+	7.	AI chat integrated with role/job scoping and server-enforced permissions
+	8.	Deployment/run instructions for Replit + env vars list
+
+⸻
+
+Please proceed with reasonable assumptions and do not remove the governance gates. The priority is to get Next mounted correctly without SPA catch-alls, then migrate routes and implement the modules in phases.
+
+Thanks.
+
+⸻
