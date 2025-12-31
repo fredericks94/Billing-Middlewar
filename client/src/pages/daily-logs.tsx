@@ -49,11 +49,11 @@ const PHOTO_TYPE_CONFIG = {
   materials: { label: "Materials", badgeClass: "badge-gradient-accent" },
 };
 
-function getStatusBadge(status: string) {
+function getStatusBadge(status: string, logId?: number) {
   const config = STATUS_CONFIG[status as keyof typeof STATUS_CONFIG] || STATUS_CONFIG.draft;
   const Icon = config.icon;
   return (
-    <Badge variant="outline" className={config.badgeClass} data-testid={`text-log-status-${status}`}>
+    <Badge variant="outline" className={config.badgeClass} data-testid={logId ? `text-log-status-${logId}` : undefined}>
       {Icon && <Icon className="h-3 w-3 mr-1" />}
       {config.label}
     </Badge>
@@ -173,7 +173,7 @@ function DailyLogCard({
                 >
                   {formatDateShort(log.date)}
                 </span>
-                {getStatusBadge(log.status)}
+                {getStatusBadge(log.status, log.id)}
               </div>
               <p 
                 className="text-sm text-muted-foreground line-clamp-2 mb-2"
@@ -278,7 +278,7 @@ function DailyLogDetailPanel({
         <div className="flex items-center gap-2 text-sm">
           <Calendar className="h-4 w-4 text-muted-foreground" />
           <span>{formatDate(log.date)}</span>
-          {getStatusBadge(log.status)}
+          {getStatusBadge(log.status, log.id)}
         </div>
         
         <Separator />

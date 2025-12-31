@@ -623,12 +623,18 @@ export default function TimeClockPage() {
         photosUploaded: dailyLogForm.photoCount,
         status: 'submitted',
       });
+    } else {
+      if (!selectedSupervisorId) {
+        toast({ title: "Required", description: "Please select a supervisor", variant: "destructive" });
+        return;
+      }
     }
     
     clockOutMutation.mutate({ 
       id: activeEntry.id, 
       position: clockOutDialog.position, 
-      geofence: clockOutDialog.geofence || undefined 
+      geofence: clockOutDialog.geofence || undefined,
+      supervisorId: isSupervisor ? undefined : parseInt(selectedSupervisorId)
     });
     
     setClockOutDialog({ open: false, position: null, geofence: null });
