@@ -2,8 +2,8 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users } from "@shared/schema";
-import { eq } from "drizzle-orm";
+import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema } from "@shared/schema";
+import { eq, and } from "drizzle-orm";
 import OpenAI from "openai";
 import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTaskTemplate, type JobTask } from "@shared/schema";
 import { z } from "zod";
@@ -11239,6 +11239,1953 @@ Generate the scope text only, without any additional commentary.`;
     } catch (error) {
       console.error("Error seeding database from files:", error);
       res.status(500).json({ error: "Failed to seed database from files" });
+    }
+  });
+
+  // ============================================
+  // PHASE 1 API ROUTES - Contacts, Portal Users, Job Members, Estimates, Contracts
+  // ============================================
+
+  // ----- CONTACTS CRUD -----
+  app.get("/api/contacts", async (_req, res) => {
+    try {
+      const allContacts = await db.select().from(contacts);
+      res.json(allContacts);
+    } catch (error) {
+      console.error("Error fetching contacts:", error);
+      res.status(500).json({ error: "Failed to fetch contacts" });
+    }
+  });
+
+  app.get("/api/contacts/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [contact] = await db.select().from(contacts).where(eq(contacts.id, id));
+      if (!contact) {
+        return res.status(404).json({ error: "Contact not found" });
+      }
+      res.json(contact);
+    } catch (error) {
+      console.error("Error fetching contact:", error);
+      res.status(500).json({ error: "Failed to fetch contact" });
+    }
+  });
+
+  app.post("/api/contacts", async (req, res) => {
+    try {
+      const parsed = insertContactSchema.parse(req.body);
+      const [contact] = await db.insert(contacts).values(parsed).returning();
+      res.status(201).json(contact);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating contact:", error);
+      res.status(500).json({ error: "Failed to create contact" });
+    }
+  });
+
+  app.patch("/api/contacts/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(contacts).where(eq(contacts.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Contact not found" });
+      }
+      const [updated] = await db.update(contacts).set(req.body).where(eq(contacts.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating contact:", error);
+      res.status(500).json({ error: "Failed to update contact" });
+    }
+  });
+
+  app.delete("/api/contacts/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(contacts).where(eq(contacts.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Contact not found" });
+      }
+      await db.delete(contacts).where(eq(contacts.id, id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting contact:", error);
+      res.status(500).json({ error: "Failed to delete contact" });
+    }
+  });
+
+  // ----- PORTAL USERS CRUD -----
+  app.get("/api/portal-users", async (req, res) => {
+    try {
+      const contactId = req.query.contactId ? parseInt(req.query.contactId as string) : null;
+      if (contactId) {
+        const users = await db.select().from(portalUsers).where(eq(portalUsers.contactId, contactId));
+        return res.json(users);
+      }
+      const allUsers = await db.select().from(portalUsers);
+      res.json(allUsers);
+    } catch (error) {
+      console.error("Error fetching portal users:", error);
+      res.status(500).json({ error: "Failed to fetch portal users" });
+    }
+  });
+
+  app.get("/api/portal-users/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [user] = await db.select().from(portalUsers).where(eq(portalUsers.id, id));
+      if (!user) {
+        return res.status(404).json({ error: "Portal user not found" });
+      }
+      res.json(user);
+    } catch (error) {
+      console.error("Error fetching portal user:", error);
+      res.status(500).json({ error: "Failed to fetch portal user" });
+    }
+  });
+
+  app.post("/api/portal-users", async (req, res) => {
+    try {
+      const parsed = insertPortalUserSchema.parse(req.body);
+      const [user] = await db.insert(portalUsers).values(parsed).returning();
+      res.status(201).json(user);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating portal user:", error);
+      res.status(500).json({ error: "Failed to create portal user" });
+    }
+  });
+
+  app.patch("/api/portal-users/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(portalUsers).where(eq(portalUsers.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Portal user not found" });
+      }
+      const [updated] = await db.update(portalUsers).set(req.body).where(eq(portalUsers.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating portal user:", error);
+      res.status(500).json({ error: "Failed to update portal user" });
+    }
+  });
+
+  app.delete("/api/portal-users/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(portalUsers).where(eq(portalUsers.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Portal user not found" });
+      }
+      await db.delete(portalUsers).where(eq(portalUsers.id, id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting portal user:", error);
+      res.status(500).json({ error: "Failed to delete portal user" });
+    }
+  });
+
+  // ----- JOB MEMBERS CRUD -----
+  app.get("/api/jobs/:jobId/members", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const members = await db.select().from(jobMembers).where(eq(jobMembers.jobId, jobId));
+      res.json(members);
+    } catch (error) {
+      console.error("Error fetching job members:", error);
+      res.status(500).json({ error: "Failed to fetch job members" });
+    }
+  });
+
+  app.post("/api/jobs/:jobId/members", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const parsed = insertJobMemberSchema.parse({ ...req.body, jobId });
+      const [member] = await db.insert(jobMembers).values(parsed).returning();
+      res.status(201).json(member);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error adding job member:", error);
+      res.status(500).json({ error: "Failed to add job member" });
+    }
+  });
+
+  app.delete("/api/jobs/:jobId/members/:userId", async (req, res) => {
+    try {
+      const { jobId, userId } = req.params;
+      const [existing] = await db.select().from(jobMembers)
+        .where(and(eq(jobMembers.jobId, jobId), eq(jobMembers.userId, userId)));
+      if (!existing) {
+        return res.status(404).json({ error: "Job member not found" });
+      }
+      await db.delete(jobMembers).where(and(eq(jobMembers.jobId, jobId), eq(jobMembers.userId, userId)));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error removing job member:", error);
+      res.status(500).json({ error: "Failed to remove job member" });
+    }
+  });
+
+  // ----- ESTIMATES CRUD -----
+  app.get("/api/jobs/:jobId/estimates", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const jobEstimates = await db.select().from(estimates).where(eq(estimates.jobId, jobId));
+      res.json(jobEstimates);
+    } catch (error) {
+      console.error("Error fetching estimates:", error);
+      res.status(500).json({ error: "Failed to fetch estimates" });
+    }
+  });
+
+  app.get("/api/estimates/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [estimate] = await db.select().from(estimates).where(eq(estimates.id, id));
+      if (!estimate) {
+        return res.status(404).json({ error: "Estimate not found" });
+      }
+      const items = await db.select().from(estimateItems).where(eq(estimateItems.estimateId, id));
+      res.json({ ...estimate, items });
+    } catch (error) {
+      console.error("Error fetching estimate:", error);
+      res.status(500).json({ error: "Failed to fetch estimate" });
+    }
+  });
+
+  app.post("/api/jobs/:jobId/estimates", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const existingEstimates = await db.select().from(estimates).where(eq(estimates.jobId, jobId));
+      const nextVersion = existingEstimates.length > 0 ? Math.max(...existingEstimates.map(e => e.version)) + 1 : 1;
+      const parsed = insertEstimateSchema.parse({ ...req.body, jobId, version: nextVersion });
+      const [estimate] = await db.insert(estimates).values(parsed).returning();
+      res.status(201).json(estimate);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating estimate:", error);
+      res.status(500).json({ error: "Failed to create estimate" });
+    }
+  });
+
+  app.patch("/api/estimates/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(estimates).where(eq(estimates.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Estimate not found" });
+      }
+      if (existing.status !== "draft") {
+        return res.status(400).json({ error: "Only draft estimates can be updated" });
+      }
+      const [updated] = await db.update(estimates).set({ ...req.body, updatedAt: new Date() }).where(eq(estimates.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating estimate:", error);
+      res.status(500).json({ error: "Failed to update estimate" });
+    }
+  });
+
+  app.post("/api/estimates/:id/accept", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [estimate] = await db.select().from(estimates).where(eq(estimates.id, id));
+      if (!estimate) {
+        return res.status(404).json({ error: "Estimate not found" });
+      }
+      if (estimate.status === "accepted") {
+        return res.status(400).json({ error: "Estimate is already accepted" });
+      }
+      const items = await db.select().from(estimateItems).where(eq(estimateItems.estimateId, id));
+      const [updatedEstimate] = await db.update(estimates)
+        .set({ status: "accepted", acceptedAt: new Date(), updatedAt: new Date() })
+        .where(eq(estimates.id, id))
+        .returning();
+      const contractData = insertContractSchema.parse({
+        jobId: estimate.jobId,
+        estimateId: id,
+        contractSnapshot: JSON.stringify(items),
+      });
+      const [contract] = await db.insert(contracts).values(contractData).returning();
+      res.json({ estimate: updatedEstimate, contract });
+    } catch (error) {
+      console.error("Error accepting estimate:", error);
+      res.status(500).json({ error: "Failed to accept estimate" });
+    }
+  });
+
+  // ----- ESTIMATE ITEMS CRUD -----
+  app.get("/api/estimates/:estimateId/items", async (req, res) => {
+    try {
+      const estimateId = parseInt(req.params.estimateId);
+      const items = await db.select().from(estimateItems).where(eq(estimateItems.estimateId, estimateId));
+      res.json(items);
+    } catch (error) {
+      console.error("Error fetching estimate items:", error);
+      res.status(500).json({ error: "Failed to fetch estimate items" });
+    }
+  });
+
+  app.post("/api/estimates/:estimateId/items", async (req, res) => {
+    try {
+      const estimateId = parseInt(req.params.estimateId);
+      const [estimate] = await db.select().from(estimates).where(eq(estimates.id, estimateId));
+      if (!estimate) {
+        return res.status(404).json({ error: "Estimate not found" });
+      }
+      const parsed = insertEstimateItemSchema.parse({ ...req.body, estimateId });
+      const [item] = await db.insert(estimateItems).values(parsed).returning();
+      res.status(201).json(item);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating estimate item:", error);
+      res.status(500).json({ error: "Failed to create estimate item" });
+    }
+  });
+
+  app.patch("/api/estimate-items/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(estimateItems).where(eq(estimateItems.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Estimate item not found" });
+      }
+      const [updated] = await db.update(estimateItems).set(req.body).where(eq(estimateItems.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating estimate item:", error);
+      res.status(500).json({ error: "Failed to update estimate item" });
+    }
+  });
+
+  app.delete("/api/estimate-items/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(estimateItems).where(eq(estimateItems.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Estimate item not found" });
+      }
+      await db.delete(estimateItems).where(eq(estimateItems.id, id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting estimate item:", error);
+      res.status(500).json({ error: "Failed to delete estimate item" });
+    }
+  });
+
+  // ----- CONTRACTS (read-only, created via estimate acceptance) -----
+  app.get("/api/jobs/:jobId/contracts", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const jobContracts = await db.select().from(contracts).where(eq(contracts.jobId, jobId));
+      res.json(jobContracts);
+    } catch (error) {
+      console.error("Error fetching contracts:", error);
+      res.status(500).json({ error: "Failed to fetch contracts" });
+    }
+  });
+
+  app.get("/api/contracts/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [contract] = await db.select().from(contracts).where(eq(contracts.id, id));
+      if (!contract) {
+        return res.status(404).json({ error: "Contract not found" });
+      }
+      res.json(contract);
+    } catch (error) {
+      console.error("Error fetching contract:", error);
+      res.status(500).json({ error: "Failed to fetch contract" });
+    }
+  });
+
+  // ============================================
+  // PHASE 2 API ROUTES - Budgets, Change Orders, Tasks, Milestones, Approvals
+  // ============================================
+
+  // ----- BUDGETS CRUD -----
+  app.get("/api/jobs/:jobId/budgets", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const jobBudgets = await db.select().from(budgets).where(eq(budgets.jobId, jobId));
+      res.json(jobBudgets);
+    } catch (error) {
+      console.error("Error fetching budgets:", error);
+      res.status(500).json({ error: "Failed to fetch budgets" });
+    }
+  });
+
+  app.get("/api/budgets/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [budget] = await db.select().from(budgets).where(eq(budgets.id, id));
+      if (!budget) {
+        return res.status(404).json({ error: "Budget not found" });
+      }
+      const items = await db.select().from(budgetItems).where(eq(budgetItems.budgetId, id));
+      res.json({ ...budget, items });
+    } catch (error) {
+      console.error("Error fetching budget:", error);
+      res.status(500).json({ error: "Failed to fetch budget" });
+    }
+  });
+
+  app.post("/api/jobs/:jobId/budgets", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const parsed = insertBudgetSchema.parse({ ...req.body, jobId, status: "draft" });
+      const [budget] = await db.insert(budgets).values(parsed).returning();
+      res.status(201).json(budget);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating budget:", error);
+      res.status(500).json({ error: "Failed to create budget" });
+    }
+  });
+
+  app.patch("/api/budgets/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(budgets).where(eq(budgets.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Budget not found" });
+      }
+      if (existing.status !== "draft") {
+        return res.status(400).json({ error: "Only draft budgets can be updated" });
+      }
+      const [updated] = await db.update(budgets).set({ ...req.body, updatedAt: new Date() }).where(eq(budgets.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating budget:", error);
+      res.status(500).json({ error: "Failed to update budget" });
+    }
+  });
+
+  app.post("/api/budgets/:id/lock", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [budget] = await db.select().from(budgets).where(eq(budgets.id, id));
+      if (!budget) {
+        return res.status(404).json({ error: "Budget not found" });
+      }
+      if (budget.status === "locked") {
+        return res.status(400).json({ error: "Budget is already locked" });
+      }
+      const [job] = await db.select().from(jobtreadJobs).where(eq(jobtreadJobs.jobtreadId, budget.jobId));
+      if (job && job.status === "active") {
+        return res.status(400).json({ error: "Cannot lock budget for an active job" });
+      }
+      const [locked] = await db.update(budgets)
+        .set({ status: "locked", lockedAt: new Date(), lockedBy: req.body.lockedBy || null, updatedAt: new Date() })
+        .where(eq(budgets.id, id))
+        .returning();
+      res.json(locked);
+    } catch (error) {
+      console.error("Error locking budget:", error);
+      res.status(500).json({ error: "Failed to lock budget" });
+    }
+  });
+
+  // ----- BUDGET ITEMS CRUD -----
+  app.get("/api/budgets/:budgetId/items", async (req, res) => {
+    try {
+      const budgetId = parseInt(req.params.budgetId);
+      const items = await db.select().from(budgetItems).where(eq(budgetItems.budgetId, budgetId));
+      res.json(items);
+    } catch (error) {
+      console.error("Error fetching budget items:", error);
+      res.status(500).json({ error: "Failed to fetch budget items" });
+    }
+  });
+
+  app.post("/api/budgets/:budgetId/items", async (req, res) => {
+    try {
+      const budgetId = parseInt(req.params.budgetId);
+      const [budget] = await db.select().from(budgets).where(eq(budgets.id, budgetId));
+      if (!budget) {
+        return res.status(404).json({ error: "Budget not found" });
+      }
+      if (budget.status !== "draft") {
+        return res.status(400).json({ error: "Can only add items to draft budgets" });
+      }
+      const parsed = insertBudgetItemSchema.parse({ ...req.body, budgetId });
+      const [item] = await db.insert(budgetItems).values(parsed).returning();
+      res.status(201).json(item);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating budget item:", error);
+      res.status(500).json({ error: "Failed to create budget item" });
+    }
+  });
+
+  app.patch("/api/budget-items/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(budgetItems).where(eq(budgetItems.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Budget item not found" });
+      }
+      const [budget] = await db.select().from(budgets).where(eq(budgets.id, existing.budgetId));
+      if (budget && budget.status !== "draft") {
+        return res.status(400).json({ error: "Can only update items in draft budgets" });
+      }
+      const [updated] = await db.update(budgetItems).set(req.body).where(eq(budgetItems.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating budget item:", error);
+      res.status(500).json({ error: "Failed to update budget item" });
+    }
+  });
+
+  app.delete("/api/budget-items/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(budgetItems).where(eq(budgetItems.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Budget item not found" });
+      }
+      const [budget] = await db.select().from(budgets).where(eq(budgets.id, existing.budgetId));
+      if (budget && budget.status !== "draft") {
+        return res.status(400).json({ error: "Can only delete items from draft budgets" });
+      }
+      await db.delete(budgetItems).where(eq(budgetItems.id, id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting budget item:", error);
+      res.status(500).json({ error: "Failed to delete budget item" });
+    }
+  });
+
+  // ----- CHANGE ORDERS CRUD -----
+  app.get("/api/jobs/:jobId/change-orders", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const orders = await db.select().from(changeOrders).where(eq(changeOrders.jobId, jobId));
+      res.json(orders);
+    } catch (error) {
+      console.error("Error fetching change orders:", error);
+      res.status(500).json({ error: "Failed to fetch change orders" });
+    }
+  });
+
+  app.get("/api/change-orders/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [order] = await db.select().from(changeOrders).where(eq(changeOrders.id, id));
+      if (!order) {
+        return res.status(404).json({ error: "Change order not found" });
+      }
+      const items = await db.select().from(changeOrderItems).where(eq(changeOrderItems.changeOrderId, id));
+      res.json({ ...order, items });
+    } catch (error) {
+      console.error("Error fetching change order:", error);
+      res.status(500).json({ error: "Failed to fetch change order" });
+    }
+  });
+
+  app.post("/api/jobs/:jobId/change-orders", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const parsed = insertChangeOrderSchema.parse({ ...req.body, jobId, status: "draft" });
+      const [order] = await db.insert(changeOrders).values(parsed).returning();
+      res.status(201).json(order);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating change order:", error);
+      res.status(500).json({ error: "Failed to create change order" });
+    }
+  });
+
+  app.patch("/api/change-orders/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(changeOrders).where(eq(changeOrders.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Change order not found" });
+      }
+      if (existing.status !== "draft" && existing.status !== "submitted") {
+        return res.status(400).json({ error: "Can only update draft or submitted change orders" });
+      }
+      const [updated] = await db.update(changeOrders).set({ ...req.body, updatedAt: new Date() }).where(eq(changeOrders.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating change order:", error);
+      res.status(500).json({ error: "Failed to update change order" });
+    }
+  });
+
+  app.post("/api/change-orders/:id/submit", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [order] = await db.select().from(changeOrders).where(eq(changeOrders.id, id));
+      if (!order) {
+        return res.status(404).json({ error: "Change order not found" });
+      }
+      if (order.status !== "draft") {
+        return res.status(400).json({ error: "Only draft change orders can be submitted" });
+      }
+      const [updated] = await db.update(changeOrders)
+        .set({ status: "submitted", sentAt: new Date(), updatedAt: new Date() })
+        .where(eq(changeOrders.id, id))
+        .returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error submitting change order:", error);
+      res.status(500).json({ error: "Failed to submit change order" });
+    }
+  });
+
+  app.post("/api/change-orders/:id/approve", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [order] = await db.select().from(changeOrders).where(eq(changeOrders.id, id));
+      if (!order) {
+        return res.status(404).json({ error: "Change order not found" });
+      }
+      if (order.status === "approved") {
+        return res.status(400).json({ error: "Change order is already approved" });
+      }
+      const [updated] = await db.update(changeOrders)
+        .set({ status: "approved", approvedAt: new Date(), approvedBy: req.body.approvedBy || null, updatedAt: new Date() })
+        .where(eq(changeOrders.id, id))
+        .returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error approving change order:", error);
+      res.status(500).json({ error: "Failed to approve change order" });
+    }
+  });
+
+  // ----- CHANGE ORDER ITEMS CRUD -----
+  app.get("/api/change-orders/:changeOrderId/items", async (req, res) => {
+    try {
+      const changeOrderId = parseInt(req.params.changeOrderId);
+      const items = await db.select().from(changeOrderItems).where(eq(changeOrderItems.changeOrderId, changeOrderId));
+      res.json(items);
+    } catch (error) {
+      console.error("Error fetching change order items:", error);
+      res.status(500).json({ error: "Failed to fetch change order items" });
+    }
+  });
+
+  app.post("/api/change-orders/:changeOrderId/items", async (req, res) => {
+    try {
+      const changeOrderId = parseInt(req.params.changeOrderId);
+      const [order] = await db.select().from(changeOrders).where(eq(changeOrders.id, changeOrderId));
+      if (!order) {
+        return res.status(404).json({ error: "Change order not found" });
+      }
+      const parsed = insertChangeOrderItemSchema.parse({ ...req.body, changeOrderId });
+      const [item] = await db.insert(changeOrderItems).values(parsed).returning();
+      res.status(201).json(item);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating change order item:", error);
+      res.status(500).json({ error: "Failed to create change order item" });
+    }
+  });
+
+  app.patch("/api/change-order-items/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(changeOrderItems).where(eq(changeOrderItems.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Change order item not found" });
+      }
+      const [updated] = await db.update(changeOrderItems).set(req.body).where(eq(changeOrderItems.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating change order item:", error);
+      res.status(500).json({ error: "Failed to update change order item" });
+    }
+  });
+
+  app.delete("/api/change-order-items/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(changeOrderItems).where(eq(changeOrderItems.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Change order item not found" });
+      }
+      await db.delete(changeOrderItems).where(eq(changeOrderItems.id, id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting change order item:", error);
+      res.status(500).json({ error: "Failed to delete change order item" });
+    }
+  });
+
+  // ----- TASK TEMPLATES CRUD -----
+  app.get("/api/task-templates", async (_req, res) => {
+    try {
+      const templates = await db.select().from(taskTemplates);
+      res.json(templates);
+    } catch (error) {
+      console.error("Error fetching task templates:", error);
+      res.status(500).json({ error: "Failed to fetch task templates" });
+    }
+  });
+
+  app.post("/api/task-templates", async (req, res) => {
+    try {
+      const parsed = insertTaskTemplateSchema.parse(req.body);
+      const [template] = await db.insert(taskTemplates).values(parsed).returning();
+      res.status(201).json(template);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating task template:", error);
+      res.status(500).json({ error: "Failed to create task template" });
+    }
+  });
+
+  // ----- TASKS CRUD -----
+  app.get("/api/jobs/:jobId/tasks", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const jobTasks = await db.select().from(tasks).where(eq(tasks.jobId, jobId));
+      res.json(jobTasks);
+    } catch (error) {
+      console.error("Error fetching tasks:", error);
+      res.status(500).json({ error: "Failed to fetch tasks" });
+    }
+  });
+
+  app.post("/api/jobs/:jobId/tasks", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const parsed = insertTaskSchema.parse({ ...req.body, jobId });
+      const [task] = await db.insert(tasks).values(parsed).returning();
+      res.status(201).json(task);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating task:", error);
+      res.status(500).json({ error: "Failed to create task" });
+    }
+  });
+
+  app.patch("/api/tasks/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(tasks).where(eq(tasks.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Task not found" });
+      }
+      const [updated] = await db.update(tasks).set({ ...req.body, updatedAt: new Date() }).where(eq(tasks.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating task:", error);
+      res.status(500).json({ error: "Failed to update task" });
+    }
+  });
+
+  // ----- MILESTONES CRUD -----
+  app.get("/api/jobs/:jobId/milestones", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const jobMilestones = await db.select().from(scheduleMilestones).where(eq(scheduleMilestones.jobId, jobId));
+      res.json(jobMilestones);
+    } catch (error) {
+      console.error("Error fetching milestones:", error);
+      res.status(500).json({ error: "Failed to fetch milestones" });
+    }
+  });
+
+  app.post("/api/jobs/:jobId/milestones", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const parsed = insertScheduleMilestoneSchema.parse({ ...req.body, jobId });
+      const [milestone] = await db.insert(scheduleMilestones).values(parsed).returning();
+      res.status(201).json(milestone);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating milestone:", error);
+      res.status(500).json({ error: "Failed to create milestone" });
+    }
+  });
+
+  app.patch("/api/milestones/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(scheduleMilestones).where(eq(scheduleMilestones.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Milestone not found" });
+      }
+      const [updated] = await db.update(scheduleMilestones).set(req.body).where(eq(scheduleMilestones.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating milestone:", error);
+      res.status(500).json({ error: "Failed to update milestone" });
+    }
+  });
+
+  // ----- APPROVALS CRUD -----
+  app.get("/api/approvals", async (req, res) => {
+    try {
+      const { entityType, entityId } = req.query;
+      let query = db.select().from(approvals);
+      if (entityType && entityId) {
+        const allApprovals = await query;
+        const filtered = allApprovals.filter(a => 
+          a.entityType === entityType && a.entityId === parseInt(entityId as string)
+        );
+        return res.json(filtered);
+      } else if (entityType) {
+        const allApprovals = await query;
+        const filtered = allApprovals.filter(a => a.entityType === entityType);
+        return res.json(filtered);
+      }
+      const allApprovals = await query;
+      res.json(allApprovals);
+    } catch (error) {
+      console.error("Error fetching approvals:", error);
+      res.status(500).json({ error: "Failed to fetch approvals" });
+    }
+  });
+
+  app.post("/api/approvals", async (req, res) => {
+    try {
+      const parsed = insertApprovalSchema.parse(req.body);
+      const [approval] = await db.insert(approvals).values(parsed).returning();
+      res.status(201).json(approval);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating approval:", error);
+      res.status(500).json({ error: "Failed to create approval" });
+    }
+  });
+
+  app.patch("/api/approvals/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(approvals).where(eq(approvals.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Approval not found" });
+      }
+      const updateData: any = { ...req.body };
+      if (req.body.status === "approved" || req.body.status === "rejected") {
+        updateData.signedAt = new Date();
+      }
+      const [updated] = await db.update(approvals).set(updateData).where(eq(approvals.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating approval:", error);
+      res.status(500).json({ error: "Failed to update approval" });
+    }
+  });
+
+  // ============================================
+  // PHASE 3 API ROUTES - Vendor Portal, Procurement & Bill Approval
+  // ============================================
+
+  // ----- VENDOR USERS CRUD -----
+  app.get("/api/vendor-users", async (req, res) => {
+    try {
+      const { vendorId } = req.query;
+      if (vendorId) {
+        const users = await db.select().from(vendorUsers).where(eq(vendorUsers.vendorId, vendorId as string));
+        return res.json(users);
+      }
+      const users = await db.select().from(vendorUsers);
+      res.json(users);
+    } catch (error) {
+      console.error("Error fetching vendor users:", error);
+      res.status(500).json({ error: "Failed to fetch vendor users" });
+    }
+  });
+
+  app.get("/api/vendor-users/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [user] = await db.select().from(vendorUsers).where(eq(vendorUsers.id, id));
+      if (!user) {
+        return res.status(404).json({ error: "Vendor user not found" });
+      }
+      res.json(user);
+    } catch (error) {
+      console.error("Error fetching vendor user:", error);
+      res.status(500).json({ error: "Failed to fetch vendor user" });
+    }
+  });
+
+  app.post("/api/vendor-users", async (req, res) => {
+    try {
+      const parsed = insertVendorUserSchema.parse(req.body);
+      const [user] = await db.insert(vendorUsers).values(parsed).returning();
+      res.status(201).json(user);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating vendor user:", error);
+      res.status(500).json({ error: "Failed to create vendor user" });
+    }
+  });
+
+  app.patch("/api/vendor-users/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(vendorUsers).where(eq(vendorUsers.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Vendor user not found" });
+      }
+      const [updated] = await db.update(vendorUsers).set(req.body).where(eq(vendorUsers.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating vendor user:", error);
+      res.status(500).json({ error: "Failed to update vendor user" });
+    }
+  });
+
+  app.delete("/api/vendor-users/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(vendorUsers).where(eq(vendorUsers.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Vendor user not found" });
+      }
+      await db.delete(vendorUsers).where(eq(vendorUsers.id, id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting vendor user:", error);
+      res.status(500).json({ error: "Failed to delete vendor user" });
+    }
+  });
+
+  // ----- JOB VENDOR ACCESS CRUD -----
+  app.get("/api/jobs/:jobId/vendor-access", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const access = await db.select().from(jobVendorAccess).where(eq(jobVendorAccess.jobId, jobId));
+      res.json(access);
+    } catch (error) {
+      console.error("Error fetching job vendor access:", error);
+      res.status(500).json({ error: "Failed to fetch job vendor access" });
+    }
+  });
+
+  app.get("/api/vendors/:vendorId/job-access", async (req, res) => {
+    try {
+      const { vendorId } = req.params;
+      const access = await db.select().from(jobVendorAccess).where(eq(jobVendorAccess.vendorId, vendorId));
+      res.json(access);
+    } catch (error) {
+      console.error("Error fetching vendor job access:", error);
+      res.status(500).json({ error: "Failed to fetch vendor job access" });
+    }
+  });
+
+  app.post("/api/jobs/:jobId/vendor-access", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const parsed = insertJobVendorAccessSchema.parse({ ...req.body, jobId });
+      const [access] = await db.insert(jobVendorAccess).values(parsed).returning();
+      res.status(201).json(access);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating job vendor access:", error);
+      res.status(500).json({ error: "Failed to create job vendor access" });
+    }
+  });
+
+  app.patch("/api/job-vendor-access/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(jobVendorAccess).where(eq(jobVendorAccess.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Job vendor access not found" });
+      }
+      const [updated] = await db.update(jobVendorAccess).set(req.body).where(eq(jobVendorAccess.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating job vendor access:", error);
+      res.status(500).json({ error: "Failed to update job vendor access" });
+    }
+  });
+
+  app.delete("/api/job-vendor-access/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(jobVendorAccess).where(eq(jobVendorAccess.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Job vendor access not found" });
+      }
+      const [updated] = await db.update(jobVendorAccess).set({ disabledAt: new Date() }).where(eq(jobVendorAccess.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error revoking job vendor access:", error);
+      res.status(500).json({ error: "Failed to revoke job vendor access" });
+    }
+  });
+
+  // ----- WORK ORDERS CRUD -----
+  app.get("/api/jobs/:jobId/work-orders", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const orders = await db.select().from(workOrders).where(eq(workOrders.jobId, jobId));
+      res.json(orders);
+    } catch (error) {
+      console.error("Error fetching work orders:", error);
+      res.status(500).json({ error: "Failed to fetch work orders" });
+    }
+  });
+
+  app.get("/api/vendors/:vendorId/work-orders", async (req, res) => {
+    try {
+      const { vendorId } = req.params;
+      const orders = await db.select().from(workOrders).where(eq(workOrders.vendorId, vendorId));
+      res.json(orders);
+    } catch (error) {
+      console.error("Error fetching vendor work orders:", error);
+      res.status(500).json({ error: "Failed to fetch vendor work orders" });
+    }
+  });
+
+  app.get("/api/work-orders/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [order] = await db.select().from(workOrders).where(eq(workOrders.id, id));
+      if (!order) {
+        return res.status(404).json({ error: "Work order not found" });
+      }
+      res.json(order);
+    } catch (error) {
+      console.error("Error fetching work order:", error);
+      res.status(500).json({ error: "Failed to fetch work order" });
+    }
+  });
+
+  app.post("/api/jobs/:jobId/work-orders", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const parsed = insertWorkOrderSchema.parse({ ...req.body, jobId });
+      const [order] = await db.insert(workOrders).values(parsed).returning();
+      res.status(201).json(order);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating work order:", error);
+      res.status(500).json({ error: "Failed to create work order" });
+    }
+  });
+
+  app.patch("/api/work-orders/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(workOrders).where(eq(workOrders.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Work order not found" });
+      }
+      const [updated] = await db.update(workOrders).set({ ...req.body, updatedAt: new Date() }).where(eq(workOrders.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating work order:", error);
+      res.status(500).json({ error: "Failed to update work order" });
+    }
+  });
+
+  app.post("/api/work-orders/:id/send", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(workOrders).where(eq(workOrders.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Work order not found" });
+      }
+      const [updated] = await db.update(workOrders).set({ status: "sent", updatedAt: new Date() }).where(eq(workOrders.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error sending work order:", error);
+      res.status(500).json({ error: "Failed to send work order" });
+    }
+  });
+
+  // ----- PURCHASE ORDERS CRUD (Phase 3 additions) -----
+  app.get("/api/jobs/:jobId/purchase-orders", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const orders = await db.select().from(purchaseOrders).where(eq(purchaseOrders.jobId, jobId));
+      res.json(orders);
+    } catch (error) {
+      console.error("Error fetching purchase orders:", error);
+      res.status(500).json({ error: "Failed to fetch purchase orders" });
+    }
+  });
+
+  app.get("/api/vendors/:vendorId/purchase-orders", async (req, res) => {
+    try {
+      const { vendorId } = req.params;
+      const orders = await db.select().from(purchaseOrders).where(eq(purchaseOrders.vendorId, vendorId));
+      res.json(orders);
+    } catch (error) {
+      console.error("Error fetching vendor purchase orders:", error);
+      res.status(500).json({ error: "Failed to fetch vendor purchase orders" });
+    }
+  });
+
+  app.get("/api/purchase-orders/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [order] = await db.select().from(purchaseOrders).where(eq(purchaseOrders.id, id));
+      if (!order) {
+        return res.status(404).json({ error: "Purchase order not found" });
+      }
+      const items = await db.select().from(poItems).where(eq(poItems.purchaseOrderId, id));
+      res.json({ ...order, items });
+    } catch (error) {
+      console.error("Error fetching purchase order:", error);
+      res.status(500).json({ error: "Failed to fetch purchase order" });
+    }
+  });
+
+  app.post("/api/jobs/:jobId/purchase-orders", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const parsed = insertPurchaseOrderSchema.parse({ ...req.body, jobId });
+      const [order] = await db.insert(purchaseOrders).values(parsed).returning();
+      res.status(201).json(order);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating purchase order:", error);
+      res.status(500).json({ error: "Failed to create purchase order" });
+    }
+  });
+
+  app.patch("/api/purchase-orders/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(purchaseOrders).where(eq(purchaseOrders.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Purchase order not found" });
+      }
+      if (existing.status !== "draft") {
+        return res.status(400).json({ error: "Can only update purchase orders in draft status" });
+      }
+      const [updated] = await db.update(purchaseOrders).set({ ...req.body, updatedAt: new Date() }).where(eq(purchaseOrders.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating purchase order:", error);
+      res.status(500).json({ error: "Failed to update purchase order" });
+    }
+  });
+
+  app.post("/api/purchase-orders/:id/send", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(purchaseOrders).where(eq(purchaseOrders.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Purchase order not found" });
+      }
+      const [updated] = await db.update(purchaseOrders).set({ 
+        status: "sent", 
+        sentAt: new Date(),
+        issueDate: new Date(),
+        updatedAt: new Date() 
+      }).where(eq(purchaseOrders.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error sending purchase order:", error);
+      res.status(500).json({ error: "Failed to send purchase order" });
+    }
+  });
+
+  // ----- PO ITEMS CRUD -----
+  app.get("/api/purchase-orders/:poId/items", async (req, res) => {
+    try {
+      const poId = parseInt(req.params.poId);
+      const items = await db.select().from(poItems).where(eq(poItems.purchaseOrderId, poId));
+      res.json(items);
+    } catch (error) {
+      console.error("Error fetching PO items:", error);
+      res.status(500).json({ error: "Failed to fetch PO items" });
+    }
+  });
+
+  app.post("/api/purchase-orders/:poId/items", async (req, res) => {
+    try {
+      const poId = parseInt(req.params.poId);
+      const [po] = await db.select().from(purchaseOrders).where(eq(purchaseOrders.id, poId));
+      if (!po) {
+        return res.status(404).json({ error: "Purchase order not found" });
+      }
+      if (po.status !== "draft") {
+        return res.status(400).json({ error: "Can only add items to purchase orders in draft status" });
+      }
+      const parsed = insertPoItemSchema.parse({ ...req.body, purchaseOrderId: poId });
+      const [item] = await db.insert(poItems).values(parsed).returning();
+      res.status(201).json(item);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating PO item:", error);
+      res.status(500).json({ error: "Failed to create PO item" });
+    }
+  });
+
+  app.patch("/api/po-items/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(poItems).where(eq(poItems.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "PO item not found" });
+      }
+      const [updated] = await db.update(poItems).set(req.body).where(eq(poItems.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating PO item:", error);
+      res.status(500).json({ error: "Failed to update PO item" });
+    }
+  });
+
+  app.delete("/api/po-items/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(poItems).where(eq(poItems.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "PO item not found" });
+      }
+      await db.delete(poItems).where(eq(poItems.id, id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting PO item:", error);
+      res.status(500).json({ error: "Failed to delete PO item" });
+    }
+  });
+
+  // ----- VENDOR BILLS CRUD -----
+  app.get("/api/jobs/:jobId/vendor-bills", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const bills = await db.select().from(vendorBills).where(eq(vendorBills.jobId, jobId));
+      res.json(bills);
+    } catch (error) {
+      console.error("Error fetching vendor bills:", error);
+      res.status(500).json({ error: "Failed to fetch vendor bills" });
+    }
+  });
+
+  app.get("/api/vendors/:vendorId/vendor-bills", async (req, res) => {
+    try {
+      const { vendorId } = req.params;
+      const bills = await db.select().from(vendorBills).where(eq(vendorBills.vendorId, vendorId));
+      res.json(bills);
+    } catch (error) {
+      console.error("Error fetching vendor bills:", error);
+      res.status(500).json({ error: "Failed to fetch vendor bills" });
+    }
+  });
+
+  app.get("/api/vendor-bills/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [bill] = await db.select().from(vendorBills).where(eq(vendorBills.id, id));
+      if (!bill) {
+        return res.status(404).json({ error: "Vendor bill not found" });
+      }
+      const items = await db.select().from(vendorBillItems).where(eq(vendorBillItems.vendorBillId, id));
+      res.json({ ...bill, items });
+    } catch (error) {
+      console.error("Error fetching vendor bill:", error);
+      res.status(500).json({ error: "Failed to fetch vendor bill" });
+    }
+  });
+
+  app.post("/api/vendor-bills", async (req, res) => {
+    try {
+      const parsed = insertVendorBillSchema.parse(req.body);
+      const [bill] = await db.insert(vendorBills).values(parsed).returning();
+      res.status(201).json(bill);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating vendor bill:", error);
+      res.status(500).json({ error: "Failed to create vendor bill" });
+    }
+  });
+
+  app.patch("/api/vendor-bills/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(vendorBills).where(eq(vendorBills.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Vendor bill not found" });
+      }
+      if (existing.status !== "submitted") {
+        return res.status(400).json({ error: "Can only update vendor bills in submitted status" });
+      }
+      const [updated] = await db.update(vendorBills).set({ ...req.body, updatedAt: new Date() }).where(eq(vendorBills.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating vendor bill:", error);
+      res.status(500).json({ error: "Failed to update vendor bill" });
+    }
+  });
+
+  app.post("/api/vendor-bills/:id/approve", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(vendorBills).where(eq(vendorBills.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Vendor bill not found" });
+      }
+      const items = await db.select().from(vendorBillItems).where(eq(vendorBillItems.vendorBillId, id));
+      const unmappedItems = items.filter(item => !item.sourceType || !item.sourceId);
+      if (unmappedItems.length > 0) {
+        return res.status(400).json({ 
+          error: "Cannot approve bill: all items must be mapped to a budget item or change order item",
+          unmappedCount: unmappedItems.length
+        });
+      }
+      const { approvedByUserId } = req.body;
+      const [updated] = await db.update(vendorBills).set({ 
+        status: "approved", 
+        approvedAt: new Date(),
+        approvedByUserId: approvedByUserId || null,
+        updatedAt: new Date() 
+      }).where(eq(vendorBills.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error approving vendor bill:", error);
+      res.status(500).json({ error: "Failed to approve vendor bill" });
+    }
+  });
+
+  app.post("/api/vendor-bills/:id/reject", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(vendorBills).where(eq(vendorBills.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Vendor bill not found" });
+      }
+      const [updated] = await db.update(vendorBills).set({ 
+        status: "rejected", 
+        updatedAt: new Date() 
+      }).where(eq(vendorBills.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error rejecting vendor bill:", error);
+      res.status(500).json({ error: "Failed to reject vendor bill" });
+    }
+  });
+
+  // ----- VENDOR BILL ITEMS CRUD -----
+  app.get("/api/vendor-bills/:billId/items", async (req, res) => {
+    try {
+      const billId = parseInt(req.params.billId);
+      const items = await db.select().from(vendorBillItems).where(eq(vendorBillItems.vendorBillId, billId));
+      res.json(items);
+    } catch (error) {
+      console.error("Error fetching vendor bill items:", error);
+      res.status(500).json({ error: "Failed to fetch vendor bill items" });
+    }
+  });
+
+  app.post("/api/vendor-bills/:billId/items", async (req, res) => {
+    try {
+      const billId = parseInt(req.params.billId);
+      const [bill] = await db.select().from(vendorBills).where(eq(vendorBills.id, billId));
+      if (!bill) {
+        return res.status(404).json({ error: "Vendor bill not found" });
+      }
+      if (!req.body.sourceType || !req.body.sourceId) {
+        return res.status(400).json({ error: "sourceType and sourceId are required for vendor bill items" });
+      }
+      const parsed = insertVendorBillItemSchema.parse({ ...req.body, vendorBillId: billId });
+      const [item] = await db.insert(vendorBillItems).values(parsed).returning();
+      res.status(201).json(item);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating vendor bill item:", error);
+      res.status(500).json({ error: "Failed to create vendor bill item" });
+    }
+  });
+
+  app.patch("/api/vendor-bill-items/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(vendorBillItems).where(eq(vendorBillItems.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Vendor bill item not found" });
+      }
+      const [updated] = await db.update(vendorBillItems).set(req.body).where(eq(vendorBillItems.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating vendor bill item:", error);
+      res.status(500).json({ error: "Failed to update vendor bill item" });
+    }
+  });
+
+  app.delete("/api/vendor-bill-items/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(vendorBillItems).where(eq(vendorBillItems.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Vendor bill item not found" });
+      }
+      await db.delete(vendorBillItems).where(eq(vendorBillItems.id, id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting vendor bill item:", error);
+      res.status(500).json({ error: "Failed to delete vendor bill item" });
+    }
+  });
+
+  // ----- VENDOR COMPLIANCE DOCS CRUD -----
+  app.get("/api/vendors/:vendorId/compliance-docs", async (req, res) => {
+    try {
+      const { vendorId } = req.params;
+      const docs = await db.select().from(vendorComplianceDocs).where(eq(vendorComplianceDocs.vendorId, vendorId));
+      res.json(docs);
+    } catch (error) {
+      console.error("Error fetching vendor compliance docs:", error);
+      res.status(500).json({ error: "Failed to fetch vendor compliance docs" });
+    }
+  });
+
+  app.post("/api/vendors/:vendorId/compliance-docs", async (req, res) => {
+    try {
+      const { vendorId } = req.params;
+      const parsed = insertVendorComplianceDocSchema.parse({ ...req.body, vendorId });
+      const [doc] = await db.insert(vendorComplianceDocs).values(parsed).returning();
+      res.status(201).json(doc);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating vendor compliance doc:", error);
+      res.status(500).json({ error: "Failed to create vendor compliance doc" });
+    }
+  });
+
+  app.patch("/api/vendor-compliance-docs/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(vendorComplianceDocs).where(eq(vendorComplianceDocs.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Vendor compliance doc not found" });
+      }
+      const [updated] = await db.update(vendorComplianceDocs).set(req.body).where(eq(vendorComplianceDocs.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating vendor compliance doc:", error);
+      res.status(500).json({ error: "Failed to update vendor compliance doc" });
+    }
+  });
+
+  app.delete("/api/vendor-compliance-docs/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(vendorComplianceDocs).where(eq(vendorComplianceDocs.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Vendor compliance doc not found" });
+      }
+      await db.delete(vendorComplianceDocs).where(eq(vendorComplianceDocs.id, id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting vendor compliance doc:", error);
+      res.status(500).json({ error: "Failed to delete vendor compliance doc" });
+    }
+  });
+
+  // ============================================
+  // PHASE 4 API ROUTES - Vendor Payments, Client Invoices & Payments
+  // ============================================
+
+  // ----- VENDOR PAYMENTS CRUD -----
+  app.get("/api/vendors/:vendorId/payments", async (req, res) => {
+    try {
+      const { vendorId } = req.params;
+      const paymentsList = await db.select().from(vendorPayments).where(eq(vendorPayments.vendorId, vendorId));
+      res.json(paymentsList);
+    } catch (error) {
+      console.error("Error fetching vendor payments:", error);
+      res.status(500).json({ error: "Failed to fetch vendor payments" });
+    }
+  });
+
+  app.get("/api/vendor-payments/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [payment] = await db.select().from(vendorPayments).where(eq(vendorPayments.id, id));
+      if (!payment) {
+        return res.status(404).json({ error: "Vendor payment not found" });
+      }
+      const allocations = await db.select().from(vendorPaymentAllocations).where(eq(vendorPaymentAllocations.vendorPaymentId, id));
+      res.json({ ...payment, allocations });
+    } catch (error) {
+      console.error("Error fetching vendor payment:", error);
+      res.status(500).json({ error: "Failed to fetch vendor payment" });
+    }
+  });
+
+  app.post("/api/vendor-payments", async (req, res) => {
+    try {
+      const parsed = insertVendorPaymentSchema.parse(req.body);
+      const [payment] = await db.insert(vendorPayments).values(parsed).returning();
+      res.status(201).json(payment);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating vendor payment:", error);
+      res.status(500).json({ error: "Failed to create vendor payment" });
+    }
+  });
+
+  app.patch("/api/vendor-payments/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(vendorPayments).where(eq(vendorPayments.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Vendor payment not found" });
+      }
+      if (existing.status !== "draft") {
+        return res.status(400).json({ error: "Can only update vendor payments in draft status" });
+      }
+      const [updated] = await db.update(vendorPayments).set(req.body).where(eq(vendorPayments.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating vendor payment:", error);
+      res.status(500).json({ error: "Failed to update vendor payment" });
+    }
+  });
+
+  app.post("/api/vendor-payments/:id/post", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(vendorPayments).where(eq(vendorPayments.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Vendor payment not found" });
+      }
+      if (existing.status !== "draft") {
+        return res.status(400).json({ error: "Can only post vendor payments in draft status" });
+      }
+      
+      // Get all allocations for this payment
+      const allocations = await db.select().from(vendorPaymentAllocations).where(eq(vendorPaymentAllocations.vendorPaymentId, id));
+      
+      // For each allocation, check if the bill is fully paid and update status
+      for (const allocation of allocations) {
+        const [bill] = await db.select().from(vendorBills).where(eq(vendorBills.id, allocation.vendorBillId));
+        if (bill) {
+          // Get all allocations for this bill
+          const billAllocations = await db.select().from(vendorPaymentAllocations).where(eq(vendorPaymentAllocations.vendorBillId, bill.id));
+          const totalPaid = billAllocations.reduce((sum, a) => sum + (a.amountApplied || 0), 0);
+          
+          // If total paid equals or exceeds bill total, mark as paid
+          if (totalPaid >= (bill.total || 0)) {
+            await db.update(vendorBills).set({ status: "paid" }).where(eq(vendorBills.id, bill.id));
+          }
+        }
+      }
+      
+      const [updated] = await db.update(vendorPayments).set({ status: "posted" }).where(eq(vendorPayments.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error posting vendor payment:", error);
+      res.status(500).json({ error: "Failed to post vendor payment" });
+    }
+  });
+
+  app.post("/api/vendor-payments/:id/void", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(vendorPayments).where(eq(vendorPayments.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Vendor payment not found" });
+      }
+      const [updated] = await db.update(vendorPayments).set({ status: "void" }).where(eq(vendorPayments.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error voiding vendor payment:", error);
+      res.status(500).json({ error: "Failed to void vendor payment" });
+    }
+  });
+
+  // ----- VENDOR PAYMENT ALLOCATIONS CRUD -----
+  app.get("/api/vendor-payments/:paymentId/allocations", async (req, res) => {
+    try {
+      const paymentId = parseInt(req.params.paymentId);
+      const allocations = await db.select().from(vendorPaymentAllocations).where(eq(vendorPaymentAllocations.vendorPaymentId, paymentId));
+      res.json(allocations);
+    } catch (error) {
+      console.error("Error fetching vendor payment allocations:", error);
+      res.status(500).json({ error: "Failed to fetch vendor payment allocations" });
+    }
+  });
+
+  app.post("/api/vendor-payments/:paymentId/allocations", async (req, res) => {
+    try {
+      const paymentId = parseInt(req.params.paymentId);
+      const [payment] = await db.select().from(vendorPayments).where(eq(vendorPayments.id, paymentId));
+      if (!payment) {
+        return res.status(404).json({ error: "Vendor payment not found" });
+      }
+      if (payment.status !== "draft") {
+        return res.status(400).json({ error: "Can only add allocations to vendor payments in draft status" });
+      }
+      
+      // Check that amountApplied doesn't exceed bill total
+      const { vendorBillId, amountApplied } = req.body;
+      const [bill] = await db.select().from(vendorBills).where(eq(vendorBills.id, vendorBillId));
+      if (!bill) {
+        return res.status(404).json({ error: "Vendor bill not found" });
+      }
+      
+      // Get existing allocations for this bill
+      const existingAllocations = await db.select().from(vendorPaymentAllocations).where(eq(vendorPaymentAllocations.vendorBillId, vendorBillId));
+      const totalAllocated = existingAllocations.reduce((sum, a) => sum + (a.amountApplied || 0), 0);
+      
+      if (totalAllocated + amountApplied > (bill.total || 0)) {
+        return res.status(400).json({ 
+          error: "Amount applied exceeds remaining bill balance",
+          billTotal: bill.total,
+          alreadyAllocated: totalAllocated,
+          remainingBalance: (bill.total || 0) - totalAllocated
+        });
+      }
+      
+      const parsed = insertVendorPaymentAllocationSchema.parse({ ...req.body, vendorPaymentId: paymentId });
+      const [allocation] = await db.insert(vendorPaymentAllocations).values(parsed).returning();
+      res.status(201).json(allocation);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating vendor payment allocation:", error);
+      res.status(500).json({ error: "Failed to create vendor payment allocation" });
+    }
+  });
+
+  app.delete("/api/vendor-payment-allocations/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(vendorPaymentAllocations).where(eq(vendorPaymentAllocations.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Vendor payment allocation not found" });
+      }
+      
+      // Check if the parent payment is still in draft
+      const [payment] = await db.select().from(vendorPayments).where(eq(vendorPayments.id, existing.vendorPaymentId));
+      if (payment && payment.status !== "draft") {
+        return res.status(400).json({ error: "Can only remove allocations from vendor payments in draft status" });
+      }
+      
+      await db.delete(vendorPaymentAllocations).where(eq(vendorPaymentAllocations.id, id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting vendor payment allocation:", error);
+      res.status(500).json({ error: "Failed to delete vendor payment allocation" });
+    }
+  });
+
+  // ----- VENDOR REMITTANCES CRUD -----
+  app.get("/api/vendor-payments/:paymentId/remittances", async (req, res) => {
+    try {
+      const paymentId = parseInt(req.params.paymentId);
+      const remittances = await db.select().from(vendorRemittances).where(eq(vendorRemittances.vendorPaymentId, paymentId));
+      res.json(remittances);
+    } catch (error) {
+      console.error("Error fetching vendor remittances:", error);
+      res.status(500).json({ error: "Failed to fetch vendor remittances" });
+    }
+  });
+
+  app.post("/api/vendor-payments/:paymentId/remittances", async (req, res) => {
+    try {
+      const paymentId = parseInt(req.params.paymentId);
+      const [payment] = await db.select().from(vendorPayments).where(eq(vendorPayments.id, paymentId));
+      if (!payment) {
+        return res.status(404).json({ error: "Vendor payment not found" });
+      }
+      const parsed = insertVendorRemittanceSchema.parse({ ...req.body, vendorPaymentId: paymentId });
+      const [remittance] = await db.insert(vendorRemittances).values(parsed).returning();
+      res.status(201).json(remittance);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating vendor remittance:", error);
+      res.status(500).json({ error: "Failed to create vendor remittance" });
+    }
+  });
+
+  app.patch("/api/vendor-remittances/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(vendorRemittances).where(eq(vendorRemittances.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Vendor remittance not found" });
+      }
+      const [updated] = await db.update(vendorRemittances).set(req.body).where(eq(vendorRemittances.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating vendor remittance:", error);
+      res.status(500).json({ error: "Failed to update vendor remittance" });
+    }
+  });
+
+  // ----- CLIENT INVOICES CRUD -----
+  app.get("/api/jobs/:jobId/invoices", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const invoiceList = await db.select().from(invoices).where(eq(invoices.jobId, jobId));
+      res.json(invoiceList);
+    } catch (error) {
+      console.error("Error fetching job invoices:", error);
+      res.status(500).json({ error: "Failed to fetch job invoices" });
+    }
+  });
+
+  app.get("/api/invoices/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [invoice] = await db.select().from(invoices).where(eq(invoices.id, id));
+      if (!invoice) {
+        return res.status(404).json({ error: "Invoice not found" });
+      }
+      const items = await db.select().from(invoiceItems).where(eq(invoiceItems.invoiceId, id));
+      res.json({ ...invoice, items });
+    } catch (error) {
+      console.error("Error fetching invoice:", error);
+      res.status(500).json({ error: "Failed to fetch invoice" });
+    }
+  });
+
+  app.post("/api/jobs/:jobId/invoices", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const parsed = insertInvoiceSchema.parse({ ...req.body, jobId });
+      const [invoice] = await db.insert(invoices).values(parsed).returning();
+      res.status(201).json(invoice);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating invoice:", error);
+      res.status(500).json({ error: "Failed to create invoice" });
+    }
+  });
+
+  app.patch("/api/invoices/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(invoices).where(eq(invoices.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Invoice not found" });
+      }
+      if (existing.status !== "draft") {
+        return res.status(400).json({ error: "Can only update invoices in draft status" });
+      }
+      const [updated] = await db.update(invoices).set({ ...req.body, updatedAt: new Date() }).where(eq(invoices.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating invoice:", error);
+      res.status(500).json({ error: "Failed to update invoice" });
+    }
+  });
+
+  app.post("/api/invoices/:id/send", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(invoices).where(eq(invoices.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Invoice not found" });
+      }
+      const [updated] = await db.update(invoices).set({ 
+        status: "sent", 
+        issuedAt: new Date(),
+        updatedAt: new Date() 
+      }).where(eq(invoices.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error sending invoice:", error);
+      res.status(500).json({ error: "Failed to send invoice" });
+    }
+  });
+
+  app.post("/api/invoices/:id/void", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(invoices).where(eq(invoices.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Invoice not found" });
+      }
+      const [updated] = await db.update(invoices).set({ 
+        status: "void", 
+        updatedAt: new Date() 
+      }).where(eq(invoices.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error voiding invoice:", error);
+      res.status(500).json({ error: "Failed to void invoice" });
+    }
+  });
+
+  // ----- INVOICE ITEMS CRUD -----
+  app.get("/api/invoices/:invoiceId/items", async (req, res) => {
+    try {
+      const invoiceId = parseInt(req.params.invoiceId);
+      const items = await db.select().from(invoiceItems).where(eq(invoiceItems.invoiceId, invoiceId));
+      res.json(items);
+    } catch (error) {
+      console.error("Error fetching invoice items:", error);
+      res.status(500).json({ error: "Failed to fetch invoice items" });
+    }
+  });
+
+  app.post("/api/invoices/:invoiceId/items", async (req, res) => {
+    try {
+      const invoiceId = parseInt(req.params.invoiceId);
+      const [invoice] = await db.select().from(invoices).where(eq(invoices.id, invoiceId));
+      if (!invoice) {
+        return res.status(404).json({ error: "Invoice not found" });
+      }
+      if (invoice.status !== "draft") {
+        return res.status(400).json({ error: "Can only add items to invoices in draft status" });
+      }
+      const parsed = insertInvoiceItemSchema.parse({ ...req.body, invoiceId });
+      const [item] = await db.insert(invoiceItems).values(parsed).returning();
+      res.status(201).json(item);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating invoice item:", error);
+      res.status(500).json({ error: "Failed to create invoice item" });
+    }
+  });
+
+  app.patch("/api/invoice-items/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(invoiceItems).where(eq(invoiceItems.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Invoice item not found" });
+      }
+      const [updated] = await db.update(invoiceItems).set(req.body).where(eq(invoiceItems.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating invoice item:", error);
+      res.status(500).json({ error: "Failed to update invoice item" });
+    }
+  });
+
+  app.delete("/api/invoice-items/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(invoiceItems).where(eq(invoiceItems.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Invoice item not found" });
+      }
+      await db.delete(invoiceItems).where(eq(invoiceItems.id, id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting invoice item:", error);
+      res.status(500).json({ error: "Failed to delete invoice item" });
+    }
+  });
+
+  // ----- CLIENT PAYMENTS (RECEIPTING) CRUD -----
+  app.get("/api/invoices/:invoiceId/payments", async (req, res) => {
+    try {
+      const invoiceId = parseInt(req.params.invoiceId);
+      const paymentsList = await db.select().from(payments).where(eq(payments.invoiceId, invoiceId));
+      res.json(paymentsList);
+    } catch (error) {
+      console.error("Error fetching invoice payments:", error);
+      res.status(500).json({ error: "Failed to fetch invoice payments" });
+    }
+  });
+
+  app.get("/api/payments/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [payment] = await db.select().from(payments).where(eq(payments.id, id));
+      if (!payment) {
+        return res.status(404).json({ error: "Payment not found" });
+      }
+      res.json(payment);
+    } catch (error) {
+      console.error("Error fetching payment:", error);
+      res.status(500).json({ error: "Failed to fetch payment" });
+    }
+  });
+
+  app.post("/api/invoices/:invoiceId/payments", async (req, res) => {
+    try {
+      const invoiceId = parseInt(req.params.invoiceId);
+      const [invoice] = await db.select().from(invoices).where(eq(invoices.id, invoiceId));
+      if (!invoice) {
+        return res.status(404).json({ error: "Invoice not found" });
+      }
+      
+      const parsed = insertPaymentSchema.parse({ ...req.body, invoiceId });
+      const [payment] = await db.insert(payments).values(parsed).returning();
+      
+      // Check if invoice is fully paid and update status
+      const allPayments = await db.select().from(payments).where(eq(payments.invoiceId, invoiceId));
+      const totalPaid = allPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
+      
+      if (totalPaid >= (invoice.total || 0)) {
+        await db.update(invoices).set({ status: "paid", updatedAt: new Date() }).where(eq(invoices.id, invoiceId));
+      }
+      
+      res.status(201).json(payment);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating payment:", error);
+      res.status(500).json({ error: "Failed to create payment" });
+    }
+  });
+
+  app.patch("/api/payments/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(payments).where(eq(payments.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Payment not found" });
+      }
+      const [updated] = await db.update(payments).set(req.body).where(eq(payments.id, id)).returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating payment:", error);
+      res.status(500).json({ error: "Failed to update payment" });
     }
   });
 
