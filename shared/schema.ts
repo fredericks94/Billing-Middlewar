@@ -2085,3 +2085,97 @@ export const insertDefectPhotoSchema = createInsertSchema(defectPhotos).omit({
 
 export type DefectPhoto = typeof defectPhotos.$inferSelect;
 export type InsertDefectPhoto = z.infer<typeof insertDefectPhotoSchema>;
+
+// Daily Logs - Required completion by job supervisor before clock-out
+export const dailyLogs = pgTable("daily_logs", {
+  id: serial("id").primaryKey(),
+  
+  // Job and employee references
+  jobId: text("job_id").notNull(), // JobTread job ID
+  jobName: text("job_name"),
+  date: timestamp("date").notNull(), // Date of the work
+  
+  // Who was in charge of the job that day
+  supervisorId: integer("supervisor_id").notNull(), // Employee ID of who was in charge
+  
+  // Who created this log
+  createdById: integer("created_by_id").notNull(), // Employee ID who clocked out
+  
+  // Associated time entry (if any)
+  timeEntryId: integer("time_entry_id"),
+  
+  // Work summary
+  workPerformed: text("work_performed").notNull(),
+  materialsUsed: text("materials_used"),
+  issuesEncountered: text("issues_encountered"),
+  nextDayPlan: text("next_day_plan"),
+  
+  // Safety and compliance
+  safetyIncidents: boolean("safety_incidents").default(false),
+  safetyNotes: text("safety_notes"),
+  
+  // Weather conditions
+  weatherConditions: text("weather_conditions"),
+  
+  // Worker count
+  totalWorkersOnSite: integer("total_workers_on_site").default(1),
+  
+  // Hours worked on this job today
+  hoursWorked: real("hours_worked"),
+  
+  // Status - draft until photos uploaded and submitted
+  status: text("status").notNull().default("draft"), // draft, submitted, reviewed
+  
+  // Photo requirements
+  photosRequired: integer("photos_required").default(1), // Minimum photos needed
+  photosUploaded: integer("photos_uploaded").default(0), // Current count
+  
+  // Review tracking
+  reviewedBy: text("reviewed_by"),
+  reviewedAt: timestamp("reviewed_at"),
+  reviewNotes: text("review_notes"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertDailyLogSchema = createInsertSchema(dailyLogs).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type DailyLog = typeof dailyLogs.$inferSelect;
+export type InsertDailyLog = z.infer<typeof insertDailyLogSchema>;
+
+// Daily Log Photos - Photos associated with daily logs
+export const dailyLogPhotos = pgTable("daily_log_photos", {
+  id: serial("id").primaryKey(),
+  dailyLogId: integer("daily_log_id").notNull(),
+  
+  // Photo details
+  photoPath: text("photo_path").notNull(), // Object storage path
+  photoType: text("photo_type").notNull().default("progress"), // progress, completion, issue, safety, materials
+  caption: text("caption"),
+  
+  // Metadata
+  takenAt: timestamp("taken_at"),
+  takenBy: integer("taken_by"), // Employee ID who took the photo
+  
+  // GPS (if captured)
+  lat: real("lat"),
+  lng: real("lng"),
+  
+  // Sort order
+  sortOrder: integer("sort_order").default(0),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertDailyLogPhotoSchema = createInsertSchema(dailyLogPhotos).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type DailyLogPhoto = typeof dailyLogPhotos.$inferSelect;
+export type InsertDailyLogPhoto = z.infer<typeof insertDailyLogPhotoSchema>;
