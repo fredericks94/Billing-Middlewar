@@ -76,7 +76,7 @@ export default function TaskTemplatesPage() {
   const [formData, setFormData] = useState<FormData>(initialFormData);
 
   const { data: templates = [], isLoading } = useQuery<JobTaskTemplate[]>({
-    queryKey: ["/api/job-task-templates", { activeOnly: false }],
+    queryKey: ["/api/job-task-templates"],
   });
 
   const createMutation = useMutation({
