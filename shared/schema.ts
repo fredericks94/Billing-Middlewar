@@ -2443,3 +2443,38 @@ export const insertQuoteScopeSelectionSchema = createInsertSchema(quoteScopeSele
 
 export type QuoteScopeSelection = typeof quoteScopeSelections.$inferSelect;
 export type InsertQuoteScopeSelection = z.infer<typeof insertQuoteScopeSelectionSchema>;
+
+// Schedule Assignments - tracks which employees are assigned to which jobs on which days
+export const scheduleAssignments = pgTable("schedule_assignments", {
+  id: serial("id").primaryKey(),
+  
+  // Employee being assigned
+  employeeId: integer("employee_id").notNull(),
+  
+  // Job they're assigned to (jobtread job ID string)
+  jobId: text("job_id").notNull(),
+  
+  // Date of assignment (stored as YYYY-MM-DD string for easy querying)
+  assignedDate: text("assigned_date").notNull(),
+  
+  // Task type for this assignment
+  taskType: text("task_type"), // Battens, Hanging, Trowelling, etc.
+  
+  // Display order within the day cell (for drag reordering)
+  displayOrder: integer("display_order").default(0),
+  
+  // Optional notes for this assignment
+  notes: text("notes"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertScheduleAssignmentSchema = createInsertSchema(scheduleAssignments).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type ScheduleAssignment = typeof scheduleAssignments.$inferSelect;
+export type InsertScheduleAssignment = z.infer<typeof insertScheduleAssignmentSchema>;

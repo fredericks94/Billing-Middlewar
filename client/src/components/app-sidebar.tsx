@@ -108,6 +108,7 @@ const timeTrackingNavItems: NavItem[] = [
   { title: "Time Clock", url: "/time-clock", icon: Clock },
   { title: "Timesheets", url: "/timesheets", icon: ClipboardList, roles: ["project_manager", "admin", "director"] },
   { title: "Payroll", url: "/payroll", icon: Banknote, roles: ["project_manager", "admin", "director"] },
+  { title: "Schedule", url: "/schedule", icon: CalendarClock, roles: ["project_manager", "admin", "director"] },
 ];
 
 // Estimating - hidden from field workers  

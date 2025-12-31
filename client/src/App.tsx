@@ -56,6 +56,7 @@ import DefectsPage from "@/pages/defects";
 import DailyLogsPage from "@/pages/daily-logs";
 import SwmsTemplatesPage from "@/pages/swms-templates";
 import ScopeBuilderPage from "@/pages/scope-builder";
+import SchedulePage from "@/pages/schedule";
 import NotFound from "@/pages/not-found";
 import { InstallAppButton } from "@/components/install-app-button";
 
@@ -99,6 +100,7 @@ const routeTitles: Record<string, string> = {
   "/daily-logs": "Daily Logs",
   "/swms-templates": "SWMS Templates",
   "/scope-builder": "Scope Builder",
+  "/schedule": "Weekly Schedule",
 };
 
 function Breadcrumb() {
@@ -164,6 +166,7 @@ function Router() {
       <Route path="/daily-logs" component={DailyLogsPage} />
       <Route path="/swms-templates" component={SwmsTemplatesPage} />
       <Route path="/scope-builder" component={ScopeBuilderPage} />
+      <Route path="/schedule" component={SchedulePage} />
       <Route path="/jobs/:jobtreadId" component={JobDetailsPage} />
       <Route component={NotFound} />
     </Switch>

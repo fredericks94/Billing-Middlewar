@@ -5,7 +5,7 @@ import { db } from "./db";
 import { users } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment } from "@shared/schema";
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
@@ -9889,6 +9889,70 @@ Generate the scope text only, without any additional commentary.`;
     } catch (error) {
       console.error("Error generating scope text:", error);
       res.status(500).json({ error: "Failed to generate scope text" });
+    }
+  });
+
+  // ============================================
+  // SCHEDULE ASSIGNMENTS
+  // ============================================
+
+  app.get("/api/schedule-assignments", async (req, res) => {
+    try {
+      const { startDate, endDate, employeeId } = req.query;
+      const assignments = await storage.getScheduleAssignments({
+        startDate: startDate as string | undefined,
+        endDate: endDate as string | undefined,
+        employeeId: employeeId ? parseInt(employeeId as string) : undefined,
+      });
+      res.json(assignments);
+    } catch (error) {
+      console.error("Error fetching schedule assignments:", error);
+      res.status(500).json({ error: "Failed to fetch schedule assignments" });
+    }
+  });
+
+  app.post("/api/schedule-assignments", async (req, res) => {
+    try {
+      const data = insertScheduleAssignmentSchema.parse(req.body);
+      const assignment = await storage.createScheduleAssignment(data);
+      res.status(201).json(assignment);
+    } catch (error) {
+      console.error("Error creating schedule assignment:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid assignment data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create schedule assignment" });
+    }
+  });
+
+  app.patch("/api/schedule-assignments/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid assignment ID" });
+      }
+      const assignment = await storage.updateScheduleAssignment(id, req.body);
+      if (!assignment) {
+        return res.status(404).json({ error: "Schedule assignment not found" });
+      }
+      res.json(assignment);
+    } catch (error) {
+      console.error("Error updating schedule assignment:", error);
+      res.status(500).json({ error: "Failed to update schedule assignment" });
+    }
+  });
+
+  app.delete("/api/schedule-assignments/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid assignment ID" });
+      }
+      await storage.deleteScheduleAssignment(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting schedule assignment:", error);
+      res.status(500).json({ error: "Failed to delete schedule assignment" });
     }
   });
 

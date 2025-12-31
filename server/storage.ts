@@ -125,6 +125,8 @@ import {
   type InsertScopeOutput,
   type QuoteScopeSelection,
   type InsertQuoteScopeSelection,
+  type ScheduleAssignment,
+  type InsertScheduleAssignment,
   auditLogs,
   processedEmails,
   expenseCategories,
@@ -188,7 +190,8 @@ import {
   quoteGroups,
   scopeNodes,
   scopeOutputs,
-  quoteScopeSelections
+  quoteScopeSelections,
+  scheduleAssignments
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -723,6 +726,12 @@ export interface IStorage {
   updateQuoteScopeSelection(id: number, data: Partial<InsertQuoteScopeSelection>): Promise<QuoteScopeSelection>;
   deleteQuoteScopeSelection(id: number): Promise<void>;
   deleteQuoteScopeSelectionsByQuote(quoteId: number): Promise<void>;
+
+  // Schedule Assignments
+  getScheduleAssignments(params: { startDate?: string; endDate?: string; employeeId?: number }): Promise<ScheduleAssignment[]>;
+  createScheduleAssignment(data: InsertScheduleAssignment): Promise<ScheduleAssignment>;
+  updateScheduleAssignment(id: number, data: Partial<InsertScheduleAssignment>): Promise<ScheduleAssignment | null>;
+  deleteScheduleAssignment(id: number): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
@@ -5307,6 +5316,52 @@ export class DatabaseStorage implements IStorage {
 
   async deleteQuoteScopeSelectionsByQuote(quoteId: number): Promise<void> {
     await db.delete(quoteScopeSelections).where(eq(quoteScopeSelections.quoteId, quoteId));
+  }
+
+  // ============================================
+  // SCHEDULE ASSIGNMENTS
+  // ============================================
+
+  async getScheduleAssignments(params: { startDate?: string; endDate?: string; employeeId?: number }): Promise<ScheduleAssignment[]> {
+    const conditions = [];
+    
+    if (params.employeeId) {
+      conditions.push(eq(scheduleAssignments.employeeId, params.employeeId));
+    }
+    
+    if (params.startDate) {
+      conditions.push(gte(scheduleAssignments.assignedDate, params.startDate));
+    }
+    
+    if (params.endDate) {
+      conditions.push(lte(scheduleAssignments.assignedDate, params.endDate));
+    }
+    
+    if (conditions.length > 0) {
+      return db.select().from(scheduleAssignments)
+        .where(and(...conditions))
+        .orderBy(scheduleAssignments.assignedDate, scheduleAssignments.displayOrder);
+    }
+    
+    return db.select().from(scheduleAssignments)
+      .orderBy(scheduleAssignments.assignedDate, scheduleAssignments.displayOrder);
+  }
+
+  async createScheduleAssignment(data: InsertScheduleAssignment): Promise<ScheduleAssignment> {
+    const [result] = await db.insert(scheduleAssignments).values(data).returning();
+    return result;
+  }
+
+  async updateScheduleAssignment(id: number, data: Partial<InsertScheduleAssignment>): Promise<ScheduleAssignment | null> {
+    const [result] = await db.update(scheduleAssignments)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(scheduleAssignments.id, id))
+      .returning();
+    return result || null;
+  }
+
+  async deleteScheduleAssignment(id: number): Promise<void> {
+    await db.delete(scheduleAssignments).where(eq(scheduleAssignments.id, id));
   }
 }
 
