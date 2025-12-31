@@ -64,6 +64,7 @@ type FormData = {
 };
 
 const TASK_TYPES = [
+  { value: "framing", label: "Framing/Battens" },
   { value: "plastering", label: "Plastering" },
   { value: "insulation", label: "Insulation" },
   { value: "ceilings", label: "Ceilings" },
