@@ -61,6 +61,8 @@ import TaskTemplatesPage from "@/pages/task-templates";
 import MaterialsCatalogPage from "@/pages/materials-catalog";
 import QuotingParametersPage from "@/pages/quoting-parameters";
 import QuoteCatalogPage from "@/pages/quote-catalog";
+import ClientPortalPage from "@/pages/client-portal";
+import VendorPortalPage from "@/pages/vendor-portal";
 import NotFound from "@/pages/not-found";
 import { InstallAppButton } from "@/components/install-app-button";
 
@@ -109,6 +111,8 @@ const routeTitles: Record<string, string> = {
   "/materials": "Materials Catalog",
   "/quoting-parameters": "Quote Parameters",
   "/quote-catalog": "Quote Catalog",
+  "/client-portal": "Client Portal",
+  "/vendor-portal": "Vendor Portal",
 };
 
 function Breadcrumb() {
@@ -179,6 +183,8 @@ function Router() {
       <Route path="/materials" component={MaterialsCatalogPage} />
       <Route path="/quoting-parameters" component={QuotingParametersPage} />
       <Route path="/quote-catalog" component={QuoteCatalogPage} />
+      <Route path="/client-portal" component={ClientPortalPage} />
+      <Route path="/vendor-portal" component={VendorPortalPage} />
       <Route path="/jobs/:jobtreadId" component={JobDetailsPage} />
       <Route component={NotFound} />
     </Switch>
