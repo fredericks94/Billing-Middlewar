@@ -1,4 +1,4 @@
-import logoImage from "@assets/4c53e835-5bd4-440c-8391-d5cc688b92b8_1767146594063.png";
+import logoImage from "@assets/e95ed742-c511-482f-bd02-8218fd103ecc_1767149470705.png";
 
 export function BridgeLogo({ className }: { className?: string }) {
   return (
