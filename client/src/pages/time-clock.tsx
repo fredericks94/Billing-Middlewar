@@ -10,7 +10,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { queryClient, apiRequest } from "@/lib/queryClient";
+import { cn } from "@/lib/utils";
 import { Clock, MapPin, Loader2, Play, Square, Coffee, FileText, Briefcase, AlertCircle, Car, User, MessageSquare, Send, X, Navigation } from "lucide-react";
 import { SwmsSigningDialog } from "@/components/swms-signing-dialog";
 import type { TimeEntry, JobtreadJob, TravelSegment, Employee } from "@shared/schema";
@@ -207,6 +209,7 @@ export default function TimeClockPage() {
   const { toast } = useToast();
   const currentTime = useCurrentTime();
   const gps = useGPS();
+  const isMobile = useIsMobile();
   
   const [selectedJobId, setSelectedJobId] = useState<string>("");
   const [selectedTask, setSelectedTask] = useState<string>("");
@@ -770,12 +773,12 @@ export default function TimeClockPage() {
       </div>
 
       <Card className="card-lift animate-fade-in">
-        <CardContent className="pt-6 pb-4">
+        <CardContent className={cn("pt-6 pb-4", isMobile && "pt-8 pb-6")}>
           <div className="text-center space-y-1">
-            <div className="text-4xl font-mono font-bold kpi-value" data-testid="text-current-time">
+            <div className={cn("text-4xl font-mono font-bold kpi-value", isMobile && "text-5xl")} data-testid="text-current-time">
               {formatTime(currentTime)}
             </div>
-            <div className="text-sm text-muted-foreground" data-testid="text-current-date">
+            <div className={cn("text-sm text-muted-foreground", isMobile && "text-base")} data-testid="text-current-date">
               {currentTime.toLocaleDateString("en-AU", {
                 weekday: "long",
                 month: "short",
@@ -786,12 +789,14 @@ export default function TimeClockPage() {
         </CardContent>
       </Card>
 
-      <div className="flex justify-center">
-        <GPSStatusIndicator 
-          loading={gps.loading} 
-          hasPosition={!!gps.position} 
-          error={gps.error} 
-        />
+      <div className={cn("flex justify-center", isMobile && "py-2")}>
+        <div className={cn(isMobile && "bg-muted/50 px-4 py-2 rounded-full")}>
+          <GPSStatusIndicator 
+            loading={gps.loading} 
+            hasPosition={!!gps.position} 
+            error={gps.error} 
+          />
+        </div>
       </div>
 
       {isLoadingActive || isLoadingTravel ? (
@@ -892,7 +897,7 @@ export default function TimeClockPage() {
             <Button
               size="lg"
               variant="destructive"
-              className="w-full min-h-[56px] text-lg touch-highlight"
+              className={cn("w-full min-h-[56px] text-lg touch-highlight", isMobile && "min-h-16 text-xl")}
               onClick={handleClockOut}
               disabled={isLoadingWithGps}
               data-testid="button-clock-out"
@@ -962,7 +967,7 @@ export default function TimeClockPage() {
             <div className="space-y-3 pt-2">
               <Button
                 size="lg"
-                className="w-full min-h-[56px] text-lg bg-green-600 hover:bg-green-700 dark:bg-green-600 dark:hover:bg-green-700 touch-highlight"
+                className={cn("w-full min-h-[56px] text-lg bg-green-600 hover:bg-green-700 dark:bg-green-600 dark:hover:bg-green-700 touch-highlight", isMobile && "min-h-16 text-xl")}
                 onClick={handleArrivedStartWork}
                 disabled={isLoadingWithGps}
                 data-testid="button-arrived-start-work"
@@ -982,7 +987,7 @@ export default function TimeClockPage() {
               <Button
                 size="lg"
                 variant="outline"
-                className="w-full min-h-[56px] text-lg touch-highlight"
+                className={cn("w-full min-h-[56px] text-lg touch-highlight", isMobile && "min-h-16 text-xl")}
                 onClick={handleEndTravel}
                 disabled={isLoadingWithGps}
                 data-testid="button-end-travel"
@@ -1016,7 +1021,7 @@ export default function TimeClockPage() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="job-select" className="flex items-center gap-2 text-sm">
+              <Label htmlFor="job-select" className={cn("flex items-center gap-2 text-sm", isMobile && "text-base")}>
                 <Briefcase className="h-4 w-4" />
                 Select Job
               </Label>
@@ -1024,7 +1029,7 @@ export default function TimeClockPage() {
                 <Skeleton className="h-12 w-full" />
               ) : (
                 <Select value={selectedJobId} onValueChange={setSelectedJobId}>
-                  <SelectTrigger id="job-select" className="h-12 text-base" data-testid="select-job">
+                  <SelectTrigger id="job-select" className={cn("h-12 text-base", isMobile && "min-h-14 text-lg")} data-testid="select-job">
                     <SelectValue placeholder="Choose a job..." />
                   </SelectTrigger>
                   <SelectContent>
@@ -1041,12 +1046,12 @@ export default function TimeClockPage() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="task-select" className="flex items-center gap-2 text-sm">
+              <Label htmlFor="task-select" className={cn("flex items-center gap-2 text-sm", isMobile && "text-base")}>
                 <FileText className="h-4 w-4" />
                 Select Task
               </Label>
               <Select value={selectedTask} onValueChange={setSelectedTask}>
-                <SelectTrigger id="task-select" className="h-12 text-base" data-testid="select-task">
+                <SelectTrigger id="task-select" className={cn("h-12 text-base", isMobile && "min-h-14 text-lg")} data-testid="select-task">
                   <SelectValue placeholder="Choose a task..." />
                 </SelectTrigger>
                 <SelectContent>
@@ -1082,7 +1087,7 @@ export default function TimeClockPage() {
                 <div className="space-y-3">
                   <Button
                     size="lg"
-                    className="w-full min-h-[56px] text-base bg-amber-500 hover:bg-amber-600 dark:bg-amber-500 dark:hover:bg-amber-600 text-white touch-highlight"
+                    className={cn("w-full min-h-[56px] text-base bg-amber-500 hover:bg-amber-600 dark:bg-amber-500 dark:hover:bg-amber-600 text-white touch-highlight", isMobile && "min-h-16 text-lg")}
                     onClick={() => {
                       cancelGeofenceOverride();
                       handleStartTravel();
@@ -1096,7 +1101,7 @@ export default function TimeClockPage() {
                   <Button
                     size="lg"
                     variant="outline"
-                    className="w-full min-h-[56px] text-base touch-highlight"
+                    className={cn("w-full min-h-[56px] text-base touch-highlight", isMobile && "min-h-16 text-lg")}
                     onClick={handleClockInAnyway}
                     disabled={clockInMutation.isPending}
                     data-testid="button-clock-in-anyway"
@@ -1110,7 +1115,7 @@ export default function TimeClockPage() {
                   </Button>
                   <Button
                     variant="ghost"
-                    className="w-full min-h-[44px] touch-highlight"
+                    className={cn("w-full min-h-[44px] touch-highlight", isMobile && "min-h-12 text-base")}
                     onClick={cancelGeofenceOverride}
                     data-testid="button-cancel-override"
                   >
@@ -1123,7 +1128,7 @@ export default function TimeClockPage() {
             <div className="space-y-3 pt-2" style={{ display: geofenceOverride ? 'none' : undefined }}>
               <Button
                 size="lg"
-                className="w-full min-h-[56px] text-lg bg-amber-500 hover:bg-amber-600 dark:bg-amber-500 dark:hover:bg-amber-600 text-white touch-highlight"
+                className={cn("w-full min-h-[56px] text-lg bg-amber-500 hover:bg-amber-600 dark:bg-amber-500 dark:hover:bg-amber-600 text-white touch-highlight", isMobile && "min-h-16 text-xl")}
                 onClick={handleStartTravel}
                 disabled={isLoadingWithGps || !isJobSelected}
                 data-testid="button-start-travel"
@@ -1142,7 +1147,7 @@ export default function TimeClockPage() {
               </Button>
               <Button
                 size="lg"
-                className="w-full min-h-[56px] text-lg bg-green-600 hover:bg-green-700 dark:bg-green-600 dark:hover:bg-green-700 touch-highlight"
+                className={cn("w-full min-h-[56px] text-lg bg-green-600 hover:bg-green-700 dark:bg-green-600 dark:hover:bg-green-700 touch-highlight", isMobile && "min-h-16 text-xl")}
                 onClick={handleClockIn}
                 disabled={isLoadingWithGps || !isReadyToClockIn}
                 data-testid="button-start-work"

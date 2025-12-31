@@ -1,10 +1,9 @@
 import { 
   Home, 
-  MessageSquare, 
-  FileText, 
+  Clock, 
   Briefcase,
-  BarChart3,
-  MoreHorizontal
+  Shield,
+  User
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
@@ -17,11 +16,10 @@ interface NavItem {
 
 const mobileNavItems: NavItem[] = [
   { title: "Home", url: "/", icon: Home },
-  { title: "Messages", url: "/chat", icon: MessageSquare },
-  { title: "Documents", url: "/review", icon: FileText },
+  { title: "Clock", url: "/time-clock", icon: Clock },
   { title: "Jobs", url: "/jobs", icon: Briefcase },
-  { title: "Reports", url: "/reports", icon: BarChart3 },
-  { title: "More", url: "/settings", icon: MoreHorizontal },
+  { title: "Safety", url: "/safety", icon: Shield },
+  { title: "Profile", url: "/settings", icon: User },
 ];
 
 export function MobileNav() {

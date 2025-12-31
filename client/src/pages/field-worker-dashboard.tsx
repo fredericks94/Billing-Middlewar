@@ -9,6 +9,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { AnimatedCounter } from "@/components/animated-counter";
 import { staggerContainer, cardVariant, listItemVariant } from "@/lib/motion";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { 
   Clock, 
   AlertTriangle, 
@@ -61,6 +62,8 @@ interface WeeklyScheduleItem {
 }
 
 export default function FieldWorkerDashboard() {
+  const isMobile = useIsMobile();
+  
   const { data, isLoading } = useQuery<FieldWorkerDashboardData>({
     queryKey: ["/api/dashboard/field-worker"],
   });
@@ -93,16 +96,64 @@ export default function FieldWorkerDashboard() {
   };
 
   return (
-    <div className="p-6 space-y-6 animate-fade-in">
+    <div className={cn("p-6 space-y-6 animate-fade-in", isMobile && "p-4 space-y-4")}>
+      {/* Mobile-first prominent clock button */}
+      {isMobile && (
+        <Link href="/time-clock">
+          <Card 
+            className={cn(
+              "border-2 border-primary bg-primary/5",
+              data?.activeEntry ? "border-green-500 bg-green-500/10" : ""
+            )}
+            data-testid="card-mobile-clock"
+          >
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className={cn(
+                    "h-14 w-14 rounded-full flex items-center justify-center",
+                    data?.activeEntry 
+                      ? "bg-green-500 animate-pulse" 
+                      : "bg-primary"
+                  )}>
+                    {data?.activeEntry ? (
+                      <Square className="h-7 w-7 text-white" />
+                    ) : (
+                      <Play className="h-7 w-7 text-white ml-1" />
+                    )}
+                  </div>
+                  <div>
+                    <p className="text-lg font-semibold">
+                      {data?.activeEntry ? "Currently Clocked In" : "Clock In"}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {data?.activeEntry 
+                        ? `Since ${format(new Date(data.activeEntry.clockIn), "h:mm a")}`
+                        : "Tap to start your day"
+                      }
+                    </p>
+                  </div>
+                </div>
+                <div className="text-primary">
+                  <Clock className="h-6 w-6" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
+      )}
+
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-xl font-semibold" data-testid="text-dashboard-title">My Dashboard</h1>
+          <h1 className={cn("text-xl font-semibold", isMobile && "text-lg")} data-testid="text-dashboard-title">
+            My Dashboard
+          </h1>
           <p className="text-sm text-muted-foreground">Track your hours and compliance status</p>
         </div>
-        <Link href="/time-tracking">
+        <Link href="/time-clock" className={cn(isMobile && "hidden")}>
           <Button data-testid="button-time-tracking">
             <Clock className="h-4 w-4 mr-2" />
-            Time Tracking
+            Time Clock
           </Button>
         </Link>
       </div>
@@ -156,7 +207,7 @@ export default function FieldWorkerDashboard() {
               <CardContent className="space-y-3">
                 <div className="flex items-baseline gap-2">
                   <span className="text-3xl font-bold stat-value-premium kpi-value" data-testid="text-weekly-hours">
-                    <AnimatedCounter value={data?.weeklyHours || 0} decimals={1} />
+                    <AnimatedCounter value={data?.weeklyHours || 0} formatValue={(v) => v.toFixed(1)} />
                   </span>
                   <span className="text-muted-foreground">/ {data?.targetHours} hours</span>
                 </div>
@@ -184,7 +235,7 @@ export default function FieldWorkerDashboard() {
               <CardContent className="space-y-3">
                 <div className="flex items-baseline gap-2">
                   <span className="text-3xl font-bold stat-value-premium kpi-value" data-testid="text-monthly-average">
-                    <AnimatedCounter value={data?.monthlyRollingAverage || 0} decimals={1} />
+                    <AnimatedCounter value={data?.monthlyRollingAverage || 0} formatValue={(v) => v.toFixed(1)} />
                   </span>
                   <span className="text-muted-foreground">hrs/week</span>
                 </div>
