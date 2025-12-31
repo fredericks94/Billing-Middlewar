@@ -109,6 +109,8 @@ export default function Dashboard() {
 
   const { data: roleData, isLoading: roleLoading } = useQuery<UserRoleData>({
     queryKey: ["/api/dashboard/role"],
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
   const { data: dashboardSettings, isLoading: settingsLoading } = useQuery<DashboardSettings>({

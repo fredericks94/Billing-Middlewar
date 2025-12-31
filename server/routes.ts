@@ -4679,15 +4679,19 @@ ${lineItemsText}`;
   app.get("/api/dashboard/role", async (req, res) => {
     try {
       const sessionUser = req.user as any;
-      if (!sessionUser) {
+      // Get user ID from claims.sub (Replit OIDC auth) or fallback to id
+      const userId = sessionUser?.claims?.sub || sessionUser?.id;
+      
+      if (!userId) {
         return res.json({ role: "field_worker", permissions: ["view_own_data"] });
       }
       
       // Always fetch fresh user data from database to get current role (bypasses session cache)
-      const [dbUser] = await db.select().from(users).where(eq(users.id, sessionUser.id));
+      const [dbUser] = await db.select().from(users).where(eq(users.id, userId));
       
       // Try to get employee record by user ID
-      const employee = await storage.getEmployeeByUserId(sessionUser.id);
+      const employee = await storage.getEmployeeByUserId(userId);
+      
       // Priority: employee role > fresh DB user role > session role > default
       const role = employee?.role || dbUser?.role || sessionUser.role || "field_worker";
       

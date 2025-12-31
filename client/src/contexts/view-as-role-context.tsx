@@ -29,6 +29,10 @@ interface ViewAsRoleProviderProps {
 export function ViewAsRoleProvider({ children }: ViewAsRoleProviderProps) {
   const { data: roleData, isLoading } = useQuery<RoleData>({
     queryKey: ["/api/dashboard/role"],
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   });
 
   const actualRole: UserRole = (roleData?.role as UserRole) || "field_worker";
