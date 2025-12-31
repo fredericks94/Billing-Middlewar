@@ -1,10 +1,10 @@
-import logoImage from "@assets/b1192e65-2a10-4edb-ac98-58e2fec3ba1a_1767003772257.png";
+import logoImage from "@assets/4c53e835-5bd4-440c-8391-d5cc688b92b8_1767146594063.png";
 
 export function BridgeLogo({ className }: { className?: string }) {
   return (
     <img 
       src={logoImage} 
-      alt="JT Bridge" 
+      alt="CrewIQ" 
       className={`h-20 w-auto object-contain ${className || ""}`}
     />
   );
@@ -14,7 +14,7 @@ export function BridgeLogoWithText({ variant = "dark" }: { variant?: "dark" | "l
   return (
     <img 
       src={logoImage} 
-      alt="JT Bridge" 
+      alt="CrewIQ" 
       className="h-12 w-auto object-contain"
     />
   );
