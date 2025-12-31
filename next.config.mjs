@@ -31,12 +31,19 @@ const nextConfig = {
         fs: false,
         path: false,
       };
+      
+      config.module = config.module || {};
+      config.module.rules = config.module.rules || [];
+      config.module.rules.push({
+        test: /pdf\.worker(\.min)?\.mjs$/,
+        type: 'asset/resource',
+      });
     }
     
     if (isServer) {
       config.externals = config.externals || [];
       if (Array.isArray(config.externals)) {
-        config.externals.push('canvas');
+        config.externals.push('canvas', 'pdfjs-dist');
       }
     }
     
