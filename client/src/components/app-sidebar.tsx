@@ -119,6 +119,7 @@ const operationsNavItems: NavItem[] = [
 // Admin section - hidden from field workers
 const adminNavItems: NavItem[] = [
   { title: "User Management", url: "/user-management", icon: Users },
+  { title: "SWMS Templates", url: "/swms-templates", icon: Shield },
   { title: "Approval Settings", url: "/approval-settings", icon: ShieldCheck },
   { title: "Notifications", url: "/notification-settings", icon: Bell },
   { title: "Payment Sync", url: "/payment-sync", icon: ArrowLeftRight },
