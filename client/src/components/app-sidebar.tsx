@@ -115,7 +115,8 @@ const timeTrackingNavItems: NavItem[] = [
   { title: "Schedule", url: "/schedule", icon: CalendarClock, roles: ["project_manager", "admin", "director"] },
 ];
 
-// Estimating - hidden from field workers  
+// Estimating - NOT RENDERED IN SIDEBAR (accessed via Job detail page tabs)
+// Kept for reference in case we need to restore sidebar navigation later
 const estimatingNavItems: NavItem[] = [
   { title: "Quotes", url: "/quotes", icon: Calculator },
   { title: "Digital Takeoffs", url: "/takeoffs", icon: Ruler },
@@ -126,7 +127,8 @@ const estimatingNavItems: NavItem[] = [
   { title: "Materials", url: "/materials", icon: Package },
 ];
 
-// Operations - hidden from field workers
+// Operations - NOT RENDERED IN SIDEBAR (accessed via Job detail page tabs)
+// Kept for reference in case we need to restore sidebar navigation later
 const operationsNavItems: NavItem[] = [
   { title: "Purchase Orders", url: "/purchase-orders", icon: ShoppingCart },
   { title: "Work Orders", url: "/work-orders", icon: ClipboardCheck },
@@ -309,34 +311,9 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {/* Estimating section - hidden from field workers */}
-        {!isFieldWorker && (
-          <>
-            <div className="mx-4 my-3 border-t border-sidebar-border/50 transition-premium" />
-            <SidebarGroup className="py-0 animate-fade-in-up opacity-0 stagger-5">
-              <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest transition-premium">
-                Estimating
-              </div>
-              <SidebarGroupContent>
-                <SidebarMenu className="gap-0">
-                  {estimatingNavItems.map((item, index) => renderNavItem(item, index))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-
-            <div className="mx-4 my-3 border-t border-sidebar-border/50 transition-premium" />
-            <SidebarGroup className="py-0 animate-fade-in-up opacity-0 stagger-6">
-              <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest transition-premium">
-                Operations
-              </div>
-              <SidebarGroupContent>
-                <SidebarMenu className="gap-0">
-                  {operationsNavItems.map((item, index) => renderNavItem(item, index))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          </>
-        )}
+        {/* Estimating and Operations sections REMOVED from sidebar
+           These are now accessed via Job detail page tabs (Overview, Takeoffs, Estimating, Budget, Orders)
+           Arrays are kept defined above for reference if we need to restore them */}
 
         {/* Admin section - only for admin and director roles */}
         {(userRole === "admin" || userRole === "director") && (
