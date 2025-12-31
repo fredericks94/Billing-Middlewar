@@ -2444,20 +2444,109 @@ export const insertQuoteScopeSelectionSchema = createInsertSchema(quoteScopeSele
 export type QuoteScopeSelection = typeof quoteScopeSelections.$inferSelect;
 export type InsertQuoteScopeSelection = z.infer<typeof insertQuoteScopeSelectionSchema>;
 
-// Schedule Assignments - tracks which employees are assigned to which jobs on which days
+// Job Task Template - Default tasks that get added when a job is created
+export const jobTaskTemplates = pgTable("job_task_templates", {
+  id: serial("id").primaryKey(),
+  
+  // Task info
+  name: text("name").notNull(), // e.g., "Battens", "Hanging", "Trowelling"
+  description: text("description"),
+  
+  // Task type for color coding
+  taskType: text("task_type").notNull(), // Battens, Hanging, Trowelling, Cornices, Insulation, General
+  
+  // Estimated duration (hours or days)
+  estimatedHours: real("estimated_hours"),
+  estimatedDays: real("estimated_days"),
+  
+  // Sort order
+  sortOrder: integer("sort_order").default(0),
+  
+  // Is this template active?
+  isActive: boolean("is_active").default(true),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobTaskTemplateSchema = createInsertSchema(jobTaskTemplates).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type JobTaskTemplate = typeof jobTaskTemplates.$inferSelect;
+export type InsertJobTaskTemplate = z.infer<typeof insertJobTaskTemplateSchema>;
+
+// Job Tasks - Actual tasks for a specific job (copied from templates, can be scheduled)
+export const jobTasks = pgTable("job_tasks", {
+  id: serial("id").primaryKey(),
+  
+  // Job reference
+  jobId: text("job_id").notNull(),
+  jobName: text("job_name"),
+  
+  // Template reference (if created from template)
+  templateId: integer("template_id"),
+  
+  // Task info
+  name: text("name").notNull(),
+  description: text("description"),
+  taskType: text("task_type").notNull(),
+  
+  // Status
+  status: text("status").notNull().default("not_started"), // not_started, scheduled, in_progress, completed
+  
+  // Scheduling - when scheduled, these dates are set
+  scheduledStartDate: text("scheduled_start_date"), // YYYY-MM-DD
+  scheduledEndDate: text("scheduled_end_date"),
+  actualStartDate: text("actual_start_date"),
+  actualEndDate: text("actual_end_date"),
+  
+  // Estimated vs actual
+  estimatedHours: real("estimated_hours"),
+  estimatedDays: real("estimated_days"),
+  actualHours: real("actual_hours"),
+  
+  // Sort order
+  sortOrder: integer("sort_order").default(0),
+  
+  // Notes
+  notes: text("notes"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobTaskSchema = createInsertSchema(jobTasks).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type JobTask = typeof jobTasks.$inferSelect;
+export type InsertJobTask = z.infer<typeof insertJobTaskSchema>;
+
+// Schedule Assignments - tracks who is assigned to job tasks on which days
 export const scheduleAssignments = pgTable("schedule_assignments", {
   id: serial("id").primaryKey(),
   
-  // Employee being assigned
-  employeeId: integer("employee_id").notNull(),
+  // Assignee - can be employee, vendor, or subcontractor
+  assigneeType: text("assignee_type").notNull().default("employee"), // employee, vendor, subcontractor
+  employeeId: integer("employee_id"), // If employee
+  vendorId: text("vendor_id"), // If vendor (jobtread ID)
+  vendorName: text("vendor_name"), // Denormalized for display
   
-  // Job they're assigned to (jobtread job ID string)
+  // Job reference (jobtread job ID string)
   jobId: text("job_id").notNull(),
+  
+  // Link to specific job task (if assigning to a templated task)
+  jobTaskId: integer("job_task_id"),
   
   // Date of assignment (stored as YYYY-MM-DD string for easy querying)
   assignedDate: text("assigned_date").notNull(),
   
-  // Task type for this assignment
+  // Task type for this assignment (for display/color)
   taskType: text("task_type"), // Battens, Hanging, Trowelling, etc.
   
   // Display order within the day cell (for drag reordering)

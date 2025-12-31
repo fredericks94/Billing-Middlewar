@@ -4,15 +4,16 @@ import { format, startOfWeek, addDays, addWeeks, subWeeks, isSameDay, parseISO }
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ChevronLeft, ChevronRight, Calendar, Plus, GripVertical, X, User } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { ChevronLeft, ChevronRight, Calendar, Plus, GripVertical, X, User, ChevronDown, ChevronUp, Truck, Building } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import type { Employee, ScheduleAssignment } from "@shared/schema";
+import type { Employee, ScheduleAssignment, JobTask } from "@shared/schema";
 
 interface JobtreadJob {
   id: number;
@@ -22,6 +23,12 @@ interface JobtreadJob {
   customerName: string | null;
   address: string | null;
   status: string | null;
+}
+
+interface Vendor {
+  id: number;
+  name: string;
+  email?: string;
 }
 
 const TASK_TYPES = ["Battens", "Hanging", "Trowelling", "Cornices", "Insulation", "General"];
@@ -38,15 +45,23 @@ const TASK_COLORS: Record<string, string> = {
 export default function Schedule() {
   const { toast } = useToast();
   const [currentWeekStart, setCurrentWeekStart] = useState(() => 
-    startOfWeek(new Date(), { weekStartsOn: 1 }) // Monday start
+    startOfWeek(new Date(), { weekStartsOn: 1 })
   );
   const [draggedAssignment, setDraggedAssignment] = useState<ScheduleAssignment | null>(null);
+  const [draggedTask, setDraggedTask] = useState<JobTask | null>(null);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<number | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [newAssignment, setNewAssignment] = useState({ jobId: "", taskType: "" });
+  const [newAssignment, setNewAssignment] = useState({ 
+    jobId: "", 
+    taskType: "", 
+    jobTaskId: "",
+    assigneeType: "employee" as "employee" | "vendor",
+    vendorId: "",
+    vendorName: ""
+  });
+  const [isUnscheduledPanelOpen, setIsUnscheduledPanelOpen] = useState(true);
 
-  // Generate week days
   const weekDays = useMemo(() => {
     return Array.from({ length: 7 }, (_, i) => addDays(currentWeekStart, i));
   }, [currentWeekStart]);
@@ -54,41 +69,56 @@ export default function Schedule() {
   const startDate = format(weekDays[0], "yyyy-MM-dd");
   const endDate = format(weekDays[6], "yyyy-MM-dd");
 
-  // Fetch employees
   const { data: employees = [], isLoading: loadingEmployees } = useQuery<Employee[]>({
     queryKey: ["/api/employees"],
   });
 
-  // Fetch jobs for assignment dropdown
   const { data: jobs = [] } = useQuery<JobtreadJob[]>({
     queryKey: ["/api/jobtread/jobs"],
   });
 
-  // Fetch schedule assignments for the week
   const { data: assignments = [], isLoading: loadingAssignments } = useQuery<ScheduleAssignment[]>({
     queryKey: ["/api/schedule-assignments", { startDate, endDate }],
   });
 
-  // Create assignment mutation
+  const { data: unscheduledTasks = [] } = useQuery<JobTask[]>({
+    queryKey: ["/api/job-tasks", { unscheduled: true }],
+  });
+
+  const { data: jobTasks = [] } = useQuery<JobTask[]>({
+    queryKey: ["/api/job-tasks", { jobId: newAssignment.jobId }],
+    enabled: !!newAssignment.jobId,
+  });
+
   const createMutation = useMutation({
-    mutationFn: async (data: { employeeId: number; jobId: string; assignedDate: string; taskType: string }) => {
+    mutationFn: async (data: { 
+      employeeId?: number; 
+      jobId: string; 
+      assignedDate: string; 
+      taskType: string;
+      jobTaskId?: number;
+      assigneeType?: string;
+      vendorId?: number;
+      vendorName?: string;
+    }) => {
       return apiRequest("POST", "/api/schedule-assignments", data);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/schedule-assignments"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/job-tasks"] });
       setIsAddDialogOpen(false);
-      setNewAssignment({ jobId: "", taskType: "" });
+      setNewAssignment({ jobId: "", taskType: "", jobTaskId: "", assigneeType: "employee", vendorId: "", vendorName: "" });
       toast({ title: "Assignment created" });
     },
   });
 
-  // Update assignment mutation (for drag-drop)
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: number; data: Partial<ScheduleAssignment> }) => {
       return apiRequest("PATCH", `/api/schedule-assignments/${id}`, data);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/schedule-assignments"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/job-tasks"] });
       toast({ title: "Assignment moved" });
     },
     onError: (error) => {
@@ -97,7 +127,6 @@ export default function Schedule() {
     },
   });
 
-  // Delete assignment mutation
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
       return apiRequest("DELETE", `/api/schedule-assignments/${id}`);
@@ -108,19 +137,45 @@ export default function Schedule() {
     },
   });
 
-  // Get active employees only
+  const scheduleTaskMutation = useMutation({
+    mutationFn: async ({ taskId, employeeId, date }: { taskId: number; employeeId: number; date: string }) => {
+      await apiRequest("PATCH", `/api/job-tasks/${taskId}`, {
+        scheduledStartDate: date,
+        assignedEmployeeId: employeeId,
+        status: "scheduled",
+      });
+      const task = unscheduledTasks.find(t => t.id === taskId);
+      if (task) {
+        return apiRequest("POST", "/api/schedule-assignments", {
+          employeeId,
+          jobId: task.jobId,
+          assignedDate: date,
+          taskType: task.taskType,
+          jobTaskId: taskId,
+        });
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/schedule-assignments"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/job-tasks"] });
+      toast({ title: "Task scheduled" });
+    },
+    onError: (error) => {
+      toast({ title: "Failed to schedule task", variant: "destructive" });
+      console.error("Schedule error:", error);
+    },
+  });
+
   const activeEmployees = useMemo(() => 
     employees.filter(e => e.status === "active"),
     [employees]
   );
 
-  // Get job info by ID
   const getJobInfo = (jobId: string) => {
     const job = jobs.find(j => j.jobtreadId === jobId);
     return job || null;
   };
 
-  // Get assignments for a specific employee on a specific date
   const getAssignmentsForCell = (employeeId: number, date: Date) => {
     const dateStr = format(date, "yyyy-MM-dd");
     return assignments.filter(
@@ -128,9 +183,26 @@ export default function Schedule() {
     );
   };
 
-  // Drag handlers
+  const groupedUnscheduledTasks = useMemo(() => {
+    const grouped: Record<string, { job: JobtreadJob | null; tasks: JobTask[] }> = {};
+    unscheduledTasks.forEach(task => {
+      if (!grouped[task.jobId]) {
+        grouped[task.jobId] = { job: getJobInfo(task.jobId), tasks: [] };
+      }
+      grouped[task.jobId].tasks.push(task);
+    });
+    return grouped;
+  }, [unscheduledTasks, jobs]);
+
   const handleDragStart = (e: React.DragEvent, assignment: ScheduleAssignment) => {
     setDraggedAssignment(assignment);
+    setDraggedTask(null);
+    e.dataTransfer.effectAllowed = "move";
+  };
+
+  const handleTaskDragStart = (e: React.DragEvent, task: JobTask) => {
+    setDraggedTask(task);
+    setDraggedAssignment(null);
     e.dataTransfer.effectAllowed = "move";
   };
 
@@ -141,11 +213,20 @@ export default function Schedule() {
 
   const handleDrop = (e: React.DragEvent, employeeId: number, date: Date) => {
     e.preventDefault();
-    if (!draggedAssignment) return;
-
     const newDateStr = format(date, "yyyy-MM-dd");
+
+    if (draggedTask) {
+      scheduleTaskMutation.mutate({
+        taskId: draggedTask.id,
+        employeeId,
+        date: newDateStr,
+      });
+      setDraggedTask(null);
+      return;
+    }
+
+    if (!draggedAssignment) return;
     
-    // Only update if something changed
     if (draggedAssignment.employeeId !== employeeId || draggedAssignment.assignedDate !== newDateStr) {
       updateMutation.mutate({
         id: draggedAssignment.id,
@@ -161,205 +242,295 @@ export default function Schedule() {
   const handleAddClick = (employeeId: number, date: Date) => {
     setSelectedEmployee(employeeId);
     setSelectedDate(format(date, "yyyy-MM-dd"));
+    setNewAssignment({ jobId: "", taskType: "", jobTaskId: "", assigneeType: "employee", vendorId: "", vendorName: "" });
     setIsAddDialogOpen(true);
   };
 
   const handleCreateAssignment = () => {
-    if (!selectedEmployee || !selectedDate || !newAssignment.jobId) return;
+    if (!selectedDate || !newAssignment.jobId) return;
     
-    createMutation.mutate({
-      employeeId: selectedEmployee,
+    if (newAssignment.assigneeType === "employee" && !selectedEmployee) return;
+    
+    const data: any = {
       jobId: newAssignment.jobId,
       assignedDate: selectedDate,
       taskType: newAssignment.taskType || "General",
-    });
+      assigneeType: newAssignment.assigneeType,
+    };
+
+    if (newAssignment.assigneeType === "employee" && selectedEmployee) {
+      data.employeeId = selectedEmployee;
+    } else if (newAssignment.assigneeType === "vendor" && newAssignment.vendorName) {
+      data.vendorName = newAssignment.vendorName;
+    }
+
+    if (newAssignment.jobTaskId) {
+      data.jobTaskId = parseInt(newAssignment.jobTaskId);
+    }
+    
+    createMutation.mutate(data);
   };
 
   const isLoading = loadingEmployees || loadingAssignments;
 
   return (
-    <div className="flex flex-col h-full">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-4 p-4 border-b bg-background sticky top-0 z-10">
-        <div className="flex items-center gap-2">
-          <Calendar className="h-5 w-5 text-muted-foreground" />
-          <h1 className="text-xl font-semibold">Weekly Schedule</h1>
+    <div className="flex h-full">
+      <div className="flex flex-col flex-1 min-w-0">
+        <div className="flex items-center justify-between gap-4 p-4 border-b bg-background sticky top-0 z-10">
+          <div className="flex items-center gap-2">
+            <Calendar className="h-5 w-5 text-muted-foreground" />
+            <h1 className="text-xl font-semibold">Weekly Schedule</h1>
+          </div>
+          
+          <div className="flex items-center gap-2">
+            <Button 
+              variant="outline" 
+              size="icon"
+              onClick={() => setCurrentWeekStart(subWeeks(currentWeekStart, 1))}
+              data-testid="button-prev-week"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            
+            <Button
+              variant="outline"
+              onClick={() => setCurrentWeekStart(startOfWeek(new Date(), { weekStartsOn: 1 }))}
+              data-testid="button-today"
+            >
+              Today
+            </Button>
+            
+            <span className="min-w-[200px] text-center font-medium">
+              {format(weekDays[0], "MMM d")} - {format(weekDays[6], "MMM d, yyyy")}
+            </span>
+            
+            <Button 
+              variant="outline" 
+              size="icon"
+              onClick={() => setCurrentWeekStart(addWeeks(currentWeekStart, 1))}
+              data-testid="button-next-week"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
         </div>
-        
-        <div className="flex items-center gap-2">
-          <Button 
-            variant="outline" 
-            size="icon"
-            onClick={() => setCurrentWeekStart(subWeeks(currentWeekStart, 1))}
-            data-testid="button-prev-week"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-          
-          <Button
-            variant="outline"
-            onClick={() => setCurrentWeekStart(startOfWeek(new Date(), { weekStartsOn: 1 }))}
-            data-testid="button-today"
-          >
-            Today
-          </Button>
-          
-          <span className="min-w-[200px] text-center font-medium">
-            {format(weekDays[0], "MMM d")} - {format(weekDays[6], "MMM d, yyyy")}
-          </span>
-          
-          <Button 
-            variant="outline" 
-            size="icon"
-            onClick={() => setCurrentWeekStart(addWeeks(currentWeekStart, 1))}
-            data-testid="button-next-week"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </Button>
-        </div>
+
+        <ScrollArea className="flex-1">
+          <div className="min-w-[1000px]">
+            <div className="grid grid-cols-[180px_repeat(7,1fr)] gap-px bg-border sticky top-0 z-10">
+              <div className="bg-muted p-3 font-medium text-muted-foreground">
+                Employee
+              </div>
+              {weekDays.map((day, i) => {
+                const isToday = isSameDay(day, new Date());
+                return (
+                  <div 
+                    key={i}
+                    className={`p-3 text-center font-medium ${
+                      isToday 
+                        ? "bg-primary/10 text-primary" 
+                        : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    <div className="text-sm">{format(day, "EEE")}</div>
+                    <div className={`text-lg ${isToday ? "font-bold" : ""}`}>
+                      {format(day, "d")}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {isLoading ? (
+              <div className="p-4 space-y-2">
+                {[1, 2, 3, 4, 5].map(i => (
+                  <Skeleton key={i} className="h-24 w-full" />
+                ))}
+              </div>
+            ) : activeEmployees.length === 0 ? (
+              <div className="p-8 text-center text-muted-foreground">
+                No active employees found. Add employees first to schedule work.
+              </div>
+            ) : (
+              activeEmployees.map((employee) => (
+                <div 
+                  key={employee.id}
+                  className="grid grid-cols-[180px_repeat(7,1fr)] gap-px bg-border"
+                >
+                  <div className="bg-card p-3 flex items-start gap-2">
+                    <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                      <User className="h-4 w-4 text-primary" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-medium truncate">
+                        {employee.firstName} {employee.lastName}
+                      </div>
+                      <div className="text-xs text-muted-foreground capitalize">
+                        {employee.role?.replace("_", " ")}
+                      </div>
+                    </div>
+                  </div>
+
+                  {weekDays.map((day, dayIndex) => {
+                    const cellAssignments = getAssignmentsForCell(employee.id, day);
+                    const isToday = isSameDay(day, new Date());
+                    
+                    return (
+                      <div
+                        key={dayIndex}
+                        className={`bg-card p-2 min-h-[100px] transition-colors ${
+                          isToday ? "bg-primary/5" : ""
+                        } ${(draggedTask || draggedAssignment) ? "hover:bg-primary/10" : ""}`}
+                        onDragOver={handleDragOver}
+                        onDrop={(e) => handleDrop(e, employee.id, day)}
+                        data-testid={`cell-${employee.id}-${format(day, "yyyy-MM-dd")}`}
+                      >
+                        <div className="space-y-1">
+                          {cellAssignments.map((assignment) => {
+                            const job = getJobInfo(assignment.jobId);
+                            const taskColor = TASK_COLORS[assignment.taskType || "General"] || TASK_COLORS.General;
+                            
+                            return (
+                              <div
+                                key={assignment.id}
+                                draggable
+                                onDragStart={(e) => handleDragStart(e, assignment)}
+                                className={`group relative rounded-md border p-2 cursor-grab active:cursor-grabbing ${taskColor} transition-all hover:shadow-md`}
+                                data-testid={`assignment-${assignment.id}`}
+                              >
+                                <div className="flex items-start gap-1">
+                                  <GripVertical className="h-3 w-3 text-muted-foreground flex-shrink-0 mt-0.5 opacity-50 group-hover:opacity-100" />
+                                  <div className="flex-1 min-w-0">
+                                    <div className="font-medium text-xs truncate">
+                                      {job?.name || assignment.jobId}
+                                    </div>
+                                    {job?.number && (
+                                      <div className="text-[10px] text-muted-foreground">
+                                        #{job.number}
+                                      </div>
+                                    )}
+                                    {assignment.taskType && (
+                                      <Badge variant="secondary" className="mt-1 text-[10px] px-1 py-0">
+                                        {assignment.taskType}
+                                      </Badge>
+                                    )}
+                                  </div>
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    className="h-5 w-5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
+                                    onClick={() => deleteMutation.mutate(assignment.id)}
+                                    data-testid={`button-delete-assignment-${assignment.id}`}
+                                  >
+                                    <X className="h-3 w-3" />
+                                  </Button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                          
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="w-full h-6 text-xs opacity-0 hover:opacity-100 focus:opacity-100 transition-opacity"
+                            onClick={() => handleAddClick(employee.id, day)}
+                            data-testid={`button-add-${employee.id}-${format(day, "yyyy-MM-dd")}`}
+                          >
+                            <Plus className="h-3 w-3 mr-1" />
+                            Add
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))
+            )}
+          </div>
+        </ScrollArea>
       </div>
 
-      {/* Schedule Grid */}
-      <ScrollArea className="flex-1">
-        <div className="min-w-[1200px]">
-          {/* Day Headers */}
-          <div className="grid grid-cols-[200px_repeat(7,1fr)] gap-px bg-border sticky top-0 z-10">
-            <div className="bg-muted p-3 font-medium text-muted-foreground">
-              Employee
-            </div>
-            {weekDays.map((day, i) => {
-              const isToday = isSameDay(day, new Date());
-              return (
-                <div 
-                  key={i}
-                  className={`p-3 text-center font-medium ${
-                    isToday 
-                      ? "bg-primary/10 text-primary" 
-                      : "bg-muted text-muted-foreground"
-                  }`}
-                >
-                  <div className="text-sm">{format(day, "EEE")}</div>
-                  <div className={`text-lg ${isToday ? "font-bold" : ""}`}>
-                    {format(day, "d")}
+      <div className="w-80 border-l bg-card flex flex-col">
+        <Collapsible open={isUnscheduledPanelOpen} onOpenChange={setIsUnscheduledPanelOpen}>
+          <CollapsibleTrigger asChild>
+            <Button
+              variant="ghost"
+              className="w-full justify-between p-4 rounded-none border-b"
+              data-testid="button-toggle-unscheduled-panel"
+            >
+              <div className="flex items-center gap-2">
+                <Calendar className="h-4 w-4" />
+                <span className="font-medium">Unscheduled Tasks</span>
+                <Badge variant="secondary" className="ml-1">
+                  {unscheduledTasks.length}
+                </Badge>
+              </div>
+              {isUnscheduledPanelOpen ? (
+                <ChevronUp className="h-4 w-4" />
+              ) : (
+                <ChevronDown className="h-4 w-4" />
+              )}
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <ScrollArea className="flex-1 max-h-[calc(100vh-200px)]">
+              <div className="p-3 space-y-3">
+                {Object.keys(groupedUnscheduledTasks).length === 0 ? (
+                  <div className="text-center py-4 text-sm text-muted-foreground">
+                    No unscheduled tasks
                   </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Employee Rows */}
-          {isLoading ? (
-            <div className="p-4 space-y-2">
-              {[1, 2, 3, 4, 5].map(i => (
-                <Skeleton key={i} className="h-24 w-full" />
-              ))}
-            </div>
-          ) : activeEmployees.length === 0 ? (
-            <div className="p-8 text-center text-muted-foreground">
-              No active employees found. Add employees first to schedule work.
-            </div>
-          ) : (
-            activeEmployees.map((employee) => (
-              <div 
-                key={employee.id}
-                className="grid grid-cols-[200px_repeat(7,1fr)] gap-px bg-border"
-              >
-                {/* Employee Name Cell */}
-                <div className="bg-card p-3 flex items-start gap-2">
-                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                    <User className="h-4 w-4 text-primary" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="font-medium truncate">
-                      {employee.firstName} {employee.lastName}
-                    </div>
-                    <div className="text-xs text-muted-foreground capitalize">
-                      {employee.role?.replace("_", " ")}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Day Cells */}
-                {weekDays.map((day, dayIndex) => {
-                  const cellAssignments = getAssignmentsForCell(employee.id, day);
-                  const isToday = isSameDay(day, new Date());
-                  
-                  return (
-                    <div
-                      key={dayIndex}
-                      className={`bg-card p-2 min-h-[100px] transition-colors ${
-                        isToday ? "bg-primary/5" : ""
-                      }`}
-                      onDragOver={handleDragOver}
-                      onDrop={(e) => handleDrop(e, employee.id, day)}
-                      data-testid={`cell-${employee.id}-${format(day, "yyyy-MM-dd")}`}
-                    >
+                ) : (
+                  Object.entries(groupedUnscheduledTasks).map(([jobId, { job, tasks }]) => (
+                    <Card key={jobId} className="p-3">
+                      <div className="font-medium text-sm mb-2 flex items-center gap-2">
+                        <Building className="h-3 w-3" />
+                        <span className="truncate">{job?.name || jobId}</span>
+                        {job?.number && (
+                          <span className="text-xs text-muted-foreground">#{job.number}</span>
+                        )}
+                      </div>
                       <div className="space-y-1">
-                        {cellAssignments.map((assignment) => {
-                          const job = getJobInfo(assignment.jobId);
-                          const taskColor = TASK_COLORS[assignment.taskType || "General"] || TASK_COLORS.General;
-                          
+                        {tasks.map((task) => {
+                          const taskColor = TASK_COLORS[task.taskType] || TASK_COLORS.General;
                           return (
                             <div
-                              key={assignment.id}
+                              key={task.id}
                               draggable
-                              onDragStart={(e) => handleDragStart(e, assignment)}
-                              className={`group relative rounded-md border p-2 cursor-grab active:cursor-grabbing ${taskColor} transition-all hover:shadow-md`}
-                              data-testid={`assignment-${assignment.id}`}
+                              onDragStart={(e) => handleTaskDragStart(e, task)}
+                              className={`group rounded-md border p-2 cursor-grab active:cursor-grabbing ${taskColor} transition-all hover:shadow-md`}
+                              data-testid={`unscheduled-task-${task.id}`}
                             >
-                              <div className="flex items-start gap-1">
-                                <GripVertical className="h-3 w-3 text-muted-foreground flex-shrink-0 mt-0.5 opacity-50 group-hover:opacity-100" />
+                              <div className="flex items-center gap-2">
+                                <GripVertical className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100" />
                                 <div className="flex-1 min-w-0">
                                   <div className="font-medium text-xs truncate">
-                                    {job?.name || assignment.jobId}
+                                    {task.name}
                                   </div>
-                                  {job?.number && (
-                                    <div className="text-[10px] text-muted-foreground">
-                                      #{job.number}
-                                    </div>
-                                  )}
-                                  {assignment.taskType && (
-                                    <Badge variant="secondary" className="mt-1 text-[10px] px-1 py-0">
-                                      {assignment.taskType}
+                                  <div className="flex items-center gap-1 mt-1">
+                                    <Badge variant="secondary" className="text-[10px] px-1 py-0">
+                                      {task.taskType}
                                     </Badge>
-                                  )}
+                                    {task.estimatedDays && (
+                                      <span className="text-[10px] text-muted-foreground">
+                                        {task.estimatedDays}d
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
-                                <Button
-                                  size="icon"
-                                  variant="ghost"
-                                  className="h-5 w-5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
-                                  onClick={() => deleteMutation.mutate(assignment.id)}
-                                  data-testid={`button-delete-assignment-${assignment.id}`}
-                                >
-                                  <X className="h-3 w-3" />
-                                </Button>
                               </div>
                             </div>
                           );
                         })}
-                        
-                        {/* Add Button */}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="w-full h-6 text-xs opacity-0 hover:opacity-100 focus:opacity-100 transition-opacity"
-                          onClick={() => handleAddClick(employee.id, day)}
-                          data-testid={`button-add-${employee.id}-${format(day, "yyyy-MM-dd")}`}
-                        >
-                          <Plus className="h-3 w-3 mr-1" />
-                          Add
-                        </Button>
                       </div>
-                    </div>
-                  );
-                })}
+                    </Card>
+                  ))
+                )}
               </div>
-            ))
-          )}
-        </div>
-      </ScrollArea>
+            </ScrollArea>
+          </CollapsibleContent>
+        </Collapsible>
+      </div>
 
-      {/* Add Assignment Dialog */}
       <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -368,13 +539,61 @@ export default function Schedule() {
           
           <div className="space-y-4 pt-4">
             <div className="space-y-2">
-              <Label>Employee</Label>
-              <div className="text-sm text-muted-foreground">
-                {selectedEmployee && activeEmployees.find(e => e.id === selectedEmployee)
-                  ? `${activeEmployees.find(e => e.id === selectedEmployee)?.firstName} ${activeEmployees.find(e => e.id === selectedEmployee)?.lastName}`
-                  : ""}
+              <Label>Assignee Type</Label>
+              <div className="flex gap-2">
+                <Button
+                  variant={newAssignment.assigneeType === "employee" ? "default" : "outline"}
+                  size="sm"
+                  className="flex-1"
+                  onClick={() => setNewAssignment(prev => ({ ...prev, assigneeType: "employee" }))}
+                  data-testid="button-assignee-employee"
+                >
+                  <User className="h-4 w-4 mr-2" />
+                  Employee
+                </Button>
+                <Button
+                  variant={newAssignment.assigneeType === "vendor" ? "default" : "outline"}
+                  size="sm"
+                  className="flex-1"
+                  onClick={() => setNewAssignment(prev => ({ ...prev, assigneeType: "vendor" }))}
+                  data-testid="button-assignee-vendor"
+                >
+                  <Truck className="h-4 w-4 mr-2" />
+                  Vendor
+                </Button>
               </div>
             </div>
+
+            {newAssignment.assigneeType === "employee" && (
+              <div className="space-y-2">
+                <Label>Employee</Label>
+                <div className="text-sm text-muted-foreground">
+                  {selectedEmployee && activeEmployees.find(e => e.id === selectedEmployee)
+                    ? `${activeEmployees.find(e => e.id === selectedEmployee)?.firstName} ${activeEmployees.find(e => e.id === selectedEmployee)?.lastName}`
+                    : ""}
+                </div>
+              </div>
+            )}
+
+            {newAssignment.assigneeType === "vendor" && (
+              <div className="space-y-2">
+                <Label htmlFor="vendorName">Vendor/Subbie Name</Label>
+                <Select
+                  value={newAssignment.vendorName}
+                  onValueChange={(value) => setNewAssignment(prev => ({ ...prev, vendorName: value }))}
+                >
+                  <SelectTrigger data-testid="select-vendor">
+                    <SelectValue placeholder="Enter vendor name" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Smith Plastering">Smith Plastering</SelectItem>
+                    <SelectItem value="ABC Contractors">ABC Contractors</SelectItem>
+                    <SelectItem value="Jones Drywall">Jones Drywall</SelectItem>
+                    <SelectItem value="Custom Vendor">Other (Custom)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             
             <div className="space-y-2">
               <Label>Date</Label>
@@ -387,7 +606,7 @@ export default function Schedule() {
               <Label htmlFor="job">Job</Label>
               <Select
                 value={newAssignment.jobId}
-                onValueChange={(value) => setNewAssignment(prev => ({ ...prev, jobId: value }))}
+                onValueChange={(value) => setNewAssignment(prev => ({ ...prev, jobId: value, jobTaskId: "" }))}
               >
                 <SelectTrigger data-testid="select-job">
                   <SelectValue placeholder="Select a job" />
@@ -401,6 +620,34 @@ export default function Schedule() {
                 </SelectContent>
               </Select>
             </div>
+
+            {newAssignment.jobId && jobTasks.length > 0 && (
+              <div className="space-y-2">
+                <Label htmlFor="jobTask">Job Task (Optional)</Label>
+                <Select
+                  value={newAssignment.jobTaskId}
+                  onValueChange={(value) => {
+                    const task = jobTasks.find(t => t.id.toString() === value);
+                    setNewAssignment(prev => ({ 
+                      ...prev, 
+                      jobTaskId: value,
+                      taskType: task?.taskType || prev.taskType
+                    }));
+                  }}
+                >
+                  <SelectTrigger data-testid="select-job-task">
+                    <SelectValue placeholder="Select a task" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {jobTasks.map((task) => (
+                      <SelectItem key={task.id} value={task.id.toString()}>
+                        {task.name} ({task.taskType})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
 
             <div className="space-y-2">
               <Label htmlFor="taskType">Task Type</Label>
@@ -427,7 +674,8 @@ export default function Schedule() {
               </Button>
               <Button 
                 onClick={handleCreateAssignment}
-                disabled={!newAssignment.jobId || createMutation.isPending}
+                disabled={!newAssignment.jobId || createMutation.isPending || 
+                  (newAssignment.assigneeType === "vendor" && !newAssignment.vendorName)}
                 data-testid="button-save-assignment"
               >
                 {createMutation.isPending ? "Saving..." : "Add Assignment"}

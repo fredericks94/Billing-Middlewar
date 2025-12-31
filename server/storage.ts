@@ -139,6 +139,10 @@ import {
   type InsertCostGroup,
   type QuoteCatalogItem,
   type InsertQuoteCatalogItem,
+  type JobTaskTemplate,
+  type InsertJobTaskTemplate,
+  type JobTask,
+  type InsertJobTask,
   auditLogs,
   processedEmails,
   expenseCategories,
@@ -209,7 +213,9 @@ import {
   priceAdjustmentHistory,
   quotingParameters,
   costGroups,
-  quoteCatalogItems
+  quoteCatalogItems,
+  jobTaskTemplates,
+  jobTasks
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -750,6 +756,22 @@ export interface IStorage {
   createScheduleAssignment(data: InsertScheduleAssignment): Promise<ScheduleAssignment>;
   updateScheduleAssignment(id: number, data: Partial<InsertScheduleAssignment>): Promise<ScheduleAssignment | null>;
   deleteScheduleAssignment(id: number): Promise<void>;
+
+  // Job Task Templates
+  getJobTaskTemplates(activeOnly?: boolean): Promise<JobTaskTemplate[]>;
+  getJobTaskTemplate(id: number): Promise<JobTaskTemplate | undefined>;
+  createJobTaskTemplate(data: InsertJobTaskTemplate): Promise<JobTaskTemplate>;
+  updateJobTaskTemplate(id: number, data: Partial<InsertJobTaskTemplate>): Promise<JobTaskTemplate | undefined>;
+  deleteJobTaskTemplate(id: number): Promise<void>;
+
+  // Job Tasks
+  getJobTasks(jobId?: string): Promise<JobTask[]>;
+  getJobTask(id: number): Promise<JobTask | undefined>;
+  getUnscheduledTasks(): Promise<JobTask[]>;
+  createJobTask(data: InsertJobTask): Promise<JobTask>;
+  updateJobTask(id: number, data: Partial<InsertJobTask>): Promise<JobTask | undefined>;
+  deleteJobTask(id: number): Promise<void>;
+  createJobTasksFromTemplates(jobId: string, jobName: string): Promise<JobTask[]>;
 
   // Materials Catalog - Categories
   getMaterialCategories(): Promise<MaterialCategory[]>;
@@ -5400,6 +5422,108 @@ export class DatabaseStorage implements IStorage {
 
   async deleteScheduleAssignment(id: number): Promise<void> {
     await db.delete(scheduleAssignments).where(eq(scheduleAssignments.id, id));
+  }
+
+  // ============================================
+  // JOB TASK TEMPLATES
+  // ============================================
+
+  async getJobTaskTemplates(activeOnly: boolean = true): Promise<JobTaskTemplate[]> {
+    if (activeOnly) {
+      return db.select().from(jobTaskTemplates)
+        .where(eq(jobTaskTemplates.isActive, true))
+        .orderBy(jobTaskTemplates.sortOrder, jobTaskTemplates.name);
+    }
+    return db.select().from(jobTaskTemplates)
+      .orderBy(jobTaskTemplates.sortOrder, jobTaskTemplates.name);
+  }
+
+  async getJobTaskTemplate(id: number): Promise<JobTaskTemplate | undefined> {
+    const [result] = await db.select().from(jobTaskTemplates).where(eq(jobTaskTemplates.id, id));
+    return result;
+  }
+
+  async createJobTaskTemplate(data: InsertJobTaskTemplate): Promise<JobTaskTemplate> {
+    const [result] = await db.insert(jobTaskTemplates).values(data).returning();
+    return result;
+  }
+
+  async updateJobTaskTemplate(id: number, data: Partial<InsertJobTaskTemplate>): Promise<JobTaskTemplate | undefined> {
+    const [result] = await db.update(jobTaskTemplates)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(jobTaskTemplates.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteJobTaskTemplate(id: number): Promise<void> {
+    await db.delete(jobTaskTemplates).where(eq(jobTaskTemplates.id, id));
+  }
+
+  // ============================================
+  // JOB TASKS
+  // ============================================
+
+  async getJobTasks(jobId?: string): Promise<JobTask[]> {
+    if (jobId) {
+      return db.select().from(jobTasks)
+        .where(eq(jobTasks.jobId, jobId))
+        .orderBy(jobTasks.sortOrder, jobTasks.name);
+    }
+    return db.select().from(jobTasks)
+      .orderBy(jobTasks.jobName, jobTasks.sortOrder, jobTasks.name);
+  }
+
+  async getJobTask(id: number): Promise<JobTask | undefined> {
+    const [result] = await db.select().from(jobTasks).where(eq(jobTasks.id, id));
+    return result;
+  }
+
+  async getUnscheduledTasks(): Promise<JobTask[]> {
+    return db.select().from(jobTasks)
+      .where(and(
+        eq(jobTasks.status, "not_started"),
+        isNull(jobTasks.scheduledStartDate)
+      ))
+      .orderBy(jobTasks.jobName, jobTasks.sortOrder, jobTasks.name);
+  }
+
+  async createJobTask(data: InsertJobTask): Promise<JobTask> {
+    const [result] = await db.insert(jobTasks).values(data).returning();
+    return result;
+  }
+
+  async updateJobTask(id: number, data: Partial<InsertJobTask>): Promise<JobTask | undefined> {
+    const [result] = await db.update(jobTasks)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(jobTasks.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteJobTask(id: number): Promise<void> {
+    await db.delete(jobTasks).where(eq(jobTasks.id, id));
+  }
+
+  async createJobTasksFromTemplates(jobId: string, jobName: string): Promise<JobTask[]> {
+    const templates = await this.getJobTaskTemplates(true);
+    if (templates.length === 0) return [];
+    
+    const tasksToCreate = templates.map((template, index) => ({
+      jobId,
+      jobName,
+      templateId: template.id,
+      name: template.name,
+      description: template.description,
+      taskType: template.taskType,
+      estimatedHours: template.estimatedHours,
+      estimatedDays: template.estimatedDays,
+      sortOrder: index,
+      status: "not_started" as const,
+    }));
+    
+    const results = await db.insert(jobTasks).values(tasksToCreate).returning();
+    return results;
   }
 
   // ============================================

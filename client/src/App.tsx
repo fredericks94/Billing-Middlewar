@@ -57,6 +57,7 @@ import DailyLogsPage from "@/pages/daily-logs";
 import SwmsTemplatesPage from "@/pages/swms-templates";
 import ScopeBuilderPage from "@/pages/scope-builder";
 import SchedulePage from "@/pages/schedule";
+import TaskTemplatesPage from "@/pages/task-templates";
 import MaterialsCatalogPage from "@/pages/materials-catalog";
 import QuotingParametersPage from "@/pages/quoting-parameters";
 import QuoteCatalogPage from "@/pages/quote-catalog";
@@ -102,6 +103,7 @@ const routeTitles: Record<string, string> = {
   "/defects": "Defect Tracking",
   "/daily-logs": "Daily Logs",
   "/swms-templates": "SWMS Templates",
+  "/task-templates": "Task Templates",
   "/scope-builder": "Scope Builder",
   "/schedule": "Weekly Schedule",
   "/materials": "Materials Catalog",
@@ -171,6 +173,7 @@ function Router() {
       <Route path="/defects" component={DefectsPage} />
       <Route path="/daily-logs" component={DailyLogsPage} />
       <Route path="/swms-templates" component={SwmsTemplatesPage} />
+      <Route path="/task-templates" component={TaskTemplatesPage} />
       <Route path="/scope-builder" component={ScopeBuilderPage} />
       <Route path="/schedule" component={SchedulePage} />
       <Route path="/materials" component={MaterialsCatalogPage} />

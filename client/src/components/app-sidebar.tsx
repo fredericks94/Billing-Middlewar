@@ -37,7 +37,8 @@ import {
   Eye,
   Package,
   SlidersHorizontal,
-  List
+  List,
+  ListTodo
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { SiXero } from "react-icons/si";
@@ -138,6 +139,7 @@ const operationsNavItems: NavItem[] = [
 const adminNavItems: NavItem[] = [
   { title: "User Management", url: "/user-management", icon: Users },
   { title: "SWMS Templates", url: "/swms-templates", icon: Shield },
+  { title: "Task Templates", url: "/task-templates", icon: ListTodo },
   { title: "Approval Settings", url: "/approval-settings", icon: ShieldCheck },
   { title: "Notifications", url: "/notification-settings", icon: Bell },
   { title: "Payment Sync", url: "/payment-sync", icon: ArrowLeftRight },

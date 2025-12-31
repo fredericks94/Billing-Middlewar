@@ -5,7 +5,7 @@ import { db } from "./db";
 import { users } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTaskTemplate, type JobTask } from "@shared/schema";
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
@@ -588,6 +588,23 @@ export async function registerRoutes(
       dailyDigestEnabled: false,
     });
     console.log("[Notifications] Default notification settings seeded successfully");
+  }
+  
+  // Seed default task templates if none exist
+  const existingTemplates = await storage.getJobTaskTemplates(false);
+  if (existingTemplates.length === 0) {
+    const defaultTemplates = [
+      { name: "Battens", taskType: "Battens", estimatedDays: 1, sortOrder: 0, isActive: true },
+      { name: "Hanging", taskType: "Hanging", estimatedDays: 2, sortOrder: 1, isActive: true },
+      { name: "Trowelling", taskType: "Trowelling", estimatedDays: 2, sortOrder: 2, isActive: true },
+      { name: "Sanding", taskType: "Trowelling", estimatedDays: 1, sortOrder: 3, isActive: true },
+      { name: "Cornices", taskType: "Cornices", estimatedDays: 1, sortOrder: 4, isActive: true },
+      { name: "Insulation", taskType: "Insulation", estimatedDays: 1, sortOrder: 5, isActive: true },
+    ];
+    for (const template of defaultTemplates) {
+      await storage.createJobTaskTemplate(template);
+    }
+    console.log("[TaskTemplates] Default task templates seeded successfully");
   }
   
   // Register object storage routes for file uploads
@@ -9953,6 +9970,146 @@ Generate the scope text only, without any additional commentary.`;
     } catch (error) {
       console.error("Error deleting schedule assignment:", error);
       res.status(500).json({ error: "Failed to delete schedule assignment" });
+    }
+  });
+
+  // ============================================
+  // JOB TASK TEMPLATES
+  // ============================================
+
+  app.get("/api/job-task-templates", async (req, res) => {
+    try {
+      const activeOnly = req.query.activeOnly !== "false";
+      const templates = await storage.getJobTaskTemplates(activeOnly);
+      res.json(templates);
+    } catch (error) {
+      console.error("Error fetching job task templates:", error);
+      res.status(500).json({ error: "Failed to fetch job task templates" });
+    }
+  });
+
+  app.post("/api/job-task-templates", async (req, res) => {
+    try {
+      const validated = insertJobTaskTemplateSchema.parse(req.body);
+      const template = await storage.createJobTaskTemplate(validated);
+      res.status(201).json(template);
+    } catch (error) {
+      console.error("Error creating job task template:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid template data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create job task template" });
+    }
+  });
+
+  app.patch("/api/job-task-templates/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid template ID" });
+      }
+      const template = await storage.updateJobTaskTemplate(id, req.body);
+      if (!template) {
+        return res.status(404).json({ error: "Template not found" });
+      }
+      res.json(template);
+    } catch (error) {
+      console.error("Error updating job task template:", error);
+      res.status(500).json({ error: "Failed to update job task template" });
+    }
+  });
+
+  app.delete("/api/job-task-templates/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid template ID" });
+      }
+      await storage.deleteJobTaskTemplate(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting job task template:", error);
+      res.status(500).json({ error: "Failed to delete job task template" });
+    }
+  });
+
+  // ============================================
+  // JOB TASKS
+  // ============================================
+
+  app.get("/api/job-tasks", async (req, res) => {
+    try {
+      const { jobId, unscheduled } = req.query;
+      
+      if (unscheduled === "true") {
+        const tasks = await storage.getUnscheduledTasks();
+        return res.json(tasks);
+      }
+      
+      const tasks = await storage.getJobTasks(jobId as string | undefined);
+      res.json(tasks);
+    } catch (error) {
+      console.error("Error fetching job tasks:", error);
+      res.status(500).json({ error: "Failed to fetch job tasks" });
+    }
+  });
+
+  app.post("/api/job-tasks", async (req, res) => {
+    try {
+      const validated = insertJobTaskSchema.parse(req.body);
+      const task = await storage.createJobTask(validated);
+      res.status(201).json(task);
+    } catch (error) {
+      console.error("Error creating job task:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid task data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create job task" });
+    }
+  });
+
+  app.patch("/api/job-tasks/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid task ID" });
+      }
+      const task = await storage.updateJobTask(id, req.body);
+      if (!task) {
+        return res.status(404).json({ error: "Task not found" });
+      }
+      res.json(task);
+    } catch (error) {
+      console.error("Error updating job task:", error);
+      res.status(500).json({ error: "Failed to update job task" });
+    }
+  });
+
+  app.delete("/api/job-tasks/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid task ID" });
+      }
+      await storage.deleteJobTask(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting job task:", error);
+      res.status(500).json({ error: "Failed to delete job task" });
+    }
+  });
+
+  app.post("/api/job-tasks/from-templates", async (req, res) => {
+    try {
+      const { jobId, jobName } = req.body;
+      if (!jobId) {
+        return res.status(400).json({ error: "jobId is required" });
+      }
+      const tasks = await storage.createJobTasksFromTemplates(jobId, jobName || "");
+      res.status(201).json(tasks);
+    } catch (error) {
+      console.error("Error creating job tasks from templates:", error);
+      res.status(500).json({ error: "Failed to create job tasks from templates" });
     }
   });
 
