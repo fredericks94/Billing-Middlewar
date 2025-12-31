@@ -160,6 +160,11 @@ export async function setupAuth(app: Express) {
 }
 
 export const isAuthenticated: RequestHandler = async (req, res, next) => {
+  // AUTH DISABLED - Allow all requests through
+  // To re-enable, remove this early return and uncomment the code below
+  return next();
+  
+  /*
   const user = req.user as any;
 
   if (!req.isAuthenticated() || !user.expires_at) {
@@ -186,4 +191,5 @@ export const isAuthenticated: RequestHandler = async (req, res, next) => {
     res.status(401).json({ message: "Unauthorized" });
     return;
   }
+  */
 };
