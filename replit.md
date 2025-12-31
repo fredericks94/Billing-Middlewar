@@ -71,8 +71,20 @@ Preferred communication style: Simple, everyday language.
 
 ### Three-Portal System (JobTread-Style)
 - **Internal Ops App**: Full staff access to all features
-- **Client Portal** (`/client-portal`): External clients view job milestones, approve/reject change orders, view invoices
-- **Vendor Portal** (`/vendor-portal`): External vendors/subcontractors view assigned jobs, work orders, POs, submit bills, upload compliance docs, view remittances
+- **Client Portal** (`/client-portal`): External clients view job milestones, approve/reject change orders, view/download invoice PDFs
+- **Vendor Portal** (`/vendor-portal`): External vendors/subcontractors view assigned jobs, work orders, POs, submit bills, upload compliance docs, view/download remittance PDFs
+
+### Vendor Payments & Remittances
+- **Vendor Payments Page** (`/vendor-payments`): Record payments to vendors, allocate to bills, post/void payments
+- **Payment Allocations**: Link payments to specific vendor bills with amount tracking
+- **Remittance PDF Generation**: Auto-generate remittance PDFs upon payment posting, stored in object storage
+- **Remittance Downloads**: Vendors can download remittance PDFs via signed URLs in the Vendor Portal
+
+### AI Chat Assistant
+- **Job/Role Scoping**: AI chat filters data based on selected job and user role
+- **Role-Based Permissions**: Server-enforced data filtering (admin/director/PM/accounts see all; field_worker/client/vendor see restricted data)
+- **Job Selector**: Dropdown to scope chat responses to specific job context
+- **Financial Data Protection**: Restricted roles cannot see amounts, totals, or pricing in AI responses
 
 ### Financial Governance
 - **Budget Lock Mechanism**: Budgets must be in "locked" status before job can go Active
