@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* LIGHT MODE - JobTread Exact Style */
+/* LIGHT MODE - CrewIQ Style */
 :root {
   --button-outline: rgba(0,0,0, .08);
   --badge-outline: rgba(0,0,0, .05);
@@ -18,22 +18,22 @@
   --card-foreground: 216 20% 15%;
   --card-border: 215 15% 88%;
   
-  /* JobTread Dark Sidebar (always dark) */
-  --sidebar: 216 20% 9%;
+  /* CrewIQ Dark Sidebar (always dark) */
+  --sidebar: 209 29% 14%;
   --sidebar-foreground: 210 25% 97%;
   --sidebar-border: 216 18% 14%;
-  --sidebar-primary: 17 74% 56%;
+  --sidebar-primary: 145 63% 49%;
   --sidebar-primary-foreground: 0 0% 100%;
   --sidebar-accent: 216 18% 15%;
   --sidebar-accent-foreground: 210 25% 97%;
-  --sidebar-ring: 17 74% 56%;
+  --sidebar-ring: 145 63% 49%;
   
   --popover: 0 0% 100%;
   --popover-foreground: 216 20% 15%;
   --popover-border: 215 15% 88%;
   
-  /* JobTread Orange primary */
-  --primary: 17 74% 56%;
+  /* CrewIQ Green primary */
+  --primary: 145 63% 49%;
   --primary-foreground: 0 0% 100%;
   --secondary: 215 15% 94%;
   --secondary-foreground: 216 20% 15%;
@@ -46,7 +46,7 @@
   --destructive: 0 71% 61%;
   --destructive-foreground: 0 0% 100%;
   --input: 215 15% 88%;
-  --ring: 17 74% 56%;
+  --ring: 145 63% 49%;
   
   /* Status colors */
   --success: 147 43% 52%;
@@ -54,9 +54,9 @@
   --warning: 37 79% 57%;
   --warning-foreground: 0 0% 100%;
   
-  /* Chart colors - JobTread style */
+  /* Chart colors - CrewIQ style */
   --chart-1: 178 60% 41%;
-  --chart-2: 17 74% 56%;
+  --chart-2: 145 63% 49%;
   --chart-3: 147 43% 52%;
   --chart-4: 37 79% 57%;
   --chart-5: 0 71% 61%;
@@ -92,7 +92,7 @@
   --destructive-border: hsl(from hsl(var(--destructive)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
 }
 
-/* DARK MODE - JobTread Exact Style */
+/* DARK MODE - CrewIQ Style */
 .dark {
   --button-outline: rgba(255,255,255, .08);
   --badge-outline: rgba(255,255,255, .04);
@@ -100,8 +100,8 @@
   --elevate-1: rgba(255,255,255, .03);
   --elevate-2: rgba(255,255,255, .06);
   
-  /* JobTread dark mode - exact colors */
-  --background: 216 20% 9%;
+  /* CrewIQ dark mode - exact colors */
+  --background: 209 29% 14%;
   --foreground: 210 25% 97%;
   --border: 215 15% 22%;
   --card: 216 18% 15%;
@@ -109,21 +109,21 @@
   --card-border: 215 15% 22%;
   
   /* Dark sidebar */
-  --sidebar: 216 20% 9%;
+  --sidebar: 209 29% 14%;
   --sidebar-foreground: 210 25% 97%;
   --sidebar-border: 216 18% 14%;
-  --sidebar-primary: 17 74% 56%;
+  --sidebar-primary: 145 63% 49%;
   --sidebar-primary-foreground: 0 0% 100%;
   --sidebar-accent: 216 18% 15%;
   --sidebar-accent-foreground: 210 25% 97%;
-  --sidebar-ring: 17 74% 56%;
+  --sidebar-ring: 145 63% 49%;
   
   --popover: 216 18% 15%;
   --popover-foreground: 210 25% 97%;
   --popover-border: 215 15% 22%;
   
-  /* Orange primary */
-  --primary: 17 74% 56%;
+  /* Green primary */
+  --primary: 145 63% 49%;
   --primary-foreground: 0 0% 100%;
   --secondary: 216 18% 18%;
   --secondary-foreground: 210 25% 97%;
@@ -136,7 +136,7 @@
   --destructive: 0 71% 61%;
   --destructive-foreground: 0 0% 100%;
   --input: 215 15% 25%;
-  --ring: 17 74% 56%;
+  --ring: 145 63% 49%;
   
   /* Status colors */
   --success: 147 43% 52%;
@@ -146,7 +146,7 @@
   
   /* Chart colors */
   --chart-1: 178 60% 45%;
-  --chart-2: 17 74% 60%;
+  --chart-2: 145 63% 52%;
   --chart-3: 147 43% 55%;
   --chart-4: 37 79% 60%;
   --chart-5: 0 71% 65%;

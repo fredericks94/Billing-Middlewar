@@ -1,16 +1,16 @@
-# Design Guidelines: JobTread-Style Invoice Processing System
+# Design Guidelines: CrewIQ Smart Construction Platform
 
 ## Design Approach
 
-**Brand:** DPS Plastering (www.dpsplastering.com.au)
-**Selected System:** JobTread-inspired design system
-**Rationale:** Match the JobTread application interface for familiarity and consistency with the project management tool.
+**Brand:** CrewIQ - Smart Construction. Powered by AI.
+**Selected System:** Modern construction management design system
+**Rationale:** Professional, clean interface optimized for construction management workflows.
 
 ## Core Color Palette
 
-**Primary Color:** Orange/Coral (#E26B3C) - HSL: 17 80% 55%
+**Primary Color:** Green (#2ECC71) - HSL: 145 63% 49%
 **Accent Color:** Teal (#2BA3A3) - HSL: 187 70% 42%
-**Sidebar:** Dark Charcoal (#2D3748) - HSL: 220 15% 20%
+**Sidebar/Background Dark:** Dark Charcoal (#1A252F) - HSL: 209 29% 14%
 
 ## Theme Configuration
 
@@ -40,10 +40,10 @@
 
 ## Layout Components
 
-### Sidebar (JobTread Style)
-- Dark background (--sidebar: 220 15% 20%)
+### Sidebar (CrewIQ Style)
+- Dark background (--sidebar: 209 29% 14%)
 - White/light gray text
-- Orange accent bar on left of active item (w-1 bg-primary rounded-r)
+- Green accent bar on left of active item (w-1 bg-primary rounded-r)
 - Logo with app name at top
 - Footer with Profile, Help, Collapse options
 - No group labels visible (clean list)
@@ -55,7 +55,7 @@
 
 ### Section Headers
 - Uppercase text
-- Primary (orange) color
+- Primary (green) color
 - Small font size with letter-spacing
 - CSS class: section-header
 
@@ -120,11 +120,11 @@
 ## Charts
 
 When implementing charts, use these colors:
-- Chart 1 (Teal): HSL 187 70% 42%
-- Chart 2 (Yellow): HSL 47 80% 65%
-- Chart 3 (Pink): HSL 0 60% 75%
-- Chart 4 (Orange): HSL 17 80% 55%
-- Chart 5 (Green): HSL 140 50% 50%
+- Chart 1 (Teal): HSL 178 60% 41%
+- Chart 2 (Green/Primary): HSL 145 63% 49%
+- Chart 3 (Success Green): HSL 147 43% 52%
+- Chart 4 (Warning Yellow): HSL 37 79% 57%
+- Chart 5 (Destructive Red): HSL 0 71% 61%
 
 ## Responsive Design
 

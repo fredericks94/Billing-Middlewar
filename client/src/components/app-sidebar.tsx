@@ -63,7 +63,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
-import { BridgeLogo } from "@/components/bridge-logo";
+import crewIqLogo from "@assets/4c53e835-5bd4-440c-8391-d5cc688b92b8_1767143826905.png";
 import type { ComponentType } from "react";
 
 interface NavItem {
@@ -235,7 +235,7 @@ export function AppSidebar() {
     <Sidebar className="border-r-0 bg-sidebar">
       <SidebarHeader className="px-4 py-6 border-b border-sidebar-border bg-gradient-to-b from-sidebar-accent/30 to-transparent">
         <Link href="/" className="flex items-center">
-          <BridgeLogo className="h-20 w-auto" />
+          <img src={crewIqLogo} alt="CrewIQ" className="h-10 w-auto" />
         </Link>
       </SidebarHeader>
       

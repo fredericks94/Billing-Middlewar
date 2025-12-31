@@ -1,8 +1,8 @@
-# DPS Plastering - Invoice Processing System
+# CrewIQ - Smart Construction Platform
 
 ## Overview
 
-This project is an AI-powered email intake and billing middleware for DPS Plastering. Its primary purpose is to automate the processing of vendor invoices received via email, extract key data using AI, and sync approved bills to both **JobTread** (project management) and **Xero** (accounting). The system also includes modules for GPS Time Tracking (including travel), enhanced Job Management with digital takeoffs and AI Scope of Works generation, Job Budgeting, and Business Costing. The core ambition is to streamline administrative tasks, improve data accuracy, and provide comprehensive financial and project oversight for plastering operations.
+This project is CrewIQ, a smart construction management platform powered by AI. Its primary purpose is to automate the processing of vendor invoices received via email, extract key data using AI, and sync approved bills to both **JobTread** (project management) and **Xero** (accounting). The system also includes modules for GPS Time Tracking (including travel), enhanced Job Management with digital takeoffs and AI Scope of Works generation, Job Budgeting, and Business Costing. The core ambition is to streamline administrative tasks, improve data accuracy, and provide comprehensive financial and project oversight for construction operations.
 
 ## User Preferences
 
