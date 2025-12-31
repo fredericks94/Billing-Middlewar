@@ -11,15 +11,18 @@ Preferred communication style: Simple, everyday language.
 ## System Architecture
 
 ### Frontend
-- **Framework**: React with TypeScript
+- **Framework**: Next.js 15 (App Router) with React and TypeScript
+- **Rendering**: Hybrid SSR/CSR architecture
+  - SSR for public pages: Landing (`/`), Client Portal (`/client-portal`), Vendor Portal (`/vendor-portal`)
+  - CSR for dashboard: All `/dashboard/*` routes use the existing SPA via dynamic import with `ssr: false`
 - **State Management**: TanStack React Query
 - **UI**: shadcn/ui, Radix UI, Tailwind CSS
 - **Design System**: Material Design with Carbon Design influences, supporting light/dark themes.
 
 ### Backend
-- **Runtime**: Node.js with Express
+- **Runtime**: Node.js with custom Next.js server (`server/next-server.ts`)
 - **Language**: TypeScript (ESM modules)
-- **API Style**: RESTful JSON API.
+- **API Style**: RESTful JSON API (Express routes integrated with Next.js server).
 
 ### Data Storage
 - **Database**: PostgreSQL with Drizzle ORM.
