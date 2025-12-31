@@ -50,6 +50,7 @@ Preferred communication style: Simple, everyday language.
   - **Project Manager**: Active jobs overview, job status breakdown, budget summaries
   - **Admin**: Pending timesheets, pending bills, invoice activity, payroll export
   - **Director**: Comprehensive overview combining all dashboard data with KPIs
+- **View As Role**: Directors can switch between role views (Director, Admin, Project Manager, Field Worker) to see what employees see. Uses React context with localStorage persistence.
 - **Weekly Hours Compliance**: Automatic tracking of 38-hour weekly minimums with rolling 4-week average calculation and notification system for under-hours alerts.
 - **SWMS (Safe Work Method Statement)**: 
   - Admin template management for different task types (plastering, ceilings, insulation, cornices)
