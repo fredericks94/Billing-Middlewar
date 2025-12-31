@@ -1,5 +1,5 @@
 import PDFDocument from 'pdfkit';
-import type { PurchaseOrder, PurchaseOrderItem, Quote, QuoteLineItem, QuoteGroup } from '@shared/schema';
+import type { PurchaseOrder, PurchaseOrderItem, Quote, QuoteLineItem, QuoteGroup, VendorPayment, VendorPaymentAllocation, VendorBill } from '@shared/schema';
 
 const COMPANY_INFO = {
   name: 'DPS Plastering PTY LTD',
@@ -660,6 +660,148 @@ export function generateQuotePDF(quote: Quote, lineItems: QuoteLineItem[], quote
         doc.fillColor('#F59E0B').font('Helvetica-Bold').fontSize(16);
         doc.text('★★★★★', margin, y, { align: 'center', width: doc.page.width - margin * 2 });
       }
+      
+      const pages = doc.bufferedPageRange();
+      for (let i = 0; i < pages.count; i++) {
+        doc.switchToPage(i);
+        drawPageFooter(doc, i + 1, pages.count);
+      }
+      
+      doc.end();
+    } catch (error) {
+      reject(error);
+    }
+  });
+}
+
+interface RemittanceBillItem {
+  billNumber: string;
+  billDate: Date | string | null;
+  billAmount: number;
+  amountPaid: number;
+}
+
+interface RemittanceData {
+  payment: VendorPayment;
+  vendorName: string;
+  vendorEmail?: string | null;
+  vendorPhone?: string | null;
+  vendorAddress?: string | null;
+  bills: RemittanceBillItem[];
+}
+
+function drawBillsTable(doc: PDFKit.PDFDocument, startY: number, bills: RemittanceBillItem[]): number {
+  const margin = 50;
+  const pageWidth = doc.page.width;
+  const tableWidth = pageWidth - margin * 2;
+  
+  const colWidths = {
+    billNumber: tableWidth * 0.25,
+    billDate: tableWidth * 0.25,
+    billAmount: tableWidth * 0.25,
+    amountPaid: tableWidth * 0.25,
+  };
+  
+  let y = startY;
+  
+  doc.moveTo(margin, y).lineTo(pageWidth - margin, y).stroke(VERY_LIGHT_GRAY);
+  y += 8;
+  
+  doc.fillColor(MEDIUM_GRAY).fontSize(8).font('Helvetica-Bold');
+  doc.text('BILL NUMBER', margin, y, { width: colWidths.billNumber });
+  doc.text('BILL DATE', margin + colWidths.billNumber, y, { width: colWidths.billDate, align: 'center' });
+  doc.text('BILL AMOUNT', margin + colWidths.billNumber + colWidths.billDate, y, { width: colWidths.billAmount, align: 'right' });
+  doc.text('AMOUNT PAID', margin + colWidths.billNumber + colWidths.billDate + colWidths.billAmount, y, { width: colWidths.amountPaid, align: 'right' });
+  
+  y += 16;
+  doc.moveTo(margin, y).lineTo(pageWidth - margin, y).stroke(VERY_LIGHT_GRAY);
+  y += 12;
+  
+  bills.forEach(bill => {
+    if (y > doc.page.height - 100) {
+      doc.addPage();
+      y = 50;
+    }
+    
+    doc.fillColor(DARK_GRAY).font('Helvetica').fontSize(9);
+    doc.text(bill.billNumber, margin, y, { width: colWidths.billNumber });
+    doc.text(formatDate(bill.billDate), margin + colWidths.billNumber, y, { width: colWidths.billDate, align: 'center' });
+    doc.text(formatCurrency(bill.billAmount), margin + colWidths.billNumber + colWidths.billDate, y, { width: colWidths.billAmount, align: 'right' });
+    doc.text(formatCurrency(bill.amountPaid), margin + colWidths.billNumber + colWidths.billDate + colWidths.billAmount, y, { width: colWidths.amountPaid, align: 'right' });
+    
+    y += 18;
+  });
+  
+  return y + 10;
+}
+
+export function generateRemittancePDF(data: RemittanceData): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    try {
+      const doc = new PDFDocument({ margin: 50, size: 'A4', bufferPages: true });
+      const chunks: Buffer[] = [];
+      
+      doc.on('data', (chunk) => chunks.push(chunk));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+      
+      const paymentRef = data.payment.paymentReference || `PAY-${data.payment.id}`;
+      
+      let y = drawHeader(doc, 'Remittance Advice', paymentRef, [
+        { label: 'Payment Date', value: formatDate(data.payment.paymentDate) },
+      ], data.payment.status);
+      
+      y = drawAddressBlock(doc, y, {
+        name: data.vendorName,
+        email: data.vendorEmail || undefined,
+        phone: data.vendorPhone || undefined,
+        address: data.vendorAddress || undefined,
+      });
+      
+      const methodLabels: Record<string, string> = {
+        'bank_transfer': 'Bank Transfer',
+        'cash': 'Cash',
+        'cheque': 'Cheque',
+        'other': 'Other',
+      };
+      
+      const paymentDetails = [
+        { label: 'Payment Method', value: methodLabels[data.payment.method] || data.payment.method },
+      ];
+      
+      if (data.payment.paymentReference) {
+        paymentDetails.push({ label: 'Reference', value: data.payment.paymentReference });
+      }
+      
+      y = drawDetailsSection(doc, y, 'PAYMENT DETAILS', '', paymentDetails);
+      
+      if (data.bills.length > 0) {
+        y = drawBillsTable(doc, y, data.bills);
+      }
+      
+      const margin = 50;
+      const pageWidth = doc.page.width;
+      const rightX = pageWidth - margin;
+      const labelWidth = 120;
+      const valueWidth = 100;
+      
+      y += 10;
+      doc.moveTo(rightX - 220, y).lineTo(rightX, y).stroke(VERY_LIGHT_GRAY);
+      y += 12;
+      
+      doc.fillColor(DARK_GRAY).font('Helvetica-Bold').fontSize(11);
+      doc.text('TOTAL PAYMENT', rightX - 220, y, { width: labelWidth, align: 'right' });
+      doc.text(formatCurrency(data.payment.amountTotal), rightX - valueWidth, y, { width: valueWidth, align: 'right' });
+      
+      y += 40;
+      
+      y = drawFooterSection(doc, y, 'Payment Information',
+        `This remittance advice confirms payment of ${formatCurrency(data.payment.amountTotal)} to ${data.vendorName}. ` +
+        `Payment was made on ${formatDate(data.payment.paymentDate)} via ${methodLabels[data.payment.method] || data.payment.method}.` +
+        (data.payment.paymentReference ? ` Reference: ${data.payment.paymentReference}.` : ''));
+      
+      y = drawFooterSection(doc, y, 'Contact',
+        `For any queries regarding this payment, please contact ${COMPANY_INFO.contact} at ${COMPANY_INFO.email} or ${COMPANY_INFO.phone}.`);
       
       const pages = doc.bufferedPageRange();
       for (let i = 0; i < pages.count; i++) {

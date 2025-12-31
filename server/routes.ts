@@ -2,8 +2,8 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema } from "@shared/schema";
-import { eq, and } from "drizzle-orm";
+import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors } from "@shared/schema";
+import { eq, and, sql } from "drizzle-orm";
 import OpenAI from "openai";
 import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTaskTemplate, type JobTask } from "@shared/schema";
 import { z } from "zod";
@@ -24,7 +24,8 @@ import { approvalService } from "./approvalService";
 import { notificationService } from "./notificationService";
 import { insertNotificationSettingsSchema } from "@shared/schema";
 import { paymentSyncService } from './paymentSyncService';
-import { generatePurchaseOrderPDF, generateInvoicePDF, generateQuotePDF } from './pdfTemplates';
+import { generatePurchaseOrderPDF, generateInvoicePDF, generateQuotePDF, generateRemittancePDF } from './pdfTemplates';
+import { objectStorageClient } from './replit_integrations/object_storage/objectStorage';
 
 async function applyVendorAlias(aiResult: AIResult): Promise<{
   updatedResult: AIResult;
@@ -12980,6 +12981,104 @@ Generate the scope text only, without any additional commentary.`;
       }
       console.error("Error creating vendor remittance:", error);
       res.status(500).json({ error: "Failed to create vendor remittance" });
+    }
+  });
+
+  app.post("/api/vendor-payments/:paymentId/remittances/generate", async (req, res) => {
+    try {
+      const paymentId = parseInt(req.params.paymentId);
+      if (isNaN(paymentId)) {
+        return res.status(400).json({ error: "Invalid payment ID" });
+      }
+
+      const [payment] = await db.select().from(vendorPayments).where(eq(vendorPayments.id, paymentId));
+      if (!payment) {
+        return res.status(404).json({ error: "Vendor payment not found" });
+      }
+
+      const [vendor] = await db.select().from(jobtreadVendors).where(eq(jobtreadVendors.jobtreadId, payment.vendorId));
+      if (!vendor) {
+        return res.status(404).json({ error: "Vendor not found" });
+      }
+
+      const allocations = await db.select().from(vendorPaymentAllocations).where(eq(vendorPaymentAllocations.vendorPaymentId, paymentId));
+      
+      const billIds = allocations.map(a => a.vendorBillId);
+      const bills = billIds.length > 0 
+        ? await db.select().from(vendorBills).where(
+            billIds.length === 1 
+              ? eq(vendorBills.id, billIds[0])
+              : sql`${vendorBills.id} IN (${sql.join(billIds.map(id => sql`${id}`), sql`, `)})`
+          )
+        : [];
+
+      const billsData = allocations.map(allocation => {
+        const bill = bills.find(b => b.id === allocation.vendorBillId);
+        return {
+          billNumber: bill?.billNumber || `BILL-${allocation.vendorBillId}`,
+          billDate: bill?.receivedAt || null,
+          billAmount: bill?.total || 0,
+          amountPaid: allocation.amountApplied,
+        };
+      });
+
+      const pdfBuffer = await generateRemittancePDF({
+        payment,
+        vendorName: vendor.name,
+        vendorEmail: vendor.email,
+        vendorPhone: vendor.phone,
+        bills: billsData,
+      });
+
+      const timestamp = Date.now();
+      const fileName = `remittances/vendor_payment_${paymentId}_${timestamp}.pdf`;
+      
+      const privateDir = process.env.PRIVATE_OBJECT_DIR;
+      if (!privateDir) {
+        return res.status(500).json({ error: "Object storage not configured" });
+      }
+
+      const fullPath = `${privateDir}/${fileName}`;
+      const pathParts = fullPath.startsWith('/') ? fullPath.slice(1).split('/') : fullPath.split('/');
+      const bucketName = pathParts[0];
+      const objectName = pathParts.slice(1).join('/');
+
+      const bucket = objectStorageClient.bucket(bucketName);
+      const file = bucket.file(objectName);
+      
+      await file.save(pdfBuffer, {
+        contentType: 'application/pdf',
+        metadata: {
+          paymentId: paymentId.toString(),
+          vendorId: payment.vendorId,
+          generatedAt: new Date().toISOString(),
+        },
+      });
+
+      const pdfFilePath = `/objects/${fileName}`;
+
+      const [existingRemittance] = await db.select().from(vendorRemittances).where(eq(vendorRemittances.vendorPaymentId, paymentId));
+      
+      let remittance;
+      if (existingRemittance) {
+        [remittance] = await db.update(vendorRemittances)
+          .set({ pdfFilePath })
+          .where(eq(vendorRemittances.id, existingRemittance.id))
+          .returning();
+      } else {
+        [remittance] = await db.insert(vendorRemittances)
+          .values({ vendorPaymentId: paymentId, pdfFilePath })
+          .returning();
+      }
+
+      res.json({ 
+        success: true, 
+        remittance,
+        pdfPath: pdfFilePath,
+      });
+    } catch (error) {
+      console.error("Error generating remittance PDF:", error);
+      res.status(500).json({ error: "Failed to generate remittance PDF" });
     }
   });
 
