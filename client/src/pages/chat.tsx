@@ -1,11 +1,14 @@
 import { useState, useRef, useEffect } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Send, Bot, User, Loader2, MessageSquare, Sparkles } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { Send, Bot, User, Loader2, MessageSquare, Sparkles, Briefcase, Shield } from "lucide-react";
+import { useViewAsRole } from "@/contexts/view-as-role-context";
 
 interface ChatMessage {
   role: "user" | "assistant";
@@ -13,21 +16,87 @@ interface ChatMessage {
   timestamp: Date;
 }
 
+interface CachedJob {
+  id: number;
+  jobtreadId: string;
+  name: string;
+  number?: string;
+  status?: string;
+  customerName?: string;
+}
+
+interface RoleData {
+  role: string;
+  permissions: string[];
+}
+
+function getRoleDisplayName(role: string): string {
+  const roleNames: Record<string, string> = {
+    admin: "Administrator",
+    director: "Director",
+    project_manager: "Project Manager",
+    field_worker: "Field Worker",
+    accounts: "Accounts",
+    client: "Client",
+    vendor: "Vendor",
+  };
+  return roleNames[role] || role;
+}
+
+function getInitialMessage(role: string, canViewFinancials: boolean): string {
+  const baseMessage = "Hello! I'm your CrewIQ invoice assistant.";
+  
+  if (canViewFinancials) {
+    return `${baseMessage} I can help you find information about your invoices, vendors, jobs, and amounts. Try asking me something like:\n\n- "What's the total amount of pending invoices?"\n- "Show me invoices from Builder's Supply"\n- "Which jobs have the most expenses?"`;
+  } else {
+    return `${baseMessage} Based on your role as ${getRoleDisplayName(role)}, I can help you find information about job assignments and invoice status. Try asking me:\n\n- "What invoices are associated with my jobs?"\n- "Show me the status of recent invoices"\n- "What materials were ordered for a specific job?"`;
+  }
+}
+
 export default function ChatPage() {
+  const [selectedJobId, setSelectedJobId] = useState<string>("");
+  const { viewAsRole } = useViewAsRole();
+  
+  const { data: roleData } = useQuery<RoleData>({
+    queryKey: ["/api/dashboard/role"],
+  });
+  
+  const { data: jobs = [], isLoading: jobsLoading } = useQuery<CachedJob[]>({
+    queryKey: ["/api/jobtread/cached-jobs"],
+  });
+
+  const userRole = viewAsRole || roleData?.role || "field_worker";
+  const canViewFinancials = ["admin", "director", "project_manager", "accounts"].includes(userRole);
+  
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "assistant",
-      content: "Hello! I'm your DPS Plastering invoice assistant. I can help you find information about your invoices, vendors, jobs, and amounts. Try asking me something like:\n\n- \"What's the total amount of pending invoices?\"\n- \"Show me invoices from Builder's Supply\"\n- \"Which jobs have the most expenses?\"",
+      content: getInitialMessage(userRole, canViewFinancials),
       timestamp: new Date(),
     },
   ]);
+  
+  useEffect(() => {
+    setMessages([
+      {
+        role: "assistant",
+        content: getInitialMessage(userRole, canViewFinancials),
+        timestamp: new Date(),
+      },
+    ]);
+  }, [userRole, canViewFinancials]);
+
   const [inputValue, setInputValue] = useState("");
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const chatMutation = useMutation({
     mutationFn: async (message: string) => {
-      const response = await apiRequest("POST", "/api/chat", { message });
+      const response = await apiRequest("POST", "/api/chat", { 
+        message,
+        jobId: selectedJobId && selectedJobId !== "all" ? selectedJobId : undefined,
+        role: userRole,
+      });
       return response.json();
     },
     onSuccess: (data) => {
@@ -77,12 +146,24 @@ export default function ChatPage() {
     }
   }, [messages]);
 
-  const suggestedQuestions = [
-    "What's the total of all pending invoices?",
-    "Show me invoices from the Melbourne job",
-    "Which vendor has the highest total?",
-    "List all flagged invoices",
-  ];
+  const suggestedQuestions = canViewFinancials
+    ? [
+        "What's the total of all pending invoices?",
+        "Show me invoices from the Melbourne job",
+        "Which vendor has the highest total?",
+        "List all flagged invoices",
+      ]
+    : [
+        "What invoices are assigned to my jobs?",
+        "Show me recent invoice activity",
+        "What materials were ordered recently?",
+        "List all pending invoices",
+      ];
+
+  const selectedJob = jobs.find(j => j.jobtreadId === selectedJobId);
+  const scopeLabel = selectedJobId && selectedJobId !== "all" && selectedJob
+    ? `${selectedJob.name}${selectedJob.number ? ` (#${selectedJob.number})` : ""}`
+    : "All Jobs";
 
   return (
     <div className="flex flex-col h-full p-6">
@@ -94,6 +175,51 @@ export default function ChatPage() {
         <p className="text-muted-foreground mt-1">
           Ask questions about your invoices, vendors, and jobs
         </p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <div className="flex items-center gap-2">
+          <Briefcase className="h-4 w-4 text-muted-foreground" />
+          <Select
+            value={selectedJobId}
+            onValueChange={setSelectedJobId}
+            disabled={jobsLoading}
+          >
+            <SelectTrigger 
+              className="w-[280px]"
+              data-testid="select-job-filter"
+            >
+              <SelectValue placeholder="All Jobs" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" data-testid="select-option-all-jobs">All Jobs</SelectItem>
+              {jobs.map((job) => (
+                <SelectItem 
+                  key={job.jobtreadId} 
+                  value={job.jobtreadId}
+                  data-testid={`select-option-job-${job.jobtreadId}`}
+                >
+                  {job.name}{job.number ? ` (#${job.number})` : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Shield className="h-4 w-4 text-muted-foreground" />
+          <Badge variant="outline" data-testid="badge-user-role">
+            {getRoleDisplayName(userRole)}
+          </Badge>
+        </div>
+
+        <Badge 
+          variant="secondary" 
+          className="ml-auto"
+          data-testid="badge-chat-scope"
+        >
+          Chatting about: {scopeLabel}
+        </Badge>
       </div>
 
       <Card className="flex-1 flex flex-col min-h-0">

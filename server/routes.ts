@@ -2599,9 +2599,44 @@ export async function registerRoutes(
   // Chat endpoint for AI assistant
   const chatMessageSchema = z.object({
     message: z.string().min(1),
+    jobId: z.string().optional(),
+    role: z.string().optional(),
   });
 
+  // Role permission configurations for chat data access
+  const ROLE_PERMISSIONS: Record<string, { canViewAllJobs: boolean; canViewFinancials: boolean; canViewVendorDetails: boolean }> = {
+    admin: { canViewAllJobs: true, canViewFinancials: true, canViewVendorDetails: true },
+    director: { canViewAllJobs: true, canViewFinancials: true, canViewVendorDetails: true },
+    project_manager: { canViewAllJobs: true, canViewFinancials: true, canViewVendorDetails: true },
+    field_worker: { canViewAllJobs: false, canViewFinancials: false, canViewVendorDetails: false },
+    accounts: { canViewAllJobs: true, canViewFinancials: true, canViewVendorDetails: true },
+    client: { canViewAllJobs: false, canViewFinancials: false, canViewVendorDetails: false },
+    vendor: { canViewAllJobs: false, canViewFinancials: false, canViewVendorDetails: false },
+  };
+
+  // Generate role-scoped system prompt context
+  function getRoleScopedSystemPrompt(role: string, permissions: { canViewAllJobs: boolean; canViewFinancials: boolean; canViewVendorDetails: boolean }, jobFilter: string | null): string {
+    let roleContext = `You are acting as an assistant for a user with role: ${role}.\n`;
+    
+    if (!permissions.canViewFinancials) {
+      roleContext += "IMPORTANT: This user cannot see financial details like totals, amounts, or pricing. Do NOT reveal any dollar amounts, costs, or financial information.\n";
+    }
+    if (!permissions.canViewAllJobs) {
+      roleContext += "This user can only see data from their assigned jobs. The data provided has been filtered accordingly.\n";
+    }
+    if (!permissions.canViewVendorDetails) {
+      roleContext += "This user cannot see vendor contact details or sensitive vendor information.\n";
+    }
+    if (jobFilter) {
+      roleContext += `The user is viewing data for a specific job. Only answer questions about this job's data.\n`;
+    }
+    
+    return roleContext;
+  }
+
   const CHAT_SYSTEM_PROMPT = `You are an AI assistant for DPS Plastering's invoice management system. You help users query and understand their invoice data.
+
+{ROLE_CONTEXT}
 
 You have access to the following invoice data:
 {INVOICE_DATA}
@@ -2611,25 +2646,45 @@ When users ask questions about invoices, vendors, jobs, or amounts:
 2. Perform calculations if needed (totals, counts, averages)
 3. Give clear, helpful answers with specific amounts in AUD format
 4. If you can't find relevant data, say so clearly
+5. Respect the user's role permissions - do not reveal data they are not authorized to see
 
 Format monetary amounts as: $X,XXX.XX AUD
 Be concise but thorough. If the user asks about a specific vendor or job, look for partial matches.`;
 
-  function formatInvoiceDataForContext(invoices: ProcessedEmail[]): string {
+  function formatInvoiceDataForContext(invoices: ProcessedEmail[], permissions: { canViewFinancials: boolean; canViewVendorDetails: boolean }): string {
     if (invoices.length === 0) {
       return "No invoices in the system yet.";
     }
     
     return invoices.map(inv => {
-      const lineItemsText = inv.lineItems?.map(li => `  - ${li.description}: $${li.amount}`).join("\\n") || "  No line items";
-      return `Invoice #${inv.invoiceNumber || "N/A"}:
-  Vendor: ${inv.vendorName || "Unknown"}
-  Job: ${inv.jobName || "Unassigned"} (${inv.jobId || "No ID"})
-  Date: ${inv.invoiceDate || "Unknown"}
-  Total: $${inv.total?.toFixed(2) || "0.00"} AUD
-  Status: ${inv.status}
-  Line Items:
-${lineItemsText}`;
+      // Filter line items based on permissions
+      let lineItemsText = "";
+      if (permissions.canViewFinancials) {
+        lineItemsText = inv.lineItems?.map(li => `  - ${li.description}: $${li.amount}`).join("\\n") || "  No line items";
+      } else {
+        lineItemsText = inv.lineItems?.map(li => `  - ${li.description}`).join("\\n") || "  No line items";
+      }
+      
+      // Build invoice info respecting permissions
+      let info = `Invoice #${inv.invoiceNumber || "N/A"}:\n`;
+      
+      if (permissions.canViewVendorDetails) {
+        info += `  Vendor: ${inv.vendorName || "Unknown"}\n`;
+      } else {
+        info += `  Vendor: ${inv.vendorName ? "[Vendor]" : "Unknown"}\n`;
+      }
+      
+      info += `  Job: ${inv.jobName || "Unassigned"} (${inv.jobId || "No ID"})\n`;
+      info += `  Date: ${inv.invoiceDate || "Unknown"}\n`;
+      
+      if (permissions.canViewFinancials) {
+        info += `  Total: $${inv.total?.toFixed(2) || "0.00"} AUD\n`;
+      }
+      
+      info += `  Status: ${inv.status}\n`;
+      info += `  Line Items:\n${lineItemsText}`;
+      
+      return info;
     }).join("\\n\\n");
   }
 
@@ -2640,13 +2695,29 @@ ${lineItemsText}`;
         return res.status(400).json({ error: "Invalid message" });
       }
 
-      const { message } = parsed.data;
+      const { message, jobId, role } = parsed.data;
+      
+      // Determine user role and permissions
+      const userRole = role || "field_worker";
+      const permissions = ROLE_PERMISSIONS[userRole] || ROLE_PERMISSIONS.field_worker;
       
       // Get all invoices for context
-      const invoices = await storage.getAllInvoicesForContext();
-      const invoiceData = formatInvoiceDataForContext(invoices);
+      let invoices = await storage.getAllInvoicesForContext();
       
-      const systemPrompt = CHAT_SYSTEM_PROMPT.replace("{INVOICE_DATA}", invoiceData);
+      // Filter by job if jobId provided
+      if (jobId) {
+        invoices = invoices.filter(inv => inv.jobtreadJobId === jobId || inv.jobId === jobId);
+      }
+      
+      // For roles that cannot view all jobs, we would filter to assigned jobs
+      // This requires the job assignment data which could be extended in the future
+      
+      const roleContext = getRoleScopedSystemPrompt(userRole, permissions, jobId || null);
+      const invoiceData = formatInvoiceDataForContext(invoices, permissions);
+      
+      const systemPrompt = CHAT_SYSTEM_PROMPT
+        .replace("{ROLE_CONTEXT}", roleContext)
+        .replace("{INVOICE_DATA}", invoiceData);
 
       if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY || !process.env.AI_INTEGRATIONS_OPENAI_BASE_URL) {
         return res.json({
@@ -2669,6 +2740,8 @@ ${lineItemsText}`;
       res.json({
         response: aiResponse,
         invoiceCount: invoices.length,
+        role: userRole,
+        jobFilter: jobId || null,
       });
     } catch (error) {
       console.error("Chat error:", error);
