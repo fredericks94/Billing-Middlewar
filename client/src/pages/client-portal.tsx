@@ -488,11 +488,26 @@ export default function ClientPortalPage() {
                       <Button
                         size="icon"
                         variant="ghost"
-                        onClick={() => {
-                          toast({
-                            title: "Download",
-                            description: "PDF download functionality coming soon.",
-                          });
+                        onClick={async () => {
+                          try {
+                            const response = await fetch(`/api/invoices/${invoice.id}/pdf`);
+                            if (!response.ok) throw new Error("Failed to download PDF");
+                            const blob = await response.blob();
+                            const url = window.URL.createObjectURL(blob);
+                            const a = document.createElement("a");
+                            a.href = url;
+                            a.download = `invoice_${invoice.number || invoice.id}.pdf`;
+                            document.body.appendChild(a);
+                            a.click();
+                            window.URL.revokeObjectURL(url);
+                            a.remove();
+                          } catch (error) {
+                            toast({
+                              title: "Error",
+                              description: "Failed to download invoice PDF.",
+                              variant: "destructive",
+                            });
+                          }
                         }}
                         data-testid={`button-download-invoice-${invoice.id}`}
                       >
