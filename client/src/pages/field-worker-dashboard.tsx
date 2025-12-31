@@ -7,7 +7,8 @@ import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
-import { staggerContainer, cardVariant } from "@/lib/motion";
+import { AnimatedCounter } from "@/components/animated-counter";
+import { staggerContainer, cardVariant, listItemVariant } from "@/lib/motion";
 import { 
   Clock, 
   AlertTriangle, 
@@ -92,7 +93,7 @@ export default function FieldWorkerDashboard() {
   };
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-6 space-y-6 animate-fade-in">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <h1 className="text-xl font-semibold" data-testid="text-dashboard-title">My Dashboard</h1>
@@ -128,10 +129,14 @@ export default function FieldWorkerDashboard() {
       {isLoading ? (
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
           {[1, 2, 3].map((i) => (
-            <Card key={i} className="border shadow-premium">
-              <CardContent className="p-4">
-                <Skeleton className="h-4 w-24 mb-3" />
-                <Skeleton className="h-10 w-20" />
+            <Card key={i} className={`border shadow-premium card-premium animate-fade-in-up opacity-0 stagger-${i}`}>
+              <CardContent className="p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <Skeleton className="h-4 w-24 skeleton-shimmer" />
+                  <Skeleton className="h-8 w-8 rounded-lg skeleton-shimmer" />
+                </div>
+                <Skeleton className="h-10 w-24 skeleton-shimmer" />
+                <Skeleton className="h-2 w-full skeleton-shimmer" />
               </CardContent>
             </Card>
           ))}
@@ -139,16 +144,20 @@ export default function FieldWorkerDashboard() {
       ) : (
         <motion.div variants={staggerContainer} initial="initial" animate="animate" className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
           <motion.div variants={cardVariant}>
-            <Card className="border shadow-premium">
+            <Card className="border shadow-premium card-premium card-lift stat-card stat-card-primary gradient-card-primary">
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium flex items-center justify-between gap-2">
                   Weekly Hours
-                  <Clock className="h-4 w-4 text-muted-foreground" />
+                  <div className="h-8 w-8 rounded-lg icon-gradient-primary flex items-center justify-center">
+                    <Clock className="h-4 w-4 text-white" />
+                  </div>
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="flex items-baseline gap-2">
-                  <span className="text-3xl font-bold" data-testid="text-weekly-hours">{data?.weeklyHours.toFixed(1)}</span>
+                  <span className="text-3xl font-bold stat-value-premium kpi-value" data-testid="text-weekly-hours">
+                    <AnimatedCounter value={data?.weeklyHours || 0} decimals={1} />
+                  </span>
                   <span className="text-muted-foreground">/ {data?.targetHours} hours</span>
                 </div>
                 <Progress value={progressPercentage} className="h-2" data-testid="progress-weekly-hours" />
@@ -163,16 +172,20 @@ export default function FieldWorkerDashboard() {
           </motion.div>
 
           <motion.div variants={cardVariant}>
-            <Card className="border shadow-premium">
+            <Card className="border shadow-premium card-premium card-lift stat-card stat-card-accent gradient-card-accent">
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium flex items-center justify-between gap-2">
                   Monthly Average
-                  <TrendingUp className="h-4 w-4 text-muted-foreground" />
+                  <div className="h-8 w-8 rounded-lg icon-gradient-accent flex items-center justify-center">
+                    <TrendingUp className="h-4 w-4 text-white" />
+                  </div>
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="flex items-baseline gap-2">
-                  <span className="text-3xl font-bold" data-testid="text-monthly-average">{data?.monthlyRollingAverage.toFixed(1)}</span>
+                  <span className="text-3xl font-bold stat-value-premium kpi-value" data-testid="text-monthly-average">
+                    <AnimatedCounter value={data?.monthlyRollingAverage || 0} decimals={1} />
+                  </span>
                   <span className="text-muted-foreground">hrs/week</span>
                 </div>
                 <p className="text-xs text-muted-foreground">Rolling 4-week average</p>
@@ -182,16 +195,23 @@ export default function FieldWorkerDashboard() {
 
           <motion.div variants={cardVariant}>
             <Card className={cn(
-              "border shadow-premium",
-              data?.isCompliant ? "bg-green-50 dark:bg-green-900/20" : "bg-yellow-50 dark:bg-yellow-900/20"
+              "border shadow-premium card-premium card-lift",
+              data?.isCompliant 
+                ? "stat-card stat-card-success gradient-success-subtle" 
+                : "stat-card stat-card-warning gradient-warning-subtle"
             )}>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium flex items-center justify-between gap-2">
                   Compliance Status
-                  {data?.isCompliant ? 
-                    <CheckCircle2 className="h-4 w-4 text-green-600" /> : 
-                    <AlertTriangle className="h-4 w-4 text-yellow-600" />
-                  }
+                  <div className={cn(
+                    "h-8 w-8 rounded-lg flex items-center justify-center",
+                    data?.isCompliant ? "icon-gradient-success" : "icon-gradient-warning"
+                  )}>
+                    {data?.isCompliant ? 
+                      <CheckCircle2 className="h-4 w-4 text-white" /> : 
+                      <AlertTriangle className="h-4 w-4 text-white" />
+                    }
+                  </div>
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -226,9 +246,19 @@ export default function FieldWorkerDashboard() {
         </div>
 
         {scheduleLoading ? (
-          <div className="flex gap-4 overflow-x-auto pb-2">
+          <div className="flex gap-3 overflow-x-auto pb-2">
             {[1, 2, 3, 4, 5, 6, 7].map((i) => (
-              <Skeleton key={i} className="min-w-[180px] h-40 flex-shrink-0" />
+              <Card key={i} className={`min-w-[200px] flex-shrink-0 border card-premium animate-fade-in-up opacity-0 stagger-${Math.min(i, 5)}`}>
+                <CardHeader className="p-3 pb-2">
+                  <div className="flex justify-between gap-2">
+                    <Skeleton className="h-4 w-12 skeleton-shimmer" />
+                    <Skeleton className="h-4 w-16 skeleton-shimmer" />
+                  </div>
+                </CardHeader>
+                <CardContent className="p-3 pt-0">
+                  <Skeleton className="h-24 w-full skeleton-shimmer rounded-md" />
+                </CardContent>
+              </Card>
             ))}
           </div>
         ) : !hasAnyJobs ? (
@@ -251,8 +281,8 @@ export default function FieldWorkerDashboard() {
                   <Card 
                     key={day.id}
                     className={cn(
-                      "min-w-[200px] flex-shrink-0 border",
-                      isCurrentDay && "ring-2 ring-primary border-primary"
+                      "min-w-[200px] flex-shrink-0 border card-premium card-lift shadow-premium",
+                      isCurrentDay && "ring-2 ring-primary border-primary glow-primary"
                     )}
                     data-testid={`card-schedule-day-${day.date.split('T')[0]}`}
                   >
@@ -386,37 +416,55 @@ export default function FieldWorkerDashboard() {
         {isLoading ? (
           <div className="space-y-2">
             {[1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-16 w-full" />
-            ))}
-          </div>
-        ) : data?.recentEntries && data.recentEntries.length > 0 ? (
-          <div className="space-y-2">
-            {data.recentEntries.map((entry) => (
-              <Card key={entry.id} className="border shadow-sm" data-testid={`card-entry-${entry.id}`}>
+              <Card key={i} className={`border shadow-premium card-premium animate-fade-in-up opacity-0 stagger-${i}`}>
                 <CardContent className="p-3">
-                  <div className="flex items-center justify-between gap-4 flex-wrap">
+                  <div className="flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
-                      <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center">
-                        <Calendar className="h-4 w-4 text-primary" />
-                      </div>
-                      <div>
-                        <p className="font-medium text-sm">{entry.jobName || "No job"}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {format(new Date(entry.clockIn), "MMM d, yyyy")}
-                        </p>
+                      <Skeleton className="h-8 w-8 rounded-lg skeleton-shimmer" />
+                      <div className="space-y-2">
+                        <Skeleton className="h-4 w-32 skeleton-shimmer" />
+                        <Skeleton className="h-3 w-24 skeleton-shimmer" />
                       </div>
                     </div>
-                    <div className="text-right">
-                      <p className="font-medium text-sm">{entry.totalHours?.toFixed(1) || "0"} hrs</p>
-                      <Badge variant="outline">
-                        {entry.status}
-                      </Badge>
+                    <div className="text-right space-y-2">
+                      <Skeleton className="h-4 w-16 skeleton-shimmer" />
+                      <Skeleton className="h-5 w-12 skeleton-shimmer" />
                     </div>
                   </div>
                 </CardContent>
               </Card>
             ))}
           </div>
+        ) : data?.recentEntries && data.recentEntries.length > 0 ? (
+          <motion.div variants={staggerContainer} initial="initial" animate="animate" className="space-y-2">
+            {data.recentEntries.map((entry) => (
+              <motion.div key={entry.id} variants={listItemVariant}>
+                <Card className="border shadow-premium card-premium card-lift" data-testid={`card-entry-${entry.id}`}>
+                  <CardContent className="p-3">
+                    <div className="flex items-center justify-between gap-4 flex-wrap">
+                      <div className="flex items-center gap-3">
+                        <div className="h-8 w-8 rounded-lg icon-gradient-primary flex items-center justify-center">
+                          <Calendar className="h-4 w-4 text-white" />
+                        </div>
+                        <div>
+                          <p className="font-medium text-sm">{entry.jobName || "No job"}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {format(new Date(entry.clockIn), "MMM d, yyyy")}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-medium text-sm kpi-value">{entry.totalHours?.toFixed(1) || "0"} hrs</p>
+                        <Badge variant="outline">
+                          {entry.status}
+                        </Badge>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              </motion.div>
+            ))}
+          </motion.div>
         ) : (
           <Card className="border">
             <CardContent className="p-8 text-center">

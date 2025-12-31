@@ -61,15 +61,15 @@ function FeatureCard({
   icon, 
   title, 
   description,
-  delay = 0
+  staggerClass = ""
 }: { 
   icon: React.ReactNode; 
   title: string; 
   description: string;
-  delay?: number;
+  staggerClass?: string;
 }) {
   return (
-    <Card className="group shadow-premium border-0 bg-card/50 backdrop-blur-sm transition-all duration-500 hover:shadow-premium-lg hover:-translate-y-1" style={{ animationDelay: `${delay}ms` }}>
+    <Card className={`group card-premium shadow-premium border-0 bg-card/50 backdrop-blur-sm animate-fade-in-up opacity-0 ${staggerClass}`}>
       <CardContent className="p-6">
         <div className="mb-4 inline-flex items-center justify-center w-12 h-12 rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 group-hover:from-primary/30 group-hover:to-primary/10 transition-all duration-300">
           <div className="text-primary group-hover:scale-110 transition-transform duration-300">
@@ -89,7 +89,8 @@ function PricingCard({
   description,
   features,
   popular,
-  cta
+  cta,
+  staggerClass = ""
 }: {
   name: string;
   price: string;
@@ -97,9 +98,10 @@ function PricingCard({
   features: string[];
   popular?: boolean;
   cta: string;
+  staggerClass?: string;
 }) {
   return (
-    <Card className={`shadow-premium relative transition-all duration-300 hover:shadow-premium-lg hover:-translate-y-2 ${popular ? 'border-primary border-2 scale-105' : 'border-0'}`}>
+    <Card className={`card-premium shadow-premium relative animate-fade-in-up opacity-0 ${staggerClass} ${popular ? 'border-primary border-2 scale-105' : 'border-0'}`}>
       {popular && (
         <div className="absolute -top-4 left-1/2 -translate-x-1/2">
           <Badge className="badge-gradient-primary px-4 py-1 text-sm font-medium shadow-lg">
@@ -154,9 +156,9 @@ function StatCard({ value, suffix, label, icon }: { value: number; suffix: strin
   );
 }
 
-function TestimonialCard({ quote, author, role, company }: { quote: string; author: string; role: string; company: string }) {
+function TestimonialCard({ quote, author, role, company, staggerClass = "" }: { quote: string; author: string; role: string; company: string; staggerClass?: string }) {
   return (
-    <Card className="shadow-premium border-0 bg-card/50 backdrop-blur-sm">
+    <Card className={`card-premium shadow-premium border-0 bg-card/50 backdrop-blur-sm animate-fade-in-up opacity-0 ${staggerClass}`}>
       <CardContent className="p-6">
         <Quote className="h-8 w-8 text-primary/20 mb-4" />
         <p className="text-foreground mb-6 leading-relaxed">{quote}</p>
@@ -193,7 +195,7 @@ export default function LandingPage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-background overflow-hidden">
+    <div className="min-h-screen bg-background overflow-hidden scroll-smooth">
       {/* Animated Background */}
       <div className="fixed inset-0 pointer-events-none">
         <FloatingOrb className="w-96 h-96 bg-primary/20 -top-48 -left-48" delay={0} />
@@ -237,27 +239,27 @@ export default function LandingPage() {
       {/* Hero Section */}
       <section className="relative pt-32 pb-24 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto text-center relative z-10">
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 border border-primary/20 mb-8 animate-fade-in">
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 border border-primary/20 mb-8 animate-fade-in-up opacity-0">
             <Sparkles className="h-4 w-4 text-primary animate-pulse" />
             <span className="text-sm font-medium text-primary">AI-Powered Invoice Processing</span>
           </div>
           
-          <h1 className="text-5xl md:text-7xl font-bold tracking-tight mb-6 animate-fade-in" data-testid="text-hero-title" style={{ animationDelay: '100ms' }}>
+          <h1 className="text-5xl md:text-7xl font-bold tracking-tight mb-6 animate-fade-in-up opacity-0 stagger-1" data-testid="text-hero-title">
             Stop Manually Processing
             <span className="block mt-2">
-              <span className="text-gradient-primary">Vendor Invoices</span>
+              <span className="text-gradient-premium">Vendor Invoices</span>
             </span>
           </h1>
           
-          <p className="text-xl md:text-2xl text-muted-foreground max-w-3xl mx-auto mb-10 animate-fade-in leading-relaxed" style={{ animationDelay: '200ms' }}>
+          <p className="text-xl md:text-2xl text-muted-foreground max-w-3xl mx-auto mb-10 animate-fade-in-up opacity-0 stagger-2 leading-relaxed">
             Bridge automatically extracts data from vendor invoices in your inbox, 
             matches them to jobs, and syncs to <span className="font-semibold text-foreground">JobTread</span> and <span className="font-semibold text-foreground">Xero</span>.
           </p>
           
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-16 animate-fade-in" style={{ animationDelay: '300ms' }}>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-16 animate-fade-in-up opacity-0 stagger-3">
             <Button 
               size="lg" 
-              className="gap-2 text-lg px-8 py-6 shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105"
+              className="gap-2 text-lg px-8 py-6 shadow-xl button-premium hover:shadow-2xl transition-all duration-300 hover:scale-[1.02]"
               onClick={() => window.location.href = "/api/login"}
               data-testid="button-hero-cta"
             >
@@ -267,7 +269,7 @@ export default function LandingPage() {
             <Button 
               size="lg" 
               variant="outline" 
-              className="gap-2 text-lg px-8 py-6 group"
+              className="gap-2 text-lg px-8 py-6 group backdrop-blur-sm"
               onClick={() => document.getElementById('how-it-works')?.scrollIntoView({ behavior: 'smooth' })}
               data-testid="button-see-how"
             >
@@ -277,7 +279,7 @@ export default function LandingPage() {
           </div>
 
           {/* Trust Badges */}
-          <div className="flex flex-wrap items-center justify-center gap-6 mb-16 animate-fade-in" style={{ animationDelay: '400ms' }}>
+          <div className="flex flex-wrap items-center justify-center gap-6 mb-16 animate-fade-in-up opacity-0 stagger-4">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <CheckCircle2 className="h-4 w-4 text-success" />
               <span>No credit card required</span>
@@ -293,7 +295,7 @@ export default function LandingPage() {
           </div>
           
           {/* Stats */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 max-w-4xl mx-auto animate-fade-in" data-testid="section-stats" style={{ animationDelay: '500ms' }}>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 max-w-4xl mx-auto animate-fade-in-up opacity-0 stagger-5" data-testid="section-stats">
             <StatCard value={90} suffix="%" label="Time Saved" icon={<Clock className="h-6 w-6 text-primary" />} />
             <StatCard value={99} suffix="%" label="Accuracy" icon={<CheckCircle2 className="h-6 w-6 text-primary" />} />
             <StatCard value={500} suffix="+" label="Contractors" icon={<Users className="h-6 w-6 text-primary" />} />
@@ -303,7 +305,7 @@ export default function LandingPage() {
       </section>
 
       {/* Dashboard Preview */}
-      <section className="py-20 px-4 sm:px-6 lg:px-8 relative">
+      <section className="py-20 px-4 sm:px-6 lg:px-8 relative animate-fade-in-up opacity-0 stagger-6">
         <div className="max-w-6xl mx-auto">
           <div className="relative rounded-2xl overflow-hidden shadow-2xl border border-border/50 bg-gradient-to-b from-slate-900 to-slate-800">
             <div className="absolute inset-0 bg-gradient-to-t from-background/90 via-transparent to-transparent z-10 pointer-events-none" />
@@ -321,7 +323,7 @@ export default function LandingPage() {
       </section>
 
       {/* Integration Logos */}
-      <section className="py-12 px-4 sm:px-6 lg:px-8 border-y border-border/50 bg-muted/20">
+      <section className="py-12 px-4 sm:px-6 lg:px-8 border-y border-border/50 bg-muted/20 animate-fade-in-up opacity-0">
         <div className="max-w-7xl mx-auto">
           <p className="text-center text-sm text-muted-foreground mb-8 font-medium uppercase tracking-wider">Seamlessly integrates with</p>
           <div className="flex flex-wrap items-center justify-center gap-12">
@@ -350,11 +352,11 @@ export default function LandingPage() {
       {/* Features Section */}
       <section id="features" className="py-24 px-4 sm:px-6 lg:px-8" data-testid="section-features">
         <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16">
+          <div className="text-center mb-16 animate-fade-in-up opacity-0">
             <Badge className="mb-4 badge-gradient-primary">Features</Badge>
             <h2 className="text-4xl md:text-5xl font-bold mb-6" data-testid="text-features-title">
               Everything You Need to
-              <span className="block text-gradient-primary">Automate Invoice Processing</span>
+              <span className="block text-gradient-premium">Automate Invoice Processing</span>
             </h2>
             <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
               From email ingestion to accounting sync, Bridge handles the entire workflow
@@ -366,55 +368,55 @@ export default function LandingPage() {
               icon={<Mail className="h-6 w-6" />}
               title="Email Integration"
               description="Connect your Microsoft 365 inbox and automatically capture vendor invoices as they arrive"
-              delay={0}
+              staggerClass="stagger-1"
             />
             <FeatureCard
               icon={<Sparkles className="h-6 w-6" />}
               title="AI Data Extraction"
               description="GPT-4 Vision reads your invoices and extracts vendor, amounts, line items, and job references"
-              delay={100}
+              staggerClass="stagger-2"
             />
             <FeatureCard
               icon={<Building2 className="h-6 w-6" />}
               title="Job Matching"
               description="Automatically matches invoices to your jobs based on addresses, PO numbers, and references"
-              delay={200}
+              staggerClass="stagger-3"
             />
             <FeatureCard
               icon={<CheckCircle2 className="h-6 w-6" />}
               title="Review & Approve"
               description="Quick review queue lets you approve, edit, or reject invoices before syncing"
-              delay={300}
+              staggerClass="stagger-4"
             />
             <FeatureCard
               icon={<Zap className="h-6 w-6" />}
               title="JobTread Sync"
               description="Push approved bills directly to JobTread as vendor bills with full line item detail"
-              delay={400}
+              staggerClass="stagger-5"
             />
             <FeatureCard
               icon={<SiXero className="h-6 w-6" />}
               title="Xero Integration"
               description="Sync bills to Xero for seamless accounting with correct GST and chart of accounts"
-              delay={500}
+              staggerClass="stagger-6"
             />
             <FeatureCard
               icon={<Shield className="h-6 w-6" />}
               title="Duplicate Detection"
               description="Intelligent detection prevents the same invoice from being processed twice"
-              delay={600}
+              staggerClass="stagger-7"
             />
             <FeatureCard
               icon={<BarChart3 className="h-6 w-6" />}
               title="Reports & Insights"
               description="Track processing stats, aging invoices, and vendor spending patterns"
-              delay={700}
+              staggerClass="stagger-8"
             />
             <FeatureCard
               icon={<Users className="h-6 w-6" />}
               title="Team Collaboration"
               description="Multi-user support with approval workflows and audit logging"
-              delay={800}
+              staggerClass="stagger-9"
             />
           </div>
         </div>
@@ -423,11 +425,11 @@ export default function LandingPage() {
       {/* How It Works Section */}
       <section id="how-it-works" className="py-24 px-4 sm:px-6 lg:px-8 bg-muted/30 relative" data-testid="section-how-it-works">
         <div className="max-w-7xl mx-auto relative z-10">
-          <div className="text-center mb-16">
+          <div className="text-center mb-16 animate-fade-in-up opacity-0">
             <Badge className="mb-4 badge-gradient-accent">How It Works</Badge>
             <h2 className="text-4xl md:text-5xl font-bold mb-6" data-testid="text-how-it-works-title">
               Three Steps to
-              <span className="block text-gradient-accent">Automated Invoicing</span>
+              <span className="block text-gradient-premium">Automated Invoicing</span>
             </h2>
           </div>
           
@@ -480,11 +482,11 @@ export default function LandingPage() {
       {/* Testimonials */}
       <section className="py-24 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16">
+          <div className="text-center mb-16 animate-fade-in-up opacity-0">
             <Badge className="mb-4">Testimonials</Badge>
             <h2 className="text-4xl md:text-5xl font-bold mb-6">
               Trusted by Contractors
-              <span className="block text-gradient-primary">Across Australia</span>
+              <span className="block text-gradient-premium">Across Australia</span>
             </h2>
           </div>
           
@@ -494,18 +496,21 @@ export default function LandingPage() {
               author="Michael Chen"
               role="Operations Manager"
               company="Premier Plastering"
+              staggerClass="stagger-1"
             />
             <TestimonialCard
               quote="The AI accuracy is incredible. It catches details I would have missed and the JobTread sync is seamless."
               author="Sarah Williams"
               role="Owner"
               company="Williams Construction"
+              staggerClass="stagger-2"
             />
             <TestimonialCard
               quote="Finally, a solution that actually works. Our accounts team loves it and we've eliminated data entry errors."
               author="James Thompson"
               role="CFO"
               company="Thompson Builders"
+              staggerClass="stagger-3"
             />
           </div>
         </div>
@@ -514,11 +519,11 @@ export default function LandingPage() {
       {/* Pricing Section */}
       <section id="pricing" className="py-24 px-4 sm:px-6 lg:px-8 bg-muted/30" data-testid="section-pricing">
         <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16">
+          <div className="text-center mb-16 animate-fade-in-up opacity-0">
             <Badge className="mb-4 badge-gradient-primary">Pricing</Badge>
             <h2 className="text-4xl md:text-5xl font-bold mb-6" data-testid="text-pricing-title">
               Simple, Transparent
-              <span className="block text-gradient-primary">Pricing</span>
+              <span className="block text-gradient-premium">Pricing</span>
             </h2>
             <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
               Start free, upgrade when you're ready. No hidden fees.
@@ -538,6 +543,7 @@ export default function LandingPage() {
                 "Email support"
               ]}
               cta="Start Free Trial"
+              staggerClass="stagger-1"
             />
             <PricingCard
               name="Professional"
@@ -553,6 +559,7 @@ export default function LandingPage() {
               ]}
               popular
               cta="Start Free Trial"
+              staggerClass="stagger-2"
             />
             <PricingCard
               name="Enterprise"
@@ -567,6 +574,7 @@ export default function LandingPage() {
                 "Dedicated support"
               ]}
               cta="Contact Sales"
+              staggerClass="stagger-3"
             />
           </div>
         </div>
@@ -576,18 +584,18 @@ export default function LandingPage() {
       <section className="py-24 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-accent/5 to-primary/5" />
         <div className="max-w-4xl mx-auto text-center relative z-10">
-          <h2 className="text-4xl md:text-5xl font-bold mb-6">
+          <h2 className="text-4xl md:text-5xl font-bold mb-6 animate-fade-in-up opacity-0">
             Ready to Automate Your
-            <span className="block text-gradient-primary">Invoice Processing?</span>
+            <span className="block text-gradient-premium">Invoice Processing?</span>
           </h2>
-          <p className="text-xl text-muted-foreground mb-10 max-w-2xl mx-auto">
+          <p className="text-xl text-muted-foreground mb-10 max-w-2xl mx-auto animate-fade-in-up opacity-0 stagger-1">
             Join hundreds of contractors saving hours every week with Bridge. 
             Start your free trial today.
           </p>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-8">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-8 animate-fade-in-up opacity-0 stagger-2">
             <Button 
               size="lg" 
-              className="gap-2 text-lg px-10 py-6 shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105"
+              className="gap-2 text-lg px-10 py-6 shadow-xl button-premium hover:shadow-2xl transition-all duration-300 hover:scale-[1.02]"
               onClick={() => window.location.href = "/api/login"}
               data-testid="button-cta-trial"
             >
@@ -595,7 +603,7 @@ export default function LandingPage() {
               <ArrowRight className="h-5 w-5" />
             </Button>
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-6">
+          <div className="flex flex-wrap items-center justify-center gap-6 animate-fade-in-up opacity-0 stagger-3">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />
               <Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />
@@ -625,23 +633,6 @@ export default function LandingPage() {
         </div>
       </footer>
 
-      {/* CSS Animations */}
-      <style>{`
-        @keyframes fade-in {
-          from {
-            opacity: 0;
-            transform: translateY(20px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-        .animate-fade-in {
-          animation: fade-in 0.6s ease-out forwards;
-          opacity: 0;
-        }
-      `}</style>
     </div>
   );
 }

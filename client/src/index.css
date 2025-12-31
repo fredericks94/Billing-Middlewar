@@ -597,6 +597,69 @@
   box-shadow: 0 8px 25px -8px hsl(0 0% 0% / 0.4);
 }
 
+/* Premium card hover effect */
+.card-premium {
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.card-premium:hover {
+  transform: translateY(-6px);
+  box-shadow: 
+    0 4px 12px -2px hsl(var(--primary) / 0.08),
+    0 16px 40px -8px hsl(var(--foreground) / 0.12),
+    0 0 0 1px hsl(var(--primary) / 0.1);
+}
+
+.dark .card-premium:hover {
+  box-shadow: 
+    0 4px 12px -2px hsl(var(--primary) / 0.15),
+    0 16px 40px -8px hsl(0 0% 0% / 0.5),
+    0 0 0 1px hsl(var(--primary) / 0.15);
+}
+
+/* Premium text gradient */
+.text-gradient-premium {
+  background: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(var(--accent)) 50%, hsl(var(--primary)) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  background-size: 200% auto;
+}
+
+/* Premium button glow on hover */
+.button-premium {
+  position: relative;
+  overflow: visible;
+}
+
+.button-premium::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  background: linear-gradient(135deg, hsl(var(--primary) / 0.4), hsl(var(--accent) / 0.4));
+  filter: blur(12px);
+  opacity: 0;
+  z-index: -1;
+  transition: opacity 0.3s ease;
+}
+
+.button-premium:hover::after {
+  opacity: 1;
+}
+
+/* Scroll reveal animation */
+.scroll-reveal {
+  opacity: 0;
+  transform: translateY(30px);
+  transition: opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1), transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.scroll-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
 /* Pulse animation for live indicators */
 @keyframes pulse-subtle {
   0%, 100% { opacity: 1; }
@@ -617,12 +680,32 @@
   animation: fade-in 300ms ease-out forwards;
 }
 
+/* Premium fade-in-up animation (smoother, longer duration) */
+@keyframes fade-in-up {
+  from { 
+    opacity: 0; 
+    transform: translateY(24px); 
+  }
+  to { 
+    opacity: 1; 
+    transform: translateY(0); 
+  }
+}
+
+.animate-fade-in-up {
+  animation: fade-in-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 /* Staggered fade in for list items */
 .stagger-1 { animation-delay: 50ms; }
 .stagger-2 { animation-delay: 100ms; }
 .stagger-3 { animation-delay: 150ms; }
 .stagger-4 { animation-delay: 200ms; }
 .stagger-5 { animation-delay: 250ms; }
+.stagger-6 { animation-delay: 300ms; }
+.stagger-7 { animation-delay: 350ms; }
+.stagger-8 { animation-delay: 400ms; }
+.stagger-9 { animation-delay: 450ms; }
 
 /* Scale in for modals/dialogs */
 @keyframes scale-in {
