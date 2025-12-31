@@ -7,6 +7,9 @@ export function registerAuthRoutes(app: Express): void {
   // Get current authenticated user
   app.get("/api/auth/user", isAuthenticated, async (req: any, res) => {
     try {
+      if (!req.user?.claims?.sub) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
       const userId = req.user.claims.sub;
       const user = await authStorage.getUser(userId);
       res.json(user);
