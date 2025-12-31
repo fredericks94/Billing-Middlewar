@@ -107,6 +107,10 @@ import {
   type InsertJobDefect,
   type DefectPhoto,
   type InsertDefectPhoto,
+  type DailyLog,
+  type InsertDailyLog,
+  type DailyLogPhoto,
+  type InsertDailyLogPhoto,
   auditLogs,
   processedEmails,
   expenseCategories,
@@ -161,7 +165,9 @@ import {
   strikeCategories,
   employeeStrikes,
   jobDefects,
-  defectPhotos
+  defectPhotos,
+  dailyLogs,
+  dailyLogPhotos
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -630,6 +636,21 @@ export interface IStorage {
   
   // Weekly Payroll Summary
   getWeeklyPayrollSummary(weekStart: Date, weekEnd: Date): Promise<Array<{ employeeId: number; employeeName: string; hoursWorked: number; travelHours: number; allowances: Record<string, number>; fuelTotal: number; reimbursementsTotal: number }>>;
+
+  // Daily Logs
+  getDailyLogs(filters?: { jobId?: string; supervisorId?: number; createdById?: number; date?: Date; status?: string }): Promise<DailyLog[]>;
+  getDailyLog(id: number): Promise<DailyLog | undefined>;
+  getDailyLogByTimeEntry(timeEntryId: number): Promise<DailyLog | undefined>;
+  getDailyLogForJobAndDate(jobId: string, date: Date): Promise<DailyLog | undefined>;
+  createDailyLog(data: InsertDailyLog): Promise<DailyLog>;
+  updateDailyLog(id: number, data: Partial<InsertDailyLog>): Promise<DailyLog | undefined>;
+  deleteDailyLog(id: number): Promise<void>;
+  
+  // Daily Log Photos
+  getDailyLogPhotos(dailyLogId: number): Promise<DailyLogPhoto[]>;
+  createDailyLogPhoto(data: InsertDailyLogPhoto): Promise<DailyLogPhoto>;
+  deleteDailyLogPhoto(id: number): Promise<void>;
+  updateDailyLogPhotoCount(dailyLogId: number): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
@@ -4807,6 +4828,115 @@ export class DatabaseStorage implements IStorage {
     }
     
     return results;
+  }
+
+  // ============================================
+  // DAILY LOGS MODULE
+  // ============================================
+
+  async getDailyLogs(filters?: { jobId?: string; supervisorId?: number; createdById?: number; date?: Date; status?: string }): Promise<DailyLog[]> {
+    let query = db.select().from(dailyLogs);
+    const conditions = [];
+    
+    if (filters?.jobId) {
+      conditions.push(eq(dailyLogs.jobId, filters.jobId));
+    }
+    if (filters?.supervisorId) {
+      conditions.push(eq(dailyLogs.supervisorId, filters.supervisorId));
+    }
+    if (filters?.createdById) {
+      conditions.push(eq(dailyLogs.createdById, filters.createdById));
+    }
+    if (filters?.status) {
+      conditions.push(eq(dailyLogs.status, filters.status));
+    }
+    if (filters?.date) {
+      const dayStart = new Date(filters.date);
+      dayStart.setHours(0, 0, 0, 0);
+      const dayEnd = new Date(filters.date);
+      dayEnd.setHours(23, 59, 59, 999);
+      conditions.push(and(gte(dailyLogs.date, dayStart), lte(dailyLogs.date, dayEnd)));
+    }
+    
+    if (conditions.length > 0) {
+      query = query.where(and(...conditions)) as any;
+    }
+    
+    return query.orderBy(desc(dailyLogs.date));
+  }
+
+  async getDailyLog(id: number): Promise<DailyLog | undefined> {
+    const [result] = await db.select().from(dailyLogs).where(eq(dailyLogs.id, id));
+    return result;
+  }
+
+  async getDailyLogByTimeEntry(timeEntryId: number): Promise<DailyLog | undefined> {
+    const [result] = await db.select().from(dailyLogs).where(eq(dailyLogs.timeEntryId, timeEntryId));
+    return result;
+  }
+
+  async getDailyLogForJobAndDate(jobId: string, date: Date): Promise<DailyLog | undefined> {
+    const dayStart = new Date(date);
+    dayStart.setHours(0, 0, 0, 0);
+    const dayEnd = new Date(date);
+    dayEnd.setHours(23, 59, 59, 999);
+    
+    const [result] = await db.select().from(dailyLogs)
+      .where(and(
+        eq(dailyLogs.jobId, jobId),
+        gte(dailyLogs.date, dayStart),
+        lte(dailyLogs.date, dayEnd)
+      ));
+    return result;
+  }
+
+  async createDailyLog(data: InsertDailyLog): Promise<DailyLog> {
+    const [result] = await db.insert(dailyLogs).values(data).returning();
+    return result;
+  }
+
+  async updateDailyLog(id: number, data: Partial<InsertDailyLog>): Promise<DailyLog | undefined> {
+    const [result] = await db.update(dailyLogs)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(dailyLogs.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteDailyLog(id: number): Promise<void> {
+    await db.delete(dailyLogPhotos).where(eq(dailyLogPhotos.dailyLogId, id));
+    await db.delete(dailyLogs).where(eq(dailyLogs.id, id));
+  }
+
+  // ============================================
+  // DAILY LOG PHOTOS MODULE
+  // ============================================
+
+  async getDailyLogPhotos(dailyLogId: number): Promise<DailyLogPhoto[]> {
+    return db.select().from(dailyLogPhotos)
+      .where(eq(dailyLogPhotos.dailyLogId, dailyLogId))
+      .orderBy(dailyLogPhotos.sortOrder);
+  }
+
+  async createDailyLogPhoto(data: InsertDailyLogPhoto): Promise<DailyLogPhoto> {
+    const [result] = await db.insert(dailyLogPhotos).values(data).returning();
+    await this.updateDailyLogPhotoCount(data.dailyLogId);
+    return result;
+  }
+
+  async deleteDailyLogPhoto(id: number): Promise<void> {
+    const [photo] = await db.select().from(dailyLogPhotos).where(eq(dailyLogPhotos.id, id));
+    if (photo) {
+      await db.delete(dailyLogPhotos).where(eq(dailyLogPhotos.id, id));
+      await this.updateDailyLogPhotoCount(photo.dailyLogId);
+    }
+  }
+
+  async updateDailyLogPhotoCount(dailyLogId: number): Promise<void> {
+    const photos = await this.getDailyLogPhotos(dailyLogId);
+    await db.update(dailyLogs)
+      .set({ photosUploaded: photos.length, updatedAt: new Date() })
+      .where(eq(dailyLogs.id, dailyLogId));
   }
 }
 
