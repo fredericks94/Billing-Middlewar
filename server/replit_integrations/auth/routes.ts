@@ -7,6 +7,17 @@ export function registerAuthRoutes(app: Express): void {
   // Get current authenticated user
   app.get("/api/auth/user", isAuthenticated, async (req: any, res) => {
     try {
+      // AUTH DISABLED - return a mock director user
+      if (!req.user || !req.user.claims) {
+        return res.json({
+          id: "director-user",
+          email: "director@crewiq.com",
+          firstName: "Director",
+          lastName: "User",
+          profileImageUrl: null,
+        });
+      }
+      
       const userId = req.user.claims.sub;
       const user = await authStorage.getUser(userId);
       res.json(user);
