@@ -2478,3 +2478,122 @@ export const insertScheduleAssignmentSchema = createInsertSchema(scheduleAssignm
 
 export type ScheduleAssignment = typeof scheduleAssignments.$inferSelect;
 export type InsertScheduleAssignment = z.infer<typeof insertScheduleAssignmentSchema>;
+
+// ==================== MATERIALS CATALOG ====================
+
+// Material Categories - for organizing materials and applying bulk price increases
+export const materialCategories = pgTable("material_categories", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(), // e.g., "Access panels", "Ceiling metal", "Insulation"
+  description: text("description"),
+  
+  // Price markup for this category (percentage to add to unit cost)
+  priceMarkupPct: real("price_markup_pct").default(0),
+  
+  // Parent category for nesting
+  parentId: integer("parent_id"),
+  
+  sortOrder: integer("sort_order").default(0),
+  isActive: boolean("is_active").default(true),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertMaterialCategorySchema = createInsertSchema(materialCategories).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type MaterialCategory = typeof materialCategories.$inferSelect;
+export type InsertMaterialCategory = z.infer<typeof insertMaterialCategorySchema>;
+
+// Materials Catalog - main table for storing material items
+export const materialsCatalog = pgTable("materials_catalog", {
+  id: serial("id").primaryKey(),
+  
+  // External ID from JobTread or other source
+  externalId: text("external_id"), // e.g., "22PLYwjUkRqs"
+  
+  // Material info
+  name: text("name").notNull(),
+  description: text("description"),
+  
+  // Category (text for simple grouping)
+  category: text("category"), // e.g., "Access panels", "Ceiling metal"
+  categoryId: integer("category_id"), // Link to materialCategories for structured categories
+  
+  // Pricing
+  unit: text("unit"), // Each, m2, LM, etc.
+  unitCost: real("unit_cost").default(0), // Base cost from supplier
+  unitPrice: real("unit_price"), // Sell price (if different from cost + markup)
+  
+  // Individual item markup (overrides category markup)
+  priceMarkupPct: real("price_markup_pct"), // Null = use category markup
+  
+  // Cost code for accounting
+  costCode: text("cost_code"), // e.g., "500 Plastering"
+  costType: text("cost_type"), // e.g., "CSR Materials"
+  
+  // Status
+  isActive: boolean("is_active").default(true),
+  isTaxable: boolean("is_taxable").default(true),
+  
+  // Source tracking
+  source: text("source"), // "jobtread", "manual", "import"
+  lastSyncedAt: timestamp("last_synced_at"),
+  
+  // Metadata
+  sku: text("sku"),
+  specifications: text("specifications"),
+  notes: text("notes"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertMaterialsCatalogSchema = createInsertSchema(materialsCatalog).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type MaterialCatalogItem = typeof materialsCatalog.$inferSelect;
+export type InsertMaterialCatalogItem = z.infer<typeof insertMaterialsCatalogSchema>;
+
+// Price Adjustment History - tracks price changes for audit
+export const priceAdjustmentHistory = pgTable("price_adjustment_history", {
+  id: serial("id").primaryKey(),
+  
+  // What was adjusted
+  adjustmentType: text("adjustment_type").notNull(), // "item", "category", "bulk"
+  
+  // References
+  materialId: integer("material_id"), // If item-level adjustment
+  categoryId: integer("category_id"), // If category-level adjustment
+  categoryName: text("category_name"), // Category name for reference
+  
+  // Adjustment details
+  oldMarkupPct: real("old_markup_pct"),
+  newMarkupPct: real("new_markup_pct"),
+  oldUnitCost: real("old_unit_cost"),
+  newUnitCost: real("new_unit_cost"),
+  
+  // How many items affected
+  itemsAffected: integer("items_affected").default(1),
+  
+  // Who made the change
+  adjustedBy: integer("adjusted_by"),
+  reason: text("reason"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertPriceAdjustmentHistorySchema = createInsertSchema(priceAdjustmentHistory).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type PriceAdjustmentHistory = typeof priceAdjustmentHistory.$inferSelect;
+export type InsertPriceAdjustmentHistory = z.infer<typeof insertPriceAdjustmentHistorySchema>;

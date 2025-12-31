@@ -5,7 +5,7 @@ import { db } from "./db";
 import { users } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem } from "@shared/schema";
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
@@ -9953,6 +9953,203 @@ Generate the scope text only, without any additional commentary.`;
     } catch (error) {
       console.error("Error deleting schedule assignment:", error);
       res.status(500).json({ error: "Failed to delete schedule assignment" });
+    }
+  });
+
+  // ============================================
+  // MATERIALS CATALOG - CATEGORIES
+  // ============================================
+
+  app.get("/api/materials/categories", async (req, res) => {
+    try {
+      const categories = await storage.getMaterialCategories();
+      res.json(categories);
+    } catch (error) {
+      console.error("Error fetching material categories:", error);
+      res.status(500).json({ error: "Failed to fetch material categories" });
+    }
+  });
+
+  app.post("/api/materials/categories", async (req, res) => {
+    try {
+      const validated = insertMaterialCategorySchema.parse(req.body);
+      const category = await storage.createMaterialCategory(validated);
+      res.status(201).json(category);
+    } catch (error) {
+      console.error("Error creating material category:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid category data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create material category" });
+    }
+  });
+
+  app.patch("/api/materials/categories/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid category ID" });
+      }
+      const category = await storage.updateMaterialCategory(id, req.body);
+      if (!category) {
+        return res.status(404).json({ error: "Category not found" });
+      }
+      res.json(category);
+    } catch (error) {
+      console.error("Error updating material category:", error);
+      res.status(500).json({ error: "Failed to update material category" });
+    }
+  });
+
+  app.delete("/api/materials/categories/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid category ID" });
+      }
+      await storage.deleteMaterialCategory(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting material category:", error);
+      res.status(500).json({ error: "Failed to delete material category" });
+    }
+  });
+
+  // ============================================
+  // MATERIALS CATALOG - ITEMS
+  // ============================================
+
+  app.get("/api/materials", async (req, res) => {
+    try {
+      const { category, search } = req.query;
+      const materials = await storage.getMaterialsCatalog({
+        category: category as string | undefined,
+        search: search as string | undefined,
+      });
+      res.json(materials);
+    } catch (error) {
+      console.error("Error fetching materials:", error);
+      res.status(500).json({ error: "Failed to fetch materials" });
+    }
+  });
+
+  app.get("/api/materials/price-history", async (req, res) => {
+    try {
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : undefined;
+      const history = await storage.getPriceAdjustmentHistory(limit);
+      res.json(history);
+    } catch (error) {
+      console.error("Error fetching price history:", error);
+      res.status(500).json({ error: "Failed to fetch price history" });
+    }
+  });
+
+  app.get("/api/materials/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid material ID" });
+      }
+      const material = await storage.getMaterialById(id);
+      if (!material) {
+        return res.status(404).json({ error: "Material not found" });
+      }
+      res.json(material);
+    } catch (error) {
+      console.error("Error fetching material:", error);
+      res.status(500).json({ error: "Failed to fetch material" });
+    }
+  });
+
+  app.post("/api/materials", async (req, res) => {
+    try {
+      const validated = insertMaterialsCatalogSchema.parse(req.body);
+      const material = await storage.createMaterial(validated);
+      res.status(201).json(material);
+    } catch (error) {
+      console.error("Error creating material:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid material data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create material" });
+    }
+  });
+
+  app.patch("/api/materials/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid material ID" });
+      }
+      const material = await storage.updateMaterial(id, req.body);
+      if (!material) {
+        return res.status(404).json({ error: "Material not found" });
+      }
+      res.json(material);
+    } catch (error) {
+      console.error("Error updating material:", error);
+      res.status(500).json({ error: "Failed to update material" });
+    }
+  });
+
+  app.delete("/api/materials/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid material ID" });
+      }
+      await storage.deleteMaterial(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting material:", error);
+      res.status(500).json({ error: "Failed to delete material" });
+    }
+  });
+
+  // ============================================
+  // MATERIALS CATALOG - BULK OPERATIONS
+  // ============================================
+
+  app.post("/api/materials/import", async (req, res) => {
+    try {
+      const { items } = req.body;
+      if (!Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ error: "Items array is required" });
+      }
+      const validatedItems = items.map((item: any) => insertMaterialsCatalogSchema.parse(item));
+      const imported = await storage.importMaterialsFromCSV(validatedItems);
+      res.status(201).json({ imported: imported.length, items: imported });
+    } catch (error) {
+      console.error("Error importing materials:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid material data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to import materials" });
+    }
+  });
+
+  app.post("/api/materials/bulk-price-update", async (req, res) => {
+    try {
+      const { category, markupPct, reason } = req.body;
+      
+      if (typeof markupPct !== "number") {
+        return res.status(400).json({ error: "markupPct must be a number" });
+      }
+      
+      const affectedCount = await storage.bulkUpdateMaterialPrices(category || null, markupPct);
+      
+      await storage.recordPriceAdjustment({
+        adjustmentType: category ? "category" : "bulk",
+        categoryName: category || "All Items",
+        newMarkupPct: markupPct,
+        itemsAffected: affectedCount,
+        reason: reason || null,
+      });
+      
+      res.json({ success: true, itemsAffected: affectedCount });
+    } catch (error) {
+      console.error("Error bulk updating prices:", error);
+      res.status(500).json({ error: "Failed to bulk update prices" });
     }
   });
 

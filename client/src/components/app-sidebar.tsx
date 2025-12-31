@@ -34,7 +34,8 @@ import {
   DollarSign,
   Banknote,
   AlertTriangle,
-  Eye
+  Eye,
+  Package
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { SiXero } from "react-icons/si";
@@ -117,6 +118,7 @@ const estimatingNavItems: NavItem[] = [
   { title: "Digital Takeoffs", url: "/takeoffs", icon: Ruler },
   { title: "Parameters", url: "/parameters", icon: Variable },
   { title: "Scope Builder", url: "/scope-builder", icon: FileText },
+  { title: "Materials", url: "/materials", icon: Package },
 ];
 
 // Operations - hidden from field workers

@@ -127,6 +127,12 @@ import {
   type InsertQuoteScopeSelection,
   type ScheduleAssignment,
   type InsertScheduleAssignment,
+  type MaterialCategory,
+  type InsertMaterialCategory,
+  type MaterialCatalogItem,
+  type InsertMaterialCatalogItem,
+  type PriceAdjustmentHistory,
+  type InsertPriceAdjustmentHistory,
   auditLogs,
   processedEmails,
   expenseCategories,
@@ -191,7 +197,10 @@ import {
   scopeNodes,
   scopeOutputs,
   quoteScopeSelections,
-  scheduleAssignments
+  scheduleAssignments,
+  materialCategories,
+  materialsCatalog,
+  priceAdjustmentHistory
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -732,6 +741,26 @@ export interface IStorage {
   createScheduleAssignment(data: InsertScheduleAssignment): Promise<ScheduleAssignment>;
   updateScheduleAssignment(id: number, data: Partial<InsertScheduleAssignment>): Promise<ScheduleAssignment | null>;
   deleteScheduleAssignment(id: number): Promise<void>;
+
+  // Materials Catalog - Categories
+  getMaterialCategories(): Promise<MaterialCategory[]>;
+  getMaterialCategoryById(id: number): Promise<MaterialCategory | undefined>;
+  createMaterialCategory(data: InsertMaterialCategory): Promise<MaterialCategory>;
+  updateMaterialCategory(id: number, data: Partial<InsertMaterialCategory>): Promise<MaterialCategory | undefined>;
+  deleteMaterialCategory(id: number): Promise<void>;
+
+  // Materials Catalog - Items
+  getMaterialsCatalog(options?: { category?: string; search?: string }): Promise<MaterialCatalogItem[]>;
+  getMaterialById(id: number): Promise<MaterialCatalogItem | undefined>;
+  createMaterial(data: InsertMaterialCatalogItem): Promise<MaterialCatalogItem>;
+  updateMaterial(id: number, data: Partial<InsertMaterialCatalogItem>): Promise<MaterialCatalogItem | undefined>;
+  deleteMaterial(id: number): Promise<void>;
+  bulkUpdateMaterialPrices(categoryName: string | null, markupPct: number): Promise<number>;
+  importMaterialsFromCSV(items: InsertMaterialCatalogItem[]): Promise<MaterialCatalogItem[]>;
+
+  // Materials Catalog - Price History
+  getPriceAdjustmentHistory(limit?: number): Promise<PriceAdjustmentHistory[]>;
+  recordPriceAdjustment(data: InsertPriceAdjustmentHistory): Promise<PriceAdjustmentHistory>;
 }
 
 export class MemStorage implements IStorage {
@@ -5362,6 +5391,126 @@ export class DatabaseStorage implements IStorage {
 
   async deleteScheduleAssignment(id: number): Promise<void> {
     await db.delete(scheduleAssignments).where(eq(scheduleAssignments.id, id));
+  }
+
+  // ============================================
+  // MATERIALS CATALOG - CATEGORIES
+  // ============================================
+
+  async getMaterialCategories(): Promise<MaterialCategory[]> {
+    return db.select().from(materialCategories).orderBy(materialCategories.sortOrder, materialCategories.name);
+  }
+
+  async getMaterialCategoryById(id: number): Promise<MaterialCategory | undefined> {
+    const [result] = await db.select().from(materialCategories).where(eq(materialCategories.id, id));
+    return result;
+  }
+
+  async createMaterialCategory(data: InsertMaterialCategory): Promise<MaterialCategory> {
+    const [result] = await db.insert(materialCategories).values(data).returning();
+    return result;
+  }
+
+  async updateMaterialCategory(id: number, data: Partial<InsertMaterialCategory>): Promise<MaterialCategory | undefined> {
+    const [result] = await db.update(materialCategories)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(materialCategories.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteMaterialCategory(id: number): Promise<void> {
+    await db.delete(materialCategories).where(eq(materialCategories.id, id));
+  }
+
+  // ============================================
+  // MATERIALS CATALOG - ITEMS
+  // ============================================
+
+  async getMaterialsCatalog(options?: { category?: string; search?: string }): Promise<MaterialCatalogItem[]> {
+    const conditions = [];
+    
+    if (options?.category) {
+      conditions.push(eq(materialsCatalog.category, options.category));
+    }
+    
+    if (options?.search) {
+      const searchTerm = `%${options.search}%`;
+      conditions.push(
+        or(
+          like(materialsCatalog.name, searchTerm),
+          like(materialsCatalog.description, searchTerm)
+        )
+      );
+    }
+    
+    if (conditions.length > 0) {
+      return db.select().from(materialsCatalog)
+        .where(and(...conditions))
+        .orderBy(materialsCatalog.category, materialsCatalog.name);
+    }
+    
+    return db.select().from(materialsCatalog).orderBy(materialsCatalog.category, materialsCatalog.name);
+  }
+
+  async getMaterialById(id: number): Promise<MaterialCatalogItem | undefined> {
+    const [result] = await db.select().from(materialsCatalog).where(eq(materialsCatalog.id, id));
+    return result;
+  }
+
+  async createMaterial(data: InsertMaterialCatalogItem): Promise<MaterialCatalogItem> {
+    const [result] = await db.insert(materialsCatalog).values(data).returning();
+    return result;
+  }
+
+  async updateMaterial(id: number, data: Partial<InsertMaterialCatalogItem>): Promise<MaterialCatalogItem | undefined> {
+    const [result] = await db.update(materialsCatalog)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(materialsCatalog.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteMaterial(id: number): Promise<void> {
+    await db.delete(materialsCatalog).where(eq(materialsCatalog.id, id));
+  }
+
+  async bulkUpdateMaterialPrices(categoryName: string | null, markupPct: number): Promise<number> {
+    let result;
+    if (categoryName) {
+      result = await db.update(materialsCatalog)
+        .set({ priceMarkupPct: markupPct, updatedAt: new Date() })
+        .where(eq(materialsCatalog.category, categoryName))
+        .returning();
+    } else {
+      result = await db.update(materialsCatalog)
+        .set({ priceMarkupPct: markupPct, updatedAt: new Date() })
+        .returning();
+    }
+    return result.length;
+  }
+
+  async importMaterialsFromCSV(items: InsertMaterialCatalogItem[]): Promise<MaterialCatalogItem[]> {
+    if (items.length === 0) return [];
+    const results = await db.insert(materialsCatalog).values(items).returning();
+    return results;
+  }
+
+  // ============================================
+  // MATERIALS CATALOG - PRICE HISTORY
+  // ============================================
+
+  async getPriceAdjustmentHistory(limit?: number): Promise<PriceAdjustmentHistory[]> {
+    const query = db.select().from(priceAdjustmentHistory).orderBy(desc(priceAdjustmentHistory.createdAt));
+    if (limit) {
+      return query.limit(limit);
+    }
+    return query;
+  }
+
+  async recordPriceAdjustment(data: InsertPriceAdjustmentHistory): Promise<PriceAdjustmentHistory> {
+    const [result] = await db.insert(priceAdjustmentHistory).values(data).returning();
+    return result;
   }
 }
 
