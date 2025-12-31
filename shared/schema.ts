@@ -324,7 +324,7 @@ export const insertExpenseCategorySchema = createInsertSchema(expenseCategories)
 export type ExpenseCategory = typeof expenseCategories.$inferSelect;
 export type InsertExpenseCategory = z.infer<typeof insertExpenseCategorySchema>;
 
-// Cached JobTread Jobs - synced from JobTread for matching
+// Cached JobTread Jobs - synced from JobTread for matching (also supports local jobs)
 export const jobtreadJobs = pgTable("jobtread_jobs", {
   id: serial("id").primaryKey(),
   jobtreadId: text("jobtread_id").notNull().unique(),
@@ -336,6 +336,9 @@ export const jobtreadJobs = pgTable("jobtread_jobs", {
   customerPhone: text("customer_phone"),
   address: text("address"),
   isFavorite: boolean("is_favorite").default(false),
+  
+  // Local job flag - true for jobs created directly in CrewIQ (not synced from JobTread)
+  isLocal: boolean("is_local").default(false),
   
   // Travel and Geofencing settings
   travelApplies: boolean("travel_applies").default(true), // Whether travel tracking applies to this job

@@ -1,0 +1,719 @@
+0) Executive intent
+
+Build a single system-of-record for construction jobs (“Projects”) with three role-based experiences:
+
+Internal Ops App (estimating → budget lock → scheduling → procurement → costing → invoicing → receipting)
+
+Client Portal (milestones, documents, messaging, approvals for change orders/selections, invoice downloads)
+
+Vendor Portal (work orders/POs, vendor-visible tasks, compliance uploads, bill submission, and remittance confirmations)
+
+This must be one backend + one database with strict role-based access control (RBAC) and job-level scoping.
+
+Key constraints:
+
+Single client per job
+
+Multiple internal users per job
+
+No Stripe / no online payment processing
+
+Vendor portal included
+
+Must support vendor remittance advice: ability to send vendors a message showing what was paid and which bills/invoices were included.
+
+1) Users, roles, and access control
+Internal roles (examples)
+
+Admin: full control
+
+Estimator: estimate/contract, view job financials
+
+PM: tasks/schedule, change orders, POs/work orders, client/vendor comms
+
+Site Lead: daily logs, photos, time entry, issues
+
+Finance: invoices, receipting, vendor bill approval, vendor payments + remittance
+
+Portal roles
+
+Client (job owner): single client record per job; can approve selections/COs, view milestone timeline, download invoices/docs, message team
+
+Vendor user: can view assigned jobs, see POs/WOs, update vendor-visible tasks, upload compliance, submit bills, and receive remittance confirmations
+
+Scoping rules
+
+Internal user can access a job if they are in job_members OR role is Admin.
+
+Client portal user can access a job only if they are linked via jobs.client_contact_id and job_portal_access.
+
+Vendor user can access a job only if job_vendor_access grants access.
+
+2) Job lifecycle (state machine)
+
+Job statuses (jobs.status):
+
+opportunity
+
+estimating
+
+estimate_sent
+
+contracted
+
+active
+
+practical_completion
+
+closed
+
+archived
+
+Gating rules (must enforce):
+
+Can’t move to contracted unless estimate is accepted and contract snapshot created.
+
+Can’t move to active unless budget baseline is locked AND schedule/milestones exist.
+
+Vendor bills cannot be approved unless mapped to an approved budget item or an approved change order item.
+
+Change order scope cannot be invoiced until change order is approved by client (or admin override with audit log).
+
+3) Financial governance (non-negotiable)
+Margin protection rule
+
+Every vendor cost must be allocated to either:
+
+a budget_item, or
+
+an approved change_order_item
+
+If not, it is flagged as unallocated cost leakage and cannot be approved without Admin override + audit entry.
+
+4) Core modules
+A) CRM + Jobs
+
+Create job with: job number, name, site address, client (single), internal job members.
+
+Client per job is one contacts record (but allow multiple internal users).
+
+B) Estimates → Contract snapshot
+
+Versioned estimating (estimates.version)
+
+Send estimate (email optional; must at least generate shareable PDF/link)
+
+Client accepts (portal acceptance) → create contract snapshot (immutable terms + accepted values)
+
+C) Budget baseline
+
+After contract: generate budget from estimate items into cost codes
+
+Finance/Admin locks budget baseline (budgets.status = locked)
+
+Locked budget changes only via approved change order (or admin override)
+
+D) Scheduling + execution
+
+Task templates → instantiate per job
+
+Tasks: assign internal users and optionally vendors
+
+Maintain “client-safe” schedule view via milestones (clients see milestones, not all tasks)
+
+Daily logs + photos/media
+
+Time entries per internal user
+
+E) Procurement + vendor management
+
+Vendor portal accounts and job access grants
+
+Work Orders (scope/instructions)
+
+Purchase Orders (line item commitments)
+
+Vendor bills submission (with attachments)
+
+Vendor bill approval workflow (Finance)
+
+F) Change Orders + selections + approvals
+
+Change orders drafted → sent → approved/rejected in client portal
+
+Approval engine is generic (can be reused for selections)
+
+G) Invoicing + receipting (no online payments)
+
+Generate invoices (PDF) from estimate milestones and/or approved change orders
+
+Track receivables status: sent/overdue/paid
+
+Record manual payments received (bank transfer, cash, etc.) with references
+
+H) Vendor payments + remittance advice (your additional requirement)
+
+Ability to record vendor payments (bank transfer/manual)
+
+Allocate a vendor payment across one or more approved vendor bills
+
+Generate and send a remittance advice to the vendor listing:
+
+payment date
+
+payment amount
+
+payment reference
+
+bills/invoices paid (bill number, bill date, amount, remaining balance if partial)
+
+attachments (optional remittance PDF)
+
+Vendor receives remittance in:
+
+Vendor portal notifications + downloadable remittance PDF
+
+Optional email dispatch (if enabled)
+
+5) Data model (tables + key fields)
+Identity & RBAC
+
+orgs
+
+id, name
+
+users
+
+id, org_id, name, email, status, created_at
+
+roles
+
+id, org_id, name
+
+user_roles
+
+user_id, role_id
+
+(Optional)
+permissions, role_permissions
+
+Contacts + Client Portal
+
+contacts (clients)
+
+id, org_id, name, email, phone, billing_address
+
+portal_users (client login)
+
+id, contact_id, name, email, status, last_login_at
+
+job_portal_access
+
+job_id, portal_user_id
+
+Enforce 1 client per job by design (job points to one contact).
+
+Jobs + membership
+
+jobs
+
+id, org_id, job_number (unique), name, site_address
+
+client_contact_id (single)
+
+status, start_target, finish_target
+
+created_by, created_at
+
+job_members
+
+job_id, user_id, job_role, is_primary_pm
+
+Estimating + Contract
+
+estimates
+
+id, job_id, version, status (draft/sent/accepted/declined)
+
+sent_at, accepted_at, subtotal, tax, total
+
+estimate_items
+
+estimate_id, cost_code_id, description
+
+qty, unit, unit_price, is_allowance
+
+contracts
+
+id, job_id, estimate_id
+
+terms_text, signed_name, signed_at
+
+deposit_required_amount (optional)
+
+Cost coding + Budget
+
+cost_codes
+
+id, org_id, code, name
+
+budgets
+
+id, job_id, status (draft/locked), locked_at, locked_by
+
+budget_items
+
+budget_id, cost_code_id, planned_cost, planned_revenue (optional), notes
+
+Change Orders + Approvals
+
+change_orders
+
+id, job_id, number, title
+
+status (draft/sent/approved/rejected/void)
+
+sent_at, approved_at
+
+change_order_items
+
+change_order_id, cost_code_id, description
+
+qty, unit, unit_price, cost_delta, revenue_delta
+
+approvals
+
+id, job_id
+
+entity_type (change_order/selection/other)
+
+entity_id, status (pending/approved/rejected)
+
+approved_by_user_id (internal nullable)
+
+approved_by_portal_user_id (client nullable)
+
+signed_at, signature_blob (optional), comment
+
+Scheduling + execution
+
+task_templates
+
+id, org_id, name
+
+task_template_items
+
+task_template_id, title, default_duration_days, sequence_order
+
+vendor_visible_default (bool)
+
+tasks
+
+id, job_id, title
+
+status (todo/doing/done/blocked)
+
+start_date, due_date
+
+assigned_user_id (nullable)
+
+assigned_vendor_id (nullable)
+
+visibility (internal/client/vendor)
+
+depends_on_task_id (nullable)
+
+schedule_milestones
+
+id, job_id, title, start_date, end_date, status
+
+These are what the client portal shows.
+
+daily_logs
+
+id, job_id, created_by_user_id, log_date, notes
+
+time_entries
+
+id, job_id, user_id, task_id (nullable), date, hours, notes
+
+Files + messaging
+
+files
+
+id, job_id, category, storage_key, filename, mime_type
+
+visibility (internal/client/vendor)
+
+uploaded_by_user_id (nullable)
+
+uploaded_by_vendor_user_id (nullable)
+
+created_at
+
+messages
+
+id, job_id
+
+channel (internal/client/vendor)
+
+posted_by_type (user/client/vendor)
+
+posted_by_id
+
+body, created_at
+
+Vendors + Vendor portal
+
+vendors
+
+id, org_id, name, abn (optional), email, phone
+
+vendor_users
+
+id, vendor_id, name, email, status, last_login_at
+
+job_vendor_access
+
+job_id, vendor_id
+
+access_level (rfq_only/work_orders/full)
+
+enabled_at, disabled_at
+
+work_orders
+
+id, job_id, vendor_id, number
+
+scope, status (draft/sent/accepted/in_progress/completed)
+
+start_target, finish_target
+
+purchase_orders
+
+id, job_id, vendor_id, number
+
+status (draft/sent/acknowledged/closed)
+
+issued_at, total
+
+po_items
+
+purchase_order_id, cost_code_id, description, qty, unit, unit_cost
+
+vendor_bills
+
+id, job_id, vendor_id
+
+bill_number, status (submitted/approved/rejected/paid)
+
+received_at, approved_at, approved_by_user_id
+
+total, notes
+
+vendor_bill_items
+
+vendor_bill_id
+
+source_type (budget_item/change_order_item)
+
+source_id
+
+description, qty, unit, unit_cost, amount
+
+vendor_compliance_docs
+
+vendor_id, doc_type (insurance/license/swms/other)
+
+expiry_date, file_id, status (valid/expired/missing)
+
+Vendor Payments + Remittance (NEW / REQUIRED)
+
+vendor_payments
+
+id, vendor_id, org_id
+
+payment_date, amount_total
+
+method (bank_transfer/cash/cheque/other)
+
+payment_reference (bank ref)
+
+status (draft/posted/void)
+
+created_by_user_id, created_at
+
+vendor_payment_allocations
+
+vendor_payment_id, vendor_bill_id
+
+amount_applied
+
+Supports partial payments and one payment paying multiple bills.
+
+vendor_remittances
+
+id, vendor_payment_id
+
+sent_at
+
+sent_via (portal/email/both)
+
+recipient_email (if email)
+
+pdf_file_id (optional)
+
+Invoicing + Receipting (Client side, no online payments)
+
+invoices
+
+id, job_id, number
+
+status (draft/sent/overdue/paid/void)
+
+issued_at, due_at, subtotal, tax, total
+
+payment_instructions_text (bank details / reference format)
+
+invoice_items
+
+invoice_id
+
+source_type (estimate/change_order/milestone/manual)
+
+source_id (nullable)
+
+description, qty, unit, unit_price, amount
+
+payments (client payments received)
+
+id, invoice_id
+
+method (bank_transfer/cash/cheque/other)
+
+paid_at, amount, reference, notes
+
+reconciled_by_user_id, reconciled_at
+
+Auditing
+
+audit_log
+
+id, org_id, job_id (nullable)
+
+actor_type (user/client/vendor), actor_id
+
+action_key (e.g., vendor_bill.approve, budget.lock, change_order.approve)
+
+entity_type, entity_id
+
+before_json, after_json
+
+created_at
+
+6) Required workflows (step-by-step)
+Workflow 1: Job creation → estimating → contract
+
+Create job + attach single client contact
+
+Create estimate v1; add line items by cost code
+
+Send estimate (status = sent)
+
+Client accepts in portal (status = accepted)
+
+Create contract snapshot (immutable)
+
+Workflow 2: Budget lock
+
+Generate draft budget from accepted estimate
+
+Finance/Admin reviews
+
+Lock budget baseline (cannot edit budget items without change order or admin override + audit)
+
+Workflow 3: Schedule launch
+
+Apply task template to job
+
+Create milestones (client-safe)
+
+Move job to active
+
+Workflow 4: Vendor onboarding + procurement
+
+Create vendor + invite vendor user
+
+Grant job access
+
+Issue WO and/or PO
+
+Vendor acknowledges in portal
+
+Vendor updates vendor-visible tasks as work progresses
+
+Workflow 5: Vendor bills → approval → payment → remittance (REQUIRED)
+
+Vendor submits bill + attachment(s)
+
+Vendor bill items must be mapped to budget items or approved CO items
+
+Finance approves vendor bill
+
+Finance records vendor payment (bank transfer) and allocates amounts to bills
+
+System marks bills paid when fully allocated
+
+System generates remittance advice (PDF + portal notification; email optional) showing:
+
+Payment details (date, amount, reference)
+
+Bills paid (bill number/date/amount and allocation)
+
+Outstanding balances if partially paid
+
+Vendor can download remittance from portal anytime
+
+Workflow 6: Change order approvals
+
+PM drafts CO with line items
+
+Send to client portal
+
+Client approves/rejects (approval record created)
+
+Approved CO can update budget and be invoiced
+
+Workflow 7: Client invoices and manual receipting (no Stripe)
+
+Finance creates invoice from milestones and/or approved COs
+
+Client downloads invoice from portal
+
+When payment arrives by bank transfer, Finance records payment with reference and marks invoice paid
+
+7) Screens (MVP)
+Internal Ops
+
+Jobs list + dashboard (status, next actions, margin summary)
+
+Job setup (client, members, key dates)
+
+Estimate builder + versioning
+
+Contract view (accepted snapshot)
+
+Budget view + lock action
+
+Tasks + milestones view
+
+Vendors module (vendors, job access, compliance)
+
+Work orders + purchase orders (PDF generation)
+
+Vendor bills (submission review, mapping, approval)
+
+Vendor payments (create payment, allocate bills, generate remittance)
+
+Invoices (PDF + send, status tracking)
+
+Receipts (manual payment entry)
+
+Files + messages (internal/client/vendor channels)
+
+Client Portal
+
+Job overview (milestones, next approvals)
+
+Approvals (COs + selections)
+
+Invoices (download) + payment instructions
+
+Documents (client-visible)
+
+Messages (client channel)
+
+Vendor Portal
+
+Assigned jobs list
+
+WO/PO list + acknowledge
+
+Vendor-visible tasks
+
+Compliance docs upload + expiry flags
+
+Bill submission + attachments + line items
+
+Remittances (paid confirmations + PDF download)
+
+8) Notifications (must have)
+
+Client: “Change order requires approval”
+
+Client: “New invoice issued”
+
+Vendor: “New PO/WO issued”
+
+Vendor: “Bill approved/rejected”
+
+Vendor: “Payment remittance issued” (lists bills paid)
+
+Internal: “Unallocated cost leakage flagged” (attempted approval without mapping)
+
+Delivery mechanisms:
+
+In-app notifications (portal + internal)
+
+Optional email sending (configurable)
+
+9) Tech stack (recommended for Replit)
+
+Frontend: Next.js (single app) with role-based routes/layouts
+
+Backend: Next.js API routes or separate Fastify service
+
+DB: Postgres + Prisma ORM
+
+Auth: passwordless invites/magic links for client + vendor; standard auth for internal
+
+Storage: S3/Supabase Storage for file uploads
+
+PDF generation: server-side renderer for Estimate/PO/WO/Invoice/Remittance
+
+Audit logging: middleware capturing every financial + approval action
+
+10) Acceptance criteria (definition of done)
+
+Job can be created with exactly one client and multiple internal users
+
+Estimate versioning works; acceptance creates a contract snapshot
+
+Budget can be locked; locked budget cannot be edited without override or CO
+
+Tasks + milestones exist; client sees milestones only
+
+Vendor portal works end-to-end:
+
+vendor invite + job access
+
+view POs/WOs
+
+submit bills with attachments
+
+Vendor bills cannot be approved unless line items mapped to budget/CO
+
+Vendor payments can be recorded and allocated across bills
+
+System generates and delivers remittance advice showing what was paid and which bills were included
+
+Invoicing works without Stripe; manual receipting updates invoice status
+
+All critical actions write to audit_log
+
+11) Build sequencing (so it ships without becoming a science project)
+
+Phase 1 (Operational backbone): Jobs, members, estimates, contract snapshot, budget lock, milestones, files/messages
+Phase 2 (Vendor engine): vendor portal, POs/WOs, vendor bills + approval mapping
+Phase 3 (AP + remittance): vendor payments + allocations + remittance PDF + notifications
+Phase 4 (Client portal polish): approvals UX, invoice distribution + receipting workflow, reporting dashboards

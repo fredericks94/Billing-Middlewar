@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { 
@@ -19,7 +20,8 @@ import {
   MapPin,
   Building2,
   RefreshCw,
-  Eye
+  Eye,
+  Plus
 } from "lucide-react";
 import type { JobtreadJob, FavoriteJob } from "@shared/schema";
 import { useAuth } from "@/hooks/use-auth";
@@ -37,10 +39,16 @@ function getStatusBadgeClass(status: string | null): string {
 export default function JobsPage() {
   const { toast } = useToast();
   const { user } = useAuth();
+  const [, navigate] = useLocation();
   
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("__all__");
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
+  
+  const [showAddJobDialog, setShowAddJobDialog] = useState(false);
+  const [newJobName, setNewJobName] = useState("");
+  const [newJobCustomer, setNewJobCustomer] = useState("");
+  const [newJobAddress, setNewJobAddress] = useState("");
 
   const { data: jobs, isLoading: jobsLoading } = useQuery<JobtreadJob[]>({
     queryKey: ["/api/jobtread/cached-jobs"],
@@ -105,6 +113,48 @@ export default function JobsPage() {
       });
     },
   });
+
+  const createJobMutation = useMutation({
+    mutationFn: async (data: { name: string; customerName: string; address: string }) => {
+      const res = await apiRequest("POST", "/api/jobs", data);
+      return res.json();
+    },
+    onSuccess: (newJob: JobtreadJob) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobtread/cached-jobs"] });
+      setShowAddJobDialog(false);
+      setNewJobName("");
+      setNewJobCustomer("");
+      setNewJobAddress("");
+      toast({
+        title: "Job Created",
+        description: `${newJob.name} has been created successfully.`,
+      });
+      navigate(`/jobs/${newJob.jobtreadId}`);
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create job.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleCreateJob = () => {
+    if (!newJobName.trim()) {
+      toast({
+        title: "Error",
+        description: "Job name is required.",
+        variant: "destructive",
+      });
+      return;
+    }
+    createJobMutation.mutate({
+      name: newJobName.trim(),
+      customerName: newJobCustomer.trim(),
+      address: newJobAddress.trim(),
+    });
+  };
 
   const favoriteJobIds = useMemo(() => {
     return new Set(favorites?.map(f => f.jobId) || []);
@@ -177,16 +227,26 @@ export default function JobsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold" data-testid="text-page-title">Jobs</h1>
-          <p className="text-sm text-muted-foreground">View and manage your JobTread projects</p>
+          <p className="text-sm text-muted-foreground">Manage your construction projects</p>
         </div>
-        <Button 
-          onClick={() => syncMutation.mutate()}
-          disabled={syncMutation.isPending}
-          data-testid="button-refresh-jobs"
-        >
-          <RefreshCw className={`h-4 w-4 mr-2 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
-          Refresh
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button 
+            onClick={() => setShowAddJobDialog(true)}
+            data-testid="button-add-job"
+          >
+            <Plus className="h-4 w-4 mr-2" />
+            Add New
+          </Button>
+          <Button 
+            variant="outline"
+            onClick={() => syncMutation.mutate()}
+            disabled={syncMutation.isPending}
+            data-testid="button-refresh-jobs"
+          >
+            <RefreshCw className={`h-4 w-4 mr-2 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
+            Sync JobTread
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -403,6 +463,65 @@ export default function JobsPage() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={showAddJobDialog} onOpenChange={setShowAddJobDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Create New Job</DialogTitle>
+            <DialogDescription>
+              Enter the job details to create a new project.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="job-name">Job Name *</Label>
+              <Input
+                id="job-name"
+                placeholder="e.g., 123 Main Street Renovation"
+                value={newJobName}
+                onChange={(e) => setNewJobName(e.target.value)}
+                data-testid="input-new-job-name"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="customer-name">Customer Name</Label>
+              <Input
+                id="customer-name"
+                placeholder="e.g., John Smith"
+                value={newJobCustomer}
+                onChange={(e) => setNewJobCustomer(e.target.value)}
+                data-testid="input-new-job-customer"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="job-address">Address</Label>
+              <Input
+                id="job-address"
+                placeholder="e.g., 123 Main Street, Sydney NSW 2000"
+                value={newJobAddress}
+                onChange={(e) => setNewJobAddress(e.target.value)}
+                data-testid="input-new-job-address"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setShowAddJobDialog(false)}
+              data-testid="button-cancel-new-job"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleCreateJob}
+              disabled={createJobMutation.isPending || !newJobName.trim()}
+              data-testid="button-create-job"
+            >
+              {createJobMutation.isPending ? "Creating..." : "Create Job"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

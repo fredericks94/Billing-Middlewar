@@ -13,6 +13,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { 
@@ -52,7 +53,10 @@ import {
   Image,
   Play,
   Square,
-  ExternalLink
+  ExternalLink,
+  Ruler,
+  Calculator,
+  Plus
 } from "lucide-react";
 import type { JobtreadJob, FavoriteJob, TimeEntry, Employee, ProcessedEmail, JobBudget, PurchaseOrder, JobOrder } from "@shared/schema";
 import { useAuth } from "@/hooks/use-auth";
@@ -775,7 +779,19 @@ export default function JobDetailsPage() {
         </div>
       </div>
 
-      <div className="flex flex-1 overflow-hidden">
+      <Tabs defaultValue="overview" className="flex-1 flex flex-col overflow-hidden">
+        <div className="px-4 py-2 border-b">
+          <TabsList data-testid="tabs-job-navigation">
+            <TabsTrigger value="overview" data-testid="tab-overview">Overview</TabsTrigger>
+            <TabsTrigger value="takeoffs" data-testid="tab-takeoffs">Takeoffs</TabsTrigger>
+            <TabsTrigger value="estimating" data-testid="tab-estimating">Estimating</TabsTrigger>
+            <TabsTrigger value="budget" data-testid="tab-budget">Budget</TabsTrigger>
+            <TabsTrigger value="orders" data-testid="tab-orders">Orders</TabsTrigger>
+          </TabsList>
+        </div>
+
+        <TabsContent value="overview" className="flex-1 overflow-hidden mt-0">
+          <div className="flex flex-1 h-full overflow-hidden">
         <div className={`border-r bg-background transition-all duration-300 ${leftPanelOpen ? 'w-64' : 'w-12'} flex-shrink-0 hidden lg:block`}>
           <ScrollArea className="h-full">
             <div className="p-3 space-y-4">
@@ -1181,7 +1197,225 @@ export default function JobDetailsPage() {
             </div>
           </ScrollArea>
         </div>
-      </div>
+        </div>
+        </TabsContent>
+
+        <TabsContent value="takeoffs" className="flex-1 overflow-auto mt-0">
+          <div className="flex flex-col items-center justify-center py-16 text-center" data-testid="tab-content-takeoffs">
+            <div className="h-16 w-16 rounded-full bg-muted flex items-center justify-center mb-4">
+              <Ruler className="h-8 w-8 text-muted-foreground" />
+            </div>
+            <h3 className="text-lg font-semibold mb-2">Digital Takeoffs</h3>
+            <p className="text-muted-foreground max-w-md mb-6">
+              Upload and measure job plans. Take accurate measurements directly from your digital blueprints.
+            </p>
+            <Button data-testid="button-upload-plans">
+              <Upload className="h-4 w-4 mr-2" />
+              Upload Plans
+            </Button>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="estimating" className="flex-1 overflow-auto mt-0">
+          <div className="flex flex-col items-center justify-center py-16 text-center" data-testid="tab-content-estimating">
+            <div className="h-16 w-16 rounded-full bg-muted flex items-center justify-center mb-4">
+              <Calculator className="h-8 w-8 text-muted-foreground" />
+            </div>
+            <h3 className="text-lg font-semibold mb-2">Job Estimating</h3>
+            <p className="text-muted-foreground max-w-md mb-6">
+              Build quotes for this job. Create detailed estimates with materials, labor, and markup.
+            </p>
+            <Button data-testid="button-create-quote">
+              <Plus className="h-4 w-4 mr-2" />
+              Create Quote
+            </Button>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="budget" className="flex-1 overflow-auto mt-0">
+          <div className="p-6" data-testid="tab-content-budget">
+            {jobBudget ? (
+              <div className="space-y-6">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-semibold">Budget Overview</h3>
+                  <Button variant="outline" data-testid="button-edit-budget">
+                    Edit Budget
+                  </Button>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                  <Card>
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-sm font-medium text-muted-foreground">Total Budget</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <p className="text-2xl font-bold" data-testid="text-total-budget">
+                        {formatCurrency(jobBudget.totalBudget)}
+                      </p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-sm font-medium text-muted-foreground">Labor Budget</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <p className="text-2xl font-bold" data-testid="text-labor-budget">
+                        {formatCurrency(jobBudget.laborBudget)}
+                      </p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-sm font-medium text-muted-foreground">Materials Budget</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <p className="text-2xl font-bold" data-testid="text-materials-budget">
+                        {formatCurrency(jobBudget.materialsBudget)}
+                      </p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-sm font-medium text-muted-foreground">Spent to Date</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <p className="text-2xl font-bold" data-testid="text-spent-to-date">
+                        {formatCurrency(costSummary.totalCost)}
+                      </p>
+                    </CardContent>
+                  </Card>
+                </div>
+                {jobBudget.notes && (
+                  <Card>
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-sm font-medium text-muted-foreground">Budget Notes</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <p className="text-sm" data-testid="text-budget-notes">{jobBudget.notes}</p>
+                    </CardContent>
+                  </Card>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center py-16 text-center">
+                <div className="h-16 w-16 rounded-full bg-muted flex items-center justify-center mb-4">
+                  <CircleDollarSign className="h-8 w-8 text-muted-foreground" />
+                </div>
+                <h3 className="text-lg font-semibold mb-2">No Budget Set</h3>
+                <p className="text-muted-foreground max-w-md mb-6">
+                  Create a budget to track costs and profitability for this job.
+                </p>
+                <Button data-testid="button-create-budget">
+                  <Plus className="h-4 w-4 mr-2" />
+                  Create Budget
+                </Button>
+              </div>
+            )}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="orders" className="flex-1 overflow-auto mt-0">
+          <div className="p-6 space-y-6" data-testid="tab-content-orders">
+            <div>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-semibold">Purchase Orders</h3>
+                <Button data-testid="button-add-purchase-order">
+                  <Plus className="h-4 w-4 mr-2" />
+                  Add PO
+                </Button>
+              </div>
+              {jobPurchaseOrders.length > 0 ? (
+                <div className="space-y-2">
+                  {jobPurchaseOrders.map((po) => (
+                    <Card key={po.id} className="hover-elevate" data-testid={`card-po-${po.id}`}>
+                      <CardContent className="flex items-center justify-between py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="h-10 w-10 rounded-md bg-muted flex items-center justify-center">
+                            <Package className="h-5 w-5 text-muted-foreground" />
+                          </div>
+                          <div>
+                            <p className="font-medium" data-testid={`text-po-number-${po.id}`}>
+                              PO #{po.poNumber || po.id}
+                            </p>
+                            <p className="text-sm text-muted-foreground">
+                              {po.vendorName || "Unknown Vendor"}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-semibold" data-testid={`text-po-amount-${po.id}`}>
+                            {formatCurrency(po.totalAmount)}
+                          </p>
+                          <Badge variant={po.status === "approved" ? "default" : "outline"} data-testid={`badge-po-status-${po.id}`}>
+                            {po.status || "Pending"}
+                          </Badge>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              ) : (
+                <Card>
+                  <CardContent className="flex flex-col items-center justify-center py-8 text-center">
+                    <Package className="h-8 w-8 text-muted-foreground mb-2" />
+                    <p className="text-muted-foreground" data-testid="text-no-purchase-orders">
+                      No purchase orders for this job
+                    </p>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
+
+            <Separator />
+
+            <div>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-semibold">Work Orders</h3>
+                <Button data-testid="button-add-work-order">
+                  <Plus className="h-4 w-4 mr-2" />
+                  Add WO
+                </Button>
+              </div>
+              {jobWorkOrders.length > 0 ? (
+                <div className="space-y-2">
+                  {jobWorkOrders.map((wo) => (
+                    <Card key={wo.id} className="hover-elevate" data-testid={`card-wo-${wo.id}`}>
+                      <CardContent className="flex items-center justify-between py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="h-10 w-10 rounded-md bg-muted flex items-center justify-center">
+                            <ClipboardList className="h-5 w-5 text-muted-foreground" />
+                          </div>
+                          <div>
+                            <p className="font-medium" data-testid={`text-wo-number-${wo.id}`}>
+                              WO #{wo.orderNumber || wo.id}
+                            </p>
+                            <p className="text-sm text-muted-foreground">
+                              {wo.title || "Work Order"}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <Badge variant={wo.status === "completed" ? "default" : "outline"} data-testid={`badge-wo-status-${wo.id}`}>
+                            {wo.status || "Pending"}
+                          </Badge>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              ) : (
+                <Card>
+                  <CardContent className="flex flex-col items-center justify-center py-8 text-center">
+                    <ClipboardList className="h-8 w-8 text-muted-foreground mb-2" />
+                    <p className="text-muted-foreground" data-testid="text-no-work-orders">
+                      No work orders for this job
+                    </p>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
+          </div>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

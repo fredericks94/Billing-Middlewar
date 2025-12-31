@@ -3954,6 +3954,53 @@ ${lineItemsText}`;
     }
   });
 
+  // ============== LOCAL JOBS ROUTES ==============
+  
+  // Create a new local job (not synced from JobTread)
+  app.post("/api/jobs", async (req, res) => {
+    try {
+      const { name, customerName, customerEmail, customerPhone, address, status } = req.body;
+      
+      if (!name || typeof name !== "string" || name.trim().length === 0) {
+        return res.status(400).json({ error: "Job name is required" });
+      }
+      
+      // Generate a unique local job ID
+      const localId = `local-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+      
+      // Generate job number based on existing local jobs count
+      const allJobs = await storage.getJobtreadJobs();
+      const localJobCount = allJobs.filter(j => j.jobtreadId.startsWith("local-")).length;
+      const jobNumber = `CIQ-${(localJobCount + 1).toString().padStart(4, "0")}`;
+      
+      const newJob = await storage.upsertJobtreadJob({
+        jobtreadId: localId,
+        name: name.trim(),
+        number: jobNumber,
+        status: status || "Active",
+        customerName: customerName?.trim() || null,
+        customerEmail: customerEmail?.trim() || null,
+        customerPhone: customerPhone?.trim() || null,
+        address: address?.trim() || null,
+        isLocal: true,
+        isFavorite: false,
+        travelApplies: true,
+        geofenceRadiusMeters: 100,
+        lastFetchedAt: new Date(),
+      });
+      
+      await storage.createAuditLog({
+        eventType: "local_job_created",
+        payload: { jobId: newJob.jobtreadId, name: newJob.name },
+      });
+      
+      res.status(201).json(newJob);
+    } catch (error) {
+      console.error("Error creating local job:", error);
+      res.status(500).json({ error: "Failed to create job" });
+    }
+  });
+
   // ============== FAVORITE JOBS ROUTES ==============
   
   // Get user's favorite jobs
