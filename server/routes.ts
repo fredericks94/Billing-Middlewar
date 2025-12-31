@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem } from "@shared/schema";
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
@@ -8896,6 +8896,209 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
     } catch (error) {
       console.error("Error exporting weekly payroll summary:", error);
       res.status(500).json({ error: "Failed to export weekly payroll summary" });
+    }
+  });
+
+  // ============================================
+  // DAILY LOGS API ROUTES
+  // ============================================
+
+  app.get("/api/daily-logs", async (req, res) => {
+    try {
+      const jobId = req.query.jobId as string | undefined;
+      const supervisorId = req.query.supervisorId ? parseInt(req.query.supervisorId as string) : undefined;
+      const createdById = req.query.createdById ? parseInt(req.query.createdById as string) : undefined;
+      const date = req.query.date ? new Date(req.query.date as string) : undefined;
+      const status = req.query.status as string | undefined;
+      
+      const dailyLogs = await storage.getDailyLogs({ jobId, supervisorId, createdById, date, status });
+      res.json(dailyLogs);
+    } catch (error) {
+      console.error("Error fetching daily logs:", error);
+      res.status(500).json({ error: "Failed to fetch daily logs" });
+    }
+  });
+
+  app.get("/api/daily-logs/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid daily log ID" });
+      }
+      const dailyLog = await storage.getDailyLog(id);
+      if (!dailyLog) {
+        return res.status(404).json({ error: "Daily log not found" });
+      }
+      res.json(dailyLog);
+    } catch (error) {
+      console.error("Error fetching daily log:", error);
+      res.status(500).json({ error: "Failed to fetch daily log" });
+    }
+  });
+
+  app.get("/api/daily-logs/time-entry/:timeEntryId", async (req, res) => {
+    try {
+      const timeEntryId = parseInt(req.params.timeEntryId);
+      if (isNaN(timeEntryId)) {
+        return res.status(400).json({ error: "Invalid time entry ID" });
+      }
+      const dailyLog = await storage.getDailyLogByTimeEntry(timeEntryId);
+      res.json(dailyLog || null);
+    } catch (error) {
+      console.error("Error fetching daily log by time entry:", error);
+      res.status(500).json({ error: "Failed to fetch daily log" });
+    }
+  });
+
+  app.post("/api/daily-logs", async (req, res) => {
+    try {
+      const data = insertDailyLogSchema.parse(req.body);
+      const dailyLog = await storage.createDailyLog(data);
+      res.status(201).json(dailyLog);
+    } catch (error) {
+      console.error("Error creating daily log:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid daily log data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create daily log" });
+    }
+  });
+
+  app.patch("/api/daily-logs/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid daily log ID" });
+      }
+      const existing = await storage.getDailyLog(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Daily log not found" });
+      }
+      const dailyLog = await storage.updateDailyLog(id, req.body);
+      res.json(dailyLog);
+    } catch (error) {
+      console.error("Error updating daily log:", error);
+      res.status(500).json({ error: "Failed to update daily log" });
+    }
+  });
+
+  app.delete("/api/daily-logs/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid daily log ID" });
+      }
+      await storage.deleteDailyLog(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting daily log:", error);
+      res.status(500).json({ error: "Failed to delete daily log" });
+    }
+  });
+
+  // Daily Log Photos
+  app.get("/api/daily-logs/:dailyLogId/photos", async (req, res) => {
+    try {
+      const dailyLogId = parseInt(req.params.dailyLogId);
+      if (isNaN(dailyLogId)) {
+        return res.status(400).json({ error: "Invalid daily log ID" });
+      }
+      const photos = await storage.getDailyLogPhotos(dailyLogId);
+      res.json(photos);
+    } catch (error) {
+      console.error("Error fetching daily log photos:", error);
+      res.status(500).json({ error: "Failed to fetch daily log photos" });
+    }
+  });
+
+  app.post("/api/daily-logs/:dailyLogId/photos", async (req, res) => {
+    try {
+      const dailyLogId = parseInt(req.params.dailyLogId);
+      if (isNaN(dailyLogId)) {
+        return res.status(400).json({ error: "Invalid daily log ID" });
+      }
+      const dailyLog = await storage.getDailyLog(dailyLogId);
+      if (!dailyLog) {
+        return res.status(404).json({ error: "Daily log not found" });
+      }
+      const data = insertDailyLogPhotoSchema.parse({ ...req.body, dailyLogId });
+      const photo = await storage.createDailyLogPhoto(data);
+      res.status(201).json(photo);
+    } catch (error) {
+      console.error("Error creating daily log photo:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid photo data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create daily log photo" });
+    }
+  });
+
+  app.delete("/api/daily-log-photos/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid photo ID" });
+      }
+      await storage.deleteDailyLogPhoto(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting daily log photo:", error);
+      res.status(500).json({ error: "Failed to delete daily log photo" });
+    }
+  });
+
+  // Submit daily log (validates photos are uploaded first)
+  app.post("/api/daily-logs/:id/submit", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid daily log ID" });
+      }
+      const dailyLog = await storage.getDailyLog(id);
+      if (!dailyLog) {
+        return res.status(404).json({ error: "Daily log not found" });
+      }
+      if (dailyLog.photosUploaded < dailyLog.photosRequired) {
+        return res.status(400).json({ 
+          error: `Cannot submit: ${dailyLog.photosRequired} photos required, only ${dailyLog.photosUploaded} uploaded` 
+        });
+      }
+      const updated = await storage.updateDailyLog(id, { 
+        status: 'submitted',
+        submittedAt: new Date()
+      });
+      res.json(updated);
+    } catch (error) {
+      console.error("Error submitting daily log:", error);
+      res.status(500).json({ error: "Failed to submit daily log" });
+    }
+  });
+
+  // Review daily log
+  app.post("/api/daily-logs/:id/review", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const { reviewedById, reviewNotes } = req.body;
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid daily log ID" });
+      }
+      const dailyLog = await storage.getDailyLog(id);
+      if (!dailyLog) {
+        return res.status(404).json({ error: "Daily log not found" });
+      }
+      if (dailyLog.status !== 'submitted') {
+        return res.status(400).json({ error: "Daily log must be submitted before review" });
+      }
+      const updated = await storage.updateDailyLog(id, { 
+        status: 'reviewed',
+        reviewedById,
+        reviewedAt: new Date(),
+        reviewNotes
+      });
+      res.json(updated);
+    } catch (error) {
+      console.error("Error reviewing daily log:", error);
+      res.status(500).json({ error: "Failed to review daily log" });
     }
   });
 
