@@ -63,7 +63,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
-import crewIqLogo from "@assets/4c53e835-5bd4-440c-8391-d5cc688b92b8_1767143826905.png";
+import crewIqLogo from "@assets/4c53e835-5bd4-440c-8391-d5cc688b92b8_1767146594063.png";
 import type { ComponentType } from "react";
 
 interface NavItem {
