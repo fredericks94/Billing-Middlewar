@@ -10,7 +10,7 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
-  transpilePackages: ['shared', 'konva', 'react-konva'],
+  transpilePackages: ['shared'],
   allowedDevOrigins: [
     'f0e176cb-554f-4851-b055-91b0d253e103-00-3o0gwb7hygw54.riker.replit.dev',
     '*.riker.replit.dev',
