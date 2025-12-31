@@ -52,6 +52,7 @@ import WorkOrdersPage from "@/pages/work-orders";
 import CostingPage from "@/pages/costing";
 import PayrollPage from "@/pages/payroll";
 import DefectsPage from "@/pages/defects";
+import DailyLogsPage from "@/pages/daily-logs";
 import NotFound from "@/pages/not-found";
 import { InstallAppButton } from "@/components/install-app-button";
 
@@ -92,6 +93,7 @@ const routeTitles: Record<string, string> = {
   "/costing": "Business Costing",
   "/payroll": "Weekly Payroll",
   "/defects": "Defect Tracking",
+  "/daily-logs": "Daily Logs",
 };
 
 function Breadcrumb() {
@@ -154,6 +156,7 @@ function Router() {
       <Route path="/costing" component={CostingPage} />
       <Route path="/payroll" component={PayrollPage} />
       <Route path="/defects" component={DefectsPage} />
+      <Route path="/daily-logs" component={DailyLogsPage} />
       <Route path="/jobs/:jobtreadId" component={JobDetailsPage} />
       <Route component={NotFound} />
     </Switch>

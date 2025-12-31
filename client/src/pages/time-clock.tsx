@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Clock, MapPin, Loader2, Play, Square, Coffee, FileText, Briefcase, AlertCircle, Car, User, MessageSquare, Send, X, Navigation } from "lucide-react";
-import type { TimeEntry, JobtreadJob, TravelSegment } from "@shared/schema";
+import type { TimeEntry, JobtreadJob, TravelSegment, Employee } from "@shared/schema";
 
 const EMPLOYEE_ID = 1;
 
@@ -204,6 +204,23 @@ export default function TimeClockPage() {
     distanceKm: string;
   } | null>(null);
 
+  const [clockOutDialog, setClockOutDialog] = useState<{
+    open: boolean;
+    position: GPSPosition | null;
+    geofence: GeofenceStatus | null;
+  }>({ open: false, position: null, geofence: null });
+
+  const [dailyLogForm, setDailyLogForm] = useState({
+    workPerformed: '',
+    materialsUsed: '',
+    issues: '',
+    safetyIncidents: '',
+    weather: '',
+    photoCount: 0,
+  });
+
+  const [selectedSupervisorId, setSelectedSupervisorId] = useState<string>('');
+
   const [clientNotifyDialog, setClientNotifyDialog] = useState<{
     open: boolean;
     job: JobtreadJob | null;
@@ -228,6 +245,14 @@ export default function TimeClockPage() {
 
   const { data: jobs, isLoading: isLoadingJobs } = useQuery<JobtreadJob[]>({
     queryKey: ["/api/jobtread/jobs"],
+  });
+
+  const { data: employees } = useQuery<Employee[]>({
+    queryKey: ["/api/employees"],
+  });
+
+  const { data: currentEmployee } = useQuery<Employee>({
+    queryKey: ["/api/employees", EMPLOYEE_ID],
   });
 
   const clockInMutation = useMutation({
@@ -469,6 +494,13 @@ export default function TimeClockPage() {
     },
   });
 
+  const createDailyLogMutation = useMutation({
+    mutationFn: async (data: Record<string, unknown>) => {
+      const response = await apiRequest("POST", "/api/daily-logs", data);
+      return response.json();
+    },
+  });
+
   const checkGeofence = (position: GPSPosition | null, job: JobtreadJob | undefined): GeofenceStatus => {
     if (!job || !job.geofenceLat || !job.geofenceLng || !job.geofenceRadiusMeters) {
       return {
@@ -558,7 +590,50 @@ export default function TimeClockPage() {
     const selectedJob = jobs?.find((j) => j.jobtreadId === activeEntry.jobId);
     const geofence = checkGeofence(position, selectedJob);
     
-    clockOutMutation.mutate({ id: activeEntry.id, position, geofence });
+    setClockOutDialog({ open: true, position, geofence });
+  };
+
+  const completeClockOut = async () => {
+    if (!activeEntry || !clockOutDialog.position) return;
+    
+    const isSupervisor = currentEmployee && ['project_manager', 'admin', 'director'].includes(currentEmployee.role);
+    
+    if (isSupervisor) {
+      if (!dailyLogForm.workPerformed.trim()) {
+        toast({ title: "Required", description: "Work performed is required", variant: "destructive" });
+        return;
+      }
+      if (dailyLogForm.photoCount < 1) {
+        toast({ title: "Required", description: "At least 1 photo is required", variant: "destructive" });
+        return;
+      }
+      
+      await createDailyLogMutation.mutateAsync({
+        jobId: activeEntry.jobId,
+        timeEntryId: activeEntry.id,
+        supervisorId: EMPLOYEE_ID,
+        createdById: EMPLOYEE_ID,
+        date: new Date().toISOString(),
+        workPerformed: dailyLogForm.workPerformed,
+        materialsUsed: dailyLogForm.materialsUsed || null,
+        issues: dailyLogForm.issues || null,
+        safetyIncidents: dailyLogForm.safetyIncidents || null,
+        weatherConditions: dailyLogForm.weather || null,
+        photosRequired: 1,
+        photosUploaded: dailyLogForm.photoCount,
+        status: 'submitted',
+      });
+    }
+    
+    clockOutMutation.mutate({ 
+      id: activeEntry.id, 
+      position: clockOutDialog.position, 
+      geofence: clockOutDialog.geofence || undefined 
+    });
+    
+    setClockOutDialog({ open: false, position: null, geofence: null });
+    setDailyLogForm({ workPerformed: '', materialsUsed: '', issues: '', safetyIncidents: '', weather: '', photoCount: 0 });
+    setSelectedSupervisorId('');
   };
 
   const handleStartTravel = async () => {
@@ -1086,6 +1161,164 @@ export default function TimeClockPage() {
                 <Send className="h-4 w-4 mr-2" />
               )}
               Send Message
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={clockOutDialog.open} onOpenChange={(open) => !open && setClockOutDialog({ open: false, position: null, geofence: null })}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Square className="h-5 w-5" />
+              Complete Clock Out
+            </DialogTitle>
+            <DialogDescription>
+              {currentEmployee && ['project_manager', 'admin', 'director'].includes(currentEmployee.role)
+                ? "Complete your daily log before clocking out"
+                : "Select your supervisor for this shift"
+              }
+            </DialogDescription>
+          </DialogHeader>
+
+          {currentEmployee && ['project_manager', 'admin', 'director'].includes(currentEmployee.role) ? (
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <Label className="flex items-center gap-2">
+                  <FileText className="h-4 w-4" />
+                  Work Performed *
+                </Label>
+                <Textarea
+                  placeholder="Describe work completed today..."
+                  value={dailyLogForm.workPerformed}
+                  onChange={(e) => setDailyLogForm(prev => ({ ...prev, workPerformed: e.target.value }))}
+                  rows={3}
+                  data-testid="input-work-performed"
+                />
+              </div>
+              
+              <div className="space-y-2">
+                <Label>Materials Used</Label>
+                <Textarea
+                  placeholder="List materials used..."
+                  value={dailyLogForm.materialsUsed}
+                  onChange={(e) => setDailyLogForm(prev => ({ ...prev, materialsUsed: e.target.value }))}
+                  rows={2}
+                  data-testid="input-materials-used"
+                />
+              </div>
+              
+              <div className="space-y-2">
+                <Label>Issues/Problems</Label>
+                <Textarea
+                  placeholder="Any issues encountered..."
+                  value={dailyLogForm.issues}
+                  onChange={(e) => setDailyLogForm(prev => ({ ...prev, issues: e.target.value }))}
+                  rows={2}
+                  data-testid="input-issues"
+                />
+              </div>
+              
+              <div className="space-y-2">
+                <Label>Safety Incidents</Label>
+                <Textarea
+                  placeholder="Report any safety incidents..."
+                  value={dailyLogForm.safetyIncidents}
+                  onChange={(e) => setDailyLogForm(prev => ({ ...prev, safetyIncidents: e.target.value }))}
+                  rows={2}
+                  data-testid="input-safety-incidents"
+                />
+              </div>
+              
+              <div className="space-y-2">
+                <Label>Weather Conditions</Label>
+                <Select 
+                  value={dailyLogForm.weather} 
+                  onValueChange={(v) => setDailyLogForm(prev => ({ ...prev, weather: v }))}
+                >
+                  <SelectTrigger data-testid="select-weather">
+                    <SelectValue placeholder="Select weather" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="sunny">Sunny</SelectItem>
+                    <SelectItem value="cloudy">Cloudy</SelectItem>
+                    <SelectItem value="rainy">Rainy</SelectItem>
+                    <SelectItem value="stormy">Stormy</SelectItem>
+                    <SelectItem value="windy">Windy</SelectItem>
+                    <SelectItem value="hot">Hot</SelectItem>
+                    <SelectItem value="cold">Cold</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              
+              <div className="space-y-2">
+                <Label className="flex items-center gap-2">
+                  Site Photos * ({dailyLogForm.photoCount} uploaded)
+                </Label>
+                <Input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={(e) => {
+                    const files = e.target.files;
+                    if (files) {
+                      setDailyLogForm(prev => ({ ...prev, photoCount: prev.photoCount + files.length }));
+                    }
+                  }}
+                  data-testid="input-photos"
+                />
+                {dailyLogForm.photoCount < 1 && (
+                  <p className="text-sm text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                    <AlertCircle className="h-3 w-3" /> At least 1 photo required
+                  </p>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <Label className="flex items-center gap-2">
+                  <User className="h-4 w-4" />
+                  Select Supervisor *
+                </Label>
+                <Select value={selectedSupervisorId} onValueChange={setSelectedSupervisorId}>
+                  <SelectTrigger data-testid="select-supervisor">
+                    <SelectValue placeholder="Choose your supervisor" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {employees?.filter(e => ['project_manager', 'admin', 'director'].includes(e.role)).map(emp => (
+                      <SelectItem key={emp.id} value={String(emp.id)}>{emp.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setClockOutDialog({ open: false, position: null, geofence: null })} data-testid="button-cancel-clockout">
+              Cancel
+            </Button>
+            <Button 
+              variant="destructive" 
+              onClick={completeClockOut}
+              disabled={
+                clockOutMutation.isPending || createDailyLogMutation.isPending ||
+                (currentEmployee && ['project_manager', 'admin', 'director'].includes(currentEmployee.role)
+                  ? !dailyLogForm.workPerformed.trim() || dailyLogForm.photoCount < 1
+                  : !selectedSupervisorId
+                )
+              }
+              data-testid="button-confirm-clockout"
+            >
+              {clockOutMutation.isPending || createDailyLogMutation.isPending ? (
+                <span className="flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Processing...
+                </span>
+              ) : (
+                "Complete Clock Out"
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

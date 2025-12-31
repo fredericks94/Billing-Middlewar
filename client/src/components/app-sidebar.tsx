@@ -112,6 +112,7 @@ const operationsNavItems: NavItem[] = [
   { title: "Purchase Orders", url: "/purchase-orders", icon: ShoppingCart },
   { title: "Work Orders", url: "/work-orders", icon: ClipboardCheck },
   { title: "Defect Tracking", url: "/defects", icon: AlertTriangle },
+  { title: "Daily Logs", url: "/daily-logs", icon: FileText },
   { title: "Costing", url: "/costing", icon: DollarSign },
 ];
 
