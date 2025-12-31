@@ -51,6 +51,14 @@ Preferred communication style: Simple, everyday language.
   - **Admin**: Pending timesheets, pending bills, invoice activity, payroll export
   - **Director**: Comprehensive overview combining all dashboard data with KPIs
 - **Weekly Hours Compliance**: Automatic tracking of 38-hour weekly minimums with rolling 4-week average calculation and notification system for under-hours alerts.
+- **SWMS (Safe Work Method Statement)**: 
+  - Admin template management for different task types (plastering, ceilings, insulation, cornices)
+  - Templates include hazards, risk levels, control measures, and required PPE
+  - Clock-in workflow integration - workers must sign SWMS before clocking into a job
+  - Canvas-based signature capture with touch/mouse support
+  - GPS location and IP address captured for audit trail
+  - One document per job/task type combination (signatures accumulate on same document)
+  - Routes: /swms-templates (admin), integrated dialog in /time-clock
 - **Productivity Features**: Advanced filtering, dashboard quick actions, favorited jobs, email notifications, due date reminders, two-way Xero payment sync, document attachment, CSV/PDF export.
 
 ## External Dependencies
