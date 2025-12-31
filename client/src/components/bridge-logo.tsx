@@ -1,4 +1,4 @@
-import logoImage from "@assets/e95ed742-c511-482f-bd02-8218fd103ecc_1767149470705.png";
+import logoImage from "@assets/generated_images/crewiq_brain_logo_emerald_navy.png";
 
 export function BridgeLogo({ className }: { className?: string }) {
   return (
