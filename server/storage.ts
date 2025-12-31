@@ -133,6 +133,12 @@ import {
   type InsertMaterialCatalogItem,
   type PriceAdjustmentHistory,
   type InsertPriceAdjustmentHistory,
+  type QuotingParameter,
+  type InsertQuotingParameter,
+  type CostGroup,
+  type InsertCostGroup,
+  type QuoteCatalogItem,
+  type InsertQuoteCatalogItem,
   auditLogs,
   processedEmails,
   expenseCategories,
@@ -200,7 +206,10 @@ import {
   scheduleAssignments,
   materialCategories,
   materialsCatalog,
-  priceAdjustmentHistory
+  priceAdjustmentHistory,
+  quotingParameters,
+  costGroups,
+  quoteCatalogItems
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -5511,6 +5520,121 @@ export class DatabaseStorage implements IStorage {
   async recordPriceAdjustment(data: InsertPriceAdjustmentHistory): Promise<PriceAdjustmentHistory> {
     const [result] = await db.insert(priceAdjustmentHistory).values(data).returning();
     return result;
+  }
+
+  // ============================================
+  // QUOTING PARAMETERS
+  // ============================================
+
+  async getQuotingParameters(section?: string): Promise<QuotingParameter[]> {
+    if (section) {
+      return db.select().from(quotingParameters)
+        .where(eq(quotingParameters.section, section))
+        .orderBy(quotingParameters.section, quotingParameters.sortOrder, quotingParameters.name);
+    }
+    return db.select().from(quotingParameters)
+      .orderBy(quotingParameters.section, quotingParameters.sortOrder, quotingParameters.name);
+  }
+
+  async getQuotingParameterById(id: number): Promise<QuotingParameter | undefined> {
+    const [result] = await db.select().from(quotingParameters).where(eq(quotingParameters.id, id));
+    return result;
+  }
+
+  async createQuotingParameter(data: InsertQuotingParameter): Promise<QuotingParameter> {
+    const [result] = await db.insert(quotingParameters).values(data).returning();
+    return result;
+  }
+
+  async updateQuotingParameter(id: number, data: Partial<InsertQuotingParameter>): Promise<QuotingParameter | undefined> {
+    const [result] = await db.update(quotingParameters)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(quotingParameters.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteQuotingParameter(id: number): Promise<void> {
+    await db.delete(quotingParameters).where(eq(quotingParameters.id, id));
+  }
+
+  async importQuotingParameters(items: InsertQuotingParameter[]): Promise<QuotingParameter[]> {
+    if (items.length === 0) return [];
+    const results = await db.insert(quotingParameters).values(items).returning();
+    return results;
+  }
+
+  // ============================================
+  // COST GROUPS
+  // ============================================
+
+  async getCostGroups(): Promise<CostGroup[]> {
+    return db.select().from(costGroups)
+      .orderBy(costGroups.path, costGroups.sortOrder, costGroups.name);
+  }
+
+  async getCostGroupById(id: number): Promise<CostGroup | undefined> {
+    const [result] = await db.select().from(costGroups).where(eq(costGroups.id, id));
+    return result;
+  }
+
+  async createCostGroup(data: InsertCostGroup): Promise<CostGroup> {
+    const [result] = await db.insert(costGroups).values(data).returning();
+    return result;
+  }
+
+  async updateCostGroup(id: number, data: Partial<InsertCostGroup>): Promise<CostGroup | undefined> {
+    const [result] = await db.update(costGroups)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(costGroups.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteCostGroup(id: number): Promise<void> {
+    await db.delete(costGroups).where(eq(costGroups.id, id));
+  }
+
+  // ============================================
+  // QUOTE CATALOG ITEMS
+  // ============================================
+
+  async getQuoteCatalogItems(costGroupId?: number): Promise<QuoteCatalogItem[]> {
+    if (costGroupId) {
+      return db.select().from(quoteCatalogItems)
+        .where(eq(quoteCatalogItems.costGroupId, costGroupId))
+        .orderBy(quoteCatalogItems.costGroupPath, quoteCatalogItems.sortOrder, quoteCatalogItems.name);
+    }
+    return db.select().from(quoteCatalogItems)
+      .orderBy(quoteCatalogItems.costGroupPath, quoteCatalogItems.sortOrder, quoteCatalogItems.name);
+  }
+
+  async getQuoteCatalogItemById(id: number): Promise<QuoteCatalogItem | undefined> {
+    const [result] = await db.select().from(quoteCatalogItems).where(eq(quoteCatalogItems.id, id));
+    return result;
+  }
+
+  async createQuoteCatalogItem(data: InsertQuoteCatalogItem): Promise<QuoteCatalogItem> {
+    const [result] = await db.insert(quoteCatalogItems).values(data).returning();
+    return result;
+  }
+
+  async updateQuoteCatalogItem(id: number, data: Partial<InsertQuoteCatalogItem>): Promise<QuoteCatalogItem | undefined> {
+    const [result] = await db.update(quoteCatalogItems)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(quoteCatalogItems.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteQuoteCatalogItem(id: number): Promise<void> {
+    await db.delete(quoteCatalogItems).where(eq(quoteCatalogItems.id, id));
+  }
+
+  async importQuoteCatalog(items: InsertQuoteCatalogItem[]): Promise<QuoteCatalogItem[]> {
+    if (items.length === 0) return [];
+    const results = await db.insert(quoteCatalogItems).values(items).returning();
+    return results;
   }
 }
 

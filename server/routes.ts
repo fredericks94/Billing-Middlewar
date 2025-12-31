@@ -5,7 +5,7 @@ import { db } from "./db";
 import { users } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem } from "@shared/schema";
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
@@ -10150,6 +10150,272 @@ Generate the scope text only, without any additional commentary.`;
     } catch (error) {
       console.error("Error bulk updating prices:", error);
       res.status(500).json({ error: "Failed to bulk update prices" });
+    }
+  });
+
+  // ============================================
+  // QUOTING PARAMETERS
+  // ============================================
+
+  app.get("/api/quoting-parameters", async (req, res) => {
+    try {
+      const section = req.query.section as string | undefined;
+      const parameters = await storage.getQuotingParameters(section);
+      res.json(parameters);
+    } catch (error) {
+      console.error("Error fetching quoting parameters:", error);
+      res.status(500).json({ error: "Failed to fetch quoting parameters" });
+    }
+  });
+
+  app.get("/api/quoting-parameters/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid parameter ID" });
+      }
+      const parameter = await storage.getQuotingParameterById(id);
+      if (!parameter) {
+        return res.status(404).json({ error: "Parameter not found" });
+      }
+      res.json(parameter);
+    } catch (error) {
+      console.error("Error fetching quoting parameter:", error);
+      res.status(500).json({ error: "Failed to fetch quoting parameter" });
+    }
+  });
+
+  app.post("/api/quoting-parameters", async (req, res) => {
+    try {
+      const validated = insertQuotingParameterSchema.parse(req.body);
+      const parameter = await storage.createQuotingParameter(validated);
+      res.status(201).json(parameter);
+    } catch (error) {
+      console.error("Error creating quoting parameter:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid parameter data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create quoting parameter" });
+    }
+  });
+
+  app.patch("/api/quoting-parameters/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid parameter ID" });
+      }
+      const parameter = await storage.updateQuotingParameter(id, req.body);
+      if (!parameter) {
+        return res.status(404).json({ error: "Parameter not found" });
+      }
+      res.json(parameter);
+    } catch (error) {
+      console.error("Error updating quoting parameter:", error);
+      res.status(500).json({ error: "Failed to update quoting parameter" });
+    }
+  });
+
+  app.delete("/api/quoting-parameters/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid parameter ID" });
+      }
+      await storage.deleteQuotingParameter(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting quoting parameter:", error);
+      res.status(500).json({ error: "Failed to delete quoting parameter" });
+    }
+  });
+
+  app.post("/api/quoting-parameters/import", async (req, res) => {
+    try {
+      const { items } = req.body;
+      if (!Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ error: "Items array is required" });
+      }
+      const validatedItems = items.map((item: any) => insertQuotingParameterSchema.parse(item));
+      const imported = await storage.importQuotingParameters(validatedItems);
+      res.status(201).json({ imported: imported.length, items: imported });
+    } catch (error) {
+      console.error("Error importing quoting parameters:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid parameter data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to import quoting parameters" });
+    }
+  });
+
+  // ============================================
+  // COST GROUPS
+  // ============================================
+
+  app.get("/api/cost-groups", async (req, res) => {
+    try {
+      const groups = await storage.getCostGroups();
+      res.json(groups);
+    } catch (error) {
+      console.error("Error fetching cost groups:", error);
+      res.status(500).json({ error: "Failed to fetch cost groups" });
+    }
+  });
+
+  app.get("/api/cost-groups/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid cost group ID" });
+      }
+      const group = await storage.getCostGroupById(id);
+      if (!group) {
+        return res.status(404).json({ error: "Cost group not found" });
+      }
+      res.json(group);
+    } catch (error) {
+      console.error("Error fetching cost group:", error);
+      res.status(500).json({ error: "Failed to fetch cost group" });
+    }
+  });
+
+  app.post("/api/cost-groups", async (req, res) => {
+    try {
+      const validated = insertCostGroupSchema.parse(req.body);
+      const group = await storage.createCostGroup(validated);
+      res.status(201).json(group);
+    } catch (error) {
+      console.error("Error creating cost group:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid cost group data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create cost group" });
+    }
+  });
+
+  app.patch("/api/cost-groups/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid cost group ID" });
+      }
+      const group = await storage.updateCostGroup(id, req.body);
+      if (!group) {
+        return res.status(404).json({ error: "Cost group not found" });
+      }
+      res.json(group);
+    } catch (error) {
+      console.error("Error updating cost group:", error);
+      res.status(500).json({ error: "Failed to update cost group" });
+    }
+  });
+
+  app.delete("/api/cost-groups/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid cost group ID" });
+      }
+      await storage.deleteCostGroup(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting cost group:", error);
+      res.status(500).json({ error: "Failed to delete cost group" });
+    }
+  });
+
+  // ============================================
+  // QUOTE CATALOG ITEMS
+  // ============================================
+
+  app.get("/api/quote-catalog", async (req, res) => {
+    try {
+      const costGroupId = req.query.costGroupId ? parseInt(req.query.costGroupId as string) : undefined;
+      const items = await storage.getQuoteCatalogItems(costGroupId);
+      res.json(items);
+    } catch (error) {
+      console.error("Error fetching quote catalog items:", error);
+      res.status(500).json({ error: "Failed to fetch quote catalog items" });
+    }
+  });
+
+  app.get("/api/quote-catalog/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid catalog item ID" });
+      }
+      const item = await storage.getQuoteCatalogItemById(id);
+      if (!item) {
+        return res.status(404).json({ error: "Catalog item not found" });
+      }
+      res.json(item);
+    } catch (error) {
+      console.error("Error fetching quote catalog item:", error);
+      res.status(500).json({ error: "Failed to fetch quote catalog item" });
+    }
+  });
+
+  app.post("/api/quote-catalog", async (req, res) => {
+    try {
+      const validated = insertQuoteCatalogItemSchema.parse(req.body);
+      const item = await storage.createQuoteCatalogItem(validated);
+      res.status(201).json(item);
+    } catch (error) {
+      console.error("Error creating quote catalog item:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid catalog item data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create quote catalog item" });
+    }
+  });
+
+  app.patch("/api/quote-catalog/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid catalog item ID" });
+      }
+      const item = await storage.updateQuoteCatalogItem(id, req.body);
+      if (!item) {
+        return res.status(404).json({ error: "Catalog item not found" });
+      }
+      res.json(item);
+    } catch (error) {
+      console.error("Error updating quote catalog item:", error);
+      res.status(500).json({ error: "Failed to update quote catalog item" });
+    }
+  });
+
+  app.delete("/api/quote-catalog/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid catalog item ID" });
+      }
+      await storage.deleteQuoteCatalogItem(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting quote catalog item:", error);
+      res.status(500).json({ error: "Failed to delete quote catalog item" });
+    }
+  });
+
+  app.post("/api/quote-catalog/import", async (req, res) => {
+    try {
+      const { items } = req.body;
+      if (!Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ error: "Items array is required" });
+      }
+      const validatedItems = items.map((item: any) => insertQuoteCatalogItemSchema.parse(item));
+      const imported = await storage.importQuoteCatalog(validatedItems);
+      res.status(201).json({ imported: imported.length, items: imported });
+    } catch (error) {
+      console.error("Error importing quote catalog items:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid catalog item data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to import quote catalog items" });
     }
   });
 

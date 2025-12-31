@@ -58,6 +58,8 @@ import SwmsTemplatesPage from "@/pages/swms-templates";
 import ScopeBuilderPage from "@/pages/scope-builder";
 import SchedulePage from "@/pages/schedule";
 import MaterialsCatalogPage from "@/pages/materials-catalog";
+import QuotingParametersPage from "@/pages/quoting-parameters";
+import QuoteCatalogPage from "@/pages/quote-catalog";
 import NotFound from "@/pages/not-found";
 import { InstallAppButton } from "@/components/install-app-button";
 
@@ -103,6 +105,8 @@ const routeTitles: Record<string, string> = {
   "/scope-builder": "Scope Builder",
   "/schedule": "Weekly Schedule",
   "/materials": "Materials Catalog",
+  "/quoting-parameters": "Quote Parameters",
+  "/quote-catalog": "Quote Catalog",
 };
 
 function Breadcrumb() {
@@ -170,6 +174,8 @@ function Router() {
       <Route path="/scope-builder" component={ScopeBuilderPage} />
       <Route path="/schedule" component={SchedulePage} />
       <Route path="/materials" component={MaterialsCatalogPage} />
+      <Route path="/quoting-parameters" component={QuotingParametersPage} />
+      <Route path="/quote-catalog" component={QuoteCatalogPage} />
       <Route path="/jobs/:jobtreadId" component={JobDetailsPage} />
       <Route component={NotFound} />
     </Switch>

@@ -35,7 +35,9 @@ import {
   Banknote,
   AlertTriangle,
   Eye,
-  Package
+  Package,
+  SlidersHorizontal,
+  List
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { SiXero } from "react-icons/si";
@@ -117,6 +119,8 @@ const estimatingNavItems: NavItem[] = [
   { title: "Quotes", url: "/quotes", icon: Calculator },
   { title: "Digital Takeoffs", url: "/takeoffs", icon: Ruler },
   { title: "Parameters", url: "/parameters", icon: Variable },
+  { title: "Quote Parameters", url: "/quoting-parameters", icon: SlidersHorizontal },
+  { title: "Quote Catalog", url: "/quote-catalog", icon: List },
   { title: "Scope Builder", url: "/scope-builder", icon: FileText },
   { title: "Materials", url: "/materials", icon: Package },
 ];

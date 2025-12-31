@@ -2597,3 +2597,297 @@ export const insertPriceAdjustmentHistorySchema = createInsertSchema(priceAdjust
 
 export type PriceAdjustmentHistory = typeof priceAdjustmentHistory.$inferSelect;
 export type InsertPriceAdjustmentHistory = z.infer<typeof insertPriceAdjustmentHistorySchema>;
+
+// ==================== QUOTING PARAMETERS ====================
+
+// Quoting Parameters - Input values and formulas for quote calculations
+// Types: Number, Area, Linear Area, Count, Linear, Picklist, Formula
+export const quotingParameters = pgTable("quoting_parameters", {
+  id: serial("id").primaryKey(),
+  
+  // Parameter identifier
+  name: text("name").notNull(), // e.g., "Ceilings", "Walls", "Wet area choice"
+  code: text("code"), // Optional code for referencing
+  
+  // Type determines how the parameter behaves
+  paramType: text("param_type").notNull(), // Number, Area, Linear Area, Count, Linear, Picklist, Formula
+  
+  // Measurement subtype (for takeoff integration)
+  measurementType: text("measurement_type"), // Count 1, etc.
+  
+  // Display color (hex)
+  color: text("color"),
+  
+  // Default value
+  defaultValue: text("default_value"),
+  
+  // Unit of measurement
+  unit: text("unit"), // m², m, Hours, Each, etc.
+  
+  // Formula expression (for Formula type) - references other params with {ParamName}
+  formula: text("formula"),
+  
+  // Options for Picklist type (semicolon-separated)
+  options: text("options"), // e.g., "Yes; No" or "Villaboard; 10mm WR"
+  
+  // Category/section for grouping in UI
+  section: text("section"), // INPUTS PLASTER, MATERIAL LIST, INSULATION, etc.
+  
+  // Sort order within section
+  sortOrder: integer("sort_order").default(0),
+  
+  // Is this a system default or user-created?
+  isSystem: boolean("is_system").default(false),
+  isActive: boolean("is_active").default(true),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertQuotingParameterSchema = createInsertSchema(quotingParameters).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type QuotingParameter = typeof quotingParameters.$inferSelect;
+export type InsertQuotingParameter = z.infer<typeof insertQuotingParameterSchema>;
+
+// Cost Groups - Hierarchical organization for quote items
+// e.g., "Plaster Price > Labour > Hangers" or "Plaster Price > Materials > Beads"
+export const costGroups = pgTable("cost_groups", {
+  id: serial("id").primaryKey(),
+  
+  // Full path for reference (e.g., "Plaster Price; Labour; Hangers")
+  path: text("path").notNull(),
+  
+  // Display name (e.g., "Hangers")
+  name: text("name").notNull(),
+  
+  // Parent group ID for hierarchy
+  parentId: integer("parent_id"),
+  
+  // Template ID if this is from a cost group template
+  templateId: text("template_id"),
+  templateName: text("template_name"),
+  
+  // Default unit for items in this group
+  defaultUnit: text("default_unit"),
+  
+  // Display settings
+  showChildCosts: boolean("show_child_costs").default(true),
+  showChildDeltas: boolean("show_child_deltas").default(false),
+  showChildren: boolean("show_children").default(true),
+  showDescription: boolean("show_description").default(true),
+  showQuantity: boolean("show_quantity").default(true),
+  
+  sortOrder: integer("sort_order").default(0),
+  isActive: boolean("is_active").default(true),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertCostGroupSchema = createInsertSchema(costGroups).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type CostGroup = typeof costGroups.$inferSelect;
+export type InsertCostGroup = z.infer<typeof insertCostGroupSchema>;
+
+// Quote Catalog Items - Items that can be added to quotes with formulas
+// Enhanced version linking materials catalog with parameters
+export const quoteCatalogItems = pgTable("quote_catalog_items", {
+  id: serial("id").primaryKey(),
+  
+  // External ID from JobTread
+  externalId: text("external_id"),
+  
+  // Link to cost group
+  costGroupId: integer("cost_group_id"),
+  costGroupPath: text("cost_group_path"), // Denormalized for display
+  
+  // Item details
+  name: text("name").notNull(),
+  description: text("description"),
+  
+  // Quantity - can be a formula referencing parameters
+  defaultQuantity: real("default_quantity").default(0),
+  quantityFormula: text("quantity_formula"), // e.g., "{Ceilings}+{Walls}"
+  
+  // Pricing
+  unit: text("unit"),
+  unitCost: real("unit_cost").default(0),
+  unitCostFormula: text("unit_cost_formula"),
+  unitPrice: real("unit_price"),
+  unitPriceFormula: text("unit_price_formula"),
+  
+  // Cost code for accounting
+  costCode: text("cost_code"),
+  costType: text("cost_type"), // Labor, Materials, CSR Materials, Other, Subcontractor
+  
+  // Settings
+  isTaxable: boolean("is_taxable").default(true),
+  allowsCustomerWriteIn: boolean("allows_customer_write_in").default(false),
+  requiresSpecification: boolean("requires_specification").default(false),
+  requiresSpecApproval: boolean("requires_spec_approval").default(true),
+  
+  // Display settings
+  showDescription: boolean("show_description").default(true),
+  showQuantity: boolean("show_quantity").default(true),
+  isSelected: boolean("is_selected").default(false), // Default selection state
+  
+  // Link to materials catalog
+  materialCatalogId: integer("material_catalog_id"),
+  
+  sortOrder: integer("sort_order").default(0),
+  isActive: boolean("is_active").default(true),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertQuoteCatalogItemSchema = createInsertSchema(quoteCatalogItems).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type QuoteCatalogItem = typeof quoteCatalogItems.$inferSelect;
+export type InsertQuoteCatalogItem = z.infer<typeof insertQuoteCatalogItemSchema>;
+
+// Job Quote - Instance of quote for a specific job
+export const jobQuotes = pgTable("job_quotes", {
+  id: serial("id").primaryKey(),
+  
+  // Job reference
+  jobId: text("job_id").notNull(),
+  jobName: text("job_name"),
+  
+  // Quote info
+  quoteNumber: text("quote_number"),
+  quoteName: text("quote_name"),
+  
+  // Customer info
+  customerName: text("customer_name"),
+  customerEmail: text("customer_email"),
+  
+  // Status
+  status: text("status").notNull().default("draft"), // draft, sent, approved, rejected
+  
+  // Totals (calculated)
+  subtotal: real("subtotal").default(0),
+  gst: real("gst").default(0),
+  total: real("total").default(0),
+  
+  // Margin
+  marginPercent: real("margin_percent").default(30),
+  
+  // Dates
+  issueDate: timestamp("issue_date"),
+  expiryDate: timestamp("expiry_date"),
+  approvedAt: timestamp("approved_at"),
+  
+  // Notes
+  notes: text("notes"),
+  terms: text("terms"),
+  
+  createdBy: text("created_by"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobQuoteSchema = createInsertSchema(jobQuotes).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type JobQuote = typeof jobQuotes.$inferSelect;
+export type InsertJobQuote = z.infer<typeof insertJobQuoteSchema>;
+
+// Job Quote Parameters - Parameter values for a specific job quote
+export const jobQuoteParameters = pgTable("job_quote_parameters", {
+  id: serial("id").primaryKey(),
+  
+  // Quote reference
+  jobQuoteId: integer("job_quote_id").notNull(),
+  
+  // Parameter reference
+  parameterId: integer("parameter_id").notNull(),
+  parameterName: text("parameter_name").notNull(),
+  
+  // Current value (user-entered or calculated)
+  value: text("value"),
+  
+  // Calculated value (for Formula types)
+  calculatedValue: real("calculated_value"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobQuoteParameterSchema = createInsertSchema(jobQuoteParameters).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type JobQuoteParameter = typeof jobQuoteParameters.$inferSelect;
+export type InsertJobQuoteParameter = z.infer<typeof insertJobQuoteParameterSchema>;
+
+// Job Quote Line Items - Copied items with calculated quantities for a specific quote
+export const jobQuoteLineItems = pgTable("job_quote_line_items", {
+  id: serial("id").primaryKey(),
+  
+  // Quote reference
+  jobQuoteId: integer("job_quote_id").notNull(),
+  
+  // Catalog item reference
+  catalogItemId: integer("catalog_item_id"),
+  
+  // Cost group path
+  costGroupPath: text("cost_group_path"),
+  
+  // Item details (copied from catalog, can be edited)
+  name: text("name").notNull(),
+  description: text("description"),
+  
+  // Quantity (calculated from formula or manual)
+  quantity: real("quantity").default(0),
+  quantityFormula: text("quantity_formula"),
+  isQuantityOverridden: boolean("is_quantity_overridden").default(false),
+  
+  // Pricing
+  unit: text("unit"),
+  unitCost: real("unit_cost").default(0),
+  unitPrice: real("unit_price").default(0),
+  
+  // Line total
+  lineCost: real("line_cost").default(0),
+  linePrice: real("line_price").default(0),
+  
+  // Cost code
+  costCode: text("cost_code"),
+  costType: text("cost_type"),
+  
+  // Settings
+  isIncluded: boolean("is_included").default(true),
+  isTaxable: boolean("is_taxable").default(true),
+  
+  sortOrder: integer("sort_order").default(0),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobQuoteLineItemSchema = createInsertSchema(jobQuoteLineItems).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type JobQuoteLineItem = typeof jobQuoteLineItems.$inferSelect;
+export type InsertJobQuoteLineItem = z.infer<typeof insertJobQuoteLineItemSchema>;
