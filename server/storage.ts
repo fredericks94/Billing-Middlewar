@@ -569,6 +569,8 @@ export interface IStorage {
   getAllJobOrders(): Promise<JobOrder[]>;
   getJobOrdersByJob(jobId: string): Promise<JobOrder[]>;
   getJobOrdersByEmployee(employeeId: number): Promise<JobOrder[]>;
+  getJobOrdersByEmployeeAndDateRange(employeeId: number, startDate: Date, endDate: Date): Promise<JobOrder[]>;
+  getJobOrdersByDateRange(startDate: Date, endDate: Date): Promise<JobOrder[]>;
   createJobOrder(data: InsertJobOrder): Promise<JobOrder>;
   updateJobOrder(id: number, data: Partial<InsertJobOrder>): Promise<JobOrder | undefined>;
   deleteJobOrder(id: number): Promise<void>;
@@ -4392,8 +4394,27 @@ export class DatabaseStorage implements IStorage {
 
   async getJobOrdersByEmployee(employeeId: number): Promise<JobOrder[]> {
     return db.select().from(jobOrders)
-      .where(eq(jobOrders.assignedEmployeeId, employeeId))
+      .where(eq(jobOrders.assignedToId, employeeId))
       .orderBy(desc(jobOrders.createdAt));
+  }
+
+  async getJobOrdersByEmployeeAndDateRange(employeeId: number, startDate: Date, endDate: Date): Promise<JobOrder[]> {
+    return db.select().from(jobOrders)
+      .where(and(
+        eq(jobOrders.assignedToId, employeeId),
+        gte(jobOrders.scheduledDate, startDate),
+        lte(jobOrders.scheduledDate, endDate)
+      ))
+      .orderBy(jobOrders.scheduledDate);
+  }
+
+  async getJobOrdersByDateRange(startDate: Date, endDate: Date): Promise<JobOrder[]> {
+    return db.select().from(jobOrders)
+      .where(and(
+        gte(jobOrders.scheduledDate, startDate),
+        lte(jobOrders.scheduledDate, endDate)
+      ))
+      .orderBy(jobOrders.scheduledDate);
   }
 
   async createJobOrder(data: InsertJobOrder): Promise<JobOrder> {

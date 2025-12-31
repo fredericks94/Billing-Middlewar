@@ -4778,6 +4778,136 @@ ${lineItemsText}`;
     }
   });
 
+  // Field worker weekly schedule
+  app.get("/api/dashboard/field-worker/schedule", async (req, res) => {
+    try {
+      const user = req.user as any;
+      let employeeId = parseInt(req.query.employeeId as string);
+      
+      // If no employeeId provided, try to get from user
+      if (!employeeId && user) {
+        const employee = await storage.getEmployeeByUserId(user.id);
+        employeeId = employee?.id || 0;
+      }
+      
+      if (!employeeId) {
+        return res.json([]);
+      }
+      
+      // Calculate current week (Monday-Sunday)
+      const now = new Date();
+      const dayOfWeek = now.getDay();
+      const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+      const weekStart = new Date(now);
+      weekStart.setDate(now.getDate() + diffToMonday);
+      weekStart.setHours(0, 0, 0, 0);
+      
+      const weekEnd = new Date(weekStart);
+      weekEnd.setDate(weekStart.getDate() + 6);
+      weekEnd.setHours(23, 59, 59, 999);
+      
+      // Get job orders for this employee for the week
+      const employeeOrders = await storage.getJobOrdersByEmployeeAndDateRange(employeeId, weekStart, weekEnd);
+      
+      // Get all job orders in the date range to find coworkers
+      const allOrders = await storage.getJobOrdersByDateRange(weekStart, weekEnd);
+      
+      // Get all employees for name lookup
+      const employees = await storage.getEmployees();
+      const employeeMap = new Map(employees.map(e => [e.id, e]));
+      
+      // Day names for formatting
+      const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      
+      // Build the weekly schedule grouped by date
+      const scheduleMap = new Map<string, {
+        id: number;
+        date: string;
+        dayName: string;
+        jobOrders: Array<{
+          id: number;
+          orderNumber: string;
+          jobId: string;
+          jobName: string | null;
+          title: string;
+          siteAddress: string | null;
+          scheduledStartTime: string | null;
+          scheduledEndTime: string | null;
+          status: string;
+          priority: string | null;
+          coworkers: Array<{ id: number; name: string; role: string | null }>;
+        }>;
+      }>();
+      
+      // Initialize all 7 days of the week
+      for (let i = 0; i < 7; i++) {
+        const date = new Date(weekStart);
+        date.setDate(weekStart.getDate() + i);
+        const dateStr = date.toISOString().split('T')[0];
+        scheduleMap.set(dateStr, {
+          id: i,
+          date: date.toISOString(),
+          dayName: dayNames[date.getDay()],
+          jobOrders: [],
+        });
+      }
+      
+      // Process each job order for this employee
+      for (const order of employeeOrders) {
+        if (!order.scheduledDate) continue;
+        
+        const orderDate = new Date(order.scheduledDate);
+        const dateStr = orderDate.toISOString().split('T')[0];
+        
+        // Find coworkers: other employees assigned to the same job on the same day
+        const coworkers = allOrders
+          .filter(o => 
+            o.id !== order.id &&
+            o.jobId === order.jobId &&
+            o.scheduledDate &&
+            new Date(o.scheduledDate).toISOString().split('T')[0] === dateStr &&
+            o.assignedToId &&
+            o.assignedToId !== employeeId
+          )
+          .map(o => {
+            const emp = o.assignedToId ? employeeMap.get(o.assignedToId) : null;
+            return {
+              id: o.assignedToId || 0,
+              name: emp ? `${emp.firstName} ${emp.lastName}` : (o.assignedToName || 'Unknown'),
+              role: emp?.role || null,
+            };
+          })
+          .filter((v, i, a) => a.findIndex(t => t.id === v.id) === i); // Unique by employee id
+        
+        const scheduleDay = scheduleMap.get(dateStr);
+        if (scheduleDay) {
+          scheduleDay.jobOrders.push({
+            id: order.id,
+            orderNumber: order.orderNumber,
+            jobId: order.jobId,
+            jobName: order.jobName,
+            title: order.title,
+            siteAddress: order.siteAddress,
+            scheduledStartTime: order.scheduledStartTime,
+            scheduledEndTime: order.scheduledEndTime,
+            status: order.status,
+            priority: order.priority,
+            coworkers,
+          });
+        }
+      }
+      
+      // Convert map to sorted array
+      const schedule = Array.from(scheduleMap.values())
+        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+      
+      res.json(schedule);
+    } catch (error) {
+      console.error("Error fetching field worker schedule:", error);
+      res.status(500).json({ error: "Failed to fetch weekly schedule" });
+    }
+  });
+
   // Project manager dashboard data
   app.get("/api/dashboard/project-manager", async (req, res) => {
     try {

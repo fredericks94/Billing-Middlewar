@@ -5,6 +5,8 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { staggerContainer, cardVariant } from "@/lib/motion";
 import { 
   Clock, 
@@ -14,10 +16,13 @@ import {
   Square,
   TrendingUp,
   Calendar,
+  MapPin,
+  Users,
+  CalendarDays,
 } from "lucide-react";
 import { Link } from "wouter";
 import { cn } from "@/lib/utils";
-import { format } from "date-fns";
+import { format, isToday, parseISO } from "date-fns";
 import type { TimeEntry } from "@shared/schema";
 
 interface FieldWorkerDashboardData {
@@ -31,13 +36,60 @@ interface FieldWorkerDashboardData {
   weekEnd: string | null;
 }
 
+interface WeeklyScheduleItem {
+  id: number;
+  date: string;
+  dayName: string;
+  jobOrders: Array<{
+    id: number;
+    orderNumber: string;
+    jobId: string;
+    jobName: string | null;
+    title: string;
+    siteAddress: string | null;
+    scheduledStartTime: string | null;
+    scheduledEndTime: string | null;
+    status: string;
+    priority: string | null;
+    coworkers: Array<{
+      id: number;
+      name: string;
+      role: string | null;
+    }>;
+  }>;
+}
+
 export default function FieldWorkerDashboard() {
   const { data, isLoading } = useQuery<FieldWorkerDashboardData>({
     queryKey: ["/api/dashboard/field-worker"],
   });
 
+  const { data: scheduleData, isLoading: scheduleLoading } = useQuery<WeeklyScheduleItem[]>({
+    queryKey: ["/api/dashboard/field-worker/schedule"],
+  });
+
   const progressPercentage = data ? Math.min((data.weeklyHours / data.targetHours) * 100, 100) : 0;
   const hoursRemaining = data ? Math.max(data.targetHours - data.weeklyHours, 0) : 38;
+
+  const hasAnyJobs = scheduleData?.some(day => day.jobOrders.length > 0) ?? false;
+
+  const getStatusVariant = (status: string) => {
+    switch (status) {
+      case 'completed': return 'default';
+      case 'in_progress': return 'secondary';
+      case 'scheduled': return 'outline';
+      case 'cancelled': return 'destructive';
+      default: return 'outline';
+    }
+  };
+
+  const getPriorityColor = (priority: string | null) => {
+    switch (priority) {
+      case 'urgent': return 'text-red-600 dark:text-red-400';
+      case 'high': return 'text-orange-600 dark:text-orange-400';
+      default: return 'text-muted-foreground';
+    }
+  };
 
   return (
     <div className="p-6 space-y-6">
@@ -164,6 +216,138 @@ export default function FieldWorkerDashboard() {
         </motion.div>
       )}
 
+      {/* Weekly Schedule Section */}
+      <div className="border-t pt-6" data-testid="section-weekly-schedule">
+        <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
+          <h2 className="section-header-premium flex items-center gap-2">
+            <CalendarDays className="h-4 w-4" />
+            THIS WEEK'S SCHEDULE
+          </h2>
+        </div>
+
+        {scheduleLoading ? (
+          <div className="flex gap-4 overflow-x-auto pb-2">
+            {[1, 2, 3, 4, 5, 6, 7].map((i) => (
+              <Skeleton key={i} className="min-w-[180px] h-40 flex-shrink-0" />
+            ))}
+          </div>
+        ) : !hasAnyJobs ? (
+          <Card className="border">
+            <CardContent className="p-8 text-center">
+              <CalendarDays className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+              <p className="text-muted-foreground">No jobs scheduled this week</p>
+            </CardContent>
+          </Card>
+        ) : (
+          <ScrollArea className="w-full">
+            <div className="flex gap-3 pb-4">
+              {scheduleData?.map((day) => {
+                const dayDate = parseISO(day.date);
+                const isCurrentDay = isToday(dayDate);
+                const shortDayName = day.dayName.slice(0, 3);
+                const dateFormatted = format(dayDate, "MMM d");
+                
+                return (
+                  <Card 
+                    key={day.id}
+                    className={cn(
+                      "min-w-[200px] flex-shrink-0 border",
+                      isCurrentDay && "ring-2 ring-primary border-primary"
+                    )}
+                    data-testid={`card-schedule-day-${day.date.split('T')[0]}`}
+                  >
+                    <CardHeader className={cn(
+                      "p-3 pb-2",
+                      isCurrentDay && "bg-primary/5"
+                    )}>
+                      <CardTitle className="text-sm font-medium flex items-center justify-between gap-2">
+                        <span className={cn(isCurrentDay && "text-primary font-semibold")}>
+                          {shortDayName}
+                        </span>
+                        <span className={cn(
+                          "text-xs",
+                          isCurrentDay ? "text-primary font-medium" : "text-muted-foreground"
+                        )}>
+                          {dateFormatted}
+                        </span>
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-3 pt-0 space-y-2">
+                      {day.jobOrders.length === 0 ? (
+                        <p className="text-xs text-muted-foreground py-4 text-center">
+                          No jobs scheduled
+                        </p>
+                      ) : (
+                        day.jobOrders.map((job) => (
+                          <div 
+                            key={job.id} 
+                            className="p-2 rounded-md bg-muted/50 space-y-1"
+                            data-testid={`card-job-${job.id}`}
+                          >
+                            <div className="flex items-start justify-between gap-1">
+                              <p className={cn(
+                                "text-sm font-medium leading-tight",
+                                getPriorityColor(job.priority)
+                              )}>
+                                {job.jobName || job.title}
+                              </p>
+                              <Badge variant={getStatusVariant(job.status)}>
+                                {job.status.replace('_', ' ')}
+                              </Badge>
+                            </div>
+                            
+                            {(job.scheduledStartTime || job.scheduledEndTime) && (
+                              <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                                <Clock className="h-3 w-3" />
+                                <span>
+                                  {job.scheduledStartTime || '?'} - {job.scheduledEndTime || '?'}
+                                </span>
+                              </div>
+                            )}
+                            
+                            {job.siteAddress && (
+                              <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                                <MapPin className="h-3 w-3" />
+                                <span className="truncate">{job.siteAddress}</span>
+                              </div>
+                            )}
+                            
+                            {job.coworkers.length > 0 && (
+                              <div 
+                                className="flex items-center gap-1 text-xs text-muted-foreground pt-1"
+                                data-testid={`text-coworkers-${job.id}`}
+                              >
+                                <Users className="h-3 w-3" />
+                                <div className="flex items-center gap-1">
+                                  <span>With:</span>
+                                  <div className="flex -space-x-1">
+                                    {job.coworkers.slice(0, 3).map((coworker) => (
+                                      <Avatar key={coworker.id} className="h-4 w-4 border border-background">
+                                        <AvatarFallback className="text-[8px]">
+                                          {coworker.name.split(' ').map(n => n[0]).join('').slice(0, 2)}
+                                        </AvatarFallback>
+                                      </Avatar>
+                                    ))}
+                                  </div>
+                                  <span className="truncate">
+                                    {job.coworkers.map(c => c.name.split(' ')[0]).join(', ')}
+                                  </span>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        ))
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+            <ScrollBar orientation="horizontal" />
+          </ScrollArea>
+        )}
+      </div>
+
       {data?.activeEntry && (
         <Card className="border border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-900/20 shadow-premium">
           <CardHeader className="pb-2">
@@ -224,7 +408,7 @@ export default function FieldWorkerDashboard() {
                     </div>
                     <div className="text-right">
                       <p className="font-medium text-sm">{entry.totalHours?.toFixed(1) || "0"} hrs</p>
-                      <Badge variant="outline" size="sm">
+                      <Badge variant="outline">
                         {entry.status}
                       </Badge>
                     </div>
