@@ -31,7 +31,9 @@ import {
   ShoppingCart,
   ClipboardCheck,
   Variable,
-  DollarSign
+  DollarSign,
+  Banknote,
+  AlertTriangle
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { SiXero } from "react-icons/si";
@@ -95,6 +97,7 @@ const timeTrackingNavItems: NavItem[] = [
   { title: "Employees", url: "/employees", icon: UserCheck, roles: ["project_manager", "admin", "director"] },
   { title: "Time Clock", url: "/time-clock", icon: Clock },
   { title: "Timesheets", url: "/timesheets", icon: ClipboardList, roles: ["project_manager", "admin", "director"] },
+  { title: "Payroll", url: "/payroll", icon: Banknote, roles: ["project_manager", "admin", "director"] },
 ];
 
 // Estimating - hidden from field workers  
@@ -108,6 +111,7 @@ const estimatingNavItems: NavItem[] = [
 const operationsNavItems: NavItem[] = [
   { title: "Purchase Orders", url: "/purchase-orders", icon: ShoppingCart },
   { title: "Work Orders", url: "/work-orders", icon: ClipboardCheck },
+  { title: "Defect Tracking", url: "/defects", icon: AlertTriangle },
   { title: "Costing", url: "/costing", icon: DollarSign },
 ];
 
