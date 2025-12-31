@@ -14,9 +14,11 @@ const handle = app.getRequestHandler();
 
 const PUBLIC_PATHS = [
   "/login",
+  "/about",
   "/api/login",
   "/api/callback",
   "/api/logout",
+  "/api/auth/session-info",
   "/_next",
   "/favicon",
   "/static",

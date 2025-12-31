@@ -12,6 +12,7 @@ import * as xero from "./xero";
 import { JobTreadService } from "./jobtread";
 import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 import { setupAuth, registerAuthRoutes } from "./replit_integrations/auth";
+import { registerAdminRoutes } from "./adminRoutes";
 import { saveEmailAttachment, getAttachmentDownloadUrl, getAttachmentFile } from "./attachmentStorage";
 import * as scheduler from "./scheduler";
 import { execSync } from "child_process";
@@ -573,6 +574,7 @@ export async function registerRoutes(
   // Setup authentication (MUST be before other routes)
   await setupAuth(app);
   registerAuthRoutes(app);
+  registerAdminRoutes(app);
   
   // Seed default roles on startup
   await seedDefaultRoles();
