@@ -1,1 +1,1 @@
-self.__REACT_LOADABLE_MANIFEST="{\"app/dashboard/[[...slug]]/page.tsx -> @/App\":{\"id\":\"app/dashboard/[[...slug]]/page.tsx -> @/App\",\"files\":[\"static/chunks/_app-pages-browser_client_src_App_tsx.js\"]}}"
+self.__REACT_LOADABLE_MANIFEST="{}"
