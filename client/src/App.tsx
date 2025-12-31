@@ -64,6 +64,7 @@ import QuotingParametersPage from "@/pages/quoting-parameters";
 import QuoteCatalogPage from "@/pages/quote-catalog";
 import ClientPortalPage from "@/pages/client-portal";
 import VendorPortalPage from "@/pages/vendor-portal";
+import LoginPage from "@/pages/login";
 import NotFound from "@/pages/not-found";
 import { InstallAppButton } from "@/components/install-app-button";
 
@@ -245,11 +246,29 @@ function LoadingScreen() {
 
 function AppContent() {
   const { user, isLoading } = useAuth();
+  const [location, setLocation] = useLocation();
 
   if (isLoading) {
     return <LoadingScreen />;
   }
 
+  // Redirect authenticated users away from login/landing
+  if (user && (location === "/login" || location === "/landing")) {
+    setLocation("/dashboard");
+    return <LoadingScreen />;
+  }
+
+  // Handle login page for unauthenticated users
+  if (!user && location === "/login") {
+    return <LoginPage />;
+  }
+
+  // Handle landing page for unauthenticated users
+  if (!user && location === "/landing") {
+    return <LandingPage />;
+  }
+
+  // Default unauthenticated -> landing page
   if (!user) {
     return <LandingPage />;
   }
