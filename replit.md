@@ -41,6 +41,13 @@ Preferred communication style: Simple, everyday language.
 - **Job Management**: List view, search, detailed job page with a 3-column layout (job info, activity timeline, pending items), financial dashboard, quick actions, labor and material cost calculation.
 - **Digital Takeoffs**: PDF plan uploads, on-screen measurement tools (line, rectangle, polygon, count) with scale calibration, zoom/pan.
 - **AI Scope of Works Generator**: Analyzes PDF plans using GPT-4o vision to generate comprehensive scope documents for plastering, insulation, ceiling, and cornices, with editable markdown output.
+- **Interactive Scope Builder**: 
+  - Quote groups: Framing/Battens, Insulation, Plastering (with Labour Hanging + Labour Trowelling)
+  - Branching checkbox tree with decision/choice/option nodes
+  - Example flow: "External ceilings" → WR/VILLA → "Tearaway to perimeter"
+  - AI-generated scope text from selections
+  - Admin UI at /scope-builder for configuring branching trees
+  - ScopeBuilderWizard component for quote creation flow
 - **Job Budgets**: Labor, materials, overhead, and contingency budgeting with budget vs. actual tracking.
 - **Parameters/Formulas System**: Reusable calculation formulas for materials, labor, equipment, and overhead, sourcing from takeoffs or manual entry.
 - **Purchase Orders & Work Orders**: Creation and management with status workflows, linking to jobs and takeoffs/employees.
