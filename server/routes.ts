@@ -12567,6 +12567,46 @@ Generate the scope text only, without any additional commentary.`;
           unmappedCount: unmappedItems.length
         });
       }
+      
+      // Validate each item's sourceId references a real, valid source
+      const validationErrors: string[] = [];
+      for (const item of items) {
+        if (item.sourceType === "budget_item") {
+          // Verify budget item exists
+          const [budgetItem] = await db.select().from(budgetItems).where(eq(budgetItems.id, item.sourceId!));
+          if (!budgetItem) {
+            validationErrors.push(`Line "${item.description}": budget item ID ${item.sourceId} not found`);
+            continue;
+          }
+          // Verify the parent budget is locked
+          const [budget] = await db.select().from(budgets).where(eq(budgets.id, budgetItem.budgetId));
+          if (!budget || budget.status !== "locked") {
+            validationErrors.push(`Line "${item.description}": budget item maps to a draft/unlocked budget`);
+          }
+        } else if (item.sourceType === "change_order_item") {
+          // Verify change order item exists
+          const [coItem] = await db.select().from(changeOrderItems).where(eq(changeOrderItems.id, item.sourceId!));
+          if (!coItem) {
+            validationErrors.push(`Line "${item.description}": change order item ID ${item.sourceId} not found`);
+            continue;
+          }
+          // Verify the parent change order is approved
+          const [co] = await db.select().from(changeOrders).where(eq(changeOrders.id, coItem.changeOrderId));
+          if (!co || co.status !== "approved") {
+            validationErrors.push(`Line "${item.description}": change order item maps to a non-approved change order`);
+          }
+        } else {
+          validationErrors.push(`Line "${item.description}": invalid sourceType "${item.sourceType}"`);
+        }
+      }
+      
+      if (validationErrors.length > 0) {
+        return res.status(400).json({
+          error: "Cannot approve bill: cost allocation validation failed",
+          validationErrors
+        });
+      }
+      
       const { approvedByUserId } = req.body;
       const [updated] = await db.update(vendorBills).set({ 
         status: "approved", 
