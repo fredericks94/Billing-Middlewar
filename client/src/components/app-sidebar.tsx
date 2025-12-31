@@ -67,7 +67,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
-import crewIqLogo from "@assets/generated_images/crewiq_brain_logo_emerald_navy.png";
+import crewIqLogo from "@assets/e95ed742-c511-482f-bd02-8218fd103ecc_1767152987539.png";
 import type { ComponentType } from "react";
 
 interface NavItem {
@@ -244,12 +244,15 @@ export function AppSidebar() {
   return (
     <Sidebar className="border-r-0 bg-sidebar">
       <SidebarHeader className="px-4 py-6 border-b border-sidebar-border bg-gradient-to-b from-sidebar-accent/30 to-transparent animate-fade-in">
-        <Link href="/" className="flex items-center">
-          <img 
-            src={crewIqLogo} 
-            alt="CrewIQ" 
-            className="h-10 w-auto transition-premium hover:scale-[1.02]" 
-          />
+        <Link href="/" className="flex items-center group">
+          <div className="relative">
+            <img 
+              src={crewIqLogo} 
+              alt="CrewIQ - Smart Construction. Powered by AI." 
+              className="h-12 w-auto transition-premium group-hover:scale-[1.02]" 
+            />
+            <div className="absolute inset-0 emerald-glow opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-lg pointer-events-none" />
+          </div>
         </Link>
       </SidebarHeader>
       

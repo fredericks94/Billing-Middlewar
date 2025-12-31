@@ -190,56 +190,56 @@ export default function JobsPage() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="card-lift">
+        <Card className="card-lift shadow-premium dark:glass-card">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Jobs</CardTitle>
             <div className="h-8 w-8 rounded-md icon-gradient-primary flex items-center justify-center">
-              <Briefcase className="h-4 w-4" />
+              <Briefcase className="h-4 w-4 text-white" />
             </div>
           </CardHeader>
           <CardContent>
             {isLoading ? (
               <Skeleton className="h-8 w-16" />
             ) : (
-              <div className="kpi-value" data-testid="text-total-jobs">{totalJobs}</div>
+              <div className="text-3xl font-bold text-primary" data-testid="text-total-jobs">{totalJobs}</div>
             )}
           </CardContent>
         </Card>
 
-        <Card className="card-lift">
+        <Card className="card-lift shadow-premium dark:glass-card">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Active Jobs</CardTitle>
             <div className="h-8 w-8 rounded-md icon-gradient-success flex items-center justify-center">
-              <Building2 className="h-4 w-4" />
+              <Building2 className="h-4 w-4 text-white" />
             </div>
           </CardHeader>
           <CardContent>
             {isLoading ? (
               <Skeleton className="h-8 w-16" />
             ) : (
-              <div className="kpi-value" data-testid="text-active-jobs">{activeJobs}</div>
+              <div className="text-3xl font-bold text-green-600 dark:text-green-400" data-testid="text-active-jobs">{activeJobs}</div>
             )}
           </CardContent>
         </Card>
 
-        <Card className="card-lift">
+        <Card className="card-lift shadow-premium dark:glass-card">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Favorites</CardTitle>
             <div className="h-8 w-8 rounded-md icon-gradient-warning flex items-center justify-center">
-              <Star className="h-4 w-4" />
+              <Star className="h-4 w-4 text-white" />
             </div>
           </CardHeader>
           <CardContent>
             {isLoading ? (
               <Skeleton className="h-8 w-16" />
             ) : (
-              <div className="kpi-value" data-testid="text-favorites-count">{favoritesCount}</div>
+              <div className="text-3xl font-bold text-yellow-600 dark:text-yellow-400" data-testid="text-favorites-count">{favoritesCount}</div>
             )}
           </CardContent>
         </Card>
       </div>
 
-      <Card>
+      <Card className="shadow-premium dark:glass-card">
         <CardHeader className="pb-4">
           <div className="flex flex-col lg:flex-row lg:items-center gap-4">
             <div className="relative flex-1">

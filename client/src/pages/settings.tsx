@@ -52,12 +52,12 @@ export default function Settings() {
       </div>
 
       <div className="grid gap-6">
-        <Card className="shadow-premium card-lift">
+        <Card className="shadow-premium card-lift dark:glass-card">
           <CardHeader className="pb-4">
             <div className="jt-widget-header">
               <div className="flex items-center gap-2">
-                <div className="h-8 w-8 rounded-md icon-gradient-muted flex items-center justify-center">
-                  <Server className="h-4 w-4" />
+                <div className="h-8 w-8 rounded-md icon-gradient-primary flex items-center justify-center">
+                  <Server className="h-4 w-4 text-white" />
                 </div>
                 <span>API Connections</span>
               </div>
@@ -155,12 +155,12 @@ export default function Settings() {
           </CardContent>
         </Card>
 
-        <Card className="shadow-premium card-lift">
+        <Card className="shadow-premium card-lift dark:glass-card">
           <CardHeader className="pb-4">
             <div className="jt-widget-header">
               <div className="flex items-center gap-2">
                 <div className="h-8 w-8 rounded-md icon-gradient-primary flex items-center justify-center">
-                  <Zap className="h-4 w-4" />
+                  <Zap className="h-4 w-4 text-white" />
                 </div>
                 <span>Processing Settings</span>
               </div>
@@ -208,12 +208,12 @@ export default function Settings() {
           </CardContent>
         </Card>
 
-        <Card className="shadow-premium card-lift">
+        <Card className="shadow-premium card-lift dark:glass-card">
           <CardHeader className="pb-4">
             <div className="jt-widget-header">
               <div className="flex items-center gap-2">
                 <div className="h-8 w-8 rounded-md icon-gradient-warning flex items-center justify-center">
-                  <Bell className="h-4 w-4" />
+                  <Bell className="h-4 w-4 text-white" />
                 </div>
                 <span>Notifications</span>
               </div>
@@ -243,12 +243,12 @@ export default function Settings() {
           </CardContent>
         </Card>
 
-        <Card className="shadow-premium card-lift">
+        <Card className="shadow-premium card-lift dark:glass-card">
           <CardHeader className="pb-4">
             <div className="jt-widget-header">
               <div className="flex items-center gap-2">
                 <div className="h-8 w-8 rounded-md icon-gradient-accent flex items-center justify-center">
-                  <Shield className="h-4 w-4" />
+                  <Shield className="h-4 w-4 text-white" />
                 </div>
                 <span>Security</span>
               </div>

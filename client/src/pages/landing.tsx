@@ -1,223 +1,142 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { BridgeLogo } from "@/components/bridge-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { useEffect, useState, useRef } from "react";
+import { motion } from "framer-motion";
 import {
-  Mail,
-  FileText,
-  CheckCircle2,
-  Zap,
+  Brain,
   Shield,
   BarChart3,
   ArrowRight,
-  Star,
-  Building2,
   Users,
   Clock,
   TrendingUp,
   Sparkles,
   Check,
-  Play,
   ChevronRight,
-  Quote
+  FileText,
+  Calculator,
+  Zap,
+  CheckCircle2,
+  Building2
 } from "lucide-react";
-import { SiXero } from "react-icons/si";
+import crewIqLogo from "@assets/e95ed742-c511-482f-bd02-8218fd103ecc_1767152987539.png";
 
-function AnimatedCounter({ target, suffix = "", duration = 2000 }: { target: number; suffix?: string; duration?: number }) {
-  const [count, setCount] = useState(0);
-  const [hasAnimated, setHasAnimated] = useState(false);
-  const ref = useRef<HTMLSpanElement>(null);
+const fadeInUp = {
+  hidden: { opacity: 0, y: 30 },
+  visible: { opacity: 1, y: 0 }
+};
 
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting && !hasAnimated) {
-          setHasAnimated(true);
-          let start = 0;
-          const increment = target / (duration / 16);
-          const timer = setInterval(() => {
-            start += increment;
-            if (start >= target) {
-              setCount(target);
-              clearInterval(timer);
-            } else {
-              setCount(Math.floor(start));
-            }
-          }, 16);
-        }
-      },
-      { threshold: 0.5 }
-    );
-    if (ref.current) observer.observe(ref.current);
-    return () => observer.disconnect();
-  }, [target, duration, hasAnimated]);
-
-  return <span ref={ref}>{count}{suffix}</span>;
-}
+const staggerContainer = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: {
+      staggerChildren: 0.1,
+      delayChildren: 0.2
+    }
+  }
+};
 
 function FeatureCard({ 
   icon, 
   title, 
-  description,
-  staggerClass = ""
+  description
 }: { 
   icon: React.ReactNode; 
   title: string; 
   description: string;
-  staggerClass?: string;
 }) {
   return (
-    <Card className={`group card-premium shadow-premium border-0 bg-card/50 backdrop-blur-sm animate-fade-in-up opacity-0 ${staggerClass}`}>
-      <CardContent className="p-6">
-        <div className="mb-4 inline-flex items-center justify-center w-12 h-12 rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 group-hover:from-primary/30 group-hover:to-primary/10 transition-all duration-300">
-          <div className="text-primary group-hover:scale-110 transition-transform duration-300">
-            {icon}
+    <motion.div variants={fadeInUp}>
+      <Card className="glass-card border-0 h-full group transition-all duration-300 hover:scale-[1.02]">
+        <CardContent className="p-6">
+          <div className="mb-4 inline-flex items-center justify-center w-12 h-12 rounded-xl premium-gradient group-hover:emerald-glow-subtle transition-all duration-300">
+            <div className="text-white">
+              {icon}
+            </div>
           </div>
-        </div>
-        <h3 className="text-lg font-semibold mb-2 group-hover:text-primary transition-colors duration-300">{title}</h3>
-        <p className="text-muted-foreground text-sm leading-relaxed">{description}</p>
-      </CardContent>
-    </Card>
+          <h3 className="text-lg font-semibold mb-2 text-foreground">{title}</h3>
+          <p className="text-muted-foreground text-sm leading-relaxed">{description}</p>
+        </CardContent>
+      </Card>
+    </motion.div>
   );
 }
 
-function PricingCard({
-  name,
-  price,
-  description,
-  features,
-  popular,
-  cta,
-  staggerClass = ""
-}: {
-  name: string;
-  price: string;
-  description: string;
-  features: string[];
-  popular?: boolean;
-  cta: string;
-  staggerClass?: string;
-}) {
+function StatCard({ value, label, icon }: { value: string; label: string; icon: React.ReactNode }) {
   return (
-    <Card className={`card-premium shadow-premium relative animate-fade-in-up opacity-0 ${staggerClass} ${popular ? 'border-primary border-2 scale-105' : 'border-0'}`}>
-      {popular && (
-        <div className="absolute -top-4 left-1/2 -translate-x-1/2">
-          <Badge className="badge-gradient-primary px-4 py-1 text-sm font-medium shadow-lg">
-            <Star className="h-3 w-3 mr-1 fill-current" />
-            Most Popular
-          </Badge>
-        </div>
-      )}
-      <CardContent className="p-8">
-        <h3 className="text-xl font-bold mb-1">{name}</h3>
-        <p className="text-muted-foreground text-sm mb-6">{description}</p>
-        <div className="mb-8">
-          <span className="text-5xl font-bold text-gradient-primary">{price}</span>
-          {price !== "Custom" && <span className="text-muted-foreground ml-1">/month</span>}
-        </div>
-        <ul className="space-y-4 mb-8">
-          {features.map((feature, i) => (
-            <li key={i} className="flex items-start gap-3 text-sm">
-              <div className="flex-shrink-0 w-5 h-5 rounded-full bg-primary/10 flex items-center justify-center mt-0.5">
-                <Check className="h-3 w-3 text-primary" />
-              </div>
-              <span>{feature}</span>
-            </li>
-          ))}
-        </ul>
-        <Button 
-          className={`w-full ${popular ? 'shadow-lg' : ''}`}
-          variant={popular ? "default" : "outline"}
-          size="lg"
-          onClick={() => window.location.href = "/api/login"}
-          data-testid={`button-pricing-${name.toLowerCase()}`}
-        >
-          {cta}
-          <ChevronRight className="h-4 w-4 ml-1" />
-        </Button>
-      </CardContent>
-    </Card>
-  );
-}
-
-function StatCard({ value, suffix, label, icon }: { value: number; suffix: string; label: string; icon: React.ReactNode }) {
-  return (
-    <div className="text-center group">
-      <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-primary/20 to-primary/5 mb-4 group-hover:from-primary/30 group-hover:to-primary/10 transition-all duration-300 group-hover:scale-110">
+    <motion.div 
+      variants={fadeInUp}
+      className="text-center group"
+    >
+      <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl premium-gradient-subtle mb-4 group-hover:scale-110 transition-transform duration-300">
         {icon}
       </div>
-      <div className="text-4xl font-bold text-gradient-primary mb-1">
-        <AnimatedCounter target={value} suffix={suffix} />
+      <div className="text-4xl font-bold text-gradient-hero mb-1">
+        {value}
       </div>
-      <div className="text-sm text-muted-foreground font-medium">{label}</div>
-    </div>
-  );
-}
-
-function TestimonialCard({ quote, author, role, company, staggerClass = "" }: { quote: string; author: string; role: string; company: string; staggerClass?: string }) {
-  return (
-    <Card className={`card-premium shadow-premium border-0 bg-card/50 backdrop-blur-sm animate-fade-in-up opacity-0 ${staggerClass}`}>
-      <CardContent className="p-6">
-        <Quote className="h-8 w-8 text-primary/20 mb-4" />
-        <p className="text-foreground mb-6 leading-relaxed">{quote}</p>
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center text-white font-semibold">
-            {author.charAt(0)}
-          </div>
-          <div>
-            <p className="font-semibold text-sm">{author}</p>
-            <p className="text-xs text-muted-foreground">{role}, {company}</p>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+      <div className="text-sm text-on-dark-muted font-medium">{label}</div>
+    </motion.div>
   );
 }
 
 function FloatingOrb({ className, delay = 0 }: { className?: string; delay?: number }) {
   return (
-    <div 
-      className={`absolute rounded-full blur-3xl opacity-30 animate-pulse ${className}`}
-      style={{ animationDelay: `${delay}ms`, animationDuration: '4s' }}
+    <motion.div 
+      className={`absolute rounded-full blur-3xl ${className}`}
+      initial={{ opacity: 0.2, scale: 0.8 }}
+      animate={{ 
+        opacity: [0.2, 0.4, 0.2],
+        scale: [0.8, 1.1, 0.8],
+        x: [0, 30, 0],
+        y: [0, -20, 0]
+      }}
+      transition={{ 
+        duration: 8,
+        delay,
+        repeat: Infinity,
+        ease: "easeInOut"
+      }}
     />
   );
 }
 
 export default function LandingPage() {
-  const [scrolled, setScrolled] = useState(false);
-
-  useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 20);
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
   return (
-    <div className="min-h-screen bg-background overflow-hidden scroll-smooth">
-      {/* Animated Background */}
-      <div className="fixed inset-0 pointer-events-none">
-        <FloatingOrb className="w-96 h-96 bg-primary/20 -top-48 -left-48" delay={0} />
-        <FloatingOrb className="w-80 h-80 bg-accent/20 top-1/4 -right-40" delay={1000} />
-        <FloatingOrb className="w-64 h-64 bg-primary/15 bottom-1/4 left-1/4" delay={2000} />
-        <FloatingOrb className="w-72 h-72 bg-accent/15 -bottom-36 right-1/4" delay={500} />
+    <div className="min-h-screen bg-dark-navy overflow-hidden scroll-smooth">
+      <div className="fixed inset-0 pointer-events-none overflow-hidden">
+        <FloatingOrb className="w-[500px] h-[500px] bg-primary/20 -top-64 -left-64" delay={0} />
+        <FloatingOrb className="w-[400px] h-[400px] bg-accent/15 top-1/4 -right-48" delay={2} />
+        <FloatingOrb className="w-[300px] h-[300px] bg-primary/10 bottom-1/3 left-1/4" delay={4} />
+        <FloatingOrb className="w-[350px] h-[350px] bg-accent/10 -bottom-32 right-1/3" delay={1} />
       </div>
 
-      {/* Navigation */}
-      <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${scrolled ? 'bg-background/90 backdrop-blur-xl shadow-lg border-b border-border/50' : 'bg-transparent'}`}>
+      <nav className="fixed top-0 left-0 right-0 z-50 nav-glass">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <BridgeLogo className="h-10" />
+          <div className="flex items-center justify-between h-20">
+            <motion.div
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.5 }}
+            >
+              <img 
+                src={crewIqLogo} 
+                alt="CrewIQ" 
+                className="h-10 w-auto" 
+                data-testid="img-logo"
+              />
+            </motion.div>
             <div className="hidden md:flex items-center gap-8">
-              <a href="#features" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors" data-testid="link-nav-features">Features</a>
-              <a href="#how-it-works" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors" data-testid="link-nav-how-it-works">How It Works</a>
-              <a href="#pricing" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors" data-testid="link-nav-pricing">Pricing</a>
+              <a href="#features" className="text-sm font-medium text-on-dark-muted hover:text-on-dark transition-colors" data-testid="link-nav-features">Features</a>
+              <a href="#how-it-works" className="text-sm font-medium text-on-dark-muted hover:text-on-dark transition-colors" data-testid="link-nav-how-it-works">How It Works</a>
+              <a href="#benefits" className="text-sm font-medium text-on-dark-muted hover:text-on-dark transition-colors" data-testid="link-nav-benefits">Benefits</a>
             </div>
             <div className="flex items-center gap-3">
               <ThemeToggle />
               <Button 
                 variant="ghost" 
+                className="text-on-dark-muted hover:text-on-dark hover:bg-white/5"
                 onClick={() => window.location.href = "/api/login"}
                 data-testid="button-login"
               >
@@ -226,7 +145,7 @@ export default function LandingPage() {
               <Button 
                 onClick={() => window.location.href = "/api/login"}
                 data-testid="button-get-started"
-                className="shadow-lg hover:shadow-xl transition-shadow"
+                className="button-emerald-glow premium-gradient text-white border-0"
               >
                 Get Started
                 <ArrowRight className="h-4 w-4 ml-1" />
@@ -236,30 +155,66 @@ export default function LandingPage() {
         </div>
       </nav>
 
-      {/* Hero Section */}
-      <section className="relative pt-32 pb-24 px-4 sm:px-6 lg:px-8">
+      <section className="relative pt-40 pb-32 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto text-center relative z-10">
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 border border-primary/20 mb-8 animate-fade-in-up opacity-0">
-            <Sparkles className="h-4 w-4 text-primary animate-pulse" />
-            <span className="text-sm font-medium text-primary">AI-Powered Invoice Processing</span>
-          </div>
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6 }}
+            className="mb-12"
+          >
+            <div className="inline-block relative">
+              <img 
+                src={crewIqLogo} 
+                alt="CrewIQ Logo" 
+                className="h-24 md:h-32 w-auto mx-auto emerald-glow-subtle rounded-2xl"
+                data-testid="img-hero-logo"
+              />
+            </div>
+          </motion.div>
           
-          <h1 className="text-5xl md:text-7xl font-bold tracking-tight mb-6 animate-fade-in-up opacity-0 stagger-1" data-testid="text-hero-title">
-            Stop Manually Processing
-            <span className="block mt-2">
-              <span className="text-gradient-premium">Vendor Invoices</span>
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.1 }}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full glass-card mb-8"
+          >
+            <Sparkles className="h-4 w-4 text-primary" />
+            <span className="text-sm font-medium text-on-dark">AI-Powered Construction Management</span>
+          </motion.div>
+          
+          <motion.h1 
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.2 }}
+            className="text-5xl md:text-7xl lg:text-8xl font-bold tracking-tight mb-8 text-on-dark"
+            data-testid="text-hero-title"
+          >
+            Smart Construction.
+            <span className="block mt-2 text-gradient-hero">
+              Powered by AI.
             </span>
-          </h1>
+          </motion.h1>
           
-          <p className="text-xl md:text-2xl text-muted-foreground max-w-3xl mx-auto mb-10 animate-fade-in-up opacity-0 stagger-2 leading-relaxed">
-            Bridge automatically extracts data from vendor invoices in your inbox, 
-            matches them to jobs, and syncs to <span className="font-semibold text-foreground">JobTread</span> and <span className="font-semibold text-foreground">Xero</span>.
-          </p>
+          <motion.p 
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.3 }}
+            className="text-xl md:text-2xl text-on-dark-muted max-w-3xl mx-auto mb-12 leading-relaxed"
+          >
+            The complete construction management platform that automates workflows, 
+            streamlines operations, and delivers insights that drive profitability.
+          </motion.p>
           
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-16 animate-fade-in-up opacity-0 stagger-3">
+          <motion.div 
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.4 }}
+            className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-20"
+          >
             <Button 
               size="lg" 
-              className="gap-2 text-lg px-8 py-6 shadow-xl button-premium hover:shadow-2xl transition-all duration-300 hover:scale-[1.02]"
+              className="gap-2 text-lg px-10 py-7 button-emerald-glow premium-gradient text-white border-0 font-semibold"
               onClick={() => window.location.href = "/api/login"}
               data-testid="button-hero-cta"
             >
@@ -269,370 +224,274 @@ export default function LandingPage() {
             <Button 
               size="lg" 
               variant="outline" 
-              className="gap-2 text-lg px-8 py-6 group backdrop-blur-sm"
+              className="gap-2 text-lg px-10 py-7 glass-card border-white/10 text-on-dark hover:bg-white/5"
               onClick={() => document.getElementById('how-it-works')?.scrollIntoView({ behavior: 'smooth' })}
-              data-testid="button-see-how"
+              data-testid="button-learn-more"
             >
-              <Play className="h-4 w-4 mr-1 group-hover:text-primary transition-colors" />
-              Watch Demo
+              Learn More
+              <ChevronRight className="h-4 w-4" />
             </Button>
-          </div>
+          </motion.div>
 
-          {/* Trust Badges */}
-          <div className="flex flex-wrap items-center justify-center gap-6 mb-16 animate-fade-in-up opacity-0 stagger-4">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <CheckCircle2 className="h-4 w-4 text-success" />
+          <motion.div 
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.5 }}
+            className="flex flex-wrap items-center justify-center gap-8 mb-20"
+          >
+            <div className="flex items-center gap-2 text-sm text-on-dark-muted">
+              <CheckCircle2 className="h-4 w-4 text-primary" />
               <span>No credit card required</span>
             </div>
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <CheckCircle2 className="h-4 w-4 text-success" />
+            <div className="flex items-center gap-2 text-sm text-on-dark-muted">
+              <CheckCircle2 className="h-4 w-4 text-primary" />
               <span>14-day free trial</span>
             </div>
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <CheckCircle2 className="h-4 w-4 text-success" />
+            <div className="flex items-center gap-2 text-sm text-on-dark-muted">
+              <CheckCircle2 className="h-4 w-4 text-primary" />
               <span>Cancel anytime</span>
             </div>
-          </div>
+          </motion.div>
           
-          {/* Stats */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 max-w-4xl mx-auto animate-fade-in-up opacity-0 stagger-5" data-testid="section-stats">
-            <StatCard value={90} suffix="%" label="Time Saved" icon={<Clock className="h-6 w-6 text-primary" />} />
-            <StatCard value={99} suffix="%" label="Accuracy" icon={<CheckCircle2 className="h-6 w-6 text-primary" />} />
-            <StatCard value={500} suffix="+" label="Contractors" icon={<Users className="h-6 w-6 text-primary" />} />
-            <StatCard value={2} suffix="M+" label="Processed Monthly" icon={<TrendingUp className="h-6 w-6 text-primary" />} />
-          </div>
+          <motion.div 
+            variants={staggerContainer}
+            initial="hidden"
+            whileInView="visible"
+            viewport={{ once: true }}
+            className="grid grid-cols-2 md:grid-cols-4 gap-8 max-w-4xl mx-auto"
+            data-testid="section-stats"
+          >
+            <StatCard value="90%" label="Time Saved" icon={<Clock className="h-7 w-7 text-primary" />} />
+            <StatCard value="99%" label="Accuracy" icon={<CheckCircle2 className="h-7 w-7 text-primary" />} />
+            <StatCard value="500+" label="Contractors" icon={<Users className="h-7 w-7 text-primary" />} />
+            <StatCard value="2M+" label="Documents Processed" icon={<TrendingUp className="h-7 w-7 text-primary" />} />
+          </motion.div>
         </div>
       </section>
 
-      {/* Dashboard Preview */}
-      <section className="py-20 px-4 sm:px-6 lg:px-8 relative animate-fade-in-up opacity-0 stagger-6">
-        <div className="max-w-6xl mx-auto">
-          <div className="relative rounded-2xl overflow-hidden shadow-2xl border border-border/50 bg-gradient-to-b from-slate-900 to-slate-800">
-            <div className="absolute inset-0 bg-gradient-to-t from-background/90 via-transparent to-transparent z-10 pointer-events-none" />
-            <div className="aspect-[16/9] flex items-center justify-center p-12">
-              <div className="text-center">
-                <div className="inline-flex items-center justify-center w-24 h-24 rounded-3xl bg-gradient-to-br from-primary to-accent mb-8 shadow-2xl">
-                  <FileText className="h-12 w-12 text-white" />
-                </div>
-                <h3 className="text-3xl font-bold text-white mb-3">Intelligent Dashboard</h3>
-                <p className="text-slate-400 text-lg max-w-md">See invoices, approvals, and sync status at a glance with real-time AI processing</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Integration Logos */}
-      <section className="py-12 px-4 sm:px-6 lg:px-8 border-y border-border/50 bg-muted/20 animate-fade-in-up opacity-0">
-        <div className="max-w-7xl mx-auto">
-          <p className="text-center text-sm text-muted-foreground mb-8 font-medium uppercase tracking-wider">Seamlessly integrates with</p>
-          <div className="flex flex-wrap items-center justify-center gap-12">
-            <div className="flex items-center gap-3 text-muted-foreground hover:text-foreground transition-colors group">
-              <div className="w-12 h-12 rounded-xl bg-card flex items-center justify-center shadow-md group-hover:shadow-lg transition-shadow">
-                <Mail className="h-6 w-6 text-[#0078D4]" />
-              </div>
-              <span className="font-semibold">Microsoft 365</span>
-            </div>
-            <div className="flex items-center gap-3 text-muted-foreground hover:text-foreground transition-colors group">
-              <div className="w-12 h-12 rounded-xl bg-card flex items-center justify-center shadow-md group-hover:shadow-lg transition-shadow">
-                <Building2 className="h-6 w-6 text-primary" />
-              </div>
-              <span className="font-semibold">JobTread</span>
-            </div>
-            <div className="flex items-center gap-3 text-muted-foreground hover:text-foreground transition-colors group">
-              <div className="w-12 h-12 rounded-xl bg-card flex items-center justify-center shadow-md group-hover:shadow-lg transition-shadow">
-                <SiXero className="h-6 w-6 text-[#13B5EA]" />
-              </div>
-              <span className="font-semibold">Xero</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Features Section */}
-      <section id="features" className="py-24 px-4 sm:px-6 lg:px-8" data-testid="section-features">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16 animate-fade-in-up opacity-0">
-            <Badge className="mb-4 badge-gradient-primary">Features</Badge>
-            <h2 className="text-4xl md:text-5xl font-bold mb-6" data-testid="text-features-title">
+      <section id="features" className="py-24 px-4 sm:px-6 lg:px-8 relative" data-testid="section-features">
+        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-primary/5 to-transparent pointer-events-none" />
+        <div className="max-w-7xl mx-auto relative z-10">
+          <motion.div 
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            className="text-center mb-16"
+          >
+            <Badge className="mb-4 premium-gradient text-white border-0 px-4 py-1">Features</Badge>
+            <h2 className="text-4xl md:text-5xl font-bold mb-6 text-on-dark" data-testid="text-features-title">
               Everything You Need to
-              <span className="block text-gradient-premium">Automate Invoice Processing</span>
+              <span className="block text-gradient-hero">Build Smarter</span>
             </h2>
-            <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
-              From email ingestion to accounting sync, Bridge handles the entire workflow
+            <p className="text-xl text-on-dark-muted max-w-2xl mx-auto">
+              A complete suite of tools designed for modern construction companies
             </p>
-          </div>
+          </motion.div>
           
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <motion.div 
+            variants={staggerContainer}
+            initial="hidden"
+            whileInView="visible"
+            viewport={{ once: true }}
+            className="grid md:grid-cols-2 lg:grid-cols-3 gap-6"
+          >
             <FeatureCard
-              icon={<Mail className="h-6 w-6" />}
-              title="Email Integration"
-              description="Connect your Microsoft 365 inbox and automatically capture vendor invoices as they arrive"
-              staggerClass="stagger-1"
+              icon={<Brain className="h-6 w-6" />}
+              title="AI-Powered Insights"
+              description="Machine learning algorithms analyze your data to predict costs, optimize schedules, and identify risks before they become problems."
             />
             <FeatureCard
-              icon={<Sparkles className="h-6 w-6" />}
-              title="AI Data Extraction"
-              description="GPT-4 Vision reads your invoices and extracts vendor, amounts, line items, and job references"
-              staggerClass="stagger-2"
+              icon={<FileText className="h-6 w-6" />}
+              title="Document Processing"
+              description="Automatically extract data from invoices, purchase orders, and quotes. No more manual data entry."
             />
             <FeatureCard
-              icon={<Building2 className="h-6 w-6" />}
-              title="Job Matching"
-              description="Automatically matches invoices to your jobs based on addresses, PO numbers, and references"
-              staggerClass="stagger-3"
-            />
-            <FeatureCard
-              icon={<CheckCircle2 className="h-6 w-6" />}
-              title="Review & Approve"
-              description="Quick review queue lets you approve, edit, or reject invoices before syncing"
-              staggerClass="stagger-4"
-            />
-            <FeatureCard
-              icon={<Zap className="h-6 w-6" />}
-              title="JobTread Sync"
-              description="Push approved bills directly to JobTread as vendor bills with full line item detail"
-              staggerClass="stagger-5"
-            />
-            <FeatureCard
-              icon={<SiXero className="h-6 w-6" />}
-              title="Xero Integration"
-              description="Sync bills to Xero for seamless accounting with correct GST and chart of accounts"
-              staggerClass="stagger-6"
-            />
-            <FeatureCard
-              icon={<Shield className="h-6 w-6" />}
-              title="Duplicate Detection"
-              description="Intelligent detection prevents the same invoice from being processed twice"
-              staggerClass="stagger-7"
-            />
-            <FeatureCard
-              icon={<BarChart3 className="h-6 w-6" />}
-              title="Reports & Insights"
-              description="Track processing stats, aging invoices, and vendor spending patterns"
-              staggerClass="stagger-8"
+              icon={<Calculator className="h-6 w-6" />}
+              title="Smart Estimating"
+              description="Build accurate quotes faster with intelligent parameters, material catalogs, and historical data analysis."
             />
             <FeatureCard
               icon={<Users className="h-6 w-6" />}
-              title="Team Collaboration"
-              description="Multi-user support with approval workflows and audit logging"
-              staggerClass="stagger-9"
+              title="Workforce Management"
+              description="Track time, manage schedules, and streamline payroll with integrated timekeeping and crew assignments."
             />
-          </div>
+            <FeatureCard
+              icon={<Shield className="h-6 w-6" />}
+              title="Safety & Compliance"
+              description="Digital SWMS, safety checklists, and compliance tracking to keep your sites safe and certified."
+            />
+            <FeatureCard
+              icon={<BarChart3 className="h-6 w-6" />}
+              title="Real-time Reporting"
+              description="Live dashboards and customizable reports give you complete visibility into project performance and profitability."
+            />
+          </motion.div>
         </div>
       </section>
 
-      {/* How It Works Section */}
-      <section id="how-it-works" className="py-24 px-4 sm:px-6 lg:px-8 bg-muted/30 relative" data-testid="section-how-it-works">
+      <section id="how-it-works" className="py-24 px-4 sm:px-6 lg:px-8" data-testid="section-how-it-works">
         <div className="max-w-7xl mx-auto relative z-10">
-          <div className="text-center mb-16 animate-fade-in-up opacity-0">
-            <Badge className="mb-4 badge-gradient-accent">How It Works</Badge>
-            <h2 className="text-4xl md:text-5xl font-bold mb-6" data-testid="text-how-it-works-title">
+          <motion.div 
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            className="text-center mb-16"
+          >
+            <Badge className="mb-4 bg-accent text-white border-0 px-4 py-1">How It Works</Badge>
+            <h2 className="text-4xl md:text-5xl font-bold mb-6 text-on-dark" data-testid="text-how-it-works-title">
               Three Steps to
-              <span className="block text-gradient-premium">Automated Invoicing</span>
+              <span className="block text-gradient-hero">Construction Excellence</span>
             </h2>
-          </div>
+          </motion.div>
           
           <div className="grid md:grid-cols-3 gap-8 relative">
-            {/* Connection Lines */}
-            <div className="hidden md:block absolute top-20 left-1/3 right-1/3 h-0.5 bg-gradient-to-r from-primary via-accent to-primary opacity-30" />
+            <div className="hidden md:block absolute top-24 left-1/4 right-1/4 h-0.5 bg-gradient-to-r from-primary/50 via-accent/50 to-primary/50" />
             
-            <div className="text-center group">
+            <motion.div 
+              initial={{ opacity: 0, y: 30 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ delay: 0.1 }}
+              className="text-center group"
+            >
               <div className="relative inline-block mb-8">
-                <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-primary to-primary/70 flex items-center justify-center text-3xl font-bold text-white shadow-xl group-hover:shadow-2xl transition-all duration-300 group-hover:scale-110">
+                <div className="w-24 h-24 rounded-3xl premium-gradient flex items-center justify-center text-4xl font-bold text-white group-hover:emerald-glow transition-all duration-300">
                   1
                 </div>
-                <div className="absolute -inset-2 bg-primary/20 rounded-3xl blur-xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
               </div>
-              <h3 className="text-xl font-bold mb-3">Connect Your Accounts</h3>
-              <p className="text-muted-foreground leading-relaxed">
-                Link your Microsoft 365 email, JobTread, and Xero accounts in minutes with secure OAuth
+              <h3 className="text-xl font-bold mb-3 text-on-dark">Connect Your Systems</h3>
+              <p className="text-on-dark-muted leading-relaxed">
+                Integrate with JobTread, Xero, Microsoft 365, and other tools you already use
               </p>
-            </div>
+            </motion.div>
             
-            <div className="text-center group">
+            <motion.div 
+              initial={{ opacity: 0, y: 30 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ delay: 0.2 }}
+              className="text-center group"
+            >
               <div className="relative inline-block mb-8">
-                <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-accent to-accent/70 flex items-center justify-center text-3xl font-bold text-white shadow-xl group-hover:shadow-2xl transition-all duration-300 group-hover:scale-110">
+                <div className="w-24 h-24 rounded-3xl bg-accent flex items-center justify-center text-4xl font-bold text-white group-hover:glow-accent transition-all duration-300">
                   2
                 </div>
-                <div className="absolute -inset-2 bg-accent/20 rounded-3xl blur-xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
               </div>
-              <h3 className="text-xl font-bold mb-3">AI Processes Invoices</h3>
-              <p className="text-muted-foreground leading-relaxed">
-                Invoices are automatically read with GPT-4 Vision, extracted, and matched to your jobs
+              <h3 className="text-xl font-bold mb-3 text-on-dark">AI Does the Work</h3>
+              <p className="text-on-dark-muted leading-relaxed">
+                Our AI processes documents, matches data, and automates repetitive tasks
               </p>
-            </div>
+            </motion.div>
             
-            <div className="text-center group">
+            <motion.div 
+              initial={{ opacity: 0, y: 30 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ delay: 0.3 }}
+              className="text-center group"
+            >
               <div className="relative inline-block mb-8">
-                <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-success to-success/70 flex items-center justify-center text-3xl font-bold text-white shadow-xl group-hover:shadow-2xl transition-all duration-300 group-hover:scale-110">
+                <div className="w-24 h-24 rounded-3xl premium-gradient flex items-center justify-center text-4xl font-bold text-white group-hover:emerald-glow transition-all duration-300">
                   3
                 </div>
-                <div className="absolute -inset-2 bg-success/20 rounded-3xl blur-xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
               </div>
-              <h3 className="text-xl font-bold mb-3">Review & Sync</h3>
-              <p className="text-muted-foreground leading-relaxed">
-                Approve invoices with one click and they sync to JobTread and Xero automatically
+              <h3 className="text-xl font-bold mb-3 text-on-dark">Grow Your Business</h3>
+              <p className="text-on-dark-muted leading-relaxed">
+                Focus on what matters while CrewIQ handles the admin and keeps you profitable
               </p>
-            </div>
+            </motion.div>
           </div>
         </div>
       </section>
 
-      {/* Testimonials */}
+      <section id="benefits" className="py-24 px-4 sm:px-6 lg:px-8 relative">
+        <div className="absolute inset-0 bg-gradient-to-t from-transparent via-accent/5 to-transparent pointer-events-none" />
+        <div className="max-w-7xl mx-auto relative z-10">
+          <motion.div 
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            className="text-center mb-16"
+          >
+            <Badge className="mb-4 premium-gradient text-white border-0 px-4 py-1">Benefits</Badge>
+            <h2 className="text-4xl md:text-5xl font-bold mb-6 text-on-dark">
+              Built for Construction
+              <span className="block text-gradient-hero">Professionals</span>
+            </h2>
+          </motion.div>
+          
+          <motion.div 
+            variants={staggerContainer}
+            initial="hidden"
+            whileInView="visible"
+            viewport={{ once: true }}
+            className="grid md:grid-cols-2 gap-6 max-w-4xl mx-auto"
+          >
+            {[
+              { icon: Zap, title: "10x Faster Processing", description: "Automate invoice processing and document management" },
+              { icon: Building2, title: "Multi-Project Management", description: "Handle unlimited jobs with centralized control" },
+              { icon: TrendingUp, title: "Improved Profitability", description: "Real-time cost tracking and margin analysis" },
+              { icon: Shield, title: "Enterprise Security", description: "Bank-level encryption and compliance standards" }
+            ].map((item, index) => (
+              <motion.div key={index} variants={fadeInUp} className="flex items-start gap-4 glass-card rounded-xl p-6">
+                <div className="flex-shrink-0 w-12 h-12 rounded-xl premium-gradient flex items-center justify-center">
+                  <item.icon className="h-6 w-6 text-white" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-on-dark mb-1">{item.title}</h3>
+                  <p className="text-sm text-on-dark-muted">{item.description}</p>
+                </div>
+              </motion.div>
+            ))}
+          </motion.div>
+        </div>
+      </section>
+
       <section className="py-24 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16 animate-fade-in-up opacity-0">
-            <Badge className="mb-4">Testimonials</Badge>
-            <h2 className="text-4xl md:text-5xl font-bold mb-6">
-              Trusted by Contractors
-              <span className="block text-gradient-premium">Across Australia</span>
-            </h2>
-          </div>
-          
-          <div className="grid md:grid-cols-3 gap-6">
-            <TestimonialCard
-              quote="Bridge has completely transformed how we handle vendor bills. What used to take hours now happens automatically."
-              author="Michael Chen"
-              role="Operations Manager"
-              company="Premier Plastering"
-              staggerClass="stagger-1"
-            />
-            <TestimonialCard
-              quote="The AI accuracy is incredible. It catches details I would have missed and the JobTread sync is seamless."
-              author="Sarah Williams"
-              role="Owner"
-              company="Williams Construction"
-              staggerClass="stagger-2"
-            />
-            <TestimonialCard
-              quote="Finally, a solution that actually works. Our accounts team loves it and we've eliminated data entry errors."
-              author="James Thompson"
-              role="CFO"
-              company="Thompson Builders"
-              staggerClass="stagger-3"
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* Pricing Section */}
-      <section id="pricing" className="py-24 px-4 sm:px-6 lg:px-8 bg-muted/30" data-testid="section-pricing">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16 animate-fade-in-up opacity-0">
-            <Badge className="mb-4 badge-gradient-primary">Pricing</Badge>
-            <h2 className="text-4xl md:text-5xl font-bold mb-6" data-testid="text-pricing-title">
-              Simple, Transparent
-              <span className="block text-gradient-premium">Pricing</span>
-            </h2>
-            <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
-              Start free, upgrade when you're ready. No hidden fees.
-            </p>
-          </div>
-          
-          <div className="grid md:grid-cols-3 gap-8 max-w-5xl mx-auto items-start">
-            <PricingCard
-              name="Starter"
-              price="$49"
-              description="Perfect for small contractors"
-              features={[
-                "Up to 100 invoices/month",
-                "1 email account",
-                "JobTread integration",
-                "Basic reports",
-                "Email support"
-              ]}
-              cta="Start Free Trial"
-              staggerClass="stagger-1"
-            />
-            <PricingCard
-              name="Professional"
-              price="$149"
-              description="For growing businesses"
-              features={[
-                "Up to 500 invoices/month",
-                "3 email accounts",
-                "JobTread + Xero integration",
-                "Advanced reports",
-                "Duplicate detection",
-                "Priority support"
-              ]}
-              popular
-              cta="Start Free Trial"
-              staggerClass="stagger-2"
-            />
-            <PricingCard
-              name="Enterprise"
-              price="Custom"
-              description="For large operations"
-              features={[
-                "Unlimited invoices",
-                "Unlimited email accounts",
-                "All integrations",
-                "Custom workflows",
-                "API access",
-                "Dedicated support"
-              ]}
-              cta="Contact Sales"
-              staggerClass="stagger-3"
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* Final CTA Section */}
-      <section className="py-24 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-accent/5 to-primary/5" />
         <div className="max-w-4xl mx-auto text-center relative z-10">
-          <h2 className="text-4xl md:text-5xl font-bold mb-6 animate-fade-in-up opacity-0">
-            Ready to Automate Your
-            <span className="block text-gradient-premium">Invoice Processing?</span>
-          </h2>
-          <p className="text-xl text-muted-foreground mb-10 max-w-2xl mx-auto animate-fade-in-up opacity-0 stagger-1">
-            Join hundreds of contractors saving hours every week with Bridge. 
-            Start your free trial today.
-          </p>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-8 animate-fade-in-up opacity-0 stagger-2">
+          <motion.div
+            initial={{ opacity: 0, y: 30 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            className="glass-card rounded-3xl p-12 md:p-16 emerald-glow-subtle"
+          >
+            <h2 className="text-4xl md:text-5xl font-bold mb-6 text-on-dark">
+              Ready to Transform Your
+              <span className="block text-gradient-hero">Construction Business?</span>
+            </h2>
+            <p className="text-xl text-on-dark-muted mb-10 max-w-2xl mx-auto">
+              Join hundreds of construction companies already using CrewIQ to work smarter, not harder.
+            </p>
             <Button 
               size="lg" 
-              className="gap-2 text-lg px-10 py-6 shadow-xl button-premium hover:shadow-2xl transition-all duration-300 hover:scale-[1.02]"
+              className="gap-2 text-lg px-12 py-7 button-emerald-glow premium-gradient text-white border-0 font-semibold"
               onClick={() => window.location.href = "/api/login"}
-              data-testid="button-cta-trial"
+              data-testid="button-cta-bottom"
             >
               Start Your Free Trial
               <ArrowRight className="h-5 w-5" />
             </Button>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-6 animate-fade-in-up opacity-0 stagger-3">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />
-              <Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />
-              <Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />
-              <Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />
-              <Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />
-              <span className="ml-1">5.0 from 50+ reviews</span>
-            </div>
-          </div>
+          </motion.div>
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="py-12 px-4 sm:px-6 lg:px-8 border-t border-border bg-card/50">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-            <BridgeLogo className="h-8" />
-            <p className="text-sm text-muted-foreground">
-              © {new Date().getFullYear()} Bridge by DPS Plastering. All rights reserved.
-            </p>
-            <div className="flex items-center gap-6">
-              <a href="#" className="text-sm text-muted-foreground hover:text-foreground transition-colors" data-testid="link-privacy">Privacy</a>
-              <a href="#" className="text-sm text-muted-foreground hover:text-foreground transition-colors" data-testid="link-terms">Terms</a>
-              <a href="#" className="text-sm text-muted-foreground hover:text-foreground transition-colors" data-testid="link-support">Support</a>
-            </div>
+      <footer className="py-12 px-4 sm:px-6 lg:px-8 border-t border-white/5">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
+          <div className="flex items-center gap-3">
+            <img 
+              src={crewIqLogo} 
+              alt="CrewIQ" 
+              className="h-8 w-auto opacity-80"
+            />
           </div>
+          <p className="text-sm text-on-dark-muted">
+            Smart Construction. Powered by AI.
+          </p>
+          <p className="text-sm text-on-dark-muted">
+            2025 CrewIQ. All rights reserved.
+          </p>
         </div>
       </footer>
-
     </div>
   );
 }

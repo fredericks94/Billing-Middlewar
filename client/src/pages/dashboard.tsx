@@ -364,7 +364,7 @@ export default function Dashboard() {
             ) : (
               <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid md:grid-cols-2 lg:grid-cols-4", gapSize)}>
                 <motion.div variants={cardVariant}>
-                  <Card className="border stat-card stat-card-primary card-lift card-premium shadow-premium gradient-card-primary">
+                  <Card className="border stat-card stat-card-primary card-lift card-premium shadow-premium gradient-card-primary dark:glass-card">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
                         <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Pending Review</span>
@@ -379,7 +379,7 @@ export default function Dashboard() {
                 </motion.div>
 
                 <motion.div variants={cardVariant}>
-                  <Card className="border stat-card stat-card-success card-lift card-premium shadow-premium gradient-success-subtle">
+                  <Card className="border stat-card stat-card-success card-lift card-premium shadow-premium gradient-success-subtle dark:glass-card">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
                         <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Approved</span>
@@ -394,7 +394,7 @@ export default function Dashboard() {
                 </motion.div>
 
                 <motion.div variants={cardVariant}>
-                  <Card className="border stat-card stat-card-warning card-lift card-premium shadow-premium gradient-warning-subtle">
+                  <Card className="border stat-card stat-card-warning card-lift card-premium shadow-premium gradient-warning-subtle dark:glass-card">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
                         <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Flagged</span>
@@ -409,7 +409,7 @@ export default function Dashboard() {
                 </motion.div>
 
                 <motion.div variants={cardVariant}>
-                  <Card className="border stat-card stat-card-accent card-lift card-premium shadow-premium gradient-card-accent">
+                  <Card className="border stat-card stat-card-accent card-lift card-premium shadow-premium gradient-card-accent dark:glass-card">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
                         <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Total Processed</span>
@@ -435,7 +435,7 @@ export default function Dashboard() {
             <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid grid-cols-2 md:grid-cols-4", gapSize)}>
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer quick-action-card card-lift shadow-premium glass"
+                  className="border cursor-pointer quick-action-card card-lift shadow-premium dark:glass-card"
                   onClick={() => syncEmailsMutation.mutate()}
                   data-testid="button-sync-emails"
                 >
@@ -454,7 +454,7 @@ export default function Dashboard() {
 
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer quick-action-card card-lift shadow-premium glass"
+                  className="border cursor-pointer quick-action-card card-lift shadow-premium dark:glass-card"
                   onClick={() => setLocation("/upload-invoice")}
                   data-testid="button-upload-invoice"
                 >
@@ -469,7 +469,7 @@ export default function Dashboard() {
 
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer quick-action-card card-lift shadow-premium glass"
+                  className="border cursor-pointer quick-action-card card-lift shadow-premium dark:glass-card"
                   onClick={() => setLocation("/review?status=pending")}
                   data-testid="button-view-pending"
                 >
@@ -484,7 +484,7 @@ export default function Dashboard() {
 
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer quick-action-card card-lift shadow-premium glass"
+                  className="border cursor-pointer quick-action-card card-lift shadow-premium dark:glass-card"
                   onClick={() => syncJobtreadMutation.mutate()}
                   data-testid="button-sync-jobtread"
                 >

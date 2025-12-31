@@ -18,22 +18,22 @@
   --card-foreground: 200 30% 15%;
   --card-border: 200 15% 88%;
   
-  /* CrewIQ Dark Sidebar (always dark navy) */
-  --sidebar: 200 35% 15%;
-  --sidebar-foreground: 200 20% 97%;
-  --sidebar-border: 200 30% 18%;
-  --sidebar-primary: 152 68% 46%;
+  /* CrewIQ Dark Sidebar - Dark Navy #0F172A */
+  --sidebar: 222 47% 11%;
+  --sidebar-foreground: 210 40% 98%;
+  --sidebar-border: 217 33% 17%;
+  --sidebar-primary: 160 84% 39%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 200 30% 18%;
-  --sidebar-accent-foreground: 200 20% 97%;
-  --sidebar-ring: 152 68% 46%;
+  --sidebar-accent: 217 33% 17%;
+  --sidebar-accent-foreground: 210 40% 98%;
+  --sidebar-ring: 160 84% 39%;
   
   --popover: 0 0% 100%;
   --popover-foreground: 200 30% 15%;
   --popover-border: 200 15% 88%;
   
-  /* CrewIQ Emerald Green primary - #2ECC71 */
-  --primary: 152 68% 46%;
+  /* CrewIQ Emerald Green primary - #10B981 */
+  --primary: 160 84% 39%;
   --primary-foreground: 0 0% 100%;
   --secondary: 200 15% 94%;
   --secondary-foreground: 200 30% 15%;
@@ -100,30 +100,30 @@
   --elevate-1: rgba(255,255,255, .03);
   --elevate-2: rgba(255,255,255, .06);
   
-  /* CrewIQ dark navy background - #1A2F3C style */
-  --background: 200 35% 15%;
-  --foreground: 200 20% 97%;
-  --border: 200 25% 22%;
-  --card: 200 30% 18%;
-  --card-foreground: 200 20% 97%;
-  --card-border: 200 25% 22%;
+  /* CrewIQ Dark Navy background - #0F172A */
+  --background: 222 47% 11%;
+  --foreground: 210 40% 98%;
+  --border: 217 33% 17%;
+  --card: 217 33% 14%;
+  --card-foreground: 210 40% 98%;
+  --card-border: 217 33% 17%;
   
-  /* Dark navy sidebar */
-  --sidebar: 200 35% 15%;
-  --sidebar-foreground: 200 20% 97%;
-  --sidebar-border: 200 30% 18%;
-  --sidebar-primary: 152 68% 46%;
+  /* Dark Navy Sidebar - #0F172A */
+  --sidebar: 222 47% 11%;
+  --sidebar-foreground: 210 40% 98%;
+  --sidebar-border: 217 33% 17%;
+  --sidebar-primary: 160 84% 39%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 200 30% 18%;
-  --sidebar-accent-foreground: 200 20% 97%;
-  --sidebar-ring: 152 68% 46%;
+  --sidebar-accent: 217 33% 17%;
+  --sidebar-accent-foreground: 210 40% 98%;
+  --sidebar-ring: 160 84% 39%;
   
-  --popover: 200 30% 18%;
+  --popover: 217 33% 14%;
   --popover-foreground: 200 20% 97%;
   --popover-border: 200 25% 22%;
   
-  /* CrewIQ Emerald Green primary - #2ECC71 */
-  --primary: 152 68% 46%;
+  /* CrewIQ Emerald Green primary - #10B981 */
+  --primary: 160 84% 39%;
   --primary-foreground: 0 0% 100%;
   --secondary: 200 25% 20%;
   --secondary-foreground: 200 20% 97%;
@@ -1042,4 +1042,157 @@
 
 .badge-glow-warning {
   box-shadow: 0 0 12px hsl(var(--warning) / 0.4);
+}
+
+/* ===== CREWIQ PREMIUM BRAND UTILITIES ===== */
+
+/* Glass Card - Premium glassmorphism effect */
+.glass-card {
+  background: hsl(var(--card) / 0.7);
+  backdrop-filter: blur(20px) saturate(1.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  border: 1px solid hsl(var(--border) / 0.3);
+  box-shadow: 
+    0 4px 30px hsl(0 0% 0% / 0.1),
+    inset 0 1px 0 hsl(255 255% 255% / 0.1);
+}
+
+.dark .glass-card {
+  background: hsl(var(--card) / 0.6);
+  border: 1px solid hsl(var(--border) / 0.2);
+  box-shadow: 
+    0 4px 30px hsl(0 0% 0% / 0.3),
+    inset 0 1px 0 hsl(255 255% 255% / 0.05);
+}
+
+/* Emerald Glow - Brand glow effect */
+.emerald-glow {
+  box-shadow: 0 0 30px -5px hsl(160 84% 39% / 0.5), 0 0 60px -10px hsl(160 84% 39% / 0.3);
+}
+
+.emerald-glow-subtle {
+  box-shadow: 0 0 20px -5px hsl(160 84% 39% / 0.3), 0 0 40px -10px hsl(160 84% 39% / 0.15);
+}
+
+.emerald-glow-intense {
+  box-shadow: 0 0 40px -5px hsl(160 84% 39% / 0.6), 0 0 80px -15px hsl(160 84% 39% / 0.4);
+}
+
+/* Premium Gradient - Brand gradient backgrounds */
+.premium-gradient {
+  background: linear-gradient(135deg, hsl(160 84% 39%) 0%, hsl(168 60% 40%) 100%);
+}
+
+.premium-gradient-reverse {
+  background: linear-gradient(135deg, hsl(168 60% 40%) 0%, hsl(160 84% 39%) 100%);
+}
+
+.premium-gradient-subtle {
+  background: linear-gradient(135deg, hsl(160 84% 39% / 0.15) 0%, hsl(168 60% 40% / 0.1) 100%);
+}
+
+/* Dark Navy Background - #0F172A */
+.bg-dark-navy {
+  background-color: hsl(222 47% 11%);
+}
+
+.bg-dark-navy-gradient {
+  background: linear-gradient(180deg, hsl(222 47% 11%) 0%, hsl(222 47% 8%) 100%);
+}
+
+/* Text on dark backgrounds */
+.text-on-dark {
+  color: hsl(210 40% 98%);
+}
+
+.text-on-dark-muted {
+  color: hsl(215 20% 65%);
+}
+
+/* Premium button with emerald glow on hover */
+.button-emerald-glow {
+  position: relative;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.button-emerald-glow::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  background: linear-gradient(135deg, hsl(160 84% 39% / 0.5), hsl(168 60% 40% / 0.5));
+  filter: blur(15px);
+  opacity: 0;
+  z-index: -1;
+  transition: opacity 0.3s ease;
+}
+
+.button-emerald-glow:hover::after {
+  opacity: 1;
+}
+
+/* Premium hero section styles */
+.hero-gradient-overlay {
+  background: linear-gradient(
+    180deg,
+    hsl(222 47% 11% / 0) 0%,
+    hsl(222 47% 11% / 0.5) 50%,
+    hsl(222 47% 11%) 100%
+  );
+}
+
+/* Floating orb animation for backgrounds */
+@keyframes float-orb {
+  0%, 100% {
+    transform: translate(0, 0) scale(1);
+    opacity: 0.3;
+  }
+  50% {
+    transform: translate(20px, -30px) scale(1.1);
+    opacity: 0.5;
+  }
+}
+
+.floating-orb {
+  animation: float-orb 8s ease-in-out infinite;
+}
+
+.floating-orb-delay-1 {
+  animation-delay: 2s;
+}
+
+.floating-orb-delay-2 {
+  animation-delay: 4s;
+}
+
+/* Premium text gradient for hero headlines */
+.text-gradient-hero {
+  background: linear-gradient(135deg, hsl(210 40% 98%) 0%, hsl(160 84% 55%) 50%, hsl(168 60% 50%) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Smooth fade-in for landing page sections */
+@keyframes fade-in-section {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-section {
+  animation: fade-in-section 1s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Glass navigation bar */
+.nav-glass {
+  background: hsl(222 47% 11% / 0.8);
+  backdrop-filter: blur(20px) saturate(1.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  border-bottom: 1px solid hsl(217 33% 17% / 0.5);
 }

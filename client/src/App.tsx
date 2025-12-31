@@ -8,8 +8,8 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { MobileNav } from "@/components/mobile-nav";
-import { BridgeLogo } from "@/components/bridge-logo";
 import { ChevronRight, Loader2 } from "lucide-react";
+import crewIqLogo from "@assets/e95ed742-c511-482f-bd02-8218fd103ecc_1767152987539.png";
 import { useAuth } from "@/hooks/use-auth";
 import { ViewAsRoleProvider } from "@/contexts/view-as-role-context";
 import LandingPage from "@/pages/landing";
@@ -198,11 +198,11 @@ function AuthenticatedApp() {
           <AppSidebar />
         </div>
         <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-          <header className="flex h-12 items-center justify-between gap-4 border-b border-border px-4 bg-background">
+          <header className="flex h-12 items-center justify-between gap-4 border-b border-primary/20 px-4 bg-background/95 backdrop-blur-sm">
             <div className="flex items-center gap-3">
               <SidebarTrigger data-testid="button-sidebar-toggle" className="hidden md:flex h-8 w-8 text-muted-foreground hover:text-foreground" />
               <div className="md:hidden">
-                <BridgeLogo className="h-8 w-auto" />
+                <img src={crewIqLogo} alt="CrewIQ" className="h-8 w-auto" />
               </div>
               <div className="hidden md:block">
                 <Breadcrumb />
@@ -227,7 +227,7 @@ function LoadingScreen() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-background">
       <div className="text-center">
-        <BridgeLogo className="h-16 mx-auto mb-4" />
+        <img src={crewIqLogo} alt="CrewIQ" className="h-16 mx-auto mb-4" />
         <Loader2 className="h-8 w-8 animate-spin text-primary mx-auto" />
       </div>
     </div>

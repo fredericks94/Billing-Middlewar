@@ -3,34 +3,93 @@
 ## Design Approach
 
 **Brand:** CrewIQ - Smart Construction. Powered by AI.
-**Selected System:** Modern construction management design system
-**Rationale:** Professional, clean interface optimized for construction management workflows.
+**Selected System:** Premium modern SaaS design system
+**Rationale:** Professional, premium interface optimized for construction management workflows with a "million dollar app" aesthetic.
+
+## Official Logo
+
+**Logo File:** `attached_assets/e95ed742-c511-482f-bd02-8218fd103ecc_1767152987539.png`
+
+### Logo Usage Guidelines
+- Always use the official logo file, never recreate or approximate
+- Maintain clear space around the logo (minimum padding equal to logo height / 4)
+- Logo includes the brain icon with CrewIQ wordmark and tagline
+- Use on dark navy backgrounds for best visibility
+- Add subtle emerald glow effect on hover for premium feel
+
+### Logo Import
+```tsx
+import crewIqLogo from "@assets/e95ed742-c511-482f-bd02-8218fd103ecc_1767152987539.png";
+```
 
 ## Core Color Palette
 
-**Primary Color:** Green (#2ECC71) - HSL: 145 63% 49%
-**Accent Color:** Teal (#2BA3A3) - HSL: 187 70% 42%
-**Sidebar/Background Dark:** Dark Charcoal (#1A252F) - HSL: 209 29% 14%
+### Primary Colors
+**Primary Emerald Green:** #10B981
+- HSL: 160 84% 39%
+- Usage: Primary buttons, active states, brand accents, icons
+- Glow effect class: `.emerald-glow`
+
+**Dark Navy Background:** #0F172A
+- HSL: 222 47% 11%
+- Usage: Sidebar, dark mode backgrounds, landing page hero
+- Provides premium dark theme foundation
+
+### Accent Colors
+**Accent Teal:** #2BA3A3
+- HSL: 168 60% 40%
+- Usage: Secondary highlights, gradients, visual variety
+
+### Supporting Colors
+**Success:** Same as Primary (#10B981)
+**Warning:** #EAB308 (HSL: 37 79% 57%)
+**Destructive:** #EF4444 (HSL: 0 71% 61%)
+
+## Premium Design Utilities
+
+### Glassmorphism
+Use the `.glass-card` class for premium glass effects:
+```css
+.glass-card {
+  background: hsl(var(--card) / 0.7);
+  backdrop-filter: blur(20px) saturate(1.5);
+  border: 1px solid hsl(var(--border) / 0.3);
+}
+```
+
+### Emerald Glow Effects
+- `.emerald-glow` - Standard glow
+- `.emerald-glow-subtle` - Subtle glow for hover states
+- `.emerald-glow-intense` - Strong glow for emphasis
+
+### Premium Gradients
+- `.premium-gradient` - Primary emerald to teal gradient
+- `.premium-gradient-subtle` - Subtle version for backgrounds
+- `.text-gradient-hero` - Hero text gradient (white to emerald)
+
+### Button Effects
+- `.button-emerald-glow` - Button with emerald glow on hover
 
 ## Theme Configuration
 
 ### Light Mode
-- Background: White (#FFFFFF)
-- Foreground: Dark gray (#1A202C)
+- Background: Near-white (#F8FAFC)
+- Foreground: Dark navy
 - Cards: White with subtle borders
-- Sidebar: Dark charcoal with white text
+- Sidebar: Always dark navy for brand consistency
 
 ### Dark Mode
-- Background: Dark (#141A21)
-- Foreground: Light gray (#F5F5F5)
-- Cards: Slightly elevated dark surfaces
-- Sidebar: Darker charcoal
+- Background: Dark navy (#0F172A)
+- Foreground: Near-white (#F8FAFC)
+- Cards: Elevated dark surfaces
+- Full dark navy theme
 
 ## Typography System
 
 **Font Family:** Inter, system fonts fallback
 
 **Hierarchy:**
+- Hero Headlines: text-5xl to text-8xl font-bold
 - Page Headers: text-xl font-semibold
 - Section Headers: text-sm font-semibold uppercase tracking-wide text-primary
 - Card Titles: text-sm font-medium
@@ -41,93 +100,61 @@
 ## Layout Components
 
 ### Sidebar (CrewIQ Style)
-- Dark background (--sidebar: 209 29% 14%)
-- White/light gray text
-- Green accent bar on left of active item (w-1 bg-primary rounded-r)
-- Logo with app name at top
-- Footer with Profile, Help, Collapse options
-- No group labels visible (clean list)
+- Dark navy background (--sidebar: 222 47% 11%)
+- Light text for contrast
+- Emerald green accent bar on active items
+- Official logo prominently displayed in header
+- Subtle glow effect on logo hover
 
-### Page Headers
-- "HOME" breadcrumb link in primary color
-- Company/page name as main heading
-- Horizontal dividers between sections
-
-### Section Headers
-- Uppercase text
-- Primary (green) color
-- Small font size with letter-spacing
-- CSS class: section-header
-
-```css
-.section-header {
-  @apply text-sm font-semibold uppercase tracking-wide text-primary;
-}
-```
+### Landing Page
+- Dark navy background throughout
+- Large hero with logo and tagline
+- Glassmorphism cards and elements
+- Floating orb animations in background
+- Premium gradient accents
+- Smooth framer-motion animations
 
 ### Cards
-- Light bordered style (not heavy shadows)
-- Clean white backgrounds
-- Consistent padding (p-4)
-
-### Data Tables
-- Header row with muted background
-- Dividers between rows
-- Grid-based column layout
-- Hover states on interactive rows
-
-## Component Patterns
-
-### Stat Cards
-- 4-column grid on large screens
-- Icon in top-right corner
-- Large number display
-- Subtitle/description below
-
-### List Tables
-- Header row with uppercase labels
-- Consistent column widths using grid
-- Chevron indicator for clickable rows
-- Status badges in rightmost columns
-
-### Status Badges
-- Green for connected/approved
-- Yellow for pending/warning
-- Red for error/rejected
-- Outline style with background tint
+- Use `.glass-card` for premium glass effect
+- Subtle hover lift animations
+- Emerald glow on hover for interactive cards
 
 ## Spacing
 
 - Page padding: p-6
 - Section margins: border-t pt-6
-- Card padding: p-4
+- Card padding: p-4 to p-6
 - Table cell padding: px-4 py-3
-- Gap between cards: gap-4
+- Gap between cards: gap-4 to gap-6
 
-## Navigation
+## Animations
 
-### Sidebar Items
-- py-2.5 px-4 vertical spacing
-- 5x5 icon size
-- No rounded corners (rounded-none)
-- Active state: left border bar + background highlight
+### Recommended Animations
+- Fade in up for sections: `animate-fade-in-up`
+- Staggered animations: `stagger-1` through `stagger-9`
+- Premium transitions: `transition-premium`
+- Floating orbs for backgrounds
+- Smooth hover transforms
 
-### Breadcrumbs
-- Primary color for links
-- Chevron separator
-- Small text size
+### Framer Motion Patterns
+```tsx
+const fadeInUp = {
+  hidden: { opacity: 0, y: 30 },
+  visible: { opacity: 1, y: 0 }
+};
+```
 
 ## Charts
 
 When implementing charts, use these colors:
-- Chart 1 (Teal): HSL 178 60% 41%
-- Chart 2 (Green/Primary): HSL 145 63% 49%
-- Chart 3 (Success Green): HSL 147 43% 52%
-- Chart 4 (Warning Yellow): HSL 37 79% 57%
-- Chart 5 (Destructive Red): HSL 0 71% 61%
+- Chart 1 (Teal): HSL 168 60% 40%
+- Chart 2 (Emerald/Primary): HSL 160 84% 39%
+- Chart 3 (Success): HSL 147 43% 52%
+- Chart 4 (Warning): HSL 37 79% 57%
+- Chart 5 (Destructive): HSL 0 71% 61%
 
 ## Responsive Design
 
 - Mobile: Single column, collapsible sidebar
 - Tablet (md): 2-column grids
-- Desktop (lg+): 4-column stat grids, full sidebar visible
+- Desktop (lg+): 4-column stat grids, full sidebar visible, maximum premium effects
