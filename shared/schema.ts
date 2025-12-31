@@ -2307,3 +2307,137 @@ export const insertSwmsSignatureSchema = createInsertSchema(swmsSignatures).omit
 
 export type SwmsSignature = typeof swmsSignatures.$inferSelect;
 export type InsertSwmsSignature = z.infer<typeof insertSwmsSignatureSchema>;
+
+// ==================== SCOPE OF WORKS BUILDER ====================
+
+// Quote Groups - organizes quote into sections (Framing/Battens, Insulation, Plastering)
+export const quoteGroups = pgTable("quote_groups", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(), // e.g., "Framing/Battens", "Insulation", "Plastering"
+  description: text("description"),
+  sortOrder: integer("sort_order").default(0),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertQuoteGroupSchema = createInsertSchema(quoteGroups).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type QuoteGroup = typeof quoteGroups.$inferSelect;
+export type InsertQuoteGroup = z.infer<typeof insertQuoteGroupSchema>;
+
+// Scope Nodes - tree of questions/options for scope builder
+// Node types: group, decision, option, output
+export const scopeNodes = pgTable("scope_nodes", {
+  id: serial("id").primaryKey(),
+  
+  // Parent reference for tree structure (null = root node)
+  parentId: integer("parent_id"),
+  
+  // Node type: 'group' (section), 'decision' (yes/no question), 'choice' (multi-option), 'option' (single choice)
+  nodeType: text("node_type").notNull(), // group, decision, choice, option
+  
+  // Display text
+  label: text("label").notNull(), // e.g., "Hanging external ceilings", "WR or VILLA"
+  description: text("description"),
+  
+  // Link to quote group (Framing, Insulation, Plastering)
+  quoteGroupId: integer("quote_group_id"),
+  
+  // Line item category for auto-generating quote lines
+  lineItemCategory: text("line_item_category"), // labour_hanging, labour_trowelling, labour, materials
+  
+  // Config for node-specific settings (JSON)
+  config: text("config"), // JSON: { "isDefault": true, "icon": "ceiling" }
+  
+  // Sorting within parent
+  sortOrder: integer("sort_order").default(0),
+  
+  // Active flag
+  isActive: boolean("is_active").default(true),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertScopeNodeSchema = createInsertSchema(scopeNodes).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type ScopeNode = typeof scopeNodes.$inferSelect;
+export type InsertScopeNode = z.infer<typeof insertScopeNodeSchema>;
+
+// Scope Outputs - text templates for each selection path
+export const scopeOutputs = pgTable("scope_outputs", {
+  id: serial("id").primaryKey(),
+  
+  // Link to the node this output belongs to
+  nodeId: integer("node_id").notNull(),
+  
+  // Template text with variables: {material}, {substrate}, {finish}, {area}
+  templateText: text("template_text").notNull(),
+  
+  // AI-generated flag (vs manually written)
+  isAiGenerated: boolean("is_ai_generated").default(false),
+  
+  // Line item details for auto-creating quote items
+  lineItemCategory: text("line_item_category"), // labour, materials
+  lineItemUnit: text("line_item_unit"), // sqm, lm, hours, each
+  
+  // Pricing hints (optional - can be overridden)
+  defaultUnitPrice: real("default_unit_price"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertScopeOutputSchema = createInsertSchema(scopeOutputs).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type ScopeOutput = typeof scopeOutputs.$inferSelect;
+export type InsertScopeOutput = z.infer<typeof insertScopeOutputSchema>;
+
+// Quote Scope Selections - tracks which scope nodes are selected for a quote
+export const quoteScopeSelections = pgTable("quote_scope_selections", {
+  id: serial("id").primaryKey(),
+  
+  // Link to quote
+  quoteId: integer("quote_id").notNull(),
+  
+  // Link to selected scope node
+  nodeId: integer("node_id").notNull(),
+  
+  // Selection state
+  isSelected: boolean("is_selected").default(true),
+  
+  // For choice nodes, which option was chosen
+  selectedOptionId: integer("selected_option_id"),
+  
+  // Generated scope text (may be customized from template)
+  generatedText: text("generated_text"),
+  
+  // Custom notes for this selection
+  notes: text("notes"),
+  
+  // Quantity if applicable
+  quantity: real("quantity"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertQuoteScopeSelectionSchema = createInsertSchema(quoteScopeSelections).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type QuoteScopeSelection = typeof quoteScopeSelections.$inferSelect;
+export type InsertQuoteScopeSelection = z.infer<typeof insertQuoteScopeSelectionSchema>;
