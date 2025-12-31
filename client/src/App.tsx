@@ -254,7 +254,7 @@ function AppContent() {
 
   // Redirect authenticated users away from login/landing
   if (user && (location === "/login" || location === "/landing")) {
-    setLocation("/dashboard");
+    setLocation("/");
     return <LoadingScreen />;
   }
 

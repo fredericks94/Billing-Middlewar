@@ -638,31 +638,33 @@ export async function registerRoutes(
     }
   });
   
-  // Seed admin user with password
-  const adminEmail = "dpsplastering@outlook.com";
-  const adminPassword = "Tech8muaythai";
+  // Seed admin user with password from environment variables
+  const adminEmail = process.env.ADMIN_EMAIL || "dpsplastering@outlook.com";
+  const adminPassword = process.env.ADMIN_PASSWORD;
   
-  const [existingAdmin] = await db.select().from(users).where(eq(users.email, adminEmail)).limit(1);
-  
-  if (!existingAdmin) {
-    const hashedPassword = await bcrypt.hash(adminPassword, 10);
-    await db.insert(users).values({
-      id: `admin-${Date.now()}`,
-      email: adminEmail,
-      password: hashedPassword,
-      firstName: "DPS",
-      lastName: "Plastering",
-      role: "director",
-    });
-    console.log(`[Auth] Created admin user: ${adminEmail}`);
-  } else if (!existingAdmin.password) {
-    // Update existing user with password
-    const hashedPassword = await bcrypt.hash(adminPassword, 10);
-    await db.update(users).set({ 
-      password: hashedPassword,
-      role: "director",
-    }).where(eq(users.email, adminEmail));
-    console.log(`[Auth] Updated admin user with password: ${adminEmail}`);
+  if (adminPassword) {
+    const [existingAdmin] = await db.select().from(users).where(eq(users.email, adminEmail)).limit(1);
+    
+    if (!existingAdmin) {
+      const hashedPassword = await bcrypt.hash(adminPassword, 10);
+      await db.insert(users).values({
+        id: `admin-${Date.now()}`,
+        email: adminEmail,
+        password: hashedPassword,
+        firstName: "DPS",
+        lastName: "Plastering",
+        role: "director",
+      });
+      console.log(`[Auth] Created admin user: ${adminEmail}`);
+    } else if (!existingAdmin.password) {
+      // Update existing user with password
+      const hashedPassword = await bcrypt.hash(adminPassword, 10);
+      await db.update(users).set({ 
+        password: hashedPassword,
+        role: "director",
+      }).where(eq(users.email, adminEmail));
+      console.log(`[Auth] Updated admin user with password: ${adminEmail}`);
+    }
   }
   
   // Seed default roles on startup

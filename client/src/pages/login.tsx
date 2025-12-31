@@ -58,7 +58,7 @@ export default function LoginPage() {
           title: "Welcome back!",
           description: `Logged in as ${data.user.firstName} ${data.user.lastName}`,
         });
-        setLocation("/dashboard");
+        setLocation("/");
       } else {
         toast({
           variant: "destructive",

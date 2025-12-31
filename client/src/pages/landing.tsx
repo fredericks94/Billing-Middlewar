@@ -137,7 +137,7 @@ export default function LandingPage() {
               <Button 
                 variant="ghost" 
                 className="text-on-dark-muted hover:text-on-dark hover:bg-white/5"
-                onClick={() => window.location.href = "/api/login"}
+                onClick={() => window.location.href = "/login"}
                 data-testid="button-login"
               >
                 Log In
