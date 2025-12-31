@@ -117,6 +117,14 @@ import {
   type InsertJobSwmsDocument,
   type SwmsSignature,
   type InsertSwmsSignature,
+  type QuoteGroup,
+  type InsertQuoteGroup,
+  type ScopeNode,
+  type InsertScopeNode,
+  type ScopeOutput,
+  type InsertScopeOutput,
+  type QuoteScopeSelection,
+  type InsertQuoteScopeSelection,
   auditLogs,
   processedEmails,
   expenseCategories,
@@ -176,7 +184,11 @@ import {
   dailyLogPhotos,
   swmsTemplates,
   jobSwmsDocuments,
-  swmsSignatures
+  swmsSignatures,
+  quoteGroups,
+  scopeNodes,
+  scopeOutputs,
+  quoteScopeSelections
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -680,6 +692,35 @@ export interface IStorage {
   getSwmsSignatures(jobSwmsId: number): Promise<SwmsSignature[]>;
   getEmployeeSignatureForSwms(jobSwmsId: number, employeeId: number): Promise<SwmsSignature | undefined>;
   createSwmsSignature(data: InsertSwmsSignature): Promise<SwmsSignature>;
+  
+  // Quote Groups
+  getQuoteGroups(): Promise<QuoteGroup[]>;
+  getQuoteGroup(id: number): Promise<QuoteGroup | undefined>;
+  createQuoteGroup(data: InsertQuoteGroup): Promise<QuoteGroup>;
+  updateQuoteGroup(id: number, data: Partial<InsertQuoteGroup>): Promise<QuoteGroup>;
+  deleteQuoteGroup(id: number): Promise<void>;
+  
+  // Scope Nodes
+  getScopeNodes(): Promise<ScopeNode[]>;
+  getScopeNode(id: number): Promise<ScopeNode | undefined>;
+  getScopeNodesByParent(parentId: number | null): Promise<ScopeNode[]>;
+  getScopeNodeTree(): Promise<ScopeNode[]>;
+  createScopeNode(data: InsertScopeNode): Promise<ScopeNode>;
+  updateScopeNode(id: number, data: Partial<InsertScopeNode>): Promise<ScopeNode>;
+  deleteScopeNode(id: number): Promise<void>;
+  
+  // Scope Outputs
+  getScopeOutputsByNode(nodeId: number): Promise<ScopeOutput[]>;
+  createScopeOutput(data: InsertScopeOutput): Promise<ScopeOutput>;
+  updateScopeOutput(id: number, data: Partial<InsertScopeOutput>): Promise<ScopeOutput>;
+  deleteScopeOutput(id: number): Promise<void>;
+  
+  // Quote Scope Selections
+  getQuoteScopeSelections(quoteId: number): Promise<QuoteScopeSelection[]>;
+  createQuoteScopeSelection(data: InsertQuoteScopeSelection): Promise<QuoteScopeSelection>;
+  updateQuoteScopeSelection(id: number, data: Partial<InsertQuoteScopeSelection>): Promise<QuoteScopeSelection>;
+  deleteQuoteScopeSelection(id: number): Promise<void>;
+  deleteQuoteScopeSelectionsByQuote(quoteId: number): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
@@ -5094,6 +5135,157 @@ export class DatabaseStorage implements IStorage {
     await this.updateJobSwmsDocument(data.jobSwmsId, updateData);
     
     return result;
+  }
+
+  // ============================================
+  // SCOPE BUILDER - QUOTE GROUPS
+  // ============================================
+
+  async getQuoteGroups(): Promise<QuoteGroup[]> {
+    return db.select().from(quoteGroups)
+      .where(eq(quoteGroups.isActive, true))
+      .orderBy(quoteGroups.sortOrder);
+  }
+
+  async getQuoteGroup(id: number): Promise<QuoteGroup | undefined> {
+    const [result] = await db.select().from(quoteGroups)
+      .where(eq(quoteGroups.id, id));
+    return result;
+  }
+
+  async createQuoteGroup(data: InsertQuoteGroup): Promise<QuoteGroup> {
+    const [result] = await db.insert(quoteGroups).values(data).returning();
+    return result;
+  }
+
+  async updateQuoteGroup(id: number, data: Partial<InsertQuoteGroup>): Promise<QuoteGroup> {
+    const [result] = await db.update(quoteGroups)
+      .set(data)
+      .where(eq(quoteGroups.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteQuoteGroup(id: number): Promise<void> {
+    await db.update(quoteGroups)
+      .set({ isActive: false })
+      .where(eq(quoteGroups.id, id));
+  }
+
+  // ============================================
+  // SCOPE BUILDER - SCOPE NODES
+  // ============================================
+
+  async getScopeNodes(): Promise<ScopeNode[]> {
+    return db.select().from(scopeNodes)
+      .where(eq(scopeNodes.isActive, true))
+      .orderBy(scopeNodes.sortOrder);
+  }
+
+  async getScopeNode(id: number): Promise<ScopeNode | undefined> {
+    const [result] = await db.select().from(scopeNodes)
+      .where(eq(scopeNodes.id, id));
+    return result;
+  }
+
+  async getScopeNodesByParent(parentId: number | null): Promise<ScopeNode[]> {
+    if (parentId === null) {
+      return db.select().from(scopeNodes)
+        .where(and(
+          isNull(scopeNodes.parentId),
+          eq(scopeNodes.isActive, true)
+        ))
+        .orderBy(scopeNodes.sortOrder);
+    }
+    return db.select().from(scopeNodes)
+      .where(and(
+        eq(scopeNodes.parentId, parentId),
+        eq(scopeNodes.isActive, true)
+      ))
+      .orderBy(scopeNodes.sortOrder);
+  }
+
+  async getScopeNodeTree(): Promise<ScopeNode[]> {
+    return db.select().from(scopeNodes)
+      .where(eq(scopeNodes.isActive, true))
+      .orderBy(scopeNodes.sortOrder);
+  }
+
+  async createScopeNode(data: InsertScopeNode): Promise<ScopeNode> {
+    const [result] = await db.insert(scopeNodes).values(data).returning();
+    return result;
+  }
+
+  async updateScopeNode(id: number, data: Partial<InsertScopeNode>): Promise<ScopeNode> {
+    const [result] = await db.update(scopeNodes)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(scopeNodes.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteScopeNode(id: number): Promise<void> {
+    await db.update(scopeNodes)
+      .set({ isActive: false, updatedAt: new Date() })
+      .where(eq(scopeNodes.id, id));
+  }
+
+  // ============================================
+  // SCOPE BUILDER - SCOPE OUTPUTS
+  // ============================================
+
+  async getScopeOutputsByNode(nodeId: number): Promise<ScopeOutput[]> {
+    return db.select().from(scopeOutputs)
+      .where(eq(scopeOutputs.nodeId, nodeId))
+      .orderBy(scopeOutputs.id);
+  }
+
+  async createScopeOutput(data: InsertScopeOutput): Promise<ScopeOutput> {
+    const [result] = await db.insert(scopeOutputs).values(data).returning();
+    return result;
+  }
+
+  async updateScopeOutput(id: number, data: Partial<InsertScopeOutput>): Promise<ScopeOutput> {
+    const [result] = await db.update(scopeOutputs)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(scopeOutputs.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteScopeOutput(id: number): Promise<void> {
+    await db.delete(scopeOutputs).where(eq(scopeOutputs.id, id));
+  }
+
+  // ============================================
+  // SCOPE BUILDER - QUOTE SCOPE SELECTIONS
+  // ============================================
+
+  async getQuoteScopeSelections(quoteId: number): Promise<QuoteScopeSelection[]> {
+    return db.select().from(quoteScopeSelections)
+      .where(eq(quoteScopeSelections.quoteId, quoteId))
+      .orderBy(quoteScopeSelections.id);
+  }
+
+  async createQuoteScopeSelection(data: InsertQuoteScopeSelection): Promise<QuoteScopeSelection> {
+    const [result] = await db.insert(quoteScopeSelections).values(data).returning();
+    return result;
+  }
+
+  async updateQuoteScopeSelection(id: number, data: Partial<InsertQuoteScopeSelection>): Promise<QuoteScopeSelection> {
+    const [result] = await db.update(quoteScopeSelections)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(quoteScopeSelections.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteQuoteScopeSelection(id: number): Promise<void> {
+    await db.delete(quoteScopeSelections).where(eq(quoteScopeSelections.id, id));
+  }
+
+  async deleteQuoteScopeSelectionsByQuote(quoteId: number): Promise<void> {
+    await db.delete(quoteScopeSelections).where(eq(quoteScopeSelections.quoteId, quoteId));
   }
 }
 

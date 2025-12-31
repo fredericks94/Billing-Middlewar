@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode } from "@shared/schema";
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
@@ -9403,6 +9403,350 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
     } catch (error) {
       console.error("Error checking SWMS signatures:", error);
       res.status(500).json({ error: "Failed to check SWMS signatures" });
+    }
+  });
+
+  // ============================================
+  // SCOPE BUILDER - QUOTE GROUPS ROUTES
+  // ============================================
+
+  app.get("/api/quote-groups", async (req, res) => {
+    try {
+      const groups = await storage.getQuoteGroups();
+      res.json(groups);
+    } catch (error) {
+      console.error("Error fetching quote groups:", error);
+      res.status(500).json({ error: "Failed to fetch quote groups" });
+    }
+  });
+
+  app.post("/api/quote-groups", async (req, res) => {
+    try {
+      const validated = insertQuoteGroupSchema.parse(req.body);
+      const group = await storage.createQuoteGroup(validated);
+      res.status(201).json(group);
+    } catch (error) {
+      console.error("Error creating quote group:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid quote group data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create quote group" });
+    }
+  });
+
+  app.put("/api/quote-groups/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid quote group ID" });
+      }
+      const validated = insertQuoteGroupSchema.partial().parse(req.body);
+      const group = await storage.updateQuoteGroup(id, validated);
+      res.json(group);
+    } catch (error) {
+      console.error("Error updating quote group:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid quote group data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update quote group" });
+    }
+  });
+
+  app.delete("/api/quote-groups/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid quote group ID" });
+      }
+      await storage.deleteQuoteGroup(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting quote group:", error);
+      res.status(500).json({ error: "Failed to delete quote group" });
+    }
+  });
+
+  // ============================================
+  // SCOPE BUILDER - SCOPE NODES ROUTES
+  // ============================================
+
+  app.get("/api/scope-nodes", async (req, res) => {
+    try {
+      const nodes = await storage.getScopeNodeTree();
+      res.json(nodes);
+    } catch (error) {
+      console.error("Error fetching scope nodes:", error);
+      res.status(500).json({ error: "Failed to fetch scope nodes" });
+    }
+  });
+
+  app.get("/api/scope-nodes/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid scope node ID" });
+      }
+      const node = await storage.getScopeNode(id);
+      if (!node) {
+        return res.status(404).json({ error: "Scope node not found" });
+      }
+      res.json(node);
+    } catch (error) {
+      console.error("Error fetching scope node:", error);
+      res.status(500).json({ error: "Failed to fetch scope node" });
+    }
+  });
+
+  app.post("/api/scope-nodes", async (req, res) => {
+    try {
+      const validated = insertScopeNodeSchema.parse(req.body);
+      const node = await storage.createScopeNode(validated);
+      res.status(201).json(node);
+    } catch (error) {
+      console.error("Error creating scope node:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid scope node data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create scope node" });
+    }
+  });
+
+  app.put("/api/scope-nodes/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid scope node ID" });
+      }
+      const validated = insertScopeNodeSchema.partial().parse(req.body);
+      const node = await storage.updateScopeNode(id, validated);
+      res.json(node);
+    } catch (error) {
+      console.error("Error updating scope node:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid scope node data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update scope node" });
+    }
+  });
+
+  app.delete("/api/scope-nodes/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid scope node ID" });
+      }
+      await storage.deleteScopeNode(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting scope node:", error);
+      res.status(500).json({ error: "Failed to delete scope node" });
+    }
+  });
+
+  // ============================================
+  // SCOPE BUILDER - SCOPE OUTPUTS ROUTES
+  // ============================================
+
+  app.get("/api/scope-nodes/:nodeId/outputs", async (req, res) => {
+    try {
+      const nodeId = parseInt(req.params.nodeId);
+      if (isNaN(nodeId)) {
+        return res.status(400).json({ error: "Invalid node ID" });
+      }
+      const outputs = await storage.getScopeOutputsByNode(nodeId);
+      res.json(outputs);
+    } catch (error) {
+      console.error("Error fetching scope outputs:", error);
+      res.status(500).json({ error: "Failed to fetch scope outputs" });
+    }
+  });
+
+  app.post("/api/scope-nodes/:nodeId/outputs", async (req, res) => {
+    try {
+      const nodeId = parseInt(req.params.nodeId);
+      if (isNaN(nodeId)) {
+        return res.status(400).json({ error: "Invalid node ID" });
+      }
+      const validated = insertScopeOutputSchema.parse({ ...req.body, nodeId });
+      const output = await storage.createScopeOutput(validated);
+      res.status(201).json(output);
+    } catch (error) {
+      console.error("Error creating scope output:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid scope output data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create scope output" });
+    }
+  });
+
+  app.put("/api/scope-outputs/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid scope output ID" });
+      }
+      const validated = insertScopeOutputSchema.partial().parse(req.body);
+      const output = await storage.updateScopeOutput(id, validated);
+      res.json(output);
+    } catch (error) {
+      console.error("Error updating scope output:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid scope output data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update scope output" });
+    }
+  });
+
+  app.delete("/api/scope-outputs/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid scope output ID" });
+      }
+      await storage.deleteScopeOutput(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting scope output:", error);
+      res.status(500).json({ error: "Failed to delete scope output" });
+    }
+  });
+
+  // ============================================
+  // SCOPE BUILDER - QUOTE SCOPE SELECTIONS ROUTES
+  // ============================================
+
+  app.get("/api/quotes/:quoteId/scope-selections", async (req, res) => {
+    try {
+      const quoteId = parseInt(req.params.quoteId);
+      if (isNaN(quoteId)) {
+        return res.status(400).json({ error: "Invalid quote ID" });
+      }
+      const selections = await storage.getQuoteScopeSelections(quoteId);
+      res.json(selections);
+    } catch (error) {
+      console.error("Error fetching quote scope selections:", error);
+      res.status(500).json({ error: "Failed to fetch quote scope selections" });
+    }
+  });
+
+  app.post("/api/quotes/:quoteId/scope-selections", async (req, res) => {
+    try {
+      const quoteId = parseInt(req.params.quoteId);
+      if (isNaN(quoteId)) {
+        return res.status(400).json({ error: "Invalid quote ID" });
+      }
+      const validated = insertQuoteScopeSelectionSchema.parse({ ...req.body, quoteId });
+      const selection = await storage.createQuoteScopeSelection(validated);
+      res.status(201).json(selection);
+    } catch (error) {
+      console.error("Error creating quote scope selection:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid selection data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create quote scope selection" });
+    }
+  });
+
+  app.put("/api/quote-scope-selections/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid selection ID" });
+      }
+      const validated = insertQuoteScopeSelectionSchema.partial().parse(req.body);
+      const selection = await storage.updateQuoteScopeSelection(id, validated);
+      res.json(selection);
+    } catch (error) {
+      console.error("Error updating quote scope selection:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid selection data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update quote scope selection" });
+    }
+  });
+
+  app.delete("/api/quote-scope-selections/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid selection ID" });
+      }
+      await storage.deleteQuoteScopeSelection(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting quote scope selection:", error);
+      res.status(500).json({ error: "Failed to delete quote scope selection" });
+    }
+  });
+
+  // ============================================
+  // SCOPE BUILDER - AI TEXT GENERATION
+  // ============================================
+
+  app.post("/api/scope/generate-text", async (req, res) => {
+    try {
+      const { nodeIds, quoteContext } = req.body;
+      
+      if (!nodeIds || !Array.isArray(nodeIds) || nodeIds.length === 0) {
+        return res.status(400).json({ error: "nodeIds array is required" });
+      }
+      
+      // Fetch the selected nodes
+      const allNodes = await storage.getScopeNodeTree();
+      const selectedNodes = allNodes.filter(node => nodeIds.includes(node.id));
+      
+      if (selectedNodes.length === 0) {
+        return res.status(400).json({ error: "No valid nodes found for the provided IDs" });
+      }
+      
+      // Build context for AI
+      const nodeDescriptions = selectedNodes.map(node => {
+        return `- ${node.label}${node.description ? `: ${node.description}` : ''}`;
+      }).join('\n');
+      
+      const contextInfo = quoteContext ? `
+Job Name: ${quoteContext.jobName || 'Not specified'}
+Address: ${quoteContext.address || 'Not specified'}
+${quoteContext.customerName ? `Customer: ${quoteContext.customerName}` : ''}
+${quoteContext.notes ? `Notes: ${quoteContext.notes}` : ''}
+` : '';
+      
+      const prompt = `You are a professional plastering contractor writing a scope of works for a quote. Generate professional, clear, and concise scope text based on the following selected work items.
+
+${contextInfo ? `Project Context:\n${contextInfo}\n` : ''}
+Selected Work Items:
+${nodeDescriptions}
+
+Write a professional scope of works section that:
+1. Uses clear, industry-standard terminology
+2. Is specific about what work will be performed
+3. Mentions relevant standards (Australian Standards where applicable)
+4. Is suitable for a formal quote document
+5. Uses bullet points or numbered lists where appropriate
+6. Excludes any work not mentioned in the selected items
+
+Generate the scope text only, without any additional commentary.`;
+
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [
+          { role: "system", content: "You are a professional plastering and construction contractor in Australia. You write clear, professional scope of works documents." },
+          { role: "user", content: prompt }
+        ],
+        temperature: 0.7,
+        max_tokens: 1500,
+      });
+      
+      const generatedText = completion.choices[0]?.message?.content || '';
+      
+      res.json({ 
+        generatedText,
+        nodeIds,
+        selectedNodes: selectedNodes.map(n => ({ id: n.id, label: n.label }))
+      });
+    } catch (error) {
+      console.error("Error generating scope text:", error);
+      res.status(500).json({ error: "Failed to generate scope text" });
     }
   });
 
