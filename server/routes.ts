@@ -24,6 +24,7 @@ import { approvalService } from "./approvalService";
 import { notificationService } from "./notificationService";
 import { insertNotificationSettingsSchema } from "@shared/schema";
 import { paymentSyncService } from './paymentSyncService';
+import { generatePurchaseOrderPDF, generateInvoicePDF, generateQuotePDF } from './pdfTemplates';
 
 async function applyVendorAlias(aiResult: AIResult): Promise<{
   updatedResult: AIResult;
@@ -8045,6 +8046,95 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
     } catch (error) {
       console.error("Error deleting purchase order item:", error);
       res.status(500).json({ error: "Failed to delete purchase order item" });
+    }
+  });
+
+  // ============================================
+  // PDF GENERATION ENDPOINTS
+  // ============================================
+
+  app.get("/api/purchase-orders/:id/pdf", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid purchase order ID" });
+      }
+      const order = await storage.getPurchaseOrder(id);
+      if (!order) {
+        return res.status(404).json({ error: "Purchase order not found" });
+      }
+      const items = await storage.getItemsByPurchaseOrder(id);
+      
+      const pdfBuffer = await generatePurchaseOrderPDF(order, items);
+      
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `inline; filename="PO-${order.poNumber}.pdf"`);
+      res.send(pdfBuffer);
+    } catch (error) {
+      console.error("Error generating purchase order PDF:", error);
+      res.status(500).json({ error: "Failed to generate purchase order PDF" });
+    }
+  });
+
+  app.get("/api/invoices/:id/pdf", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid invoice ID" });
+      }
+      const email = await storage.getProcessedEmail(id);
+      if (!email) {
+        return res.status(404).json({ error: "Invoice not found" });
+      }
+      
+      const invoice = {
+        id: email.id,
+        invoiceNumber: email.invoiceNumber || `INV-${email.id}`,
+        customerName: email.vendorName || 'Customer',
+        customerEmail: email.vendorEmail,
+        customerAddress: email.extractedJobAddress || email.jobName,
+        jobName: email.jobName,
+        invoiceDate: email.invoiceDate,
+        dueDate: email.dueDate,
+        subtotal: email.subtotal,
+        gst: email.gst,
+        total: email.total,
+        status: email.status || 'pending',
+        lineItems: email.lineItems || [],
+      };
+      
+      const pdfBuffer = await generateInvoicePDF(invoice);
+      
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `inline; filename="Invoice-${invoice.invoiceNumber}.pdf"`);
+      res.send(pdfBuffer);
+    } catch (error) {
+      console.error("Error generating invoice PDF:", error);
+      res.status(500).json({ error: "Failed to generate invoice PDF" });
+    }
+  });
+
+  app.get("/api/quotes/:id/pdf", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid quote ID" });
+      }
+      const quote = await storage.getQuote(id);
+      if (!quote) {
+        return res.status(404).json({ error: "Quote not found" });
+      }
+      const lineItems = await storage.getQuoteLineItems(id);
+      const quoteGroups = await storage.getQuoteGroups();
+      
+      const pdfBuffer = await generateQuotePDF(quote, lineItems, quoteGroups);
+      
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `inline; filename="Quote-${quote.quoteNumber}.pdf"`);
+      res.send(pdfBuffer);
+    } catch (error) {
+      console.error("Error generating quote PDF:", error);
+      res.status(500).json({ error: "Failed to generate quote PDF" });
     }
   });
 
