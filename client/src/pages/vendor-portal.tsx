@@ -1295,15 +1295,21 @@ export default function VendorPortalPage() {
   const [activeTab, setActiveTab] = useState("jobs");
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="border-b bg-card/50 backdrop-blur-sm sticky top-0 z-40">
+    <div className="min-h-screen bg-background relative">
+      {/* Ambient background orbs */}
+      <div className="fixed inset-0 pointer-events-none overflow-hidden -z-10">
+        <div className="absolute top-40 left-[15%] w-80 h-80 bg-accent/5 rounded-full blur-3xl floating-orb" />
+        <div className="absolute bottom-20 right-[10%] w-96 h-96 bg-primary/5 rounded-full blur-3xl floating-orb" style={{ animationDelay: '-4s' }} />
+      </div>
+      
+      <header className="border-b bg-card/50 backdrop-blur-sm sticky top-0 z-40 glass-subtle">
         <div className="max-w-6xl mx-auto px-6 py-4">
           <div className="flex items-center gap-3">
-            <div className="h-12 w-12 rounded-lg bg-primary/10 flex items-center justify-center">
+            <div className="h-12 w-12 rounded-lg bg-gradient-to-br from-primary/20 to-accent/20 flex items-center justify-center icon-glow-primary">
               <Briefcase className="h-6 w-6 text-primary" />
             </div>
             <div>
-              <h1 className="text-xl font-semibold" data-testid="text-vendor-portal-title">
+              <h1 className="text-xl font-semibold text-shimmer" data-testid="text-vendor-portal-title">
                 Vendor Portal
               </h1>
               <p className="text-sm text-muted-foreground" data-testid="text-vendor-welcome">

@@ -210,12 +210,18 @@ export default function ClientPortalPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="border-b bg-card/50 backdrop-blur-sm sticky top-0 z-40">
+    <div className="min-h-screen bg-background relative">
+      {/* Ambient background orbs */}
+      <div className="fixed inset-0 pointer-events-none overflow-hidden -z-10">
+        <div className="absolute top-20 right-[10%] w-96 h-96 bg-primary/5 rounded-full blur-3xl floating-orb" />
+        <div className="absolute bottom-40 left-[5%] w-80 h-80 bg-accent/5 rounded-full blur-3xl floating-orb" style={{ animationDelay: '-3s' }} />
+      </div>
+      
+      <header className="border-b bg-card/50 backdrop-blur-sm sticky top-0 z-40 glass-subtle">
         <div className="max-w-6xl mx-auto px-6 py-4">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h1 className="text-xl font-semibold" data-testid="text-portal-title">Client Portal</h1>
+              <h1 className="text-xl font-semibold text-shimmer" data-testid="text-portal-title">Client Portal</h1>
               <p className="text-sm text-muted-foreground">View your project progress and manage approvals</p>
             </div>
             <div className="w-full sm:w-64">
