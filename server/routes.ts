@@ -1,6 +1,9 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { db } from "./db";
+import { users } from "@shared/schema";
+import { eq } from "drizzle-orm";
 import OpenAI from "openai";
 import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode } from "@shared/schema";
 import { z } from "zod";
@@ -4675,14 +4678,18 @@ ${lineItemsText}`;
   // Get user's role and permissions for role-based dashboard
   app.get("/api/dashboard/role", async (req, res) => {
     try {
-      const user = req.user as any;
-      if (!user) {
+      const sessionUser = req.user as any;
+      if (!sessionUser) {
         return res.json({ role: "field_worker", permissions: ["view_own_data"] });
       }
       
+      // Always fetch fresh user data from database to get current role (bypasses session cache)
+      const [dbUser] = await db.select().from(users).where(eq(users.id, sessionUser.id));
+      
       // Try to get employee record by user ID
-      const employee = await storage.getEmployeeByUserId(user.id);
-      const role = employee?.role || user.role || "field_worker";
+      const employee = await storage.getEmployeeByUserId(sessionUser.id);
+      // Priority: employee role > fresh DB user role > session role > default
+      const role = employee?.role || dbUser?.role || sessionUser.role || "field_worker";
       
       const permissionsByRole: Record<string, string[]> = {
         field_worker: ["view_own_data", "clock_in_out", "view_own_timesheets"],
