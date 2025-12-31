@@ -3,6 +3,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
@@ -16,7 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Users, Plus, Search, Edit, Trash2, HardHat, Building2, UserCog, DollarSign, Phone, Mail, CheckCircle2, XCircle } from "lucide-react";
+import { Users, Plus, Search, Edit, Trash2, HardHat, Building2, UserCog, DollarSign, Phone, Mail, CheckCircle2, XCircle, Eye } from "lucide-react";
 import type { Employee, InsertEmployee } from "@shared/schema";
 
 const employeeFormSchema = z.object({
@@ -70,6 +71,7 @@ function getInitials(firstName: string, lastName: string): string {
 
 export default function EmployeesPage() {
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
   const [searchQuery, setSearchQuery] = useState("");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
@@ -329,7 +331,7 @@ export default function EmployeesPage() {
                     key={employee.id}
                     className="cursor-pointer hover-elevate"
                     data-testid={`row-employee-${employee.id}`}
-                    onClick={() => handleOpenDialog(employee)}
+                    onClick={() => setLocation(`/employees/${employee.id}`)}
                   >
                     <TableCell>
                       <div className="flex items-center gap-3">

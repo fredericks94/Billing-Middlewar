@@ -38,6 +38,7 @@ import XeroFinancialsPage from "@/pages/xero-financials";
 import JobTreadDataPage from "@/pages/jobtread-data";
 import FinancialComparisonPage from "@/pages/financial-comparison";
 import EmployeesPage from "@/pages/employees";
+import EmployeeDetailPage from "@/pages/employee-detail";
 import TimeClockPage from "@/pages/time-clock";
 import TimesheetsPage from "@/pages/timesheets";
 import JobDetailsPage from "@/pages/job-details";
@@ -49,6 +50,8 @@ import ParametersPage from "@/pages/parameters";
 import PurchaseOrdersPage from "@/pages/purchase-orders";
 import WorkOrdersPage from "@/pages/work-orders";
 import CostingPage from "@/pages/costing";
+import PayrollPage from "@/pages/payroll";
+import DefectsPage from "@/pages/defects";
 import NotFound from "@/pages/not-found";
 import { InstallAppButton } from "@/components/install-app-button";
 
@@ -87,6 +90,8 @@ const routeTitles: Record<string, string> = {
   "/purchase-orders": "Purchase Orders",
   "/work-orders": "Work Orders",
   "/costing": "Business Costing",
+  "/payroll": "Weekly Payroll",
+  "/defects": "Defect Tracking",
 };
 
 function Breadcrumb() {
@@ -136,6 +141,7 @@ function Router() {
       <Route path="/jobtread-data" component={JobTreadDataPage} />
       <Route path="/financial-comparison" component={FinancialComparisonPage} />
       <Route path="/employees" component={EmployeesPage} />
+      <Route path="/employees/:id" component={EmployeeDetailPage} />
       <Route path="/time-clock" component={TimeClockPage} />
       <Route path="/timesheets" component={TimesheetsPage} />
       <Route path="/quotes" component={QuotesPage} />
@@ -146,6 +152,8 @@ function Router() {
       <Route path="/purchase-orders" component={PurchaseOrdersPage} />
       <Route path="/work-orders" component={WorkOrdersPage} />
       <Route path="/costing" component={CostingPage} />
+      <Route path="/payroll" component={PayrollPage} />
+      <Route path="/defects" component={DefectsPage} />
       <Route path="/jobs/:jobtreadId" component={JobDetailsPage} />
       <Route component={NotFound} />
     </Switch>
