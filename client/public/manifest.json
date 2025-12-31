@@ -2,7 +2,7 @@
   "name": "CrewIQ Field",
   "short_name": "CrewIQ",
   "description": "Time tracking and job management for field workers",
-  "start_url": "/m",
+  "start_url": "/",
   "display": "standalone",
   "background_color": "#12161C",
   "theme_color": "#E26B3C",
