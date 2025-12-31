@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* LIGHT MODE - CrewIQ Style */
+/* LIGHT MODE - CrewIQ Brand Style */
 :root {
   --button-outline: rgba(0,0,0, .08);
   --badge-outline: rgba(0,0,0, .05);
@@ -11,53 +11,53 @@
   --elevate-2: rgba(0,0,0, .06);
   
   /* Light mode base colors */
-  --background: 210 25% 97%;
-  --foreground: 216 20% 15%;
-  --border: 215 15% 88%;
+  --background: 200 20% 97%;
+  --foreground: 200 30% 15%;
+  --border: 200 15% 88%;
   --card: 0 0% 100%;
-  --card-foreground: 216 20% 15%;
-  --card-border: 215 15% 88%;
+  --card-foreground: 200 30% 15%;
+  --card-border: 200 15% 88%;
   
-  /* CrewIQ Dark Sidebar (always dark) */
-  --sidebar: 209 29% 14%;
-  --sidebar-foreground: 210 25% 97%;
-  --sidebar-border: 216 18% 14%;
-  --sidebar-primary: 145 63% 49%;
+  /* CrewIQ Dark Sidebar (always dark navy) */
+  --sidebar: 200 35% 15%;
+  --sidebar-foreground: 200 20% 97%;
+  --sidebar-border: 200 30% 18%;
+  --sidebar-primary: 152 68% 46%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 216 18% 15%;
-  --sidebar-accent-foreground: 210 25% 97%;
-  --sidebar-ring: 145 63% 49%;
+  --sidebar-accent: 200 30% 18%;
+  --sidebar-accent-foreground: 200 20% 97%;
+  --sidebar-ring: 152 68% 46%;
   
   --popover: 0 0% 100%;
-  --popover-foreground: 216 20% 15%;
-  --popover-border: 215 15% 88%;
+  --popover-foreground: 200 30% 15%;
+  --popover-border: 200 15% 88%;
   
-  /* CrewIQ Green primary */
-  --primary: 145 63% 49%;
+  /* CrewIQ Emerald Green primary - #2ECC71 */
+  --primary: 152 68% 46%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 215 15% 94%;
-  --secondary-foreground: 216 20% 15%;
-  --muted: 215 15% 96%;
-  --muted-foreground: 218 10% 45%;
+  --secondary: 200 15% 94%;
+  --secondary-foreground: 200 30% 15%;
+  --muted: 200 15% 96%;
+  --muted-foreground: 200 10% 45%;
   
-  /* Teal accent for charts/highlights */
-  --accent: 178 60% 41%;
+  /* Teal accent for gradient/highlights */
+  --accent: 168 60% 40%;
   --accent-foreground: 0 0% 100%;
   --destructive: 0 71% 61%;
   --destructive-foreground: 0 0% 100%;
-  --input: 215 15% 88%;
-  --ring: 145 63% 49%;
+  --input: 200 15% 88%;
+  --ring: 152 68% 46%;
   
   /* Status colors */
-  --success: 147 43% 52%;
+  --success: 152 68% 46%;
   --success-foreground: 0 0% 100%;
   --warning: 37 79% 57%;
   --warning-foreground: 0 0% 100%;
   
-  /* Chart colors - CrewIQ style */
-  --chart-1: 178 60% 41%;
-  --chart-2: 145 63% 49%;
-  --chart-3: 147 43% 52%;
+  /* Chart colors - CrewIQ brand style */
+  --chart-1: 168 60% 40%;
+  --chart-2: 152 68% 46%;
+  --chart-3: 180 50% 45%;
   --chart-4: 37 79% 57%;
   --chart-5: 0 71% 61%;
   
@@ -92,7 +92,7 @@
   --destructive-border: hsl(from hsl(var(--destructive)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
 }
 
-/* DARK MODE - CrewIQ Style */
+/* DARK MODE - CrewIQ Brand Style */
 .dark {
   --button-outline: rgba(255,255,255, .08);
   --badge-outline: rgba(255,255,255, .04);
@@ -100,54 +100,54 @@
   --elevate-1: rgba(255,255,255, .03);
   --elevate-2: rgba(255,255,255, .06);
   
-  /* CrewIQ dark mode - exact colors */
-  --background: 209 29% 14%;
-  --foreground: 210 25% 97%;
-  --border: 215 15% 22%;
-  --card: 216 18% 15%;
-  --card-foreground: 210 25% 97%;
-  --card-border: 215 15% 22%;
+  /* CrewIQ dark navy background - #1A2F3C style */
+  --background: 200 35% 15%;
+  --foreground: 200 20% 97%;
+  --border: 200 25% 22%;
+  --card: 200 30% 18%;
+  --card-foreground: 200 20% 97%;
+  --card-border: 200 25% 22%;
   
-  /* Dark sidebar */
-  --sidebar: 209 29% 14%;
-  --sidebar-foreground: 210 25% 97%;
-  --sidebar-border: 216 18% 14%;
-  --sidebar-primary: 145 63% 49%;
+  /* Dark navy sidebar */
+  --sidebar: 200 35% 15%;
+  --sidebar-foreground: 200 20% 97%;
+  --sidebar-border: 200 30% 18%;
+  --sidebar-primary: 152 68% 46%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 216 18% 15%;
-  --sidebar-accent-foreground: 210 25% 97%;
-  --sidebar-ring: 145 63% 49%;
+  --sidebar-accent: 200 30% 18%;
+  --sidebar-accent-foreground: 200 20% 97%;
+  --sidebar-ring: 152 68% 46%;
   
-  --popover: 216 18% 15%;
-  --popover-foreground: 210 25% 97%;
-  --popover-border: 215 15% 22%;
+  --popover: 200 30% 18%;
+  --popover-foreground: 200 20% 97%;
+  --popover-border: 200 25% 22%;
   
-  /* Green primary */
-  --primary: 145 63% 49%;
+  /* CrewIQ Emerald Green primary - #2ECC71 */
+  --primary: 152 68% 46%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 216 18% 18%;
-  --secondary-foreground: 210 25% 97%;
-  --muted: 216 15% 20%;
-  --muted-foreground: 215 15% 65%;
+  --secondary: 200 25% 20%;
+  --secondary-foreground: 200 20% 97%;
+  --muted: 200 20% 22%;
+  --muted-foreground: 200 15% 65%;
   
   /* Teal accent */
-  --accent: 178 60% 41%;
+  --accent: 168 60% 40%;
   --accent-foreground: 0 0% 100%;
   --destructive: 0 71% 61%;
   --destructive-foreground: 0 0% 100%;
-  --input: 215 15% 25%;
-  --ring: 145 63% 49%;
+  --input: 200 25% 25%;
+  --ring: 152 68% 46%;
   
   /* Status colors */
-  --success: 147 43% 52%;
+  --success: 152 68% 46%;
   --success-foreground: 0 0% 100%;
   --warning: 37 79% 57%;
   --warning-foreground: 0 0% 100%;
   
-  /* Chart colors */
-  --chart-1: 178 60% 45%;
-  --chart-2: 145 63% 52%;
-  --chart-3: 147 43% 55%;
+  /* Chart colors - CrewIQ brand */
+  --chart-1: 168 60% 45%;
+  --chart-2: 152 68% 50%;
+  --chart-3: 180 50% 50%;
   --chart-4: 37 79% 60%;
   --chart-5: 0 71% 65%;
   
