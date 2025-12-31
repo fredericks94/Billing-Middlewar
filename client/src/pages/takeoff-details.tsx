@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, lazy, Suspense } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, Link } from "wouter";
 import { useForm } from "react-hook-form";
@@ -17,7 +17,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import PdfMeasurementViewer, { ToolMode } from "@/components/PdfMeasurementViewer";
+import type { ToolMode } from "@/components/PdfMeasurementViewer";
+
+const PdfMeasurementViewer = lazy(() => import("@/components/PdfMeasurementViewer"));
 import {
   ArrowLeft,
   Plus,
