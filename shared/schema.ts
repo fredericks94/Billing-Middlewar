@@ -346,6 +346,9 @@ export const jobtreadJobs = pgTable("jobtread_jobs", {
   geofenceLng: real("geofence_lng"), // Geofence center longitude
   geofenceRadiusMeters: integer("geofence_radius_meters").default(100), // Geofence radius in meters
   
+  // Client reference (Phase 1 - single client per job)
+  clientContactId: integer("client_contact_id"), // References contacts.id
+  
   lastFetchedAt: timestamp("last_fetched_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -2983,3 +2986,700 @@ export const insertJobQuoteLineItemSchema = createInsertSchema(jobQuoteLineItems
 
 export type JobQuoteLineItem = typeof jobQuoteLineItems.$inferSelect;
 export type InsertJobQuoteLineItem = z.infer<typeof insertJobQuoteLineItemSchema>;
+
+// ============================================
+// PHASE 1 - THREE-PORTAL CONSTRUCTION MANAGEMENT
+// ============================================
+
+// Contacts - Client/customer records (single client per job)
+export const contacts = pgTable("contacts", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email"),
+  phone: text("phone"),
+  billingAddress: text("billing_address"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertContactSchema = createInsertSchema(contacts).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type Contact = typeof contacts.$inferSelect;
+export type InsertContact = z.infer<typeof insertContactSchema>;
+
+// Portal Users - Client portal login accounts
+export const portalUsers = pgTable("portal_users", {
+  id: serial("id").primaryKey(),
+  contactId: integer("contact_id").notNull().references(() => contacts.id),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  passwordHash: text("password_hash"),
+  status: text("status").notNull().default("active"), // active, inactive, invited
+  lastLoginAt: timestamp("last_login_at"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertPortalUserSchema = createInsertSchema(portalUsers).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type PortalUser = typeof portalUsers.$inferSelect;
+export type InsertPortalUser = z.infer<typeof insertPortalUserSchema>;
+
+// Job Portal Access - Grant client portal users access to jobs
+export const jobPortalAccess = pgTable("job_portal_access", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(), // references jobtreadJobs.jobtreadId
+  portalUserId: integer("portal_user_id").notNull().references(() => portalUsers.id),
+  grantedAt: timestamp("granted_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  grantedBy: text("granted_by"),
+});
+
+export const insertJobPortalAccessSchema = createInsertSchema(jobPortalAccess).omit({
+  id: true,
+  grantedAt: true,
+});
+
+export type JobPortalAccess = typeof jobPortalAccess.$inferSelect;
+export type InsertJobPortalAccess = z.infer<typeof insertJobPortalAccessSchema>;
+
+// Job Members - Internal team members assigned to jobs
+export const jobMembers = pgTable("job_members", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(), // references jobtreadJobs.jobtreadId
+  userId: varchar("user_id").notNull().references(() => users.id),
+  jobRole: text("job_role"), // pm, estimator, site_lead, etc.
+  isPrimaryPm: boolean("is_primary_pm").default(false),
+  addedAt: timestamp("added_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobMemberSchema = createInsertSchema(jobMembers).omit({
+  id: true,
+  addedAt: true,
+});
+
+export type JobMember = typeof jobMembers.$inferSelect;
+export type InsertJobMember = z.infer<typeof insertJobMemberSchema>;
+
+// Estimates - Versioned estimates for jobs
+export const estimates = pgTable("estimates", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(),
+  version: integer("version").notNull().default(1),
+  status: text("status").notNull().default("draft"), // draft, sent, accepted, declined
+  subtotal: real("subtotal").default(0),
+  tax: real("tax").default(0),
+  total: real("total").default(0),
+  sentAt: timestamp("sent_at"),
+  acceptedAt: timestamp("accepted_at"),
+  createdBy: text("created_by"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertEstimateSchema = createInsertSchema(estimates).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type Estimate = typeof estimates.$inferSelect;
+export type InsertEstimate = z.infer<typeof insertEstimateSchema>;
+
+// Estimate Items - Line items within estimates
+export const estimateItems = pgTable("estimate_items", {
+  id: serial("id").primaryKey(),
+  estimateId: integer("estimate_id").notNull().references(() => estimates.id),
+  costCodeId: integer("cost_code_id"),
+  description: text("description").notNull(),
+  qty: real("qty").notNull().default(1),
+  unit: text("unit"), // sqm, lm, ea, hrs
+  unitPrice: real("unit_price").notNull().default(0),
+  total: real("total").notNull().default(0),
+  isAllowance: boolean("is_allowance").default(false),
+  sortOrder: integer("sort_order").default(0),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertEstimateItemSchema = createInsertSchema(estimateItems).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type EstimateItem = typeof estimateItems.$inferSelect;
+export type InsertEstimateItem = z.infer<typeof insertEstimateItemSchema>;
+
+// Contracts - Immutable contract snapshots on acceptance
+export const contracts = pgTable("contracts", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(),
+  estimateId: integer("estimate_id").notNull().references(() => estimates.id),
+  termsText: text("terms_text"),
+  signedName: text("signed_name"),
+  signedAt: timestamp("signed_at"),
+  depositRequiredAmount: real("deposit_required_amount"),
+  contractSnapshot: jsonb("contract_snapshot"), // Full copy of estimate at time of signing
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertContractSchema = createInsertSchema(contracts).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type Contract = typeof contracts.$inferSelect;
+export type InsertContract = z.infer<typeof insertContractSchema>;
+
+// Job Files - Files with visibility scoping
+export const jobFiles = pgTable("job_files", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(),
+  category: text("category"), // plans, photos, documents, compliance
+  storageKey: text("storage_key").notNull(),
+  filename: text("filename").notNull(),
+  mimeType: text("mime_type"),
+  visibility: text("visibility").notNull().default("internal"), // internal, client, vendor
+  uploadedByUserId: text("uploaded_by_user_id"),
+  uploadedByVendorUserId: integer("uploaded_by_vendor_user_id"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobFileSchema = createInsertSchema(jobFiles).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type JobFile = typeof jobFiles.$inferSelect;
+export type InsertJobFile = z.infer<typeof insertJobFileSchema>;
+
+// Job Messages - Messages with channel scoping
+export const jobMessages = pgTable("job_messages", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(),
+  channel: text("channel").notNull().default("internal"), // internal, client, vendor
+  postedByType: text("posted_by_type").notNull(), // user, client, vendor
+  postedById: text("posted_by_id").notNull(),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobMessageSchema = createInsertSchema(jobMessages).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type JobMessage = typeof jobMessages.$inferSelect;
+export type InsertJobMessage = z.infer<typeof insertJobMessageSchema>;
+
+// ============================================
+// PHASE 2 - Budget Management, Change Orders, Scheduling
+// ============================================
+
+// Cost Codes - Expense/revenue categories
+export const costCodes = pgTable("cost_codes", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull(),
+  name: text("name").notNull(),
+  description: text("description"),
+  category: text("category"), // labor, materials, equipment, subcontractor, overhead
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertCostCodeSchema = createInsertSchema(costCodes).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type CostCode = typeof costCodes.$inferSelect;
+export type InsertCostCode = z.infer<typeof insertCostCodeSchema>;
+
+// Budgets - Job budget baseline with lock status
+export const budgets = pgTable("budgets", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(),
+  status: text("status").notNull().default("draft"), // draft, locked
+  lockedAt: timestamp("locked_at"),
+  lockedBy: text("locked_by"),
+  totalPlannedCost: real("total_planned_cost").default(0),
+  totalPlannedRevenue: real("total_planned_revenue").default(0),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertBudgetSchema = createInsertSchema(budgets).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type Budget = typeof budgets.$inferSelect;
+export type InsertBudget = z.infer<typeof insertBudgetSchema>;
+
+// Budget Items - Individual budget line items
+export const budgetItems = pgTable("budget_items", {
+  id: serial("id").primaryKey(),
+  budgetId: integer("budget_id").notNull().references(() => budgets.id),
+  costCodeId: integer("cost_code_id").references(() => costCodes.id),
+  description: text("description").notNull(),
+  plannedCost: real("planned_cost").notNull().default(0),
+  plannedRevenue: real("planned_revenue").default(0),
+  actualCost: real("actual_cost").default(0),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertBudgetItemSchema = createInsertSchema(budgetItems).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type BudgetItem = typeof budgetItems.$inferSelect;
+export type InsertBudgetItem = z.infer<typeof insertBudgetItemSchema>;
+
+// Change Orders - Job change orders requiring client approval
+export const changeOrders = pgTable("change_orders", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(),
+  number: text("number").notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  status: text("status").notNull().default("draft"), // draft, sent, approved, rejected, void
+  sentAt: timestamp("sent_at"),
+  approvedAt: timestamp("approved_at"),
+  approvedBy: text("approved_by"), // client name or user
+  costDelta: real("cost_delta").default(0),
+  revenueDelta: real("revenue_delta").default(0),
+  createdBy: text("created_by"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertChangeOrderSchema = createInsertSchema(changeOrders).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type ChangeOrder = typeof changeOrders.$inferSelect;
+export type InsertChangeOrder = z.infer<typeof insertChangeOrderSchema>;
+
+// Change Order Items - Line items within change orders
+export const changeOrderItems = pgTable("change_order_items", {
+  id: serial("id").primaryKey(),
+  changeOrderId: integer("change_order_id").notNull().references(() => changeOrders.id),
+  costCodeId: integer("cost_code_id").references(() => costCodes.id),
+  description: text("description").notNull(),
+  qty: real("qty").notNull().default(1),
+  unit: text("unit"),
+  unitPrice: real("unit_price").notNull().default(0),
+  costDelta: real("cost_delta").notNull().default(0),
+  revenueDelta: real("revenue_delta").notNull().default(0),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertChangeOrderItemSchema = createInsertSchema(changeOrderItems).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type ChangeOrderItem = typeof changeOrderItems.$inferSelect;
+export type InsertChangeOrderItem = z.infer<typeof insertChangeOrderItemSchema>;
+
+// Approvals - Generic approval workflow records
+export const approvals = pgTable("approvals", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(),
+  entityType: text("entity_type").notNull(), // change_order, selection, other
+  entityId: integer("entity_id").notNull(),
+  status: text("status").notNull().default("pending"), // pending, approved, rejected
+  approvedByUserId: text("approved_by_user_id"), // internal user
+  approvedByPortalUserId: integer("approved_by_portal_user_id"), // client portal user
+  signedAt: timestamp("signed_at"),
+  signatureBlob: text("signature_blob"),
+  comment: text("comment"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertApprovalSchema = createInsertSchema(approvals).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type Approval = typeof approvals.$inferSelect;
+export type InsertApproval = z.infer<typeof insertApprovalSchema>;
+
+// Task Templates - Reusable task templates
+export const taskTemplates = pgTable("task_templates", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  description: text("description"),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertTaskTemplateSchema = createInsertSchema(taskTemplates).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type TaskTemplate = typeof taskTemplates.$inferSelect;
+export type InsertTaskTemplate = z.infer<typeof insertTaskTemplateSchema>;
+
+// Task Template Items - Items within task templates
+export const taskTemplateItems = pgTable("task_template_items", {
+  id: serial("id").primaryKey(),
+  taskTemplateId: integer("task_template_id").notNull().references(() => taskTemplates.id),
+  title: text("title").notNull(),
+  defaultDurationDays: integer("default_duration_days").default(1),
+  sequenceOrder: integer("sequence_order").default(0),
+  vendorVisibleDefault: boolean("vendor_visible_default").default(false),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertTaskTemplateItemSchema = createInsertSchema(taskTemplateItems).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type TaskTemplateItem = typeof taskTemplateItems.$inferSelect;
+export type InsertTaskTemplateItem = z.infer<typeof insertTaskTemplateItemSchema>;
+
+// Tasks - Job tasks with visibility and assignment
+export const tasks = pgTable("tasks", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  status: text("status").notNull().default("todo"), // todo, doing, done, blocked
+  startDate: timestamp("start_date"),
+  dueDate: timestamp("due_date"),
+  assignedUserId: text("assigned_user_id"),
+  assignedVendorId: integer("assigned_vendor_id"),
+  visibility: text("visibility").notNull().default("internal"), // internal, client, vendor
+  dependsOnTaskId: integer("depends_on_task_id"),
+  sortOrder: integer("sort_order").default(0),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertTaskSchema = createInsertSchema(tasks).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type Task = typeof tasks.$inferSelect;
+export type InsertTask = z.infer<typeof insertTaskSchema>;
+
+// Schedule Milestones - Client-visible schedule milestones
+export const scheduleMilestones = pgTable("schedule_milestones", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  startDate: timestamp("start_date"),
+  endDate: timestamp("end_date"),
+  status: text("status").notNull().default("pending"), // pending, in_progress, completed
+  sortOrder: integer("sort_order").default(0),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertScheduleMilestoneSchema = createInsertSchema(scheduleMilestones).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type ScheduleMilestone = typeof scheduleMilestones.$inferSelect;
+export type InsertScheduleMilestone = z.infer<typeof insertScheduleMilestoneSchema>;
+
+// ============================================
+// PHASE 3 - VENDOR PORTAL, PROCUREMENT & BILL APPROVAL
+// ============================================
+
+// Vendor Users - Vendor portal login accounts
+export const vendorUsers = pgTable("vendor_users", {
+  id: serial("id").primaryKey(),
+  vendorId: text("vendor_id").notNull(), // References jobtreadVendors.jobtreadId
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  passwordHash: text("password_hash"),
+  status: text("status").notNull().default("active"), // active, inactive, invited
+  lastLoginAt: timestamp("last_login_at"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertVendorUserSchema = createInsertSchema(vendorUsers).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type VendorUser = typeof vendorUsers.$inferSelect;
+export type InsertVendorUser = z.infer<typeof insertVendorUserSchema>;
+
+// Job Vendor Access - Grant vendor access to specific jobs
+export const jobVendorAccess = pgTable("job_vendor_access", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(),
+  vendorId: text("vendor_id").notNull(), // References jobtreadVendors.jobtreadId
+  accessLevel: text("access_level").notNull().default("work_orders"), // rfq_only, work_orders, full
+  enabledAt: timestamp("enabled_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  disabledAt: timestamp("disabled_at"),
+});
+
+export const insertJobVendorAccessSchema = createInsertSchema(jobVendorAccess).omit({
+  id: true,
+});
+
+export type JobVendorAccess = typeof jobVendorAccess.$inferSelect;
+export type InsertJobVendorAccess = z.infer<typeof insertJobVendorAccessSchema>;
+
+// Work Orders - Work orders sent to vendors
+export const workOrders = pgTable("work_orders", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(),
+  vendorId: text("vendor_id").notNull(),
+  number: text("number").notNull(),
+  scope: text("scope").notNull(),
+  status: text("status").notNull().default("draft"), // draft, sent, accepted, in_progress, completed
+  startTarget: timestamp("start_target"),
+  finishTarget: timestamp("finish_target"),
+  notes: text("notes"),
+  createdBy: text("created_by"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertWorkOrderSchema = createInsertSchema(workOrders).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type WorkOrder = typeof workOrders.$inferSelect;
+export type InsertWorkOrder = z.infer<typeof insertWorkOrderSchema>;
+
+// PO Items - Purchase order line items
+export const poItems = pgTable("po_items", {
+  id: serial("id").primaryKey(),
+  purchaseOrderId: integer("purchase_order_id").notNull().references(() => purchaseOrders.id),
+  costCodeId: integer("cost_code_id"),
+  description: text("description").notNull(),
+  qty: real("qty").notNull().default(1),
+  unit: text("unit"),
+  unitCost: real("unit_cost").notNull().default(0),
+  total: real("total").notNull().default(0),
+  sortOrder: integer("sort_order").default(0),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertPoItemSchema = createInsertSchema(poItems).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type PoItem = typeof poItems.$inferSelect;
+export type InsertPoItem = z.infer<typeof insertPoItemSchema>;
+
+// Vendor Bills - Vendor submitted bills for approval
+export const vendorBills = pgTable("vendor_bills", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(),
+  vendorId: text("vendor_id").notNull(),
+  billNumber: text("bill_number").notNull(),
+  status: text("status").notNull().default("submitted"), // submitted, approved, rejected, paid
+  receivedAt: timestamp("received_at").default(sql`CURRENT_TIMESTAMP`),
+  approvedAt: timestamp("approved_at"),
+  approvedByUserId: text("approved_by_user_id"),
+  total: real("total").notNull().default(0),
+  notes: text("notes"),
+  attachmentPath: text("attachment_path"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertVendorBillSchema = createInsertSchema(vendorBills).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type VendorBill = typeof vendorBills.$inferSelect;
+export type InsertVendorBill = z.infer<typeof insertVendorBillSchema>;
+
+// Vendor Bill Items - Bill line items mapped to budget/CO items
+export const vendorBillItems = pgTable("vendor_bill_items", {
+  id: serial("id").primaryKey(),
+  vendorBillId: integer("vendor_bill_id").notNull().references(() => vendorBills.id),
+  sourceType: text("source_type").notNull(), // budget_item, change_order_item
+  sourceId: integer("source_id").notNull(),
+  description: text("description").notNull(),
+  qty: real("qty").notNull().default(1),
+  unit: text("unit"),
+  unitCost: real("unit_cost").notNull().default(0),
+  amount: real("amount").notNull().default(0),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertVendorBillItemSchema = createInsertSchema(vendorBillItems).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type VendorBillItem = typeof vendorBillItems.$inferSelect;
+export type InsertVendorBillItem = z.infer<typeof insertVendorBillItemSchema>;
+
+// Vendor Compliance Docs - Vendor compliance documents with expiry
+export const vendorComplianceDocs = pgTable("vendor_compliance_docs", {
+  id: serial("id").primaryKey(),
+  vendorId: text("vendor_id").notNull(),
+  docType: text("doc_type").notNull(), // insurance, license, swms, other
+  expiryDate: timestamp("expiry_date"),
+  filePath: text("file_path").notNull(),
+  status: text("status").notNull().default("valid"), // valid, expired, missing
+  uploadedBy: integer("uploaded_by"), // vendorUsers.id
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertVendorComplianceDocSchema = createInsertSchema(vendorComplianceDocs).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type VendorComplianceDoc = typeof vendorComplianceDocs.$inferSelect;
+export type InsertVendorComplianceDoc = z.infer<typeof insertVendorComplianceDocSchema>;
+
+// ============================================
+// PHASE 4 - VENDOR PAYMENTS, ALLOCATIONS, REMITTANCE & CLIENT INVOICING
+// ============================================
+
+// Vendor Payments - Record payments made to vendors
+export const vendorPayments = pgTable("vendor_payments", {
+  id: serial("id").primaryKey(),
+  vendorId: text("vendor_id").notNull(), // References jobtreadVendors.jobtreadId
+  paymentDate: timestamp("payment_date").notNull(),
+  amountTotal: real("amount_total").notNull(),
+  method: text("method").notNull().default("bank_transfer"), // bank_transfer, cash, cheque, other
+  paymentReference: text("payment_reference"), // bank reference number
+  status: text("status").notNull().default("draft"), // draft, posted, void
+  createdByUserId: text("created_by_user_id"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertVendorPaymentSchema = createInsertSchema(vendorPayments).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type VendorPayment = typeof vendorPayments.$inferSelect;
+export type InsertVendorPayment = z.infer<typeof insertVendorPaymentSchema>;
+
+// Vendor Payment Allocations - Allocate payment to specific bills (supports partial payments)
+export const vendorPaymentAllocations = pgTable("vendor_payment_allocations", {
+  id: serial("id").primaryKey(),
+  vendorPaymentId: integer("vendor_payment_id").notNull().references(() => vendorPayments.id),
+  vendorBillId: integer("vendor_bill_id").notNull().references(() => vendorBills.id),
+  amountApplied: real("amount_applied").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertVendorPaymentAllocationSchema = createInsertSchema(vendorPaymentAllocations).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type VendorPaymentAllocation = typeof vendorPaymentAllocations.$inferSelect;
+export type InsertVendorPaymentAllocation = z.infer<typeof insertVendorPaymentAllocationSchema>;
+
+// Vendor Remittances - Remittance advice sent to vendors
+export const vendorRemittances = pgTable("vendor_remittances", {
+  id: serial("id").primaryKey(),
+  vendorPaymentId: integer("vendor_payment_id").notNull().references(() => vendorPayments.id),
+  sentAt: timestamp("sent_at"),
+  sentVia: text("sent_via"), // portal, email, both
+  recipientEmail: text("recipient_email"),
+  pdfFilePath: text("pdf_file_path"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertVendorRemittanceSchema = createInsertSchema(vendorRemittances).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type VendorRemittance = typeof vendorRemittances.$inferSelect;
+export type InsertVendorRemittance = z.infer<typeof insertVendorRemittanceSchema>;
+
+// Client Invoices - Invoices issued to clients
+export const invoices = pgTable("invoices", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(),
+  number: text("number").notNull(),
+  status: text("status").notNull().default("draft"), // draft, sent, overdue, paid, void
+  issuedAt: timestamp("issued_at"),
+  dueAt: timestamp("due_at"),
+  subtotal: real("subtotal").default(0),
+  tax: real("tax").default(0),
+  total: real("total").notNull().default(0),
+  paymentInstructionsText: text("payment_instructions_text"), // bank details / reference format
+  createdBy: text("created_by"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertInvoiceSchema = createInsertSchema(invoices).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InvoiceRecord = typeof invoices.$inferSelect;
+export type InsertInvoice = z.infer<typeof insertInvoiceSchema>;
+
+// Invoice Items - Invoice line items
+export const invoiceItems = pgTable("invoice_items", {
+  id: serial("id").primaryKey(),
+  invoiceId: integer("invoice_id").notNull().references(() => invoices.id),
+  sourceType: text("source_type"), // estimate, change_order, milestone, manual
+  sourceId: integer("source_id"),
+  description: text("description").notNull(),
+  qty: real("qty").notNull().default(1),
+  unit: text("unit"),
+  unitPrice: real("unit_price").notNull().default(0),
+  amount: real("amount").notNull().default(0),
+  sortOrder: integer("sort_order").default(0),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertInvoiceItemSchema = createInsertSchema(invoiceItems).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InvoiceItem = typeof invoiceItems.$inferSelect;
+export type InsertInvoiceItem = z.infer<typeof insertInvoiceItemSchema>;
+
+// Client Payments - Payments received from clients (manual receipting)
+export const payments = pgTable("payments", {
+  id: serial("id").primaryKey(),
+  invoiceId: integer("invoice_id").notNull().references(() => invoices.id),
+  method: text("method").notNull().default("bank_transfer"), // bank_transfer, cash, cheque, other
+  paidAt: timestamp("paid_at").notNull(),
+  amount: real("amount").notNull(),
+  reference: text("reference"), // payment reference
+  notes: text("notes"),
+  reconciledByUserId: text("reconciled_by_user_id"),
+  reconciledAt: timestamp("reconciled_at"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertPaymentSchema = createInsertSchema(payments).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type Payment = typeof payments.$inferSelect;
+export type InsertPayment = z.infer<typeof insertPaymentSchema>;
