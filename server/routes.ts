@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem } from "@shared/schema";
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
@@ -9099,6 +9099,303 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
     } catch (error) {
       console.error("Error reviewing daily log:", error);
       res.status(500).json({ error: "Failed to review daily log" });
+    }
+  });
+
+  // ============================================
+  // SWMS TEMPLATE ROUTES
+  // ============================================
+
+  app.get("/api/swms-templates", async (req, res) => {
+    try {
+      const { taskType, isActive } = req.query;
+      const templates = await storage.getSwmsTemplates({
+        taskType: taskType as string | undefined,
+        isActive: isActive === 'true' ? true : isActive === 'false' ? false : undefined
+      });
+      res.json(templates);
+    } catch (error) {
+      console.error("Error fetching SWMS templates:", error);
+      res.status(500).json({ error: "Failed to fetch SWMS templates" });
+    }
+  });
+
+  app.get("/api/swms-templates/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid template ID" });
+      }
+      const template = await storage.getSwmsTemplate(id);
+      if (!template) {
+        return res.status(404).json({ error: "SWMS template not found" });
+      }
+      res.json(template);
+    } catch (error) {
+      console.error("Error fetching SWMS template:", error);
+      res.status(500).json({ error: "Failed to fetch SWMS template" });
+    }
+  });
+
+  app.post("/api/swms-templates", async (req, res) => {
+    try {
+      const data = insertSwmsTemplateSchema.parse(req.body);
+      const template = await storage.createSwmsTemplate(data);
+      res.status(201).json(template);
+    } catch (error) {
+      console.error("Error creating SWMS template:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid template data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create SWMS template" });
+    }
+  });
+
+  app.patch("/api/swms-templates/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid template ID" });
+      }
+      const template = await storage.updateSwmsTemplate(id, req.body);
+      if (!template) {
+        return res.status(404).json({ error: "SWMS template not found" });
+      }
+      res.json(template);
+    } catch (error) {
+      console.error("Error updating SWMS template:", error);
+      res.status(500).json({ error: "Failed to update SWMS template" });
+    }
+  });
+
+  app.delete("/api/swms-templates/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid template ID" });
+      }
+      await storage.deleteSwmsTemplate(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting SWMS template:", error);
+      res.status(500).json({ error: "Failed to delete SWMS template" });
+    }
+  });
+
+  // ============================================
+  // JOB SWMS DOCUMENT ROUTES
+  // ============================================
+
+  app.get("/api/job-swms", async (req, res) => {
+    try {
+      const { jobId, templateId, status } = req.query;
+      const documents = await storage.getJobSwmsDocuments({
+        jobId: jobId as string | undefined,
+        templateId: templateId ? parseInt(templateId as string) : undefined,
+        status: status as string | undefined
+      });
+      res.json(documents);
+    } catch (error) {
+      console.error("Error fetching job SWMS documents:", error);
+      res.status(500).json({ error: "Failed to fetch job SWMS documents" });
+    }
+  });
+
+  app.get("/api/job-swms/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid document ID" });
+      }
+      const document = await storage.getJobSwmsDocument(id);
+      if (!document) {
+        return res.status(404).json({ error: "Job SWMS document not found" });
+      }
+      res.json(document);
+    } catch (error) {
+      console.error("Error fetching job SWMS document:", error);
+      res.status(500).json({ error: "Failed to fetch job SWMS document" });
+    }
+  });
+
+  // Get or create job SWMS document for a job and template
+  app.post("/api/job-swms/get-or-create", async (req, res) => {
+    try {
+      const { jobId, templateId } = req.body;
+      if (!jobId || !templateId) {
+        return res.status(400).json({ error: "jobId and templateId are required" });
+      }
+      
+      // Check if document already exists
+      let document = await storage.getJobSwmsDocumentByJobAndTemplate(jobId, parseInt(templateId));
+      
+      if (!document) {
+        // Get the job details for address
+        const job = await storage.getCachedJobtreadJob(jobId);
+        
+        // Create new document
+        document = await storage.createJobSwmsDocument({
+          jobId,
+          templateId: parseInt(templateId),
+          jobAddress: job?.address || null,
+          status: 'pending'
+        });
+      }
+      
+      res.json(document);
+    } catch (error) {
+      console.error("Error getting/creating job SWMS document:", error);
+      res.status(500).json({ error: "Failed to get or create job SWMS document" });
+    }
+  });
+
+  // Public access to SWMS document via customer token
+  app.get("/api/swms/public/:token", async (req, res) => {
+    try {
+      const document = await storage.getJobSwmsDocumentByToken(req.params.token);
+      if (!document) {
+        return res.status(404).json({ error: "SWMS document not found" });
+      }
+      
+      // Get template and signatures
+      const template = await storage.getSwmsTemplate(document.templateId);
+      const signatures = await storage.getSwmsSignatures(document.id);
+      
+      // Return limited public info
+      res.json({
+        id: document.id,
+        jobAddress: document.jobAddress,
+        status: document.status,
+        signatureCount: document.signatureCount,
+        createdAt: document.createdAt,
+        template: template ? { name: template.name, taskType: template.taskType } : null,
+        signatures: signatures.map(s => ({
+          employeeName: s.employeeName,
+          signedAt: s.signedAt
+        }))
+      });
+    } catch (error) {
+      console.error("Error fetching public SWMS document:", error);
+      res.status(500).json({ error: "Failed to fetch SWMS document" });
+    }
+  });
+
+  // ============================================
+  // SWMS SIGNATURE ROUTES
+  // ============================================
+
+  app.get("/api/job-swms/:jobSwmsId/signatures", async (req, res) => {
+    try {
+      const jobSwmsId = parseInt(req.params.jobSwmsId);
+      if (isNaN(jobSwmsId)) {
+        return res.status(400).json({ error: "Invalid job SWMS ID" });
+      }
+      const signatures = await storage.getSwmsSignatures(jobSwmsId);
+      res.json(signatures);
+    } catch (error) {
+      console.error("Error fetching SWMS signatures:", error);
+      res.status(500).json({ error: "Failed to fetch SWMS signatures" });
+    }
+  });
+
+  app.post("/api/job-swms/:jobSwmsId/sign", async (req, res) => {
+    try {
+      const jobSwmsId = parseInt(req.params.jobSwmsId);
+      if (isNaN(jobSwmsId)) {
+        return res.status(400).json({ error: "Invalid job SWMS ID" });
+      }
+      
+      const document = await storage.getJobSwmsDocument(jobSwmsId);
+      if (!document) {
+        return res.status(404).json({ error: "Job SWMS document not found" });
+      }
+      
+      const { employeeId, employeeName, signatureImage, gpsLatitude, gpsLongitude, ipAddress } = req.body;
+      
+      if (!employeeId || !signatureImage) {
+        return res.status(400).json({ error: "employeeId and signatureImage are required" });
+      }
+      
+      // Check if employee already signed
+      const existingSignature = await storage.getEmployeeSignatureForSwms(jobSwmsId, employeeId);
+      if (existingSignature) {
+        return res.status(400).json({ error: "Employee has already signed this SWMS document" });
+      }
+      
+      // Get employee name if not provided
+      let signerName = employeeName;
+      if (!signerName) {
+        const employee = await storage.getEmployee(employeeId);
+        signerName = employee?.name || 'Unknown';
+      }
+      
+      const signature = await storage.createSwmsSignature({
+        jobSwmsId,
+        employeeId,
+        employeeName: signerName,
+        signatureImage,
+        gpsLatitude: gpsLatitude ? parseFloat(gpsLatitude) : null,
+        gpsLongitude: gpsLongitude ? parseFloat(gpsLongitude) : null,
+        ipAddress: ipAddress || req.ip || null
+      });
+      
+      res.status(201).json(signature);
+    } catch (error) {
+      console.error("Error creating SWMS signature:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid signature data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create SWMS signature" });
+    }
+  });
+
+  // Check if employee has signed SWMS for a job
+  app.get("/api/job-swms/check-signed/:jobId/:employeeId", async (req, res) => {
+    try {
+      const { jobId, employeeId } = req.params;
+      const employeeIdNum = parseInt(employeeId);
+      
+      if (isNaN(employeeIdNum)) {
+        return res.status(400).json({ error: "Invalid employee ID" });
+      }
+      
+      // Get all active templates
+      const templates = await storage.getSwmsTemplates({ isActive: true });
+      
+      // Check each template for this job
+      const pendingSignatures = [];
+      
+      for (const template of templates) {
+        const document = await storage.getJobSwmsDocumentByJobAndTemplate(jobId, template.id);
+        
+        if (document) {
+          const existingSignature = await storage.getEmployeeSignatureForSwms(document.id, employeeIdNum);
+          if (!existingSignature) {
+            pendingSignatures.push({
+              templateId: template.id,
+              templateName: template.name,
+              taskType: template.taskType,
+              jobSwmsId: document.id
+            });
+          }
+        } else {
+          // No document exists yet - need to sign
+          pendingSignatures.push({
+            templateId: template.id,
+            templateName: template.name,
+            taskType: template.taskType,
+            jobSwmsId: null
+          });
+        }
+      }
+      
+      res.json({
+        allSigned: pendingSignatures.length === 0,
+        pendingSignatures
+      });
+    } catch (error) {
+      console.error("Error checking SWMS signatures:", error);
+      res.status(500).json({ error: "Failed to check SWMS signatures" });
     }
   });
 
