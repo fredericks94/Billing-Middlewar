@@ -26,6 +26,7 @@ import { insertNotificationSettingsSchema } from "@shared/schema";
 import { paymentSyncService } from './paymentSyncService';
 import { generatePurchaseOrderPDF, generateInvoicePDF, generateQuotePDF, generateRemittancePDF } from './pdfTemplates';
 import { objectStorageClient } from './replit_integrations/object_storage/objectStorage';
+import bcrypt from 'bcryptjs';
 
 async function applyVendorAlias(aiResult: AIResult): Promise<{
   updatedResult: AIResult;
@@ -574,6 +575,95 @@ export async function registerRoutes(
   // Setup authentication (MUST be before other routes)
   await setupAuth(app);
   registerAuthRoutes(app);
+  
+  // Email/Password Login Endpoint
+  app.post("/api/auth/login", async (req, res) => {
+    try {
+      const { email, password } = req.body;
+      
+      if (!email || !password) {
+        return res.status(400).json({ error: "Email and password are required" });
+      }
+      
+      // Find user by email
+      const [user] = await db.select().from(users).where(eq(users.email, email.toLowerCase())).limit(1);
+      
+      if (!user) {
+        return res.status(401).json({ error: "Invalid email or password" });
+      }
+      
+      if (!user.password) {
+        return res.status(401).json({ error: "This account uses a different login method" });
+      }
+      
+      // Verify password
+      const isValid = await bcrypt.compare(password, user.password);
+      
+      if (!isValid) {
+        return res.status(401).json({ error: "Invalid email or password" });
+      }
+      
+      // Create session
+      const sessionUser = {
+        claims: {
+          sub: user.id,
+          email: user.email,
+          first_name: user.firstName,
+          last_name: user.lastName,
+          profile_image_url: user.profileImageUrl,
+        },
+        expires_at: Math.floor(Date.now() / 1000) + (7 * 24 * 60 * 60), // 1 week
+      };
+      
+      req.login(sessionUser, (err) => {
+        if (err) {
+          console.error("[Auth] Login error:", err);
+          return res.status(500).json({ error: "Login failed" });
+        }
+        
+        res.json({
+          success: true,
+          user: {
+            id: user.id,
+            email: user.email,
+            firstName: user.firstName,
+            lastName: user.lastName,
+            role: user.role,
+          },
+        });
+      });
+    } catch (error) {
+      console.error("[Auth] Login error:", error);
+      res.status(500).json({ error: "Login failed" });
+    }
+  });
+  
+  // Seed admin user with password
+  const adminEmail = "dpsplastering@outlook.com";
+  const adminPassword = "Tech8muaythai";
+  
+  const [existingAdmin] = await db.select().from(users).where(eq(users.email, adminEmail)).limit(1);
+  
+  if (!existingAdmin) {
+    const hashedPassword = await bcrypt.hash(adminPassword, 10);
+    await db.insert(users).values({
+      id: `admin-${Date.now()}`,
+      email: adminEmail,
+      password: hashedPassword,
+      firstName: "DPS",
+      lastName: "Plastering",
+      role: "director",
+    });
+    console.log(`[Auth] Created admin user: ${adminEmail}`);
+  } else if (!existingAdmin.password) {
+    // Update existing user with password
+    const hashedPassword = await bcrypt.hash(adminPassword, 10);
+    await db.update(users).set({ 
+      password: hashedPassword,
+      role: "director",
+    }).where(eq(users.email, adminEmail));
+    console.log(`[Auth] Updated admin user with password: ${adminEmail}`);
+  }
   
   // Seed default roles on startup
   await seedDefaultRoles();
