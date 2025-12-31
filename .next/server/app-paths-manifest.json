@@ -1,4 +1,1 @@
-{
-  "/(public)/about/page": "app/(public)/about/page.js",
-  "/login/page": "app/login/page.js"
-}
+{}
