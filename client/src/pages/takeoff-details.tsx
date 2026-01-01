@@ -44,12 +44,15 @@ import {
   Copy,
   Download,
   Loader2,
-  Eye
+  Eye,
+  Link2,
+  PanelLeft
 } from "lucide-react";
 import type { Takeoff, TakeoffMeasurement, InsertTakeoffMeasurement, Quote, TakeoffPage, ScopeOfWorks } from "@shared/schema";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
 const measurementFormSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -168,6 +171,7 @@ export default function TakeoffDetailsPage() {
   const [editingMeasurement, setEditingMeasurement] = useState<TakeoffMeasurement | null>(null);
   const [deletingMeasurement, setDeletingMeasurement] = useState<TakeoffMeasurement | null>(null);
   const [isEditTakeoffDialogOpen, setIsEditTakeoffDialogOpen] = useState(false);
+  const [linkingMeasurement, setLinkingMeasurement] = useState<TakeoffMeasurement | null>(null);
 
   // PDF Viewer state
   const [currentTool, setCurrentTool] = useState<ToolMode>("select");
@@ -187,6 +191,9 @@ export default function TakeoffDetailsPage() {
 
   // PDF Upload state
   const [isUploading, setIsUploading] = useState(false);
+
+  // Plan sidebar state
+  const [isPlanSidebarOpen, setIsPlanSidebarOpen] = useState(true);
 
   const { data: takeoff, isLoading: takeoffLoading } = useQuery<TakeoffWithMeasurements>({
     queryKey: ["/api/takeoffs", takeoffId],
@@ -537,6 +544,10 @@ export default function TakeoffDetailsPage() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  };
+
+  const handleLinkMeasurement = (measurement: TakeoffMeasurement) => {
+    setLinkingMeasurement(measurement);
   };
 
   const handleOpenMeasurementDialog = (measurement?: TakeoffMeasurement) => {
@@ -907,156 +918,202 @@ export default function TakeoffDetailsPage() {
               </Badge>
             )}
           </div>
-          {!pdfUrl && (
-            <div className="relative">
-              <input
-                type="file"
-                accept="application/pdf"
-                onChange={handlePdfUpload}
-                className="absolute inset-0 opacity-0 cursor-pointer"
-                disabled={isUploading}
-                data-testid="input-upload-pdf"
-              />
-              <Button variant="outline" disabled={isUploading} data-testid="btn-upload-pdf">
-                {isUploading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Uploading...
-                  </>
-                ) : (
-                  <>
-                    <Upload className="h-4 w-4 mr-2" />
-                    Upload PDF
-                  </>
-                )}
-              </Button>
-            </div>
-          )}
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setIsPlanSidebarOpen(!isPlanSidebarOpen)}
+              data-testid="btn-toggle-plan-sidebar"
+            >
+              <PanelLeft className="h-4 w-4" />
+            </Button>
+            {!pdfUrl && (
+              <div className="relative">
+                <input
+                  type="file"
+                  accept="application/pdf"
+                  onChange={handlePdfUpload}
+                  className="absolute inset-0 opacity-0 cursor-pointer"
+                  disabled={isUploading}
+                  data-testid="input-upload-pdf"
+                />
+                <Button variant="outline" disabled={isUploading} data-testid="btn-upload-pdf">
+                  {isUploading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Uploading...
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="h-4 w-4 mr-2" />
+                      Upload PDF
+                    </>
+                  )}
+                </Button>
+              </div>
+            )}
+          </div>
         </CardHeader>
         <CardContent>
           {pdfUrl ? (
-            <div className="space-y-4">
-              <div className="flex items-center gap-1 flex-wrap">
-                {/* Navigation group */}
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      size="icon"
-                      variant={currentTool === "select" ? "default" : "ghost"}
-                      onClick={() => setCurrentTool("select")}
-                      data-testid="btn-tool-select"
-                    >
-                      <MousePointer className="h-4 w-4" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>Select & Pan (V)</TooltipContent>
-                </Tooltip>
+            <div className="flex gap-4">
+              <Collapsible open={isPlanSidebarOpen} onOpenChange={setIsPlanSidebarOpen}>
+                <CollapsibleContent className="w-48 flex-shrink-0">
+                  <div className="border rounded-md p-2 bg-muted/30 h-[600px] overflow-y-auto space-y-2">
+                    <p className="text-xs font-semibold text-muted-foreground px-2 py-1 uppercase tracking-wide">
+                      Pages ({totalPages})
+                    </p>
+                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                      <div
+                        key={pageNum}
+                        onClick={() => handlePageChange(pageNum)}
+                        className={`p-2 rounded-md cursor-pointer hover-elevate transition-all ${
+                          currentPage === pageNum
+                            ? "bg-primary/10 border border-primary/30"
+                            : "bg-background border border-border"
+                        }`}
+                        data-testid={`btn-page-thumbnail-${pageNum}`}
+                      >
+                        <div className="aspect-[3/4] bg-muted flex items-center justify-center rounded-sm mb-2 text-2xl font-bold text-muted-foreground">
+                          {pageNum}
+                        </div>
+                        <p className="text-xs text-center font-medium">
+                          Page {pageNum}
+                        </p>
+                        {(() => {
+                          const pageData = takeoffPages?.find((p: any) => p.pageNumber === pageNum);
+                          const pageMeasurements = measurements?.filter((m: any) => m.pageId === pageData?.id).length || 0;
+                          return pageMeasurements > 0 && (
+                            <p className="text-xs text-center text-muted-foreground">
+                              {pageMeasurements} measurement{pageMeasurements !== 1 ? "s" : ""}
+                            </p>
+                          );
+                        })()}
+                      </div>
+                    ))}
+                  </div>
+                </CollapsibleContent>
+              </Collapsible>
 
-                <div className="h-4 w-px bg-border mx-1" />
+              <div className="flex-1 space-y-4">
+                <div className="flex items-center gap-1 flex-wrap">
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon"
+                        variant={currentTool === "select" ? "default" : "ghost"}
+                        onClick={() => setCurrentTool("select")}
+                        data-testid="btn-tool-select"
+                      >
+                        <MousePointer className="h-4 w-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Select & Pan (V)</TooltipContent>
+                  </Tooltip>
 
-                {/* Calibration group */}
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      size="icon"
-                      variant={currentTool === "calibrate" ? "default" : "ghost"}
-                      onClick={() => setCurrentTool("calibrate")}
-                      data-testid="btn-tool-calibrate"
-                    >
-                      <Ruler className="h-4 w-4" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>Scale Calibration (C)</TooltipContent>
-                </Tooltip>
+                  <div className="h-4 w-px bg-border mx-1" />
 
-                <div className="h-4 w-px bg-border mx-1" />
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon"
+                        variant={currentTool === "calibrate" ? "default" : "ghost"}
+                        onClick={() => setCurrentTool("calibrate")}
+                        data-testid="btn-tool-calibrate"
+                      >
+                        <Ruler className="h-4 w-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Scale Calibration (C)</TooltipContent>
+                  </Tooltip>
 
-                {/* Measurement tools group */}
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      size="icon"
-                      variant={currentTool === "line" ? "default" : "ghost"}
-                      onClick={() => setCurrentTool("line")}
-                      data-testid="btn-tool-line"
-                    >
-                      <Minus className="h-4 w-4" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>Line / Length (L)</TooltipContent>
-                </Tooltip>
+                  <div className="h-4 w-px bg-border mx-1" />
 
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      size="icon"
-                      variant={currentTool === "rectangle" ? "default" : "ghost"}
-                      onClick={() => setCurrentTool("rectangle")}
-                      data-testid="btn-tool-rectangle"
-                    >
-                      <Square className="h-4 w-4" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>Rectangle Area (R)</TooltipContent>
-                </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon"
+                        variant={currentTool === "line" ? "default" : "ghost"}
+                        onClick={() => setCurrentTool("line")}
+                        data-testid="btn-tool-line"
+                      >
+                        <Minus className="h-4 w-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Line / Length (L)</TooltipContent>
+                  </Tooltip>
 
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      size="icon"
-                      variant={currentTool === "polygon" ? "default" : "ghost"}
-                      onClick={() => setCurrentTool("polygon")}
-                      data-testid="btn-tool-polygon"
-                    >
-                      <Hexagon className="h-4 w-4" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>Polygon Area (P)</TooltipContent>
-                </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon"
+                        variant={currentTool === "rectangle" ? "default" : "ghost"}
+                        onClick={() => setCurrentTool("rectangle")}
+                        data-testid="btn-tool-rectangle"
+                      >
+                        <Square className="h-4 w-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Rectangle Area (R)</TooltipContent>
+                  </Tooltip>
 
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      size="icon"
-                      variant={currentTool === "count" ? "default" : "ghost"}
-                      onClick={() => setCurrentTool("count")}
-                      data-testid="btn-tool-count"
-                    >
-                      <Hash className="h-4 w-4" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>Point Count (N)</TooltipContent>
-                </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon"
+                        variant={currentTool === "polygon" ? "default" : "ghost"}
+                        onClick={() => setCurrentTool("polygon")}
+                        data-testid="btn-tool-polygon"
+                      >
+                        <Hexagon className="h-4 w-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Polygon Area (P)</TooltipContent>
+                  </Tooltip>
 
-                {/* Current tool indicator */}
-                <div className="ml-4 px-3 py-1 bg-muted rounded-md text-xs text-muted-foreground">
-                  <span className="font-medium capitalize">{currentTool}</span>
-                  <span className="ml-2 opacity-70">
-                    {currentTool === "select" && "Click and drag to pan"}
-                    {currentTool === "calibrate" && "Draw a known dimension"}
-                    {currentTool === "line" && "Click and drag to measure length"}
-                    {currentTool === "rectangle" && "Click and drag for area"}
-                    {currentTool === "polygon" && "Click to add points, double-click to close"}
-                    {currentTool === "count" && "Click to add count points"}
-                  </span>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon"
+                        variant={currentTool === "count" ? "default" : "ghost"}
+                        onClick={() => setCurrentTool("count")}
+                        data-testid="btn-tool-count"
+                      >
+                        <Hash className="h-4 w-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Point Count (N)</TooltipContent>
+                  </Tooltip>
+
+                  <div className="ml-4 px-3 py-1 bg-muted rounded-md text-xs text-muted-foreground">
+                    <span className="font-medium capitalize">{currentTool}</span>
+                    <span className="ml-2 opacity-70">
+                      {currentTool === "select" && "Click and drag to pan"}
+                      {currentTool === "calibrate" && "Draw a known dimension"}
+                      {currentTool === "line" && "Click and drag to measure length"}
+                      {currentTool === "rectangle" && "Click and drag for area"}
+                      {currentTool === "polygon" && "Click to add points, double-click to close"}
+                      {currentTool === "count" && "Click to add count points"}
+                    </span>
+                  </div>
                 </div>
-              </div>
-              <div className="h-[600px] border rounded-md overflow-hidden">
-                <PdfMeasurementViewer
-                  pdfUrl={pdfUrl}
-                  currentPage={currentPage}
-                  onPageChange={handlePageChange}
-                  totalPages={totalPages}
-                  pixelsPerUnit={currentPageData?.pixelsPerUnit || undefined}
-                  scaleUnit={currentPageData?.scaleUnit || "mm"}
-                  mode={currentTool}
-                  measurements={measurements?.filter(m => !m.pageId || m.pageId === currentPageData?.id) || []}
-                  onCalibrationComplete={handleCalibrationComplete}
-                  onMeasurementComplete={handleMeasurementComplete}
-                  onMeasurementSelect={handleMeasurementSelect}
-                  onMeasurementDelete={(id) => deleteMeasurementMutation.mutate(id)}
-                  selectedMeasurementId={selectedMeasurementId}
-                />
+                <div className="h-[600px] border rounded-md overflow-hidden">
+                  <PdfMeasurementViewer
+                    pdfUrl={pdfUrl}
+                    currentPage={currentPage}
+                    onPageChange={handlePageChange}
+                    totalPages={totalPages}
+                    pixelsPerUnit={currentPageData?.pixelsPerUnit || undefined}
+                    scaleUnit={currentPageData?.scaleUnit || "mm"}
+                    mode={currentTool}
+                    measurements={measurements?.filter(m => !m.pageId || m.pageId === currentPageData?.id) || []}
+                    onCalibrationComplete={handleCalibrationComplete}
+                    onMeasurementComplete={handleMeasurementComplete}
+                    onMeasurementSelect={handleMeasurementSelect}
+                    onMeasurementDelete={(id) => deleteMeasurementMutation.mutate(id)}
+                    selectedMeasurementId={selectedMeasurementId}
+                  />
+                </div>
               </div>
             </div>
           ) : (
@@ -1124,6 +1181,7 @@ export default function TakeoffDetailsPage() {
                     <TableHead>Material</TableHead>
                     <TableHead>Waste Factor</TableHead>
                     <TableHead>Material Qty</TableHead>
+                    <TableHead>Linked</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -1153,8 +1211,33 @@ export default function TakeoffDetailsPage() {
                       <TableCell data-testid={`text-measurement-qty-${measurement.id}`}>
                         {measurement.materialQuantity ? formatNumber(measurement.materialQuantity) : "-"}
                       </TableCell>
+                      <TableCell data-testid={`text-measurement-linked-${measurement.id}`}>
+                        {measurement.quoteLineItemId ? (
+                          <Badge variant="default" className="text-xs">
+                            <Link2 className="h-3 w-3 mr-1" />
+                            Quote Line
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-xs text-muted-foreground">
+                            Unlinked
+                          </Badge>
+                        )}
+                      </TableCell>
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-1">
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => handleLinkMeasurement(measurement)}
+                                data-testid={`button-link-measurement-${measurement.id}`}
+                              >
+                                <Link2 className="h-4 w-4" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Link to Quote</TooltipContent>
+                          </Tooltip>
                           <Button
                             variant="ghost"
                             size="icon"
@@ -1778,6 +1861,47 @@ export default function TakeoffDetailsPage() {
                 )}
               </div>
             </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!linkingMeasurement} onOpenChange={(open) => !open && setLinkingMeasurement(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Link2 className="h-5 w-5 text-primary" />
+              Link Measurement to Quote
+            </DialogTitle>
+            <DialogDescription>
+              Link "{linkingMeasurement?.name}" to a quote line item to track costs.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <p className="text-sm text-muted-foreground">
+              Quote line item linking is available when this takeoff is connected to a quote. This allows you to automatically populate quantities in your estimates from your takeoff measurements.
+            </p>
+            {takeoff.quoteId ? (
+              <div className="mt-4 p-4 bg-muted/50 rounded-md">
+                <p className="text-sm font-medium">Linked Quote: #{takeoff.quoteId}</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Select a line item from the quote to link this measurement to.
+                </p>
+              </div>
+            ) : (
+              <div className="mt-4 p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-md">
+                <p className="text-sm font-medium text-yellow-700 dark:text-yellow-400">
+                  No Quote Linked
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Link a quote to this takeoff first to enable measurement linking.
+                </p>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setLinkingMeasurement(null)} data-testid="button-close-link-dialog">
+              Close
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
