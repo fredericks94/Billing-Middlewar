@@ -4,7 +4,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { motion } from "framer-motion";
-import { useLocation } from "wouter";
 import { Loader2, LogIn, Eye, EyeOff } from "lucide-react";
 import crewIqLogo from "@assets/e95ed742-c511-482f-bd02-8218fd103ecc_1767152987539.png";
 import { useToast } from "@/hooks/use-toast";
@@ -31,7 +30,6 @@ function FloatingOrb({ className, delay = 0 }: { className?: string; delay?: num
 }
 
 export default function LoginPage() {
-  const [, setLocation] = useLocation();
   const { toast } = useToast();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -58,7 +56,8 @@ export default function LoginPage() {
           title: "Welcome back!",
           description: `Logged in as ${data.user.firstName} ${data.user.lastName}`,
         });
-        setLocation("/");
+        // Use full page navigation to ensure auth state is refreshed
+        window.location.href = "/";
       } else {
         toast({
           variant: "destructive",

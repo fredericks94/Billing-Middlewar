@@ -1,4 +1,4 @@
-import { Switch, Route, useLocation } from "wouter";
+import { Switch, Route, useLocation, Link } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -8,7 +8,9 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { MobileNav } from "@/components/mobile-nav";
-import { ChevronRight, Loader2 } from "lucide-react";
+import { ChevronRight, Loader2, Search, Camera, Bell, Menu } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import crewIqLogo from "@assets/e95ed742-c511-482f-bd02-8218fd103ecc_1767152987539.png";
 import { useAuth } from "@/hooks/use-auth";
 import { ViewAsRoleProvider } from "@/contexts/view-as-role-context";
@@ -208,19 +210,68 @@ function AuthenticatedApp() {
           <AppSidebar />
         </div>
         <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-          <header className="flex h-12 items-center justify-between gap-4 border-b border-primary/20 px-4 bg-background/95 backdrop-blur-sm">
-            <div className="flex items-center gap-3">
+          <header className="flex h-14 md:h-12 items-center justify-between gap-2 border-b border-primary/20 px-3 md:px-4 bg-background/95 backdrop-blur-sm">
+            <div className="flex items-center gap-2 md:gap-3">
               <SidebarTrigger data-testid="button-sidebar-toggle" className="hidden md:flex h-8 w-8 text-muted-foreground hover:text-foreground" />
               <div className="md:hidden">
-                <img src={crewIqLogo} alt="CrewIQ" className="h-8 w-auto" />
+                <img src={crewIqLogo} alt="CrewIQ" className="h-7 w-auto" />
               </div>
               <div className="hidden md:block">
                 <Breadcrumb />
               </div>
             </div>
-            <div className="flex items-center gap-1">
-              <InstallAppButton />
-              <ThemeToggle />
+            <div className="flex items-center gap-0.5 md:gap-1">
+              <Link href="/jobs">
+                <Button 
+                  variant="ghost" 
+                  size="icon" 
+                  className="md:hidden h-10 w-10 text-muted-foreground"
+                  data-testid="mobile-quick-jobs"
+                >
+                  <Search className="h-5 w-5" />
+                </Button>
+              </Link>
+              <Link href="/upload-invoice">
+                <Button 
+                  variant="ghost" 
+                  size="icon" 
+                  className="md:hidden h-10 w-10 text-muted-foreground"
+                  data-testid="mobile-quick-upload"
+                >
+                  <Camera className="h-5 w-5" />
+                </Button>
+              </Link>
+              <Link href="/review">
+                <Button 
+                  variant="ghost" 
+                  size="icon" 
+                  className="md:hidden h-10 w-10 text-muted-foreground"
+                  data-testid="mobile-quick-documents"
+                >
+                  <Bell className="h-5 w-5" />
+                </Button>
+              </Link>
+              <Sheet>
+                <SheetTrigger asChild>
+                  <Button 
+                    variant="ghost" 
+                    size="icon" 
+                    className="md:hidden h-10 w-10 text-muted-foreground"
+                    data-testid="mobile-quick-menu"
+                  >
+                    <Menu className="h-5 w-5" />
+                  </Button>
+                </SheetTrigger>
+                <SheetContent side="right" className="w-72">
+                  <div className="py-4">
+                    <AppSidebar />
+                  </div>
+                </SheetContent>
+              </Sheet>
+              <div className="hidden md:flex items-center gap-1">
+                <InstallAppButton />
+                <ThemeToggle />
+              </div>
             </div>
           </header>
           <main className="flex-1 overflow-y-auto bg-background pb-16 md:pb-0">
