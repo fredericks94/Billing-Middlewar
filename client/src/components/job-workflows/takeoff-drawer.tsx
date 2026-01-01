@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -36,6 +36,8 @@ import {
   Upload,
   ArrowRight,
   X,
+  Loader2,
+  FileText,
 } from "lucide-react";
 import type { Takeoff, InsertTakeoff } from "@shared/schema";
 
@@ -97,6 +99,10 @@ export function TakeoffDrawer({
 }: TakeoffDrawerProps) {
   const { toast } = useToast();
   const [showForm, setShowForm] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadingTakeoffId, setUploadingTakeoffId] = useState<number | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { data: allTakeoffs, isLoading } = useQuery<Takeoff[]>({
     queryKey: ["/api/takeoffs"],
@@ -120,13 +126,21 @@ export function TakeoffDrawer({
       const response = await apiRequest("POST", "/api/takeoffs", data);
       return response.json();
     },
-    onSuccess: () => {
+    onSuccess: async (newTakeoff: Takeoff) => {
       queryClient.invalidateQueries({ queryKey: ["/api/takeoffs"] });
+      
+      if (selectedFile && newTakeoff.id) {
+        await handleUploadPdf(newTakeoff.id, selectedFile);
+        setSelectedFile(null);
+      }
+      
       setShowForm(false);
       form.reset();
       toast({
         title: "Takeoff Created",
-        description: "New digital takeoff has been created for this job.",
+        description: selectedFile 
+          ? "Takeoff created and PDF uploaded successfully." 
+          : "New digital takeoff has been created for this job.",
       });
     },
     onError: (error) => {
@@ -137,6 +151,73 @@ export function TakeoffDrawer({
       });
     },
   });
+
+  const handleUploadPdf = async (takeoffId: number, file: File) => {
+    setIsUploading(true);
+    setUploadingTakeoffId(takeoffId);
+    
+    const formData = new FormData();
+    formData.append('file', file);
+    
+    try {
+      const response = await fetch(`/api/takeoffs/${takeoffId}/upload-plan`, {
+        method: 'POST',
+        body: formData,
+      });
+      
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Upload failed');
+      }
+      
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs"] });
+      toast({
+        title: "PDF Uploaded",
+        description: "Plan has been attached to the takeoff.",
+      });
+    } catch (error: any) {
+      toast({
+        title: "Upload Failed",
+        description: error.message || "Failed to upload PDF.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsUploading(false);
+      setUploadingTakeoffId(null);
+    }
+  };
+
+  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      if (file.type !== 'application/pdf') {
+        toast({
+          title: "Invalid File",
+          description: "Please select a PDF file.",
+          variant: "destructive",
+        });
+        return;
+      }
+      setSelectedFile(file);
+    }
+  };
+
+  const handleUploadToExisting = async (takeoffId: number, event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    
+    if (file.type !== 'application/pdf') {
+      toast({
+        title: "Invalid File",
+        description: "Please select a PDF file.",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    await handleUploadPdf(takeoffId, file);
+    event.target.value = '';
+  };
 
   const handleSubmit = (data: TakeoffFormData) => {
     const payload: Partial<InsertTakeoff> = {
@@ -153,6 +234,7 @@ export function TakeoffDrawer({
   const handleClose = () => {
     setShowForm(false);
     form.reset();
+    setSelectedFile(null);
     onOpenChange(false);
   };
 
@@ -237,17 +319,55 @@ export function TakeoffDrawer({
                               )}
                             </div>
                           </div>
-                          <Link href={`/takeoff-viewer/${takeoff.id}`}>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              data-testid={`button-view-takeoff-${takeoff.id}`}
-                            >
-                              <Eye className="h-4 w-4 mr-1" />
-                              Open
-                            </Button>
-                          </Link>
+                          <div className="flex flex-col gap-2">
+                            {!takeoff.planFilePath && (
+                              <div className="relative">
+                                <input
+                                  type="file"
+                                  accept="application/pdf"
+                                  onChange={(e) => handleUploadToExisting(takeoff.id, e)}
+                                  className="absolute inset-0 opacity-0 cursor-pointer"
+                                  disabled={isUploading && uploadingTakeoffId === takeoff.id}
+                                  data-testid={`input-upload-pdf-${takeoff.id}`}
+                                />
+                                <Button
+                                  size="sm"
+                                  variant="default"
+                                  disabled={isUploading && uploadingTakeoffId === takeoff.id}
+                                  data-testid={`button-upload-pdf-${takeoff.id}`}
+                                >
+                                  {isUploading && uploadingTakeoffId === takeoff.id ? (
+                                    <>
+                                      <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                                      Uploading
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Upload className="h-4 w-4 mr-1" />
+                                      Upload PDF
+                                    </>
+                                  )}
+                                </Button>
+                              </div>
+                            )}
+                            <Link href={`/takeoff-viewer/${takeoff.id}`}>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                data-testid={`button-view-takeoff-${takeoff.id}`}
+                              >
+                                <Eye className="h-4 w-4 mr-1" />
+                                Open
+                              </Button>
+                            </Link>
+                          </div>
                         </div>
+                        {takeoff.planFilePath && (
+                          <div className="mt-2 pt-2 border-t flex items-center gap-2">
+                            <FileText className="h-4 w-4 text-muted-foreground" />
+                            <span className="text-xs text-muted-foreground">PDF plan attached</span>
+                          </div>
+                        )}
                       </CardContent>
                     </Card>
                   ))}
@@ -292,6 +412,7 @@ export function TakeoffDrawer({
                   onClick={() => {
                     setShowForm(false);
                     form.reset();
+                    setSelectedFile(null);
                   }}
                   data-testid="button-cancel-form"
                 >
@@ -338,6 +459,50 @@ export function TakeoffDrawer({
                     )}
                   />
 
+                  <div className="space-y-2">
+                    <FormLabel>PDF Plan (Optional)</FormLabel>
+                    <div className="relative">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="application/pdf"
+                        onChange={handleFileSelect}
+                        className="absolute inset-0 opacity-0 cursor-pointer"
+                        data-testid="input-takeoff-pdf"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full"
+                        data-testid="button-select-pdf"
+                      >
+                        <Upload className="h-4 w-4 mr-2" />
+                        {selectedFile ? selectedFile.name : "Select PDF Plan"}
+                      </Button>
+                    </div>
+                    {selectedFile && (
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <FileText className="h-4 w-4" />
+                        <span className="truncate flex-1">{selectedFile.name}</span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setSelectedFile(null);
+                            if (fileInputRef.current) fileInputRef.current.value = '';
+                          }}
+                          data-testid="button-remove-pdf"
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      You can also upload the PDF after creating the takeoff.
+                    </p>
+                  </div>
+
                   <div className="flex gap-2 pt-2">
                     <Button
                       type="button"
@@ -346,6 +511,7 @@ export function TakeoffDrawer({
                       onClick={() => {
                         setShowForm(false);
                         form.reset();
+                        setSelectedFile(null);
                       }}
                       data-testid="button-cancel-takeoff"
                     >
