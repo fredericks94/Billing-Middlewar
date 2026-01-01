@@ -16,16 +16,44 @@ class AuthStorage implements IAuthStorage {
   }
 
   async upsertUser(userData: UpsertUser): Promise<User> {
+    // First check if user exists by ID or email
+    const existingById = userData.id 
+      ? (await db.select().from(users).where(eq(users.id, userData.id)))[0]
+      : undefined;
+    const existingByEmail = userData.email 
+      ? (await db.select().from(users).where(eq(users.email, userData.email)))[0]
+      : undefined;
+    
+    // If user exists by ID, update them
+    if (existingById && userData.id) {
+      const [user] = await db
+        .update(users)
+        .set({
+          ...userData,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, userData.id))
+        .returning();
+      return user;
+    }
+    
+    // If user exists by email (but different ID), update their ID to match the new one
+    if (existingByEmail && userData.email) {
+      const [user] = await db
+        .update(users)
+        .set({
+          ...userData,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.email, userData.email))
+        .returning();
+      return user;
+    }
+    
+    // Otherwise insert new user
     const [user] = await db
       .insert(users)
       .values(userData)
-      .onConflictDoUpdate({
-        target: users.id,
-        set: {
-          ...userData,
-          updatedAt: new Date(),
-        },
-      })
       .returning();
     return user;
   }

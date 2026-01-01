@@ -45,4 +45,3 @@ integrations = ["javascript_openai_ai_integrations:2.0.0", "outlook:1.0.0", "jav
 [userenv]
 
 [userenv.development]
-USE_NEXT = "true"
