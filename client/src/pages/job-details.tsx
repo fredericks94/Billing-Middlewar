@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { useParams, Link } from "wouter";
+import { useParams, Link, useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -267,6 +267,7 @@ function FinancialMetricCard({
 export default function JobDetailsPage() {
   const { toast } = useToast();
   const { user } = useAuth();
+  const [, setLocation] = useLocation();
   const params = useParams<{ jobtreadId: string }>();
   const jobtreadId = params.jobtreadId;
 
@@ -430,7 +431,7 @@ export default function JobDetailsPage() {
         items.push({
           id: `time-in-${entry.id}`,
           type: "time_entry",
-          title: `Clocked In (${entry.entryType || "Standard"})`,
+          title: `Clocked In (${(entry as any).entryType || "Standard"})`,
           description: getEmployeeName(entry.employeeId),
           timestamp: new Date(entry.clockIn),
           user: getEmployeeName(entry.employeeId),
@@ -441,7 +442,7 @@ export default function JobDetailsPage() {
         items.push({
           id: `time-out-${entry.id}`,
           type: "time_entry",
-          title: `Clocked Out (${entry.entryType || "Standard"})`,
+          title: `Clocked Out (${(entry as any).entryType || "Standard"})`,
           description: `${getEmployeeName(entry.employeeId)} - ${entry.totalHours?.toFixed(2) || 0} hrs`,
           timestamp: new Date(entry.clockOut),
           user: getEmployeeName(entry.employeeId),
@@ -479,7 +480,7 @@ export default function JobDetailsPage() {
         type: "purchase_order",
         title: `${po.vendorName || "Vendor"} Purchase Order`,
         description: `PO #${po.poNumber || po.id} - ${po.status || "pending"}`,
-        amount: po.totalAmount || 0,
+        amount: (po as any).totalAmount || po.subtotal || 0,
         timestamp: new Date(po.createdAt),
       });
     });
@@ -714,27 +715,27 @@ export default function JobDetailsPage() {
             </Button>
             <Separator orientation="vertical" className="h-6 hidden sm:block" />
             <div className="hidden sm:flex items-center gap-1 flex-wrap">
-              <Button variant="ghost" size="sm" data-testid="button-add-message">
+              <Button variant="ghost" size="sm" data-testid="button-add-message" onClick={() => toast({ title: "Messages", description: "Navigate to Activity tab to send messages" })}>
                 <MessageSquare className="h-4 w-4 mr-1" />
                 Message
               </Button>
-              <Button variant="ghost" size="sm" data-testid="button-add-document">
+              <Button variant="ghost" size="sm" data-testid="button-add-document" onClick={() => setLocation("/upload-invoice")}>
                 <Upload className="h-4 w-4 mr-1" />
                 Document
               </Button>
-              <Button variant="ghost" size="sm" data-testid="button-add-task">
+              <Button variant="ghost" size="sm" data-testid="button-add-task" onClick={() => toast({ title: "Tasks", description: "Task management coming soon" })}>
                 <CheckSquare className="h-4 w-4 mr-1" />
                 Task
               </Button>
-              <Button variant="ghost" size="sm" data-testid="button-add-todo">
+              <Button variant="ghost" size="sm" data-testid="button-add-todo" onClick={() => toast({ title: "To-Do", description: "To-do list coming soon" })}>
                 <ListTodo className="h-4 w-4 mr-1" />
                 To-Do
               </Button>
-              <Button variant="ghost" size="sm" data-testid="button-add-daily-log">
+              <Button variant="ghost" size="sm" data-testid="button-add-daily-log" onClick={() => setLocation(`/daily-logs?jobId=${jobtreadId}`)}>
                 <ClipboardList className="h-4 w-4 mr-1" />
                 Daily Log
               </Button>
-              <Button variant="ghost" size="sm" data-testid="button-add-time-entry">
+              <Button variant="ghost" size="sm" data-testid="button-add-time-entry" onClick={() => setLocation("/time-clock")}>
                 <Timer className="h-4 w-4 mr-1" />
                 Time Entry
               </Button>
@@ -1079,7 +1080,7 @@ export default function JobDetailsPage() {
                     </p>
                   </div>
                 </div>
-                <Button variant="link" className="text-xs p-0 h-auto mt-1" data-testid="link-view-map">
+                <Button variant="ghost" className="text-xs p-0 h-auto mt-1" data-testid="link-view-map">
                   View larger map
                 </Button>
               </div>
@@ -1209,7 +1210,7 @@ export default function JobDetailsPage() {
             <p className="text-muted-foreground max-w-md mb-6">
               Upload and measure job plans. Take accurate measurements directly from your digital blueprints.
             </p>
-            <Button data-testid="button-upload-plans">
+            <Button data-testid="button-upload-plans" onClick={() => setLocation(`/takeoffs?jobId=${jobtreadId}`)}>
               <Upload className="h-4 w-4 mr-2" />
               Upload Plans
             </Button>
@@ -1225,7 +1226,7 @@ export default function JobDetailsPage() {
             <p className="text-muted-foreground max-w-md mb-6">
               Build quotes for this job. Create detailed estimates with materials, labor, and markup.
             </p>
-            <Button data-testid="button-create-quote">
+            <Button data-testid="button-create-quote" onClick={() => setLocation(`/quotes?jobId=${jobtreadId}`)}>
               <Plus className="h-4 w-4 mr-2" />
               Create Quote
             </Button>
@@ -1238,7 +1239,7 @@ export default function JobDetailsPage() {
               <div className="space-y-6">
                 <div className="flex items-center justify-between">
                   <h3 className="text-lg font-semibold">Budget Overview</h3>
-                  <Button variant="outline" data-testid="button-edit-budget">
+                  <Button variant="outline" data-testid="button-edit-budget" onClick={() => toast({ title: "Edit Budget", description: "Budget editing coming soon" })}>
                     Edit Budget
                   </Button>
                 </div>
@@ -1304,7 +1305,7 @@ export default function JobDetailsPage() {
                 <p className="text-muted-foreground max-w-md mb-6">
                   Create a budget to track costs and profitability for this job.
                 </p>
-                <Button data-testid="button-create-budget">
+                <Button data-testid="button-create-budget" onClick={() => toast({ title: "Create Budget", description: "Budget creation coming soon" })}>
                   <Plus className="h-4 w-4 mr-2" />
                   Create Budget
                 </Button>
@@ -1318,7 +1319,7 @@ export default function JobDetailsPage() {
             <div>
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-lg font-semibold">Purchase Orders</h3>
-                <Button data-testid="button-add-purchase-order">
+                <Button data-testid="button-add-purchase-order" onClick={() => setLocation(`/purchase-orders?jobId=${jobtreadId}`)}>
                   <Plus className="h-4 w-4 mr-2" />
                   Add PO
                 </Button>
@@ -1343,7 +1344,7 @@ export default function JobDetailsPage() {
                         </div>
                         <div className="text-right">
                           <p className="font-semibold" data-testid={`text-po-amount-${po.id}`}>
-                            {formatCurrency(po.totalAmount)}
+                            {formatCurrency((po as any).totalAmount || po.subtotal)}
                           </p>
                           <Badge variant={po.status === "approved" ? "default" : "outline"} data-testid={`badge-po-status-${po.id}`}>
                             {po.status || "Pending"}
@@ -1370,7 +1371,7 @@ export default function JobDetailsPage() {
             <div>
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-lg font-semibold">Work Orders</h3>
-                <Button data-testid="button-add-work-order">
+                <Button data-testid="button-add-work-order" onClick={() => setLocation(`/work-orders?jobId=${jobtreadId}`)}>
                   <Plus className="h-4 w-4 mr-2" />
                   Add WO
                 </Button>
