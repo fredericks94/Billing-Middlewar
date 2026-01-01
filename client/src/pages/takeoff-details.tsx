@@ -181,6 +181,9 @@ export default function TakeoffDetailsPage() {
   const [editedScopeContent, setEditedScopeContent] = useState("");
   const [isEditingScope, setIsEditingScope] = useState(false);
 
+  // PDF Upload state
+  const [isUploading, setIsUploading] = useState(false);
+
   const { data: takeoff, isLoading: takeoffLoading } = useQuery<TakeoffWithMeasurements>({
     queryKey: ["/api/takeoffs", takeoffId],
     enabled: takeoffId !== null && !isNaN(takeoffId),
@@ -436,6 +439,41 @@ export default function TakeoffDetailsPage() {
       toast({ title: "Error", description: error.message || "Failed to save changes.", variant: "destructive" });
     },
   });
+
+  // Handler for PDF upload
+  const handlePdfUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file || !takeoffId) return;
+    
+    if (file.type !== 'application/pdf') {
+      toast({ title: "Invalid file type", description: "Please upload a PDF file.", variant: "destructive" });
+      return;
+    }
+    
+    setIsUploading(true);
+    const formData = new FormData();
+    formData.append('file', file);
+    
+    try {
+      const response = await fetch(`/api/takeoffs/${takeoffId}/upload-plan`, {
+        method: 'POST',
+        body: formData,
+      });
+      
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Upload failed');
+      }
+      
+      toast({ title: "PDF uploaded", description: "Plan has been attached to this takeoff." });
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId] });
+    } catch (error: any) {
+      toast({ title: "Upload failed", description: error.message || "Failed to upload PDF.", variant: "destructive" });
+    } finally {
+      setIsUploading(false);
+      event.target.value = '';
+    }
+  };
 
   // Handlers for scope of works
   const handleGenerateScope = () => {
@@ -844,10 +882,29 @@ export default function TakeoffDetailsPage() {
             )}
           </div>
           {!pdfUrl && (
-            <Button variant="outline" data-testid="btn-upload-pdf">
-              <Upload className="h-4 w-4 mr-2" />
-              Upload PDF
-            </Button>
+            <div className="relative">
+              <input
+                type="file"
+                accept="application/pdf"
+                onChange={handlePdfUpload}
+                className="absolute inset-0 opacity-0 cursor-pointer"
+                disabled={isUploading}
+                data-testid="input-upload-pdf"
+              />
+              <Button variant="outline" disabled={isUploading} data-testid="btn-upload-pdf">
+                {isUploading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Uploading...
+                  </>
+                ) : (
+                  <>
+                    <Upload className="h-4 w-4 mr-2" />
+                    Upload PDF
+                  </>
+                )}
+              </Button>
+            </div>
           )}
         </CardHeader>
         <CardContent>
@@ -922,6 +979,7 @@ export default function TakeoffDetailsPage() {
                   onCalibrationComplete={handleCalibrationComplete}
                   onMeasurementComplete={handleMeasurementComplete}
                   onMeasurementSelect={handleMeasurementSelect}
+                  onMeasurementDelete={(id) => deleteMeasurementMutation.mutate(id)}
                   selectedMeasurementId={selectedMeasurementId}
                 />
               </div>
@@ -930,7 +988,30 @@ export default function TakeoffDetailsPage() {
             <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
               <FileText className="h-12 w-12 mb-4 opacity-50" />
               <p className="text-sm mb-4">No PDF plan attached to this takeoff.</p>
-              <p className="text-xs text-muted-foreground">Upload a PDF to start taking measurements from plans.</p>
+              <p className="text-xs text-muted-foreground mb-4">Upload a PDF to start taking measurements from plans.</p>
+              <div className="relative">
+                <input
+                  type="file"
+                  accept="application/pdf"
+                  onChange={handlePdfUpload}
+                  className="absolute inset-0 opacity-0 cursor-pointer"
+                  disabled={isUploading}
+                  data-testid="input-upload-pdf-empty"
+                />
+                <Button disabled={isUploading} data-testid="btn-upload-pdf-empty">
+                  {isUploading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Uploading...
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="h-4 w-4 mr-2" />
+                      Upload PDF Plan
+                    </>
+                  )}
+                </Button>
+              </div>
             </div>
           )}
         </CardContent>

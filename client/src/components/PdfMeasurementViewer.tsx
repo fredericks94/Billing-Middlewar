@@ -14,6 +14,8 @@ import {
   Hexagon,
   Hash,
   Move,
+  Undo2,
+  Trash2,
 } from "lucide-react";
 import type { TakeoffMeasurement } from "@shared/schema";
 
@@ -33,6 +35,7 @@ export interface PdfMeasurementViewerProps {
   onCalibrationComplete: (line: { startX: number; startY: number; endX: number; endY: number }) => void;
   onMeasurementComplete: (data: { type: string; coordinates: any; pixelValue: number }) => void;
   onMeasurementSelect: (measurementId: number | null) => void;
+  onMeasurementDelete?: (measurementId: number) => void;
   onPageDimensions?: (width: number, height: number) => void;
   selectedMeasurementId?: number | null;
 }
@@ -106,6 +109,7 @@ export function PdfMeasurementViewer({
   onCalibrationComplete,
   onMeasurementComplete,
   onMeasurementSelect,
+  onMeasurementDelete,
   onPageDimensions,
   selectedMeasurementId,
 }: PdfMeasurementViewerProps) {
@@ -223,14 +227,22 @@ export function PdfMeasurementViewer({
     };
   };
 
+  const getClientPosition = (e: any) => {
+    if (e.evt.touches && e.evt.touches.length > 0) {
+      return { x: e.evt.touches[0].clientX, y: e.evt.touches[0].clientY };
+    }
+    return { x: e.evt.clientX, y: e.evt.clientY };
+  };
+
   const handleStageMouseDown = (e: any) => {
     const pos = getMousePosition(e);
+    const clientPos = getClientPosition(e);
     
     if (mode === "select") {
       if (e.target === e.target.getStage()) {
         onMeasurementSelect(null);
         setIsPanning(true);
-        setPanStart({ x: e.evt.clientX - pan.x, y: e.evt.clientY - pan.y });
+        setPanStart({ x: clientPos.x - pan.x, y: clientPos.y - pan.y });
       }
       return;
     }
@@ -297,10 +309,12 @@ export function PdfMeasurementViewer({
   };
 
   const handleStageMouseMove = (e: any) => {
+    const clientPos = getClientPosition(e);
+    
     if (mode === "select" && isPanning) {
       setPan({
-        x: e.evt.clientX - panStart.x,
-        y: e.evt.clientY - panStart.y,
+        x: clientPos.x - panStart.x,
+        y: clientPos.y - panStart.y,
       });
       return;
     }
@@ -395,6 +409,56 @@ export function PdfMeasurementViewer({
       });
     }
   };
+
+  const handleUndo = useCallback(() => {
+    if (drawingState.isDrawing) {
+      if (mode === "polygon" && drawingState.points.length > 1) {
+        setDrawingState((prev) => ({
+          ...prev,
+          points: prev.points.slice(0, -1),
+        }));
+      } else {
+        setDrawingState({
+          isDrawing: false,
+          startPoint: null,
+          currentPoint: null,
+          points: [],
+        });
+      }
+    } else if (selectedMeasurementId && onMeasurementDelete) {
+      onMeasurementDelete(selectedMeasurementId);
+      onMeasurementSelect(null);
+    }
+  }, [drawingState, mode, selectedMeasurementId, onMeasurementDelete, onMeasurementSelect]);
+
+  const handleClearDrawing = useCallback(() => {
+    setDrawingState({
+      isDrawing: false,
+      startPoint: null,
+      currentPoint: null,
+      points: [],
+    });
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        handleClearDrawing();
+      } else if ((e.key === "z" || e.key === "Z") && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        handleUndo();
+      } else if (e.key === "Delete" || e.key === "Backspace") {
+        if (selectedMeasurementId && onMeasurementDelete && !drawingState.isDrawing) {
+          e.preventDefault();
+          onMeasurementDelete(selectedMeasurementId);
+          onMeasurementSelect(null);
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [handleUndo, handleClearDrawing, selectedMeasurementId, onMeasurementDelete, onMeasurementSelect, drawingState.isDrawing]);
 
   const handleMeasurementClick = (measurement: TakeoffMeasurement) => {
     if (mode === "select") {
@@ -803,6 +867,30 @@ export function PdfMeasurementViewer({
               Scale: {pixelsPerUnit.toFixed(1)} px/{scaleUnit}
             </div>
           )}
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={handleUndo}
+            disabled={!drawingState.isDrawing && !selectedMeasurementId}
+            title="Undo (Ctrl+Z)"
+            data-testid="btn-undo"
+          >
+            <Undo2 className="h-4 w-4" />
+          </Button>
+          {selectedMeasurementId && onMeasurementDelete && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => {
+                onMeasurementDelete(selectedMeasurementId);
+                onMeasurementSelect(null);
+              }}
+              title="Delete selected (Delete)"
+              data-testid="btn-delete-measurement"
+            >
+              <Trash2 className="h-4 w-4 text-destructive" />
+            </Button>
+          )}
         </div>
         
         <div className="flex items-center gap-1">
@@ -882,6 +970,9 @@ export function PdfMeasurementViewer({
               onMouseMove={handleStageMouseMove}
               onMouseUp={handleStageMouseUp}
               onDblClick={handleDoubleClick}
+              onTouchStart={handleStageMouseDown}
+              onTouchMove={handleStageMouseMove}
+              onTouchEnd={handleStageMouseUp}
               data-testid="stage-measurements"
             >
               <Layer>

@@ -7297,6 +7297,55 @@ Keep the tone professional but clear.`;
     }
   });
 
+  // POST /api/takeoffs/:id/upload-plan - Upload PDF plan for takeoff
+  app.post("/api/takeoffs/:id/upload-plan", upload.single('file'), async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+      
+      const existing = await storage.getTakeoffById(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+      
+      if (!req.file) {
+        return res.status(400).json({ error: "No file uploaded" });
+      }
+      
+      const file = req.file;
+      
+      // Save to object storage
+      const timestamp = Date.now();
+      const sanitizedName = file.originalname.replace(/[^a-zA-Z0-9.-]/g, '_');
+      const storagePath = `takeoffs/${id}/plans/${timestamp}_${sanitizedName}`;
+      
+      const bucket = getAttachmentsBucket();
+      const storageFile = bucket.file(storagePath);
+      await storageFile.save(file.buffer, {
+        metadata: {
+          contentType: file.mimetype,
+        },
+      });
+      
+      console.log(`Uploaded takeoff plan to: ${storagePath}`);
+      
+      // Update takeoff with planFilePath
+      const takeoff = await storage.updateTakeoff(id, { planFilePath: storagePath });
+      
+      await storage.createAuditLog({
+        eventType: "takeoff_plan_uploaded",
+        payload: { takeoffId: id, fileName: file.originalname, storagePath },
+      });
+      
+      res.json(takeoff);
+    } catch (error) {
+      console.error("Error uploading takeoff plan:", error);
+      res.status(500).json({ error: "Failed to upload takeoff plan" });
+    }
+  });
+
   // ============================================
   // TAKEOFF MEASUREMENTS API ROUTES
   // ============================================
