@@ -1,6 +1,7 @@
 import { build as esbuild } from "esbuild";
 import { build as viteBuild } from "vite";
 import { rm, readFile } from "fs/promises";
+import { execSync } from "child_process";
 
 // server deps to bundle to reduce openat(2) syscalls
 // which helps cold start times
@@ -35,7 +36,19 @@ const allowlist = [
 async function buildAll() {
   await rm("dist", { recursive: true, force: true });
 
-  console.log("building client...");
+  // Build Next.js if USE_NEXT will be enabled in production
+  const buildNext = process.env.BUILD_NEXT === "true" || process.env.USE_NEXT === "true";
+  if (buildNext) {
+    console.log("building Next.js...");
+    try {
+      execSync("npx next build", { stdio: "inherit" });
+    } catch (error) {
+      console.error("Next.js build failed:", error);
+      throw error;
+    }
+  }
+
+  console.log("building client (Vite SPA for /legacy)...");
   await viteBuild();
 
   console.log("building server...");
