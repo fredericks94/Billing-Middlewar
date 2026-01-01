@@ -1,0 +1,208 @@
+_jt.define("src/components/jobs/index.js", (m, H, t, K) => {
+    var j = Object.create
+      , l = Object.defineProperty
+      , b = Object.getOwnPropertyDescriptor
+      , v = Object.getOwnPropertyNames
+      , h = Object.getPrototypeOf
+      , x = Object.prototype.hasOwnProperty
+      , y = (e, s) => {
+        for (var a in s)
+            l(e, a, {
+                get: s[a],
+                enumerable: !0
+            })
+    }
+      , i = (e, s, a, c) => {
+        if (s && typeof s == "object" || typeof s == "function")
+            for (let n of v(s))
+                !x.call(e, n) && n !== a && l(e, n, {
+                    get: () => s[n],
+                    enumerable: !(c = b(s, n)) || c.enumerable
+                });
+        return e
+    }
+      , r = (e, s, a) => (a = e != null ? j(h(e)) : {},
+    i(s || !e || !e.__esModule ? l(a, "default", {
+        value: e,
+        enumerable: !0
+    }) : a, e))
+      , g = e => i(l({}, "__esModule", {
+        value: !0
+    }), e)
+      , d = {};
+    y(d, {
+        default: () => B
+    }),
+    m.exports = g(d);
+    var o = t("node_modules/react/jsx-runtime.js")
+      , f = t("node_modules/react/index.js")
+      , k = r(t("src/components/clickable.js"))
+      , O = r(t("src/components/connection-list.js"))
+      , w = r(t("src/components/icons/arrow-right.js"))
+      , P = r(t("src/components/icons/plus.js"))
+      , N = r(t("src/components/jobs/create-or-update-overlay.js"))
+      , C = r(t("src/components/jobs/section.js"))
+      , J = r(t("src/components/main-header.js"))
+      , S = r(t("src/constants/history.js"))
+      , z = r(t("src/functions/encode-query.js"))
+      , R = r(t("src/hooks/use-can.js"))
+      , D = r(t("src/hooks/use-help-query.js"))
+      , I = r(t("src/hooks/use-keyboard-shortcut.js"))
+      , M = r(t("src/hooks/use-root-context.js"))
+      , $ = r(t("src/hooks/use-title.js"))
+      , F = r(t("src/hooks/use-toggle.js"));
+    const Q = ({node: e}) => (0,
+    o.jsxs)(k.default, {
+        className: "p-3 flex gap-3 group rounded-sm border border-gray-200 hover:border-blue-500 transition-all hover:text-gray-800",
+        resetColor: !0,
+        resetDisplay: !0,
+        to: `/jobs/${e.id}`,
+        children: [(0,
+        o.jsxs)("div", {
+            className: "grow min-w-0",
+            children: [(0,
+            o.jsxs)("div", {
+                className: "font-bold uppercase text-blue-500",
+                children: [e.location.account.name, " / ", e.location.name]
+            }), (0,
+            o.jsx)("div", {
+                className: "text-xl",
+                children: e.name
+            })]
+        }), (0,
+        o.jsxs)("div", {
+            className: "shrink-0 flex flex-col items-end",
+            children: [e.closedOn && (0,
+            o.jsx)("div", {
+                className: "shrink-0 font-bold uppercase text-gray-500",
+                children: "Closed"
+            }), (0,
+            o.jsx)(w.default, {
+                className: "grow min-h-0 text-2xl mr-2 opacity-0 group-hover:opacity-100 group-hover:mr-0 group-hover:ml-2 text-blue-500 transition-all",
+                strokeWidth: "3"
+            })]
+        })]
+    }, e.id)
+      , A = ({organizationId: e}) => ((0,
+    $.default)("Jobs"),
+    (0,
+    o.jsx)("div", {
+        className: "p-4 space-y-4 max-w-screen-md",
+        children: (0,
+        o.jsx)(O.default, {
+            renderItems: ({items: s}) => s.map( ({node: a}) => (0,
+            o.jsx)(Q, {
+                node: a
+            }, a.id)),
+            blankSlate: (0,
+            o.jsx)("div", {
+                className: "rounded-sm border p-4",
+                children: "You haven't been added to any jobs yet."
+            }),
+            query: {
+                scope: {
+                    _: "organization",
+                    $: {
+                        id: e
+                    },
+                    id: {},
+                    connection: {
+                        _: "jobs",
+                        $: {
+                            sortBy: [{
+                                field: "closedOn",
+                                order: "desc"
+                            }, {
+                                field: "id",
+                                order: "desc"
+                            }]
+                        },
+                        nextPage: {},
+                        nodes: {
+                            id: {},
+                            name: {},
+                            closedOn: {},
+                            location: {
+                                id: {},
+                                name: {},
+                                account: {
+                                    id: {},
+                                    name: {}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        })
+    }));
+    var B = () => {
+        const {canReadOrganization: e, location: {hash: s, path: a, query: c}, organization: n} = (0,
+        M.default)()
+          , E = (0,
+        f.useCallback)(G => S.default.replace(a + (0,
+        z.default)({
+            ...c,
+            q: G || void 0
+        }) + s), [a, s, c])
+          , {can: p} = (0,
+        R.default)({
+            actions: {
+                createJobs: n.id
+            }
+        })
+          , [W,u,Y] = (0,
+        F.default)();
+        (0,
+        I.default)({
+            callback: p.createJobs && u,
+            category: "Actions",
+            description: "New Job",
+            keys: ["n", "j"]
+        });
+        const _ = {
+            account: {
+                type: "customer",
+                organization: {
+                    id: n.id
+                }
+            }
+        };
+        return (0,
+        D.default)("job"),
+        (0,
+        o.jsxs)(o.Fragment, {
+            children: [(0,
+            o.jsx)(J.default, {
+                className: "-mb-2",
+                supertitle: n.name,
+                actions: p.createJobs && [{
+                    onClick: u,
+                    children: (0,
+                    o.jsxs)(o.Fragment, {
+                        children: [(0,
+                        o.jsx)(P.default, {}), " Job"]
+                    })
+                }],
+                children: "Jobs"
+            }), e ? (0,
+            o.jsx)(C.default, {
+                location: _,
+                query: c.q,
+                onQueryChange: E
+            }) : (0,
+            o.jsx)(A, {
+                organizationId: n.id
+            }), W && (0,
+            o.jsx)(N.default, {
+                onClose: Y,
+                job: {
+                    location: _,
+                    defaultRetainagePercentage: n.defaultRetainagePercentage
+                },
+                lockScope: !0
+            })]
+        })
+    }
+}
+);
