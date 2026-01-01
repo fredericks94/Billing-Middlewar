@@ -107,7 +107,7 @@ async function applyVendorRule(aiResult: AIResult): Promise<{
 // Helper function to extract text from PDF
 async function extractPdfText(base64Content: string): Promise<string> {
   try {
-    const pdfParseModule = await import("pdf-parse");
+    const pdfParseModule = await import("pdf-parse") as any;
     const pdfParseFunc = pdfParseModule.default || pdfParseModule;
     const buffer = Buffer.from(base64Content, 'base64');
     const data = await pdfParseFunc(buffer);
@@ -2341,7 +2341,7 @@ export async function registerRoutes(
       // Log that we received the email
       await storage.createAuditLog({
         eventType: "email_received",
-        payload: { from: payload.from, subject: payload.subject, outlookId: messageId, hasImage: !!imageBase64, hasPdfText: pdfTextContent.length > 0 },
+        payload: { from: payload.from, subject: payload.subject, outlookId: messageId, hasImage: pdfImages.length > 0, hasPdfText: pdfTextContent.length > 0 },
       });
       
       // Run AI extraction with vision if image available
@@ -4135,8 +4135,8 @@ Be concise but thorough. If the user asks about a specific vendor or job, look f
       const localId = `local-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
       
       // Generate job number based on existing local jobs count
-      const allJobs = await storage.getJobtreadJobs();
-      const localJobCount = allJobs.filter(j => j.jobtreadId.startsWith("local-")).length;
+      const allJobs = await storage.getCachedJobtreadJobs();
+      const localJobCount = allJobs.filter((j: { jobtreadId: string }) => j.jobtreadId.startsWith("local-")).length;
       const jobNumber = `CIQ-${(localJobCount + 1).toString().padStart(4, "0")}`;
       
       const newJob = await storage.upsertJobtreadJob({
@@ -4770,13 +4770,14 @@ Be concise but thorough. If the user asks about a specific vendor or job, look f
       const notification = await storage.createNotification({
         type: "on_my_way",
         channel: customerEmail ? "email" : "sms",
-        recipient: customerEmail || customerPhone || undefined,
+        recipientEmail: customerEmail || undefined,
         message,
         subject: "DPS Plastering - On My Way",
         status: "pending",
-        metadata: {
+        payload: {
           jobId,
           customerName,
+          customerPhone,
           employeeName,
           destinationAddress,
           estimatedMinutes,
@@ -5502,15 +5503,15 @@ Be concise but thorough. If the user asks about a specific vendor or job, look f
           vendorId: bill.vendorId,
           invoiceDate: bill.invoiceDate,
           dueDate: bill.dueDate,
-          total: String(bill.total),
-          subtotal: String(bill.subtotal),
-          taxAmount: String(bill.taxAmount),
+          total: bill.total ?? 0,
+          subtotal: bill.subtotal ?? 0,
+          taxAmount: bill.taxAmount ?? 0,
           currencyCode: bill.currencyCode,
           status: bill.status,
-          amountPaid: String(bill.amountPaid),
-          amountDue: String(bill.amountDue),
+          amountPaid: bill.amountPaid ?? 0,
+          amountDue: bill.amountDue ?? 0,
           fullyPaidOnDate: bill.fullyPaidOnDate,
-          lineItems: bill.lineItems,
+          lineItems: bill.lineItems as any,
           reference: bill.reference,
         });
         syncedCount++;
@@ -5557,15 +5558,15 @@ Be concise but thorough. If the user asks about a specific vendor or job, look f
           customerId: invoice.customerId,
           invoiceDate: invoice.invoiceDate,
           dueDate: invoice.dueDate,
-          total: String(invoice.total),
-          subtotal: String(invoice.subtotal),
-          taxAmount: String(invoice.taxAmount),
+          total: invoice.total ?? 0,
+          subtotal: invoice.subtotal ?? 0,
+          taxAmount: invoice.taxAmount ?? 0,
           currencyCode: invoice.currencyCode,
           status: invoice.status,
-          amountPaid: String(invoice.amountPaid),
-          amountDue: String(invoice.amountDue),
+          amountPaid: invoice.amountPaid ?? 0,
+          amountDue: invoice.amountDue ?? 0,
           fullyPaidOnDate: invoice.fullyPaidOnDate,
-          lineItems: invoice.lineItems,
+          lineItems: invoice.lineItems as any,
           reference: invoice.reference,
         });
         syncedCount++;
@@ -5597,7 +5598,8 @@ Be concise but thorough. If the user asks about a specific vendor or job, look f
       const year = parseInt(req.body.year || req.query.year as string) || new Date().getFullYear();
       
       const jobtreadSettings = await storage.getJobtreadSettings();
-      if (!jobtreadSettings?.grantKey) {
+      const grantKey = process.env.JOBTREAD_GRANT_KEY;
+      if (!grantKey || !jobtreadSettings?.isConnected) {
         return res.status(400).json({ error: "JobTread not configured" });
       }
 
@@ -5606,7 +5608,7 @@ Be concise but thorough. If the user asks about a specific vendor or job, look f
         yearSynced: year,
       });
 
-      const jobtreadService = new JobTreadService(jobtreadSettings.grantKey, jobtreadSettings.organizationId ?? undefined);
+      const jobtreadService = new JobTreadService(grantKey, jobtreadSettings.organizationId ?? undefined);
       const vendorBills = await jobtreadService.getAllVendorBills();
       
       // Filter by year
@@ -5622,16 +5624,16 @@ Be concise but thorough. If the user asks about a specific vendor or job, look f
         await storage.upsertJobtreadVendorBill({
           jobtreadId: bill.id,
           billNumber: bill.number,
-          vendorName: bill.vendorName,
+          vendorName: bill.vendorName ?? 'Unknown Vendor',
           vendorId: bill.vendorId,
           jobId: bill.jobId,
           jobName: bill.jobName,
           jobNumber: bill.jobNumber,
           billDate: bill.date,
           dueDate: bill.dueDate,
-          total: bill.total ? String(bill.total) : null,
+          total: bill.total ?? 0,
           status: bill.status,
-          lineItems: bill.lineItems,
+          lineItems: bill.lineItems as any,
           reference: bill.name,
         });
         syncedCount++;
@@ -5663,7 +5665,8 @@ Be concise but thorough. If the user asks about a specific vendor or job, look f
       const year = parseInt(req.body.year || req.query.year as string) || new Date().getFullYear();
       
       const jobtreadSettings = await storage.getJobtreadSettings();
-      if (!jobtreadSettings?.grantKey) {
+      const grantKey = process.env.JOBTREAD_GRANT_KEY;
+      if (!grantKey || !jobtreadSettings?.isConnected) {
         return res.status(400).json({ error: "JobTread not configured" });
       }
 
@@ -5672,7 +5675,7 @@ Be concise but thorough. If the user asks about a specific vendor or job, look f
         yearSynced: year,
       });
 
-      const jobtreadService = new JobTreadService(jobtreadSettings.grantKey, jobtreadSettings.organizationId ?? undefined);
+      const jobtreadService = new JobTreadService(grantKey, jobtreadSettings.organizationId ?? undefined);
       const customerInvoices = await jobtreadService.getAllCustomerInvoices();
       
       // Filter by year
@@ -5688,17 +5691,17 @@ Be concise but thorough. If the user asks about a specific vendor or job, look f
         await storage.upsertJobtreadCustomerInvoice({
           jobtreadId: invoice.id,
           invoiceNumber: invoice.number,
-          customerName: invoice.customerName,
+          customerName: invoice.customerName ?? 'Unknown Customer',
           customerId: invoice.customerId,
           jobId: invoice.jobId,
           jobName: invoice.jobName,
           jobNumber: invoice.jobNumber,
           invoiceDate: invoice.date,
           dueDate: invoice.dueDate,
-          total: invoice.total ? String(invoice.total) : null,
+          total: invoice.total ?? 0,
           status: invoice.status,
           amountPaid: null,
-          lineItems: invoice.lineItems,
+          lineItems: invoice.lineItems as any,
           reference: invoice.name,
         });
         syncedCount++;
@@ -8295,7 +8298,7 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
       if (isNaN(id)) {
         return res.status(400).json({ error: "Invalid invoice ID" });
       }
-      const email = await storage.getProcessedEmail(id);
+      const email = await storage.getProcessedEmailById(id);
       if (!email) {
         return res.status(404).json({ error: "Invoice not found" });
       }
@@ -8333,7 +8336,7 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
       if (isNaN(id)) {
         return res.status(400).json({ error: "Invalid quote ID" });
       }
-      const quote = await storage.getQuote(id);
+      const quote = await storage.getQuoteById(id);
       if (!quote) {
         return res.status(404).json({ error: "Quote not found" });
       }
@@ -9521,7 +9524,7 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
       if (!dailyLog) {
         return res.status(404).json({ error: "Daily log not found" });
       }
-      if (dailyLog.photosUploaded < dailyLog.photosRequired) {
+      if ((dailyLog.photosUploaded ?? 0) < (dailyLog.photosRequired ?? 0)) {
         return res.status(400).json({ 
           error: `Cannot submit: ${dailyLog.photosRequired} photos required, only ${dailyLog.photosUploaded} uploaded` 
         });
@@ -9803,8 +9806,8 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
         employeeId,
         employeeName: signerName,
         signatureData: signatureImage,
-        gpsLatitude: gpsLatitude ? parseFloat(gpsLatitude) : null,
-        gpsLongitude: gpsLongitude ? parseFloat(gpsLongitude) : null,
+        lat: gpsLatitude ? parseFloat(gpsLatitude) : null,
+        lng: gpsLongitude ? parseFloat(gpsLongitude) : null,
         ipAddress: clientIp
       });
       
@@ -12534,8 +12537,10 @@ Generate the scope text only, without any additional commentary.`;
   app.post("/api/jobs/:jobId/purchase-orders", async (req, res) => {
     try {
       const { jobId } = req.params;
-      const parsed = insertPurchaseOrderSchema.parse({ ...req.body, jobId });
-      const [order] = await db.insert(purchaseOrders).values(parsed).returning();
+      // Generate PO number if not provided
+      const poNumber = req.body.poNumber || `PO-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+      const parsed = insertPurchaseOrderSchema.parse({ ...req.body, jobId, poNumber });
+      const [order] = await db.insert(purchaseOrders).values(parsed as any).returning();
       res.status(201).json(order);
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -13014,7 +13019,16 @@ Generate the scope text only, without any additional commentary.`;
       
       // If it's an object storage path, generate signed URL
       if (remittance.pdfFilePath.startsWith('gs://') || remittance.pdfFilePath.includes('.private/')) {
-        const signedUrl = await objectStorageClient.getSignedDownloadUrl(remittance.pdfFilePath, 3600);
+        // Parse the path to get bucket and object name
+        const pathParts = remittance.pdfFilePath.replace('gs://', '').split('/');
+        const bucketName = pathParts[0];
+        const objectName = pathParts.slice(1).join('/');
+        const file = objectStorageClient.bucket(bucketName).file(objectName);
+        const [signedUrl] = await file.getSignedUrl({
+          version: 'v4',
+          action: 'read',
+          expires: Date.now() + 3600 * 1000, // 1 hour
+        });
         return res.json({ url: signedUrl, filename: `remittance-${id}.pdf` });
       }
       

@@ -77,13 +77,10 @@ export default function MaterialsCatalogPage() {
 
   const bulkUpdateMutation = useMutation({
     mutationFn: async (data: { category: string | null; markupPct: number; reason?: string }) => {
-      const response = await apiRequest("/api/materials/bulk-price-update", {
-        method: "POST",
-        body: JSON.stringify(data),
-      });
-      return response;
+      const response = await apiRequest("POST", "/api/materials/bulk-price-update", data);
+      return response.json();
     },
-    onSuccess: (data) => {
+    onSuccess: (data: { itemsAffected: number }) => {
       toast({
         title: "Prices Updated",
         description: `Successfully updated markup for ${data.itemsAffected} items.`,
@@ -104,11 +101,8 @@ export default function MaterialsCatalogPage() {
 
   const updateMaterialMutation = useMutation({
     mutationFn: async (data: { id: number; priceMarkupPct: number }) => {
-      const response = await apiRequest(`/api/materials/${data.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ priceMarkupPct: data.priceMarkupPct }),
-      });
-      return response;
+      const response = await apiRequest("PATCH", `/api/materials/${data.id}`, { priceMarkupPct: data.priceMarkupPct });
+      return response.json();
     },
     onSuccess: () => {
       toast({
@@ -129,13 +123,10 @@ export default function MaterialsCatalogPage() {
 
   const importMutation = useMutation({
     mutationFn: async (items: Array<{ name: string; description?: string; category?: string; unit?: string; unitCost?: number }>) => {
-      const response = await apiRequest("/api/materials/import", {
-        method: "POST",
-        body: JSON.stringify({ items }),
-      });
-      return response;
+      const response = await apiRequest("POST", "/api/materials/import", { items });
+      return response.json();
     },
-    onSuccess: (data) => {
+    onSuccess: (data: { imported: number }) => {
       toast({
         title: "Import Successful",
         description: `Successfully imported ${data.imported} materials.`,

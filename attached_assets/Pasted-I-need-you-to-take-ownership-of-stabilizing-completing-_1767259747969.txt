@@ -1,0 +1,68 @@
+I need you to take ownership of stabilizing + completing my SPA → Next.js migration on this Replit app. Please do NOT “big-bang” convert everything at once — that approach is why this keeps breaking. I want a controlled, production-safe migration (strangler pattern): keep the existing Vite SPA working under /legacy while we move routes into Next.js App Router in phases.
+
+CONTEXT (current architecture)
+- Backend: Node/Express + TS (server/index.ts), Postgres + Drizzle, sessions/cookies auth.
+- Frontend today: Vite React SPA in /client using wouter routes.
+- Next.js App Router already exists at repo root (/app/layout.tsx, /app/page.tsx).
+- There is already a USE_NEXT feature flag in server/index.ts: when USE_NEXT=true, Next should handle all non-API routes, while the legacy SPA is intended to be reachable at /legacy.
+- Deployment on Replit uses:
+  - Build: npm run build
+  - Run: node dist/index.cjs
+
+NON‑NEGOTIABLE PRODUCT REQUIREMENTS
+1) Vendor portal.
+2) One client per job.
+3) Multiple internal users (role-based access).
+4) NO Stripe payments (remove/disable anything Stripe-related).
+5) I must be able to send vendors a “payment remittance” that clearly states: “you’ve been paid” + the list of invoices/bills paid (PDF and/or email).
+
+IMMEDIATE BLOCKERS (must fix first — currently the repo has syntax corruption)
+There are multiple files with broken “spread” syntax like:
+- { .req.body, ... }  (should be { ...req.body, ... })
+- { .data, ... }      (should be { ...data, ... })
+- ({ className, .props }, ref) and JSX with {.props} (should be ({ className, ...props }, ref) and {...props})
+- and(.conditions) (should be and(...conditions))
+
+Action:
+A) Run a repo-wide search and fix ALL of these:
+- Search patterns: "{ .req.body", "{ .data", " .props", "{.props}", "and(.conditions)"
+- Replace with correct spread usage (...req.body, ...data, ...props) and and(...conditions).
+B) Re-run TypeScript + build after fixes until it’s clean:
+- npm run check
+- npm run build
+
+NEXT.JS MIGRATION (goal = stable production deploy)
+We already have Next set up to run alongside Express via USE_NEXT. What’s missing is making the build/deploy pipeline actually support Next in production.
+
+Action plan:
+1) Keep Express as the single server on PORT (Replit only exposes one port).
+2) Keep /api/* routes in Express exactly as-is.
+3) Keep legacy Vite SPA on /legacy temporarily (so the business doesn’t go down during migration).
+4) Ensure / routes are handled by Next when USE_NEXT=true.
+
+Build pipeline changes (must do):
+- Current npm run build only builds Vite into dist/public + bundles the server.
+- It must also run Next build so production has a .next output available.
+- Desired outcome after `npm run build`:
+  - dist/index.cjs exists (server bundle)
+  - .next exists (Next build output)
+  - dist/public exists (legacy SPA build output) IF we keep /legacy
+
+Deployment config changes:
+- Add USE_NEXT=true as a production secret.
+- Confirm required secrets exist (DATABASE_URL, SESSION_SECRET, PRIVATE_OBJECT_DIR, etc).
+
+VENDOR “PAID INVOICES” REMITTANCE (implementation request)
+I already have endpoints to create vendor payments + allocations + generate remittance PDFs. I need the workflow completed:
+- When a payment is posted OR when remittance is generated:
+  1) generate the remittance PDF (already exists)
+  2) email the vendor with a “Payment Confirmation / Remittance” message and attach the PDF
+  3) store sent status/timestamp + store which bills were included
+This must NOT use Stripe. This is purely “we paid you via bank transfer/etc; here’s your remittance”.
+
+DELIVERABLES I EXPECT FROM YOU
+1) Fix the syntax corruption so the repo compiles.
+2) Make Next + Express + legacy /legacy work in dev and in production.
+3) Update build/deploy so a Replit publish works reliably with USE_NEXT=true.
+4) Provide a step-by-step verification checklist (commands + URLs to test).
+5) Provide a phased migration plan for moving my existing wouter routes/pages into Next routes.

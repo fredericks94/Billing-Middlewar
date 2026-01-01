@@ -262,7 +262,7 @@ export default function FinancialComparisonPage() {
             <TabsTrigger value="missing-jobtread" className="flex items-center gap-2" data-testid="tab-missing-jobtread">
               Missing in JobTread
               {comparisonResult.discrepancies.missingInJobtread.length > 0 && (
-                <Badge variant="secondary" size="sm">
+                <Badge variant="secondary">
                   {comparisonResult.discrepancies.missingInJobtread.length}
                 </Badge>
               )}
@@ -270,7 +270,7 @@ export default function FinancialComparisonPage() {
             <TabsTrigger value="missing-xero" className="flex items-center gap-2" data-testid="tab-missing-xero">
               Missing in Xero
               {comparisonResult.discrepancies.missingInXero.length > 0 && (
-                <Badge variant="secondary" size="sm">
+                <Badge variant="secondary">
                   {comparisonResult.discrepancies.missingInXero.length}
                 </Badge>
               )}
@@ -278,7 +278,7 @@ export default function FinancialComparisonPage() {
             <TabsTrigger value="missing-bridge" className="flex items-center gap-2" data-testid="tab-missing-bridge">
               Missing in Bridge
               {comparisonResult.discrepancies.missingInBridge.length > 0 && (
-                <Badge variant="secondary" size="sm">
+                <Badge variant="secondary">
                   {comparisonResult.discrepancies.missingInBridge.length}
                 </Badge>
               )}
@@ -286,7 +286,7 @@ export default function FinancialComparisonPage() {
             <TabsTrigger value="amount-mismatches" className="flex items-center gap-2" data-testid="tab-amount-mismatches">
               Amount Mismatches
               {comparisonResult.discrepancies.amountMismatches.length > 0 && (
-                <Badge variant="destructive" size="sm">
+                <Badge variant="destructive">
                   {comparisonResult.discrepancies.amountMismatches.length}
                 </Badge>
               )}

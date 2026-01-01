@@ -209,7 +209,7 @@ export default function QuoteCatalogPage() {
 
   const createMutation = useMutation({
     mutationFn: async (data: InsertQuoteCatalogItem) => {
-      return apiRequest("/api/quote-catalog", { method: "POST", body: JSON.stringify(data) });
+      return apiRequest("POST", "/api/quote-catalog", data);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/quote-catalog"] });
@@ -223,7 +223,7 @@ export default function QuoteCatalogPage() {
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: number; data: Partial<InsertQuoteCatalogItem> }) => {
-      return apiRequest(`/api/quote-catalog/${id}`, { method: "PATCH", body: JSON.stringify(data) });
+      return apiRequest("PATCH", `/api/quote-catalog/${id}`, data);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/quote-catalog"] });
@@ -237,7 +237,7 @@ export default function QuoteCatalogPage() {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
-      return apiRequest(`/api/quote-catalog/${id}`, { method: "DELETE" });
+      return apiRequest("DELETE", `/api/quote-catalog/${id}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/quote-catalog"] });
@@ -250,10 +250,8 @@ export default function QuoteCatalogPage() {
 
   const importMutation = useMutation({
     mutationFn: async (csvContent: string) => {
-      return apiRequest("/api/quote-catalog/import-csv", { 
-        method: "POST", 
-        body: JSON.stringify({ csv: csvContent, clearExisting: true }) 
-      });
+      const res = await apiRequest("POST", "/api/quote-catalog/import-csv", { csv: csvContent, clearExisting: true });
+      return res.json();
     },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ["/api/quote-catalog"] });
@@ -269,7 +267,8 @@ export default function QuoteCatalogPage() {
 
   const seedMutation = useMutation({
     mutationFn: async () => {
-      return apiRequest("/api/quote-catalog/seed-from-files", { method: "POST" });
+      const res = await apiRequest("POST", "/api/quote-catalog/seed-from-files");
+      return res.json();
     },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ["/api/quote-catalog"] });

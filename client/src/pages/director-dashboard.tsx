@@ -362,7 +362,7 @@ export default function DirectorDashboard() {
                       </div>
                       <div className="text-right">
                         <p className="font-medium text-sm">{entry.totalHours?.toFixed(1) || 0} hrs</p>
-                        <Badge variant="secondary" size="sm">{entry.status}</Badge>
+                        <Badge variant="secondary">{entry.status}</Badge>
                       </div>
                     </div>
                   ))}
@@ -404,7 +404,7 @@ export default function DirectorDashboard() {
                           <FileText className="h-4 w-4 text-primary" />
                         </div>
                         <div>
-                          <p className="font-medium text-sm">{bill.vendor || "Unknown"}</p>
+                          <p className="font-medium text-sm">{bill.vendorName || "Unknown"}</p>
                           <p className="text-xs text-muted-foreground">{bill.invoiceNumber || "No #"}</p>
                         </div>
                       </div>

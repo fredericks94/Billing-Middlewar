@@ -250,7 +250,7 @@ export default function CostingPage() {
       (settings.publicHolidaysPct || 0) +
       (settings.otherOnCostsPct || 0);
 
-    const activeEmployees = employees?.filter(e => e.isActive) || [];
+    const activeEmployees = employees?.filter(e => e.status === "active") || [];
     const avgHourlyRate = activeEmployees.length > 0
       ? activeEmployees.reduce((sum, e) => sum + (e.hourlyRate || 0), 0) / activeEmployees.length
       : 45;
@@ -553,7 +553,7 @@ export default function CostingPage() {
               <CardDescription>True hourly cost for each employee including all on-costs</CardDescription>
             </CardHeader>
             <CardContent>
-              {!employees || employees.filter(e => e.isActive).length === 0 ? (
+              {!employees || employees.filter(e => e.status === "active").length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
                   <Users className="h-12 w-12 mx-auto mb-3 opacity-50" />
                   <p>No active employees found. Add employees to see per-employee costs.</p>
@@ -573,7 +573,7 @@ export default function CostingPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {employees?.filter(e => e.isActive).map((emp) => {
+                      {employees?.filter(e => e.status === "active").map((emp) => {
                         const baseRate = emp.hourlyRate || 0;
                         const onCostAmount = baseRate * ((calculations?.totalOnCostsPct || 0) / 100);
                         const trueCost = baseRate + onCostAmount;
@@ -584,7 +584,7 @@ export default function CostingPage() {
                         return (
                           <TableRow key={emp.id} data-testid={`row-employee-cost-${emp.id}`}>
                             <TableCell>
-                              <span className="font-medium">{emp.name}</span>
+                              <span className="font-medium">{emp.firstName} {emp.lastName}</span>
                             </TableCell>
                             <TableCell className="text-right">{formatCurrency(baseRate)}</TableCell>
                             <TableCell className="text-right text-muted-foreground">+{formatCurrency(onCostAmount)}</TableCell>

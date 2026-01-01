@@ -114,7 +114,7 @@ export default function QuotingParametersPage() {
 
   const createMutation = useMutation({
     mutationFn: async (data: InsertQuotingParameter) => {
-      return apiRequest("/api/quoting-parameters", { method: "POST", body: JSON.stringify(data) });
+      return apiRequest("POST", "/api/quoting-parameters", data);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/quoting-parameters"] });
@@ -128,7 +128,7 @@ export default function QuotingParametersPage() {
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: number; data: Partial<InsertQuotingParameter> }) => {
-      return apiRequest(`/api/quoting-parameters/${id}`, { method: "PATCH", body: JSON.stringify(data) });
+      return apiRequest("PATCH", `/api/quoting-parameters/${id}`, data);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/quoting-parameters"] });
@@ -142,7 +142,7 @@ export default function QuotingParametersPage() {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
-      return apiRequest(`/api/quoting-parameters/${id}`, { method: "DELETE" });
+      return apiRequest("DELETE", `/api/quoting-parameters/${id}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/quoting-parameters"] });
@@ -155,7 +155,8 @@ export default function QuotingParametersPage() {
 
   const importMutation = useMutation({
     mutationFn: async (items: InsertQuotingParameter[]) => {
-      return apiRequest("/api/quoting-parameters/import", { method: "POST", body: JSON.stringify({ items }) });
+      const res = await apiRequest("POST", "/api/quoting-parameters/import", { items });
+      return res.json();
     },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ["/api/quoting-parameters"] });

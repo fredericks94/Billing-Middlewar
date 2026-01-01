@@ -794,7 +794,7 @@ export interface IStorage {
   recordPriceAdjustment(data: InsertPriceAdjustmentHistory): Promise<PriceAdjustmentHistory>;
 }
 
-export class MemStorage implements IStorage {
+export class MemStorage {
   private auditLogs: Map<number, AuditLog>;
   private processedEmails: Map<number, ProcessedEmail>;
   private expenseCategories: Map<number, ExpenseCategory>;
@@ -894,6 +894,24 @@ export class MemStorage implements IStorage {
         attachmentPath: null,
         attachmentName: null,
         attachmentContentType: null,
+        extractedReferences: null,
+        fieldConfidences: null,
+        extractedJobAddress: null,
+        isSplit: false,
+        duplicateHash: null,
+        duplicateGroupId: null,
+        duplicateCheckHash: null,
+        isDuplicate: false,
+        duplicateOfId: null,
+        isManualUpload: false,
+        approvedBy: null,
+        approvedAt: null,
+        rejectedBy: null,
+        rejectedAt: null,
+        paymentStatus: "unpaid",
+        paidDate: null,
+        paidAmount: null,
+        xeroInvoiceId: null,
         createdAt: new Date(now.getTime() - 2 * 60 * 60 * 1000),
         updatedAt: new Date(now.getTime() - 2 * 60 * 60 * 1000),
       },
@@ -936,6 +954,24 @@ export class MemStorage implements IStorage {
         attachmentPath: null,
         attachmentName: null,
         attachmentContentType: null,
+        extractedReferences: null,
+        fieldConfidences: null,
+        extractedJobAddress: null,
+        isSplit: false,
+        duplicateHash: null,
+        duplicateGroupId: null,
+        duplicateCheckHash: null,
+        isDuplicate: false,
+        duplicateOfId: null,
+        isManualUpload: false,
+        approvedBy: null,
+        approvedAt: null,
+        rejectedBy: null,
+        rejectedAt: null,
+        paymentStatus: "unpaid",
+        paidDate: null,
+        paidAmount: null,
+        xeroInvoiceId: null,
         createdAt: new Date(now.getTime() - 5 * 60 * 60 * 1000),
         updatedAt: new Date(now.getTime() - 5 * 60 * 60 * 1000),
       },
@@ -978,6 +1014,24 @@ export class MemStorage implements IStorage {
         attachmentPath: null,
         attachmentName: null,
         attachmentContentType: null,
+        extractedReferences: null,
+        fieldConfidences: null,
+        extractedJobAddress: null,
+        isSplit: false,
+        duplicateHash: null,
+        duplicateGroupId: null,
+        duplicateCheckHash: null,
+        isDuplicate: false,
+        duplicateOfId: null,
+        isManualUpload: false,
+        approvedBy: null,
+        approvedAt: null,
+        rejectedBy: null,
+        rejectedAt: null,
+        paymentStatus: "unpaid",
+        paidDate: null,
+        paidAmount: null,
+        xeroInvoiceId: null,
         createdAt: new Date(now.getTime() - 8 * 60 * 60 * 1000),
         updatedAt: new Date(now.getTime() - 8 * 60 * 60 * 1000),
       },
@@ -1017,6 +1071,24 @@ export class MemStorage implements IStorage {
         attachmentPath: null,
         attachmentName: null,
         attachmentContentType: null,
+        extractedReferences: null,
+        fieldConfidences: null,
+        extractedJobAddress: null,
+        isSplit: false,
+        duplicateHash: null,
+        duplicateGroupId: null,
+        duplicateCheckHash: null,
+        isDuplicate: false,
+        duplicateOfId: null,
+        isManualUpload: false,
+        approvedBy: null,
+        approvedAt: null,
+        rejectedBy: null,
+        rejectedAt: null,
+        paymentStatus: "unpaid",
+        paidDate: null,
+        paidAmount: null,
+        xeroInvoiceId: null,
         createdAt: new Date(now.getTime() - 24 * 60 * 60 * 1000),
         updatedAt: new Date(now.getTime() - 24 * 60 * 60 * 1000),
       },
@@ -1060,6 +1132,24 @@ export class MemStorage implements IStorage {
         attachmentPath: null,
         attachmentName: null,
         attachmentContentType: null,
+        extractedReferences: null,
+        fieldConfidences: null,
+        extractedJobAddress: null,
+        isSplit: false,
+        duplicateHash: null,
+        duplicateGroupId: null,
+        duplicateCheckHash: null,
+        isDuplicate: false,
+        duplicateOfId: null,
+        isManualUpload: false,
+        approvedBy: null,
+        approvedAt: null,
+        rejectedBy: null,
+        rejectedAt: null,
+        paymentStatus: "unpaid",
+        paidDate: null,
+        paidAmount: null,
+        xeroInvoiceId: null,
         createdAt: new Date(now.getTime() - 3 * 60 * 60 * 1000),
         updatedAt: new Date(now.getTime() - 3 * 60 * 60 * 1000),
       },
@@ -1102,6 +1192,24 @@ export class MemStorage implements IStorage {
         attachmentPath: null,
         attachmentName: null,
         attachmentContentType: null,
+        extractedReferences: null,
+        fieldConfidences: null,
+        extractedJobAddress: null,
+        isSplit: false,
+        duplicateHash: null,
+        duplicateGroupId: null,
+        duplicateCheckHash: null,
+        isDuplicate: false,
+        duplicateOfId: null,
+        isManualUpload: false,
+        approvedBy: null,
+        approvedAt: null,
+        rejectedBy: null,
+        rejectedAt: null,
+        paymentStatus: "unpaid",
+        paidDate: null,
+        paidAmount: null,
+        xeroInvoiceId: null,
         createdAt: new Date(now.getTime() - 48 * 60 * 60 * 1000),
         updatedAt: new Date(now.getTime() - 24 * 60 * 60 * 1000),
       },
@@ -2201,6 +2309,8 @@ export class MemStorage implements IStorage {
       userId,
       widgetOrder: settings.widgetOrder ?? null,
       hiddenWidgets: settings.hiddenWidgets ?? null,
+      layoutMode: settings.layoutMode ?? null,
+      widgetSizes: settings.widgetSizes ?? null,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -4006,7 +4116,8 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createQuote(quote: InsertQuote): Promise<Quote> {
-    const [result] = await db.insert(quotes).values(quote).returning();
+    const quoteNumber = quote.quoteNumber || await this.getNextQuoteNumber();
+    const [result] = await db.insert(quotes).values({ ...quote, quoteNumber }).returning();
     return result;
   }
 
@@ -4354,7 +4465,7 @@ export class DatabaseStorage implements IStorage {
   async getParameterVariablesByParameterId(parameterId: number): Promise<ParameterVariable[]> {
     return db.select().from(parameterVariables)
       .where(eq(parameterVariables.parameterId, parameterId))
-      .orderBy(parameterVariables.name);
+      .orderBy(parameterVariables.variableName);
   }
 
   async createParameterVariable(data: InsertParameterVariable): Promise<ParameterVariable> {
@@ -4940,8 +5051,8 @@ export class DatabaseStorage implements IStorage {
       
       let hoursWorked = 0;
       for (const entry of employeeTimeEntries) {
-        if (entry.startTime && entry.endTime) {
-          const hours = (new Date(entry.endTime).getTime() - new Date(entry.startTime).getTime()) / (1000 * 60 * 60);
+        if (entry.clockIn && entry.clockOut) {
+          const hours = (new Date(entry.clockOut).getTime() - new Date(entry.clockIn).getTime()) / (1000 * 60 * 60);
           hoursWorked += hours;
         }
       }
@@ -4978,7 +5089,7 @@ export class DatabaseStorage implements IStorage {
       
       results.push({
         employeeId: employee.id,
-        employeeName: employee.name,
+        employeeName: `${employee.firstName} ${employee.lastName}`,
         hoursWorked,
         travelHours,
         allowances,
@@ -5801,12 +5912,6 @@ export class DatabaseStorage implements IStorage {
 
   async clearQuotingParameters(): Promise<void> {
     await db.delete(quotingParameters);
-  }
-
-  async importQuotingParameters(items: InsertQuotingParameter[]): Promise<QuotingParameter[]> {
-    if (items.length === 0) return [];
-    const results = await db.insert(quotingParameters).values(items).returning();
-    return results;
   }
 }
 

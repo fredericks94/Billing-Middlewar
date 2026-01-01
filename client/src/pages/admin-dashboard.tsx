@@ -247,7 +247,7 @@ export default function AdminDashboard() {
                         <FileText className="h-4 w-4 text-primary" />
                       </div>
                       <div>
-                        <p className="font-medium text-sm">{bill.vendor || "Unknown Vendor"}</p>
+                        <p className="font-medium text-sm">{bill.vendorName || "Unknown Vendor"}</p>
                         <p className="text-xs text-muted-foreground">
                           {bill.invoiceNumber || "No invoice #"}
                         </p>
@@ -291,7 +291,7 @@ export default function AdminDashboard() {
                     <Badge className="bg-green-600">Approved</Badge>
                     <span className="text-sm font-medium">{formatCurrency(invoice.total)}</span>
                   </div>
-                  <p className="font-medium text-sm truncate">{invoice.vendor || "Unknown"}</p>
+                  <p className="font-medium text-sm truncate">{invoice.vendorName || "Unknown"}</p>
                   <p className="text-xs text-muted-foreground">{invoice.invoiceNumber || "No #"}</p>
                 </CardContent>
               </Card>

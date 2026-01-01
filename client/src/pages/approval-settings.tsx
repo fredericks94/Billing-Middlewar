@@ -91,11 +91,7 @@ export default function ApprovalSettingsPage() {
   
   const createMutation = useMutation({
     mutationFn: (data: ApprovalRuleFormValues) => 
-      apiRequest("/api/approval-rules", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      }),
+      apiRequest("POST", "/api/approval-rules", data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/approval-rules"] });
       setIsDialogOpen(false);
@@ -109,11 +105,7 @@ export default function ApprovalSettingsPage() {
   
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: number; data: Partial<ApprovalRuleFormValues> }) =>
-      apiRequest(`/api/approval-rules/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      }),
+      apiRequest("PATCH", `/api/approval-rules/${id}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/approval-rules"] });
       setIsDialogOpen(false);
@@ -128,7 +120,7 @@ export default function ApprovalSettingsPage() {
   
   const deleteMutation = useMutation({
     mutationFn: (id: number) =>
-      apiRequest(`/api/approval-rules/${id}`, { method: "DELETE" }),
+      apiRequest("DELETE", `/api/approval-rules/${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/approval-rules"] });
       toast({ title: "Approval rule deleted" });
@@ -156,7 +148,7 @@ export default function ApprovalSettingsPage() {
       minAmount: rule.minAmount,
       maxAmount: rule.maxAmount,
       requiredRoleId: rule.requiredRoleId,
-      isActive: rule.isActive,
+      isActive: rule.isActive ?? true,
     });
     setEditingRule(rule);
     setIsDialogOpen(true);
@@ -260,7 +252,7 @@ export default function ApprovalSettingsPage() {
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <Switch
-                          checked={rule.isActive}
+                          checked={rule.isActive ?? false}
                           onCheckedChange={() => handleToggleActive(rule)}
                           data-testid={`switch-active-${rule.id}`}
                         />
