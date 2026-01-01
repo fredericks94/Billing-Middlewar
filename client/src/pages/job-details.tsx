@@ -62,6 +62,7 @@ import type { JobtreadJob, FavoriteJob, TimeEntry, Employee, ProcessedEmail, Job
 import { useAuth } from "@/hooks/use-auth";
 import { DailyLogDrawer } from "@/components/job-workflows/daily-log-drawer";
 import { JobWorkflowDrawer } from "@/components/job-workflows/job-workflow-drawer";
+import { TakeoffDrawer } from "@/components/job-workflows/takeoff-drawer";
 
 function getStatusBadgeVariant(status: string | null): "default" | "secondary" | "outline" {
   if (!status) return "outline";
@@ -1435,12 +1436,12 @@ export default function JobDetailsPage() {
             jobId={job.id}
             jobName={job.name || "Job"}
           />
-          <JobWorkflowDrawer
+          <TakeoffDrawer
             open={takeoffDrawerOpen}
             onOpenChange={setTakeoffDrawerOpen}
             jobId={job.id}
             jobName={job.name || "Job"}
-            workflowType="takeoff"
+            jobtreadId={job.jobtreadId || undefined}
           />
           <JobWorkflowDrawer
             open={quoteDrawerOpen}
