@@ -1,4 +1,4 @@
-import { useState, useMemo, lazy, Suspense, useEffect } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, Link } from "wouter";
 import { useForm } from "react-hook-form";
@@ -19,9 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import type { ToolMode } from "@/components/PdfMeasurementViewer";
-
-const PdfMeasurementViewer = lazy(() => import("@/components/PdfMeasurementViewer"));
-import { MEASUREMENT_COLORS } from "@/components/PdfMeasurementViewer";
+import PdfMeasurementViewer, { MEASUREMENT_COLORS } from "@/components/PdfMeasurementViewer";
 import {
   ArrowLeft,
   Plus,
@@ -52,7 +50,6 @@ import type { Takeoff, TakeoffMeasurement, InsertTakeoffMeasurement, Quote, Take
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
 const measurementFormSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -957,45 +954,49 @@ export default function TakeoffDetailsPage() {
         <CardContent>
           {pdfUrl ? (
             <div className="flex gap-4">
-              <Collapsible open={isPlanSidebarOpen} onOpenChange={setIsPlanSidebarOpen}>
-                <CollapsibleContent className="w-48 flex-shrink-0">
-                  <div className="border rounded-md p-2 bg-muted/30 h-[600px] overflow-y-auto space-y-2">
-                    <p className="text-xs font-semibold text-muted-foreground px-2 py-1 uppercase tracking-wide">
-                      Pages ({totalPages})
-                    </p>
-                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
-                      <div
-                        key={pageNum}
-                        onClick={() => handlePageChange(pageNum)}
-                        className={`p-2 rounded-md cursor-pointer hover-elevate transition-all ${
-                          currentPage === pageNum
-                            ? "bg-primary/10 border border-primary/30"
-                            : "bg-background border border-border"
-                        }`}
-                        data-testid={`btn-page-thumbnail-${pageNum}`}
-                      >
-                        <div className="aspect-[3/4] bg-muted flex items-center justify-center rounded-sm mb-2 text-2xl font-bold text-muted-foreground">
-                          {pageNum}
-                        </div>
-                        <p className="text-xs text-center font-medium">
-                          Page {pageNum}
-                        </p>
-                        {(() => {
-                          const pageData = takeoffPages?.find((p: any) => p.pageNumber === pageNum);
-                          const pageMeasurements = measurements?.filter((m: any) => m.pageId === pageData?.id).length || 0;
-                          return pageMeasurements > 0 && (
-                            <p className="text-xs text-center text-muted-foreground">
-                              {pageMeasurements} measurement{pageMeasurements !== 1 ? "s" : ""}
-                            </p>
-                          );
-                        })()}
+              {/* Plan sidebar with page thumbnails */}
+              <div 
+                className={`flex-shrink-0 transition-all duration-200 overflow-hidden ${
+                  isPlanSidebarOpen ? "w-48" : "w-0"
+                }`}
+              >
+                <div className="border rounded-md p-2 bg-muted/30 h-[600px] overflow-y-auto space-y-2 w-48">
+                  <p className="text-xs font-semibold text-muted-foreground px-2 py-1 uppercase tracking-wide">
+                    Pages ({totalPages})
+                  </p>
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                    <div
+                      key={pageNum}
+                      onClick={() => handlePageChange(pageNum)}
+                      className={`p-2 rounded-md cursor-pointer transition-all ${
+                        currentPage === pageNum
+                          ? "bg-primary/10 border border-primary/30"
+                          : "bg-background border border-border hover:bg-muted/50"
+                      }`}
+                      data-testid={`btn-page-thumbnail-${pageNum}`}
+                    >
+                      <div className="aspect-[3/4] bg-muted flex items-center justify-center rounded-sm mb-2 text-2xl font-bold text-muted-foreground">
+                        {pageNum}
                       </div>
-                    ))}
-                  </div>
-                </CollapsibleContent>
-              </Collapsible>
+                      <p className="text-xs text-center font-medium">
+                        Page {pageNum}
+                      </p>
+                      {(() => {
+                        const pageData = takeoffPages?.find((p: any) => p.pageNumber === pageNum);
+                        const pageMeasurements = measurements?.filter((m: any) => m.pageId === pageData?.id).length || 0;
+                        return pageMeasurements > 0 && (
+                          <p className="text-xs text-center text-muted-foreground">
+                            {pageMeasurements} measurement{pageMeasurements !== 1 ? "s" : ""}
+                          </p>
+                        );
+                      })()}
+                    </div>
+                  ))}
+                </div>
+              </div>
 
-              <div className="flex-1 space-y-4">
+              {/* Main viewer area */}
+              <div className="flex-1 min-w-0 space-y-4">
                 <div className="flex items-center gap-1 flex-wrap">
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -1212,16 +1213,9 @@ export default function TakeoffDetailsPage() {
                         {measurement.materialQuantity ? formatNumber(measurement.materialQuantity) : "-"}
                       </TableCell>
                       <TableCell data-testid={`text-measurement-linked-${measurement.id}`}>
-                        {measurement.quoteLineItemId ? (
-                          <Badge variant="default" className="text-xs">
-                            <Link2 className="h-3 w-3 mr-1" />
-                            Quote Line
-                          </Badge>
-                        ) : (
-                          <Badge variant="outline" className="text-xs text-muted-foreground">
-                            Unlinked
-                          </Badge>
-                        )}
+                        <Badge variant="outline" className="text-xs text-muted-foreground">
+                          Available
+                        </Badge>
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-1">
