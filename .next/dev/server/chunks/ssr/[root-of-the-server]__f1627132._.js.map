@@ -1,0 +1,6 @@
+{
+  "version": 3,
+  "sources": [],
+  "sections": [
+    {"offset": {"line": 14, "column": 0}, "map": {"version":3,"sources":["file:///home/runner/workspace/app/page.tsx"],"sourcesContent":["export default function Home() {\n  return (\n    <div style={{ padding: '2rem', fontFamily: 'system-ui, sans-serif' }}>\n      <h1>Next.js is running</h1>\n      <p>CrewIQ is migrating to Next.js. The legacy SPA is available at <a href=\"/legacy\">/legacy</a>.</p>\n    </div>\n  );\n}\n"],"names":[],"mappings":";;;;;;AAAe,SAAS;IACtB,qBACE,8OAAC;QAAI,OAAO;YAAE,SAAS;YAAQ,YAAY;QAAwB;;0BACjE,8OAAC;0BAAG;;;;;;0BACJ,8OAAC;;oBAAE;kCAA+D,8OAAC;wBAAE,MAAK;kCAAU;;;;;;oBAAW;;;;;;;;;;;;;AAGrG"}}]
+}
