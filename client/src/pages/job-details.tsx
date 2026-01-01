@@ -60,6 +60,8 @@ import {
 } from "lucide-react";
 import type { JobtreadJob, FavoriteJob, TimeEntry, Employee, ProcessedEmail, JobBudget, PurchaseOrder, JobOrder } from "@shared/schema";
 import { useAuth } from "@/hooks/use-auth";
+import { DailyLogDrawer } from "@/components/job-workflows/daily-log-drawer";
+import { JobWorkflowDrawer } from "@/components/job-workflows/job-workflow-drawer";
 
 function getStatusBadgeVariant(status: string | null): "default" | "secondary" | "outline" {
   if (!status) return "outline";
@@ -278,6 +280,13 @@ export default function JobDetailsPage() {
   const [messageBody, setMessageBody] = useState("");
   const [jobNotes, setJobNotes] = useState("");
   const [entryCode, setEntryCode] = useState("");
+  
+  const [dailyLogDrawerOpen, setDailyLogDrawerOpen] = useState(false);
+  const [takeoffDrawerOpen, setTakeoffDrawerOpen] = useState(false);
+  const [quoteDrawerOpen, setQuoteDrawerOpen] = useState(false);
+  const [budgetDrawerOpen, setBudgetDrawerOpen] = useState(false);
+  const [poDrawerOpen, setPoDrawerOpen] = useState(false);
+  const [woDrawerOpen, setWoDrawerOpen] = useState(false);
 
   const { data: jobs, isLoading: jobsLoading } = useQuery<JobtreadJob[]>({
     queryKey: ["/api/jobtread/cached-jobs"],
@@ -731,7 +740,7 @@ export default function JobDetailsPage() {
                 <ListTodo className="h-4 w-4 mr-1" />
                 To-Do
               </Button>
-              <Button variant="ghost" size="sm" data-testid="button-add-daily-log" onClick={() => setLocation(`/daily-logs?jobId=${jobtreadId}`)}>
+              <Button variant="ghost" size="sm" data-testid="button-add-daily-log" onClick={() => setDailyLogDrawerOpen(true)}>
                 <ClipboardList className="h-4 w-4 mr-1" />
                 Daily Log
               </Button>
@@ -1210,7 +1219,7 @@ export default function JobDetailsPage() {
             <p className="text-muted-foreground max-w-md mb-6">
               Upload and measure job plans. Take accurate measurements directly from your digital blueprints.
             </p>
-            <Button data-testid="button-upload-plans" onClick={() => setLocation(`/takeoffs?jobId=${jobtreadId}`)}>
+            <Button data-testid="button-upload-plans" onClick={() => setTakeoffDrawerOpen(true)}>
               <Upload className="h-4 w-4 mr-2" />
               Upload Plans
             </Button>
@@ -1226,7 +1235,7 @@ export default function JobDetailsPage() {
             <p className="text-muted-foreground max-w-md mb-6">
               Build quotes for this job. Create detailed estimates with materials, labor, and markup.
             </p>
-            <Button data-testid="button-create-quote" onClick={() => setLocation(`/quotes?jobId=${jobtreadId}`)}>
+            <Button data-testid="button-create-quote" onClick={() => setQuoteDrawerOpen(true)}>
               <Plus className="h-4 w-4 mr-2" />
               Create Quote
             </Button>
@@ -1239,7 +1248,7 @@ export default function JobDetailsPage() {
               <div className="space-y-6">
                 <div className="flex items-center justify-between">
                   <h3 className="text-lg font-semibold">Budget Overview</h3>
-                  <Button variant="outline" data-testid="button-edit-budget" onClick={() => toast({ title: "Edit Budget", description: "Budget editing coming soon" })}>
+                  <Button variant="outline" data-testid="button-edit-budget" onClick={() => setBudgetDrawerOpen(true)}>
                     Edit Budget
                   </Button>
                 </div>
@@ -1305,7 +1314,7 @@ export default function JobDetailsPage() {
                 <p className="text-muted-foreground max-w-md mb-6">
                   Create a budget to track costs and profitability for this job.
                 </p>
-                <Button data-testid="button-create-budget" onClick={() => toast({ title: "Create Budget", description: "Budget creation coming soon" })}>
+                <Button data-testid="button-create-budget" onClick={() => setBudgetDrawerOpen(true)}>
                   <Plus className="h-4 w-4 mr-2" />
                   Create Budget
                 </Button>
@@ -1319,7 +1328,7 @@ export default function JobDetailsPage() {
             <div>
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-lg font-semibold">Purchase Orders</h3>
-                <Button data-testid="button-add-purchase-order" onClick={() => setLocation(`/purchase-orders?jobId=${jobtreadId}`)}>
+                <Button data-testid="button-add-purchase-order" onClick={() => setPoDrawerOpen(true)}>
                   <Plus className="h-4 w-4 mr-2" />
                   Add PO
                 </Button>
@@ -1371,7 +1380,7 @@ export default function JobDetailsPage() {
             <div>
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-lg font-semibold">Work Orders</h3>
-                <Button data-testid="button-add-work-order" onClick={() => setLocation(`/work-orders?jobId=${jobtreadId}`)}>
+                <Button data-testid="button-add-work-order" onClick={() => setWoDrawerOpen(true)}>
                   <Plus className="h-4 w-4 mr-2" />
                   Add WO
                 </Button>
@@ -1417,6 +1426,52 @@ export default function JobDetailsPage() {
           </div>
         </TabsContent>
       </Tabs>
+
+      {job && (
+        <>
+          <DailyLogDrawer
+            open={dailyLogDrawerOpen}
+            onOpenChange={setDailyLogDrawerOpen}
+            jobId={job.id}
+            jobName={job.name || "Job"}
+          />
+          <JobWorkflowDrawer
+            open={takeoffDrawerOpen}
+            onOpenChange={setTakeoffDrawerOpen}
+            jobId={job.id}
+            jobName={job.name || "Job"}
+            workflowType="takeoff"
+          />
+          <JobWorkflowDrawer
+            open={quoteDrawerOpen}
+            onOpenChange={setQuoteDrawerOpen}
+            jobId={job.id}
+            jobName={job.name || "Job"}
+            workflowType="quote"
+          />
+          <JobWorkflowDrawer
+            open={budgetDrawerOpen}
+            onOpenChange={setBudgetDrawerOpen}
+            jobId={job.id}
+            jobName={job.name || "Job"}
+            workflowType="budget"
+          />
+          <JobWorkflowDrawer
+            open={poDrawerOpen}
+            onOpenChange={setPoDrawerOpen}
+            jobId={job.id}
+            jobName={job.name || "Job"}
+            workflowType="purchase-order"
+          />
+          <JobWorkflowDrawer
+            open={woDrawerOpen}
+            onOpenChange={setWoDrawerOpen}
+            jobId={job.id}
+            jobName={job.name || "Job"}
+            workflowType="work-order"
+          />
+        </>
+      )}
     </div>
   );
 }
