@@ -2,12 +2,22 @@ import { useRef, useState, useEffect, useCallback } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import { Stage, Layer, Line, Rect, Circle, Text, Group } from "react-konva";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Badge } from "@/components/ui/badge";
 import {
   ZoomIn,
   ZoomOut,
   Maximize2,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   MousePointer,
   Ruler,
   Square,
@@ -52,13 +62,24 @@ interface DrawingState {
   points: Point[];
 }
 
+export const MEASUREMENT_COLORS = [
+  "#00B4D8", // Cyan - primary
+  "#10B981", // Emerald
+  "#F59E0B", // Amber
+  "#EF4444", // Red
+  "#8B5CF6", // Violet
+  "#EC4899", // Pink
+  "#06B6D4", // Teal
+  "#84CC16", // Lime
+];
+
 const COLORS = {
-  calibration: "#2AA7A3",
-  line: "#E26B3C",
-  rectangle: "#E26B3C",
-  polygon: "#E26B3C",
-  count: "#2AA7A3",
-  selected: "#FFD700",
+  calibration: "#2DD4BF", // Teal-400
+  line: "#00B4D8", // Cyan
+  rectangle: "#10B981", // Emerald
+  polygon: "#F59E0B", // Amber
+  count: "#8B5CF6", // Violet
+  selected: "#FACC15", // Yellow-400
   outline: "#FFFFFF",
 };
 
@@ -834,102 +855,177 @@ export function PdfMeasurementViewer({
     >
       <div className="flex items-center justify-between gap-2 p-2 bg-background/95 border-b backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={handlePrevPage}
-            disabled={currentPage <= 1}
-            data-testid="btn-prev-page"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={handlePrevPage}
+                disabled={currentPage <= 1}
+                data-testid="btn-prev-page"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Previous page</TooltipContent>
+          </Tooltip>
           <span className="text-sm font-medium px-2" data-testid="text-page-number">
             {currentPage} / {totalPages}
           </span>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={handleNextPage}
-            disabled={currentPage >= totalPages}
-            data-testid="btn-next-page"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={handleNextPage}
+                disabled={currentPage >= totalPages}
+                data-testid="btn-next-page"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Next page</TooltipContent>
+          </Tooltip>
         </div>
         
-        <div className="flex items-center gap-1">
-          <div className="flex items-center gap-1 px-2 py-1 bg-muted rounded-md text-xs text-muted-foreground">
+        <div className="h-4 w-px bg-border" />
+        
+        <div className="flex items-center gap-2">
+          <Badge variant="secondary" className="flex items-center gap-1.5 px-2.5 py-1 font-medium">
             {getModeIcon()}
-            <span className="capitalize ml-1">{mode}</span>
-          </div>
+            <span className="capitalize">{mode}</span>
+          </Badge>
           {pixelsPerUnit && (
-            <div className="px-2 py-1 bg-accent/20 text-accent-foreground rounded-md text-xs">
+            <Badge variant="outline" className="px-2.5 py-1 text-xs font-normal bg-accent/10">
               Scale: {pixelsPerUnit.toFixed(1)} px/{scaleUnit}
-            </div>
+            </Badge>
           )}
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={handleUndo}
-            disabled={!drawingState.isDrawing && !selectedMeasurementId}
-            title="Undo (Ctrl+Z)"
-            data-testid="btn-undo"
-          >
-            <Undo2 className="h-4 w-4" />
-          </Button>
+          
+          <div className="h-4 w-px bg-border" />
+          
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={handleUndo}
+                disabled={!drawingState.isDrawing && !selectedMeasurementId}
+                data-testid="btn-undo"
+              >
+                <Undo2 className="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Undo (Ctrl+Z)</TooltipContent>
+          </Tooltip>
           {selectedMeasurementId && onMeasurementDelete && (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => {
-                onMeasurementDelete(selectedMeasurementId);
-                onMeasurementSelect(null);
-              }}
-              title="Delete selected (Delete)"
-              data-testid="btn-delete-measurement"
-            >
-              <Trash2 className="h-4 w-4 text-destructive" />
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => {
+                    onMeasurementDelete(selectedMeasurementId);
+                    onMeasurementSelect(null);
+                  }}
+                  data-testid="btn-delete-measurement"
+                >
+                  <Trash2 className="h-4 w-4 text-destructive" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Delete selected (Delete)</TooltipContent>
+            </Tooltip>
           )}
         </div>
         
+        <div className="h-4 w-px bg-border" />
+        
         <div className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={handleZoomOut}
-            disabled={zoom <= MIN_ZOOM}
-            data-testid="btn-zoom-out"
-          >
-            <ZoomOut className="h-4 w-4" />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={handleZoomOut}
+                disabled={zoom <= MIN_ZOOM}
+                data-testid="btn-zoom-out"
+              >
+                <ZoomOut className="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Zoom out</TooltipContent>
+          </Tooltip>
           <span className="text-sm font-medium w-12 text-center">
             {Math.round(zoom * 100)}%
           </span>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={handleZoomIn}
-            disabled={zoom >= MAX_ZOOM}
-            data-testid="btn-zoom-in"
-          >
-            <ZoomIn className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={handleZoomFit}
-            data-testid="btn-zoom-fit"
-          >
-            <Maximize2 className="h-4 w-4" />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={handleZoomIn}
+                disabled={zoom >= MAX_ZOOM}
+                data-testid="btn-zoom-in"
+              >
+                <ZoomIn className="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Zoom in</TooltipContent>
+          </Tooltip>
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" data-testid="btn-zoom-presets">
+                    <ChevronDown className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent>Zoom presets</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => setZoom(0.5)} data-testid="zoom-50">
+                50%
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setZoom(0.75)} data-testid="zoom-75">
+                75%
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setZoom(1)} data-testid="zoom-100">
+                100%
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setZoom(1.5)} data-testid="zoom-150">
+                150%
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setZoom(2)} data-testid="zoom-200">
+                200%
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={handleZoomFit}
+                data-testid="btn-zoom-fit"
+              >
+                <Maximize2 className="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Fit to view</TooltipContent>
+          </Tooltip>
         </div>
       </div>
       
       <div className="flex-1 overflow-auto relative">
         {isLoading && (
-          <div className="absolute inset-0 flex items-center justify-center bg-background/80 z-10">
-            <div className="text-muted-foreground">Loading PDF...</div>
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-background/80 z-10 gap-4">
+            <Skeleton className="h-8 w-48" />
+            <div className="flex gap-2">
+              <Skeleton className="h-3 w-3 rounded-full animate-pulse" />
+              <Skeleton className="h-3 w-3 rounded-full animate-pulse" style={{ animationDelay: "150ms" }} />
+              <Skeleton className="h-3 w-3 rounded-full animate-pulse" style={{ animationDelay: "300ms" }} />
+            </div>
+            <p className="text-sm text-muted-foreground">Loading PDF...</p>
           </div>
         )}
         

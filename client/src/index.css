@@ -95,6 +95,13 @@
   --accent-border: hsl(from hsl(var(--accent)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
   --destructive-border: hsl(var(--destructive));
   --destructive-border: hsl(from hsl(var(--destructive)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
+
+  /* Measurement Colors - JobTread-style palette */
+  --measurement-primary: 201 100% 50%;
+  --measurement-secondary: 160 84% 39%;
+  --measurement-accent: 38 92% 50%;
+  --measurement-calibration: 168 76% 42%;
+  --measurement-selected: 48 96% 53%;
 }
 
 /* DARK MODE - CrewIQ Brand Style */
@@ -184,6 +191,13 @@
   --accent-border: hsl(from hsl(var(--accent)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
   --destructive-border: hsl(var(--destructive));
   --destructive-border: hsl(from hsl(var(--destructive)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
+
+  /* Measurement Colors - JobTread-style palette (dark mode) */
+  --measurement-primary: 201 100% 60%;
+  --measurement-secondary: 160 84% 50%;
+  --measurement-accent: 38 92% 60%;
+  --measurement-calibration: 168 76% 52%;
+  --measurement-selected: 48 96% 63%;
 }
 
 @layer base {

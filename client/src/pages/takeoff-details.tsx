@@ -1,4 +1,4 @@
-import { useState, useMemo, lazy, Suspense } from "react";
+import { useState, useMemo, lazy, Suspense, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, Link } from "wouter";
 import { useForm } from "react-hook-form";
@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -20,6 +21,7 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import type { ToolMode } from "@/components/PdfMeasurementViewer";
 
 const PdfMeasurementViewer = lazy(() => import("@/components/PdfMeasurementViewer"));
+import { MEASUREMENT_COLORS } from "@/components/PdfMeasurementViewer";
 import {
   ArrowLeft,
   Plus,
@@ -47,6 +49,7 @@ import {
 import type { Takeoff, TakeoffMeasurement, InsertTakeoffMeasurement, Quote, TakeoffPage, ScopeOfWorks } from "@shared/schema";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 const measurementFormSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -54,6 +57,7 @@ const measurementFormSchema = z.object({
   value: z.coerce.number().min(0, "Value must be positive"),
   unit: z.string().min(1, "Unit is required"),
   materialName: z.string().optional(),
+  color: z.string().optional(),
   wasteFactor: z.coerce.number().min(1, "Waste factor must be at least 1"),
 });
 
@@ -220,6 +224,23 @@ export default function TakeoffDetailsPage() {
   // Get PDF URL from takeoff
   const pdfUrl = takeoff?.planFilePath || null;
 
+  // Keyboard shortcuts for tool selection
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      switch (e.key.toLowerCase()) {
+        case 'v': setCurrentTool("select"); break;
+        case 'c': setCurrentTool("calibrate"); break;
+        case 'l': setCurrentTool("line"); break;
+        case 'r': setCurrentTool("rectangle"); break;
+        case 'p': setCurrentTool("polygon"); break;
+        case 'n': setCurrentTool("count"); break;
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
   const measurementForm = useForm<MeasurementFormData>({
     resolver: zodResolver(measurementFormSchema),
     defaultValues: {
@@ -228,6 +249,7 @@ export default function TakeoffDetailsPage() {
       value: 0,
       unit: "sqm",
       materialName: "",
+      color: "#00B4D8",
       wasteFactor: 1.1,
     },
   });
@@ -526,6 +548,7 @@ export default function TakeoffDetailsPage() {
         value: measurement.value,
         unit: measurement.unit,
         materialName: measurement.materialName || "",
+        color: measurement.color || "#00B4D8",
         wasteFactor: measurement.wasteFactor || 1.1,
       });
     } else {
@@ -536,6 +559,7 @@ export default function TakeoffDetailsPage() {
         value: 0,
         unit: "sqm",
         materialName: "",
+        color: "#00B4D8",
         wasteFactor: 1.1,
       });
     }
@@ -561,6 +585,7 @@ export default function TakeoffDetailsPage() {
       value: data.value,
       unit: data.unit,
       materialName: data.materialName || null,
+      color: data.color || "#00B4D8",
       wasteFactor: data.wasteFactor,
       materialQuantity: data.value * data.wasteFactor,
     };
@@ -663,6 +688,7 @@ export default function TakeoffDetailsPage() {
       unit: measurementUnit,
       coordinates: data.coordinates,
       pageId: currentPageData?.id,
+      color: MEASUREMENT_COLORS[0],
     });
   };
 
@@ -911,60 +937,109 @@ export default function TakeoffDetailsPage() {
           {pdfUrl ? (
             <div className="space-y-4">
               <div className="flex items-center gap-1 flex-wrap">
-                <Button
-                  size="icon"
-                  variant={currentTool === "select" ? "default" : "ghost"}
-                  onClick={() => setCurrentTool("select")}
-                  data-testid="btn-tool-select"
-                  className="toggle-elevate"
-                >
-                  <MousePointer className="h-4 w-4" />
-                </Button>
-                <Button
-                  size="icon"
-                  variant={currentTool === "calibrate" ? "default" : "ghost"}
-                  onClick={() => setCurrentTool("calibrate")}
-                  data-testid="btn-tool-calibrate"
-                  className="toggle-elevate"
-                >
-                  <Ruler className="h-4 w-4" />
-                </Button>
-                <Button
-                  size="icon"
-                  variant={currentTool === "line" ? "default" : "ghost"}
-                  onClick={() => setCurrentTool("line")}
-                  data-testid="btn-tool-line"
-                  className="toggle-elevate"
-                >
-                  <Minus className="h-4 w-4" />
-                </Button>
-                <Button
-                  size="icon"
-                  variant={currentTool === "rectangle" ? "default" : "ghost"}
-                  onClick={() => setCurrentTool("rectangle")}
-                  data-testid="btn-tool-rectangle"
-                  className="toggle-elevate"
-                >
-                  <Square className="h-4 w-4" />
-                </Button>
-                <Button
-                  size="icon"
-                  variant={currentTool === "polygon" ? "default" : "ghost"}
-                  onClick={() => setCurrentTool("polygon")}
-                  data-testid="btn-tool-polygon"
-                  className="toggle-elevate"
-                >
-                  <Hexagon className="h-4 w-4" />
-                </Button>
-                <Button
-                  size="icon"
-                  variant={currentTool === "count" ? "default" : "ghost"}
-                  onClick={() => setCurrentTool("count")}
-                  data-testid="btn-tool-count"
-                  className="toggle-elevate"
-                >
-                  <Hash className="h-4 w-4" />
-                </Button>
+                {/* Navigation group */}
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      size="icon"
+                      variant={currentTool === "select" ? "default" : "ghost"}
+                      onClick={() => setCurrentTool("select")}
+                      data-testid="btn-tool-select"
+                    >
+                      <MousePointer className="h-4 w-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Select & Pan (V)</TooltipContent>
+                </Tooltip>
+
+                <div className="h-4 w-px bg-border mx-1" />
+
+                {/* Calibration group */}
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      size="icon"
+                      variant={currentTool === "calibrate" ? "default" : "ghost"}
+                      onClick={() => setCurrentTool("calibrate")}
+                      data-testid="btn-tool-calibrate"
+                    >
+                      <Ruler className="h-4 w-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Scale Calibration (C)</TooltipContent>
+                </Tooltip>
+
+                <div className="h-4 w-px bg-border mx-1" />
+
+                {/* Measurement tools group */}
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      size="icon"
+                      variant={currentTool === "line" ? "default" : "ghost"}
+                      onClick={() => setCurrentTool("line")}
+                      data-testid="btn-tool-line"
+                    >
+                      <Minus className="h-4 w-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Line / Length (L)</TooltipContent>
+                </Tooltip>
+
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      size="icon"
+                      variant={currentTool === "rectangle" ? "default" : "ghost"}
+                      onClick={() => setCurrentTool("rectangle")}
+                      data-testid="btn-tool-rectangle"
+                    >
+                      <Square className="h-4 w-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Rectangle Area (R)</TooltipContent>
+                </Tooltip>
+
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      size="icon"
+                      variant={currentTool === "polygon" ? "default" : "ghost"}
+                      onClick={() => setCurrentTool("polygon")}
+                      data-testid="btn-tool-polygon"
+                    >
+                      <Hexagon className="h-4 w-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Polygon Area (P)</TooltipContent>
+                </Tooltip>
+
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      size="icon"
+                      variant={currentTool === "count" ? "default" : "ghost"}
+                      onClick={() => setCurrentTool("count")}
+                      data-testid="btn-tool-count"
+                    >
+                      <Hash className="h-4 w-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Point Count (N)</TooltipContent>
+                </Tooltip>
+
+                {/* Current tool indicator */}
+                <div className="ml-4 px-3 py-1 bg-muted rounded-md text-xs text-muted-foreground">
+                  <span className="font-medium capitalize">{currentTool}</span>
+                  <span className="ml-2 opacity-70">
+                    {currentTool === "select" && "Click and drag to pan"}
+                    {currentTool === "calibrate" && "Draw a known dimension"}
+                    {currentTool === "line" && "Click and drag to measure length"}
+                    {currentTool === "rectangle" && "Click and drag for area"}
+                    {currentTool === "polygon" && "Click to add points, double-click to close"}
+                    {currentTool === "count" && "Click to add count points"}
+                  </span>
+                </div>
               </div>
               <div className="h-[600px] border rounded-md overflow-hidden">
                 <PdfMeasurementViewer
@@ -1266,6 +1341,35 @@ export default function TakeoffDetailsPage() {
 
               <FormField
                 control={measurementForm.control}
+                name="color"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Measurement Color</FormLabel>
+                    <FormControl>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {MEASUREMENT_COLORS.map((color) => (
+                          <button
+                            key={color}
+                            type="button"
+                            onClick={() => field.onChange(color)}
+                            className={`h-8 w-8 rounded-md border-2 transition-all ${
+                              field.value === color 
+                                ? "border-foreground scale-110" 
+                                : "border-transparent"
+                            }`}
+                            style={{ backgroundColor: color }}
+                            data-testid={`btn-color-${color.replace('#', '')}`}
+                          />
+                        ))}
+                      </div>
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={measurementForm.control}
                 name="wasteFactor"
                 render={({ field }) => (
                   <FormItem>
@@ -1447,65 +1551,79 @@ export default function TakeoffDetailsPage() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <Dialog 
-        open={isCalibrationDialogOpen} 
-        onOpenChange={(open) => {
-          if (!open) {
-            setIsCalibrationDialogOpen(false);
-            setCalibrationLine(null);
-            setCalibrationInputValue("");
-          }
-        }}
-      >
-        <DialogContent className="sm:max-w-[400px]" data-testid="dialog-calibration">
+      <Dialog open={isCalibrationDialogOpen} onOpenChange={setIsCalibrationDialogOpen}>
+        <DialogContent className="sm:max-w-md" data-testid="dialog-calibration">
           <DialogHeader>
-            <DialogTitle>Calibrate Scale</DialogTitle>
+            <DialogTitle className="flex items-center gap-2">
+              <Ruler className="h-5 w-5 text-primary" />
+              Scale Calibration
+            </DialogTitle>
             <DialogDescription>
-              Enter the real-world length of the line you drew to calibrate the scale.
+              You've drawn a calibration line of {calibrationLine ? Math.round(Math.sqrt(Math.pow(calibrationLine.endX - calibrationLine.startX, 2) + Math.pow(calibrationLine.endY - calibrationLine.startY, 2))) : 0} pixels. Enter the real-world length this represents.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-4">
+          
+          <div className="space-y-4">
+            <div className="bg-muted/50 rounded-md p-4 flex items-center justify-center">
+              <div className="flex items-center gap-2">
+                <div className="h-1 w-24 bg-primary rounded" />
+                <span className="text-sm font-medium text-primary">= ?</span>
+              </div>
+            </div>
+            
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <label className="text-sm font-medium">Length</label>
+                <Label htmlFor="cal-value">Known Length</Label>
                 <Input
+                  id="cal-value"
                   type="number"
-                  step="0.01"
+                  step="any"
+                  min="0.01"
                   placeholder="e.g., 1000"
                   value={calibrationInputValue}
                   onChange={(e) => setCalibrationInputValue(e.target.value)}
-                  data-testid="input-calibration-length"
+                  autoFocus
+                  data-testid="input-calibration-value"
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium">Unit</label>
+                <Label htmlFor="cal-unit">Unit</Label>
                 <Select value={calibrationUnit} onValueChange={setCalibrationUnit}>
-                  <SelectTrigger data-testid="select-calibration-unit">
+                  <SelectTrigger id="cal-unit" data-testid="select-calibration-unit">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="mm">mm</SelectItem>
-                    <SelectItem value="cm">cm</SelectItem>
-                    <SelectItem value="m">m</SelectItem>
-                    <SelectItem value="inches">inches</SelectItem>
-                    <SelectItem value="feet">feet</SelectItem>
+                    <SelectItem value="mm">Millimeters (mm)</SelectItem>
+                    <SelectItem value="m">Meters (m)</SelectItem>
+                    <SelectItem value="inches">Inches</SelectItem>
+                    <SelectItem value="ft">Feet</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             </div>
-            {calibrationLine && (
-              <div className="p-3 bg-muted rounded-md text-xs text-muted-foreground">
-                <p>Line drawn: {Math.round(Math.sqrt(
-                  Math.pow(calibrationLine.endX - calibrationLine.startX, 2) + 
-                  Math.pow(calibrationLine.endY - calibrationLine.startY, 2)
-                ))} pixels</p>
-              </div>
+            
+            {calibrationInputValue && parseFloat(calibrationInputValue) > 0 && calibrationLine && (
+              <Card className="bg-accent/10 border-accent/20">
+                <CardContent className="p-4 space-y-2">
+                  <p className="text-sm font-medium">Calculated Scale:</p>
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-2xl font-bold text-primary">
+                      {(Math.sqrt(Math.pow(calibrationLine.endX - calibrationLine.startX, 2) + Math.pow(calibrationLine.endY - calibrationLine.startY, 2)) / parseFloat(calibrationInputValue)).toFixed(2)}
+                    </span>
+                    <span className="text-sm text-muted-foreground">pixels per {calibrationUnit}</span>
+                  </div>
+                </CardContent>
+              </Card>
             )}
+            
+            <p className="text-xs text-muted-foreground">
+              Tip: For best accuracy, draw the calibration line along the longest known dimension on the plan, such as an overall wall length or a scale bar.
+            </p>
           </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
+          
+          <DialogFooter className="flex gap-2 sm:gap-0">
+            <Button 
+              variant="outline" 
               onClick={() => {
                 setIsCalibrationDialogOpen(false);
                 setCalibrationLine(null);
@@ -1514,13 +1632,22 @@ export default function TakeoffDetailsPage() {
             >
               Cancel
             </Button>
-            <Button
-              type="button"
+            <Button 
               onClick={handleSaveCalibration}
-              disabled={!calibrationInputValue || calibratePageMutation.isPending}
-              data-testid="btn-save-calibration"
+              disabled={!calibrationInputValue || parseFloat(calibrationInputValue) <= 0 || calibratePageMutation.isPending}
+              data-testid="btn-confirm-calibration"
             >
-              {calibratePageMutation.isPending ? "Saving..." : "Save Calibration"}
+              {calibratePageMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Applying...
+                </>
+              ) : (
+                <>
+                  <Check className="h-4 w-4 mr-2" />
+                  Apply Scale
+                </>
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>
