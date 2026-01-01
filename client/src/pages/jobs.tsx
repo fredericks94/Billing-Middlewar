@@ -21,7 +21,8 @@ import {
   Building2,
   RefreshCw,
   Eye,
-  Plus
+  Plus,
+  ArrowRight
 } from "lucide-react";
 import type { JobtreadJob, FavoriteJob } from "@shared/schema";
 import { useAuth } from "@/hooks/use-auth";
@@ -394,8 +395,13 @@ export default function JobsPage() {
                     const isToggling = addFavoriteMutation.isPending || removeFavoriteMutation.isPending;
 
                     return (
-                      <TableRow key={job.jobtreadId} className="jt-data-row" data-testid={`row-job-${job.jobtreadId}`}>
-                        <TableCell>
+                      <TableRow 
+                        key={job.jobtreadId} 
+                        className="jt-data-row group cursor-pointer hover:bg-muted/50 transition-colors" 
+                        data-testid={`row-job-${job.jobtreadId}`}
+                        onClick={() => navigate(`/jobs/${job.jobtreadId}`)}
+                      >
+                        <TableCell onClick={(e) => e.stopPropagation()}>
                           <Button
                             size="icon"
                             variant="ghost"
@@ -412,7 +418,7 @@ export default function JobsPage() {
                           {job.number || "-"}
                         </TableCell>
                         <TableCell data-testid={`text-job-name-${job.jobtreadId}`}>
-                          {job.name}
+                          <span className="text-primary font-medium">{job.name}</span>
                         </TableCell>
                         <TableCell data-testid={`text-job-customer-${job.jobtreadId}`}>
                           {job.customerName || "-"}
@@ -443,16 +449,20 @@ export default function JobsPage() {
                           )}
                         </TableCell>
                         <TableCell>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            asChild
-                            data-testid={`button-view-${job.jobtreadId}`}
-                          >
-                            <Link href={`/jobs/${job.jobtreadId}`}>
-                              <Eye className="h-4 w-4" />
-                            </Link>
-                          </Button>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={(e) => e.stopPropagation()}
+                              asChild
+                              data-testid={`button-view-${job.jobtreadId}`}
+                            >
+                              <Link href={`/jobs/${job.jobtreadId}`}>
+                                <Eye className="h-4 w-4" />
+                              </Link>
+                            </Button>
+                            <ArrowRight className="h-4 w-4 text-primary opacity-0 group-hover:opacity-100 mr-2 group-hover:mr-0 group-hover:ml-1 transition-all duration-200" />
+                          </div>
                         </TableCell>
                       </TableRow>
                     );

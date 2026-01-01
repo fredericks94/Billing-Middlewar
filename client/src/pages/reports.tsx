@@ -39,14 +39,23 @@ interface ReportResponse<T> {
 }
 
 const CHART_COLORS = [
-  "hsl(197, 100%, 33%)",
-  "hsl(215, 100%, 60%)",
-  "hsl(160, 60%, 45%)",
-  "hsl(45, 90%, 55%)",
-  "hsl(280, 60%, 55%)",
-  "hsl(350, 70%, 55%)",
-  "hsl(120, 50%, 45%)",
-  "hsl(30, 80%, 55%)",
+  "hsl(186, 100%, 42%)",  // cyan-500
+  "hsl(168, 76%, 42%)",   // teal-500
+  "hsl(160, 84%, 39%)",   // emerald-500
+  "hsl(142, 71%, 45%)",   // green-500
+  "hsl(84, 81%, 44%)",    // lime-500
+  "hsl(48, 96%, 53%)",    // yellow-500
+  "hsl(38, 92%, 50%)",    // amber-500
+  "hsl(25, 95%, 53%)",    // orange-500
+  "hsl(0, 84%, 60%)",     // red-500
+  "hsl(350, 89%, 60%)",   // rose-500
+  "hsl(330, 81%, 60%)",   // pink-500
+  "hsl(292, 84%, 61%)",   // fuchsia-500
+  "hsl(270, 76%, 60%)",   // purple-500
+  "hsl(258, 90%, 66%)",   // violet-500
+  "hsl(230, 79%, 55%)",   // indigo-500
+  "hsl(217, 91%, 60%)",   // blue-500
+  "hsl(199, 89%, 48%)",   // sky-500
 ];
 
 function formatCurrency(amount: number): string {

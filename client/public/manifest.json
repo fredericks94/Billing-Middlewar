@@ -1,12 +1,13 @@
 {
-  "name": "CrewIQ Field",
+  "name": "CrewIQ - Smart Construction",
   "short_name": "CrewIQ",
-  "description": "Time tracking and job management for field workers",
+  "description": "Smart construction management with AI-powered invoice processing, GPS time tracking, and project management",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#12161C",
-  "theme_color": "#E26B3C",
-  "orientation": "portrait",
+  "background_color": "#0F172A",
+  "theme_color": "#00D4FF",
+  "orientation": "portrait-primary",
+  "categories": ["business", "productivity"],
   "icons": [
     {
       "src": "/icon-192.png",
@@ -19,6 +20,29 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Time Clock",
+      "short_name": "Clock In",
+      "description": "Clock in or out of work",
+      "url": "/time-clock",
+      "icons": [{"src": "/icon-192.png", "sizes": "192x192"}]
+    },
+    {
+      "name": "Dashboard",
+      "short_name": "Dashboard", 
+      "description": "View your dashboard",
+      "url": "/dashboard",
+      "icons": [{"src": "/icon-192.png", "sizes": "192x192"}]
+    },
+    {
+      "name": "Jobs",
+      "short_name": "Jobs",
+      "description": "View all jobs",
+      "url": "/jobs",
+      "icons": [{"src": "/icon-192.png", "sizes": "192x192"}]
     }
   ]
 }
