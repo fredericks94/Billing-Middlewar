@@ -63,6 +63,10 @@ import { useAuth } from "@/hooks/use-auth";
 import { DailyLogDrawer } from "@/components/job-workflows/daily-log-drawer";
 import { JobWorkflowDrawer } from "@/components/job-workflows/job-workflow-drawer";
 import { TakeoffDrawer } from "@/components/job-workflows/takeoff-drawer";
+import { PurchaseOrderDrawer } from "@/components/job-workflows/purchase-order-drawer";
+import { WorkOrderDrawer } from "@/components/job-workflows/work-order-drawer";
+import { TaskDrawer } from "@/components/job-workflows/task-drawer";
+import { MessageDrawer } from "@/components/job-workflows/message-drawer";
 
 function getStatusBadgeVariant(status: string | null): "default" | "secondary" | "outline" {
   if (!status) return "outline";
@@ -288,6 +292,8 @@ export default function JobDetailsPage() {
   const [budgetDrawerOpen, setBudgetDrawerOpen] = useState(false);
   const [poDrawerOpen, setPoDrawerOpen] = useState(false);
   const [woDrawerOpen, setWoDrawerOpen] = useState(false);
+  const [taskDrawerOpen, setTaskDrawerOpen] = useState(false);
+  const [messageDrawerOpen, setMessageDrawerOpen] = useState(false);
 
   const { data: jobs, isLoading: jobsLoading } = useQuery<JobtreadJob[]>({
     queryKey: ["/api/jobtread/cached-jobs"],
@@ -725,7 +731,7 @@ export default function JobDetailsPage() {
             </Button>
             <Separator orientation="vertical" className="h-6 hidden sm:block" />
             <div className="hidden sm:flex items-center gap-1 flex-wrap">
-              <Button variant="ghost" size="sm" data-testid="button-add-message" onClick={() => toast({ title: "Messages", description: "Navigate to Activity tab to send messages" })}>
+              <Button variant="ghost" size="sm" data-testid="button-add-message" onClick={() => setMessageDrawerOpen(true)}>
                 <MessageSquare className="h-4 w-4 mr-1" />
                 Message
               </Button>
@@ -733,11 +739,11 @@ export default function JobDetailsPage() {
                 <Upload className="h-4 w-4 mr-1" />
                 Document
               </Button>
-              <Button variant="ghost" size="sm" data-testid="button-add-task" onClick={() => toast({ title: "Tasks", description: "Task management coming soon" })}>
+              <Button variant="ghost" size="sm" data-testid="button-add-task" onClick={() => setTaskDrawerOpen(true)}>
                 <CheckSquare className="h-4 w-4 mr-1" />
                 Task
               </Button>
-              <Button variant="ghost" size="sm" data-testid="button-add-todo" onClick={() => toast({ title: "To-Do", description: "To-do list coming soon" })}>
+              <Button variant="ghost" size="sm" data-testid="button-add-todo" onClick={() => setTaskDrawerOpen(true)}>
                 <ListTodo className="h-4 w-4 mr-1" />
                 To-Do
               </Button>
@@ -1457,19 +1463,29 @@ export default function JobDetailsPage() {
             jobName={job.name || "Job"}
             workflowType="budget"
           />
-          <JobWorkflowDrawer
+          <PurchaseOrderDrawer
             open={poDrawerOpen}
             onOpenChange={setPoDrawerOpen}
             jobId={job.id}
             jobName={job.name || "Job"}
-            workflowType="purchase-order"
           />
-          <JobWorkflowDrawer
+          <WorkOrderDrawer
             open={woDrawerOpen}
             onOpenChange={setWoDrawerOpen}
             jobId={job.id}
             jobName={job.name || "Job"}
-            workflowType="work-order"
+          />
+          <TaskDrawer
+            open={taskDrawerOpen}
+            onOpenChange={setTaskDrawerOpen}
+            jobId={job.id}
+            jobName={job.name || "Job"}
+          />
+          <MessageDrawer
+            open={messageDrawerOpen}
+            onOpenChange={setMessageDrawerOpen}
+            jobId={job.id}
+            jobName={job.name || "Job"}
           />
         </>
       )}
