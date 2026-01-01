@@ -1,0 +1,270 @@
+Got it — this export is enough to give Replit a surgical, code-aware runbook instead of generic “convert to Next” advice.
+
+What your export proves (no ambiguity)
+	•	Frontend is a React SPA using wouter routing (Switch/Route/Link/useLocation) in client/src/App.tsx.
+	•	Dev rendering is owned by Vite middleware + a global app.use("*") in server/vite.ts (serves client/index.html for every route).
+	•	Prod rendering is owned by static + a global app.use("*") in server/static.ts (serves public/index.html for every route).
+	•	That’s exactly why any attempt to “enable Next” collapses: the SPA catch-all wins.
+
+The plan below fixes that with minimal churn and maximum predictability.
+
+⸻
+
+Copy/paste this whole message to Replit AI chat
+
+Subject: CrewIQ — Step-by-step migration from SPA (Vite+wouter) to Next.js (without breaking prod)
+
+We have a working Express + Vite SPA app. Next.js attempts failed because we have global SPA catch-alls:
+	•	server/vite.ts ends with app.use("*", ...) returning client/index.html for ALL routes.
+	•	server/static.ts ends with app.use("*", ...) returning public/index.html for ALL routes.
+
+Next.js will never take route ownership until these catch-alls are gated.
+
+Migration strategy (strong recommendation)
+
+Do a controlled cutover:
+	•	Keep the existing SPA accessible under /legacy/* during migration.
+	•	Mount Next.js for everything else (/, /user-management, etc.).
+	•	Keep one Express server and keep /api/* unchanged.
+
+⸻
+
+Step 1 — Install Next.js
+
+npm i next
+
+
+⸻
+
+Step 2 — Create minimal Next App Router scaffolding
+
+Add at repo root:
+
+app/layout.tsx
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>{children}</body>
+    </html>
+  );
+}
+
+app/page.tsx
+
+export default function Home() {
+  return <div>Next is running</div>;
+}
+
+Acceptance: when Next is mounted, visiting / must render this (SSR HTML, not the SPA shell).
+
+⸻
+
+Step 3 — Add a feature flag for safe rollout
+
+Use USE_NEXT=true to activate Next routing.
+	•	If USE_NEXT is not set, keep current SPA behavior (no breakage).
+
+⸻
+
+Step 4 — Make the SPA work under /legacy (wouter base path)
+
+Your SPA routes are defined like "/jobs", "/chat", etc. When the SPA is served at /legacy, it must use a base path.
+
+Wouter supports a base path via <Router base="..."> so links + route matching still work when hosted in a subfolder.  ￼
+
+Update client/src/main.tsx (or wherever you call createRoot) to wrap <App />:
+
+import React from "react";
+import ReactDOM from "react-dom/client";
+import { Router } from "wouter";
+import App from "./App";
+
+const base = window.location.pathname.startsWith("/legacy") ? "/legacy" : "";
+
+ReactDOM.createRoot(document.getElementById("root")!).render(
+  <React.StrictMode>
+    <Router base={base}>
+      <App />
+    </Router>
+  </React.StrictMode>
+);
+
+This is a minimal, low-risk change.
+
+⸻
+
+Step 5 — Gate Vite’s SPA catch-all to /legacy only (dev)
+
+Modify server/vite.ts so the catch-all only applies to /legacy, while vite.middlewares can remain global.
+
+Current problem block:
+
+app.use("*", async (req, res, next) => { ... serve index.html ... });
+
+Replace with:
+
+// Serve SPA HTML ONLY for /legacy and /legacy/*
+app.use("/legacy", async (req, res, next) => {
+  const url = req.originalUrl;
+
+  try {
+    const clientTemplate = path.resolve(import.meta.dirname, "..", "client", "index.html");
+    let template = await fs.promises.readFile(clientTemplate, "utf-8");
+
+    template = template.replace(
+      `src="/src/main.tsx"`,
+      `src="/src/main.tsx?v=${nanoid()}"`,
+    );
+
+    const page = await vite.transformIndexHtml(url, template);
+    res.status(200).set({ "Content-Type": "text/html" }).end(page);
+  } catch (e) {
+    vite.ssrFixStacktrace(e as Error);
+    next(e);
+  }
+});
+
+Important: Keep app.use(vite.middlewares); as-is so /src/main.tsx and /@vite/client continue to work.
+
+Acceptance (dev):
+	•	/legacy returns the SPA
+	•	/legacy/jobs returns SPA
+	•	/ must NOT return SPA anymore once Next is mounted (Step 7)
+
+⸻
+
+Step 6 — Gate production SPA fallback to /legacy only (prod)
+
+Modify server/static.ts. Right now it does:
+
+app.use("*", (_req, res) => res.sendFile(index.html));
+
+That must become /legacy only:
+
+export function serveStatic(app: Express) {
+  const distPath = path.resolve(__dirname, "public");
+  if (!fs.existsSync(distPath)) throw new Error(`Missing build dir: ${distPath}`);
+
+  // Keep static assets served normally
+  app.use(express.static(distPath));
+
+  // SPA fallback ONLY for /legacy and /legacy/*
+  app.use("/legacy", (_req, res) => {
+    res.sendFile(path.resolve(distPath, "index.html"));
+  });
+}
+
+Acceptance (prod):
+	•	/legacy returns SPA
+	•	/ is free for Next
+
+⸻
+
+Step 7 — Mount Next.js inside Express when USE_NEXT=true
+
+Update server/index.ts:
+	1.	Add import:
+
+import next from "next";
+
+	2.	Replace the current Vite/static block with:
+
+const useNext = process.env.USE_NEXT === "true";
+const dev = process.env.NODE_ENV !== "production";
+
+if (useNext) {
+  // In dev, keep Vite middleware + SPA fallback under /legacy
+  if (!dev) {
+    // In production, serve static SPA assets and fallback under /legacy
+    serveStatic(app);
+  } else {
+    const { setupVite } = await import("./vite");
+    await setupVite(httpServer, app); // but with the /legacy-only fallback change in Step 5
+  }
+
+  // Next owns everything else
+  const nextApp = next({ dev });
+  const handle = nextApp.getRequestHandler();
+  await nextApp.prepare();
+
+  app.all("*", (req, res) => handle(req, res));
+} else {
+  // Legacy mode: old behavior (SPA everywhere)
+  if (process.env.NODE_ENV === "production") {
+    // OPTIONAL: if we want SPA everywhere when USE_NEXT is off,
+    // keep the old wildcard fallback version as a separate function.
+    serveStatic(app);
+  } else {
+    const { setupVite } = await import("./vite");
+    await setupVite(httpServer, app);
+  }
+}
+
+Acceptance:
+	•	With USE_NEXT=true:
+	•	/ shows “Next is running”
+	•	/legacy shows the SPA
+	•	/api/* still works
+	•	With USE_NEXT unset:
+	•	legacy behavior still works
+
+⸻
+
+Step 8 — Build pipeline must include Next build
+
+Update package.json build script to include Next:
+
+"build": "next build && tsx script/build.ts"
+
+Critical requirement: .next/ output must exist in the deployed filesystem at runtime (don’t delete it during server bundling).
+
+⸻
+
+Step 9 — Replit Publishing settings
+
+In Replit Publishing:
+	•	Build command: npm run build
+	•	Run command: npm run start (preferred over raw node ./dist/index.cjs)
+	•	Add production secret: USE_NEXT=true
+
+⸻
+
+Step 10 — Route-by-route migration plan
+
+Your SPA routes in client/src/App.tsx include:
+	•	/ Dashboard
+	•	/jobs, /jobs/:jobtreadId
+	•	/review
+	•	/chat
+	•	/time-clock
+	•	/timesheets
+	•	/quotes
+	•	/takeoffs
+	•	/employees
+	•	/schedule
+
+Start with low-risk admin and public routes:
+	1.	app/login/page.tsx (reuse client/src/pages/login.tsx as a client component)
+	2.	app/user-management/page.tsx (admin-only)
+	3.	Migrate remaining pages incrementally
+
+Any PDF/Konva UI must be client-side ('use client') to avoid SSR runtime issues.
+
+⸻
+
+End of runbook
+
+⸻
+
+My immediate “strong opinion” on your current codebase (what to fix next)
+
+If you want this to run like a production SaaS, there are two high-leverage cleanups:
+	1.	Normalize Job IDs across tables.
+Right now you’ve got jobId as text in some places (time_entries, takeoffs, quotes) and integer in others (daily_logs), while jobtread_jobs has both id (int) and jobtreadId (text). That inconsistency will create hard-to-debug joins, scoping bugs, and permission leaks. Pick one canonical job key (internal numeric ID or jobtreadId) and standardize.
+	2.	Stop throwing after sending API errors in production.
+In your server/index.ts error middleware you do res.status(...).json(...) and then throw err;. That can crash the server on routine validation failures. In production, log the error and return the response; do not throw.
+
+⸻
+
+If you want, paste your client/src/main.tsx and I’ll tell you exactly where to drop the wouter <Router base={...}> wrapper in your file so Replit doesn’t misplace it.
