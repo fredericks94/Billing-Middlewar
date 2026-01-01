@@ -1,0 +1,4924 @@
+_jt.define("src/components/dashboards/chart.js", (Z, mt, c, ft) => {
+    var I = Object.create
+      , k = Object.defineProperty
+      , K = Object.getOwnPropertyDescriptor
+      , Q = Object.getOwnPropertyNames
+      , U = Object.getPrototypeOf
+      , W = Object.prototype.hasOwnProperty
+      , X = (s, r) => {
+        for (var m in r)
+            k(s, m, {
+                get: r[m],
+                enumerable: !0
+            })
+    }
+      , C = (s, r, m, l) => {
+        if (r && typeof r == "object" || typeof r == "function")
+            for (let u of Q(r))
+                !W.call(s, u) && u !== m && k(s, u, {
+                    get: () => r[u],
+                    enumerable: !(l = K(r, u)) || l.enumerable
+                });
+        return s
+    }
+      , d = (s, r, m) => (m = s != null ? I(U(s)) : {},
+    C(r || !s || !s.__esModule ? k(m, "default", {
+        value: s,
+        enumerable: !0
+    }) : m, s))
+      , Y = s => C(k({}, "__esModule", {
+        value: !0
+    }), s)
+      , V = {};
+    X(V, {
+        default: () => it
+    }),
+    Z.exports = Y(V);
+    var A = c("node_modules/react/jsx-runtime.js")
+      , z = c("node_modules/react/index.js")
+      , R = d(c("node_modules/underscore/underscore-esm.js"))
+      , q = d(c("shared/constants/colors.js"))
+      , T = d(c("shared/functions/create-comparator.js"))
+      , tt = d(c("shared/functions/format-number.js"))
+      , et = d(c("shared/functions/get-color-spectrum.js"))
+      , ot = d(c("shared/functions/round.js"))
+      , B = d(c("shared/functions/titleize.js"))
+      , nt = d(c("src/components/chart.js"))
+      , st = d(c("src/constants/data-views/datetime-format-renderers.js"))
+      , lt = d(c("src/hooks/use-root-context.js"))
+      , it = (0,
+    z.memo)( ({agg: s, aggs: r, axis: m, chartType: l, field: u, groupBy: O, isStacked: G, thresholds: at, valueName: P, valueType: $}) => {
+        const {formatCurrency: rt, formatPercentage: H} = (0,
+        lt.default)()
+          , {labels: J, datasets: D} = (0,
+        z.useMemo)( () => {
+            const {datetimeFormatter: e, formatter: t} = O[0]
+              , i = n => s === "count" ? n.recordCount ?? n.count : n[u?.name ?? P]
+              , x = ({groupBy: n, withValues: a}) => {
+                const [{getLabel: o},...p] = n
+                  , _ = R.default.groupBy(a, o);
+                if (p.length === 0) {
+                    const y = Object.entries(_).map( ([b,[h]]) => [b, i(h)]);
+                    return l === "pie" && y.sort((0,
+                    T.default)( ([,b]) => [!b, b], [1, -1])),
+                    Object.fromEntries(y)
+                }
+                const v = new Set
+                  , ct = Object.fromEntries(Object.entries(_).map( ([y,b]) => {
+                    const h = Object.fromEntries(Object.entries(x({
+                        groupBy: p,
+                        withValues: b
+                    })).filter( ([,S]) => S != null));
+                    for (const S in h)
+                        v.add(S);
+                    return [y, h]
+                }
+                ));
+                return Object.fromEntries(Object.entries(ct).map( ([y,b]) => {
+                    for (const h of [...v])
+                        b[h] ?? (b[h] = null);
+                    return [y, b]
+                }
+                ))
+            }
+            ;
+            let g = x({
+                groupBy: O,
+                withValues: r
+            })
+              , f = Object.keys(g);
+            if (!f.length)
+                return {
+                    labels: [],
+                    datasets: []
+                };
+            if (e && l !== "pie") {
+                let n, a;
+                for (const o of f)
+                    o !== "No Value" && ((!n || o < n) && (n = o),
+                    (!a || o > a) && (a = o));
+                n && a && (f = e.fill(n, a)),
+                g = Object.fromEntries(f.map(o => [o, g[o] ?? 0]))
+            }
+            f = f.map(n => n === "No Value" ? n : t(n));
+            const w = () => {
+                let n, a = g;
+                for (; ; ) {
+                    const o = Object.values(a)[0];
+                    o != null && typeof o == "object" && (a = o),
+                    n = Object.keys(a);
+                    break
+                }
+                return n.map(o => ({
+                    label: o,
+                    data: Object.values(g).map(p => p?.[o])
+                }))
+            }
+            ;
+            return {
+                labels: f,
+                datasets: O.length === 1 ? [{
+                    label: "Dataset 1",
+                    data: Object.values(g)
+                }] : w()
+            }
+        }
+        , [s, r, l, O, u, P])
+          , F = $ === "number" || u?.type === "number" ? (e, t) => (0,
+        tt.default)(e, {
+            maximumFractionDigits: 1,
+            ...t
+        }) : $ === "currency" || u?.type === "currency" ? (e, t) => rt(e, {
+            notation: "compact",
+            maximumFractionDigits: 1,
+            ...t
+        }) : $ === "percentage" || u?.type === "percentage" ? H : e => e
+          , E = e => F(e, {
+            maximumFractionDigits: 2
+        })
+          , M = l === "pie" ? D[0]?.data.reduce( (e, t) => e + t, 0) ?? "-" : null
+          , j = m ?? "y"
+          , L = m === "x" ? "y" : "x"
+          , ut = O?.flatMap( ({datetimeFormat: e, field: t, name: i}) => [].concat(t?.name ?? i ?? [], st.default[e]?.name ?? []).map(x => x.replaceAll("Custom: ", "")).join(" by ")).join(" - ")
+          , N = (0,
+        et.default)({
+            size: l === "pie" ? J.length : D.length,
+            colors: ["cyan", "teal", "emerald", "green", "lime", "yellow", "amber", "orange", "red", "rose", "pink", "fuchsia", "purple", "violet", "indigo", "blue", "sky"]
+        });
+        return (0,
+        A.jsx)(nt.default, {
+            config: {
+                type: l === "pie" ? "doughnut" : void 0,
+                data: {
+                    labels: J,
+                    datasets: D.slice().map( ({label: e, data: t}, i) => ({
+                        type: l === "pie" ? "doughnut" : l,
+                        label: (0,
+                        B.default)(e),
+                        data: t,
+                        fillOpacity: 1,
+                        backgroundColor: l === "pie" ? N : D.length > 1 ? N[i] : q.default.cyan[600]
+                    }))
+                },
+                options: {
+                    hoverOffset: l === "pie" ? 10 : void 0,
+                    indexAxis: L,
+                    responsive: !0,
+                    maintainAspectRatio: !1,
+                    thresholds: at,
+                    scales: l === "pie" ? void 0 : {
+                        [L]: {
+                            ...G && {
+                                stacked: !0
+                            },
+                            title: {
+                                display: !0,
+                                text: ut,
+                                font: {
+                                    weight: "bold"
+                                }
+                            }
+                        },
+                        [j]: {
+                            ...G && {
+                                stacked: !0
+                            },
+                            ticks: {
+                                beginAtZero: !0,
+                                callback: e => s === "count" && (0,
+                                ot.default)(e) !== e ? null : F(e, {
+                                    maximumFractionDigits: 1
+                                })
+                            },
+                            title: {
+                                display: !0,
+                                text: s ? `${(0,
+                                B.default)(s)}${u || P ? ` ${u?.name ?? P}` : ""}` : void 0,
+                                font: {
+                                    weight: "bold"
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            maxHeight: 50,
+                            display: O.length > 1 || l === "pie",
+                            position: "bottom"
+                        },
+                        title: {
+                            display: !1
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: ({raw: e, dataset: t}) => l === "pie" ? `${E(e)} (${H(e / M)})` : O.length > 1 ? `${t.label} - ${E(e)}` : E(e)
+                            }
+                        }
+                    }
+                },
+                plugins: [{
+                    beforeDraw: ({scales: e, chartArea: t, ctx: i, options: x}) => {
+                        const g = l !== "line" && l !== "bar" ? [] : x.thresholds ?? []
+                          , [f,w] = j === "y" ? [t.top, t.bottom] : [t.left, t.right]
+                          , n = a => Math.max(Math.min(a, w), f);
+                        for (const {min: a, max: o, color: p="#000"} of g) {
+                            i.globalAlpha = .2,
+                            i.fillStyle = p;
+                            const _ = a != null ? n(e[j].getPixelForValue(a)) : j === "y" ? w : f
+                              , v = o != null ? n(e[j].getPixelForValue(o)) : j === "y" ? f : w;
+                            j === "y" ? i.fillRect(t.left, _, t.width, v - _) : i.fillRect(v, t.top, _ - v, t.height),
+                            i.globalAlpha = 1,
+                            i.restore()
+                        }
+                        if (l === "pie") {
+                            const a = Math.min(Math.ceil(Math.min(t.height, t.width) / 12), 20)
+                              , o = Math.min(Math.ceil(a * (M > 1e6 ? 1 : 1.5)), 30);
+                            i.fillStyle = "black",
+                            i.font = `400 ${a}px system-ui`;
+                            const p = i.measureText("Total");
+                            i.fillText("Total", t.left + t.width / 2 - p.width / 2, t.top + t.height / 2 - p.fontBoundingBoxAscent),
+                            i.fillStyle = "black",
+                            i.font = `600 ${o}px system-ui`;
+                            const _ = F(M)
+                              , v = i.measureText(_);
+                            i.fillText(_, t.left + t.width / 2 - v.width / 2, t.top + t.height / 2 + p.fontBoundingBoxAscent)
+                        }
+                    }
+                }]
+            }
+        }, `${l}:${j}:${M}`)
+    }
+    , R.default.isEqual)
+}
+);
+_jt.define("src/components/dashboards/table.js", (F, B, m, q) => {
+    var $ = Object.create
+      , O = Object.defineProperty
+      , G = Object.getOwnPropertyDescriptor
+      , H = Object.getOwnPropertyNames
+      , J = Object.getPrototypeOf
+      , T = Object.prototype.hasOwnProperty
+      , W = (t, r) => {
+        for (var a in r)
+            O(t, a, {
+                get: r[a],
+                enumerable: !0
+            })
+    }
+      , S = (t, r, a, d) => {
+        if (r && typeof r == "object" || typeof r == "function")
+            for (let o of H(r))
+                !T.call(t, o) && o !== a && O(t, o, {
+                    get: () => r[o],
+                    enumerable: !(d = G(r, o)) || d.enumerable
+                });
+        return t
+    }
+      , j = (t, r, a) => (a = t != null ? $(J(t)) : {},
+    S(r || !t || !t.__esModule ? O(a, "default", {
+        value: t,
+        enumerable: !0
+    }) : a, t))
+      , z = t => S(O({}, "__esModule", {
+        value: !0
+    }), t)
+      , k = {};
+    W(k, {
+        default: () => U
+    }),
+    F.exports = z(k);
+    var e = m("node_modules/react/jsx-runtime.js")
+      , C = j(m("node_modules/underscore/underscore-esm.js"))
+      , v = j(m("shared/functions/clsx.js"))
+      , E = j(m("shared/functions/create-comparator.js"))
+      , I = j(m("src/components/clickable.js"))
+      , K = j(m("src/components/icons/arrow-down.js"))
+      , u = j(m("src/components/table.js"))
+      , D = j(m("src/constants/root-context.js"))
+      , L = j(m("src/constants/type-displays.js"))
+      , M = j(m("src/hooks/use-root-context.js"));
+    const P = ({formatter: t, thresholds: r, value: a}) => {
+        const d = r?.toSorted((0,
+        E.default)( ({min: o, max: f}) => [o, f], [-1, -1])).find(o => (o.min == null || a >= o.min) && (o.max == null || a <= o.max));
+        return (0,
+        e.jsx)("div", {
+            className: "truncate",
+            style: {
+                color: d?.color
+            },
+            children: t(a)
+        })
+    }
+      , Q = ({agg: t, aggs: r, fetchMore: a, field: d, formatter: o, groupBy: f, thresholds: w, valueType: b}) => {
+        const x = (0,
+        M.default)()
+          , _ = ({obj: c, gb: [{formatter: s},...i]}) => Object.fromEntries(Object.entries(c).map( ([l,p]) => [l === "No Value" ? l : s(l), p != null && typeof p == "object" ? _({
+            obj: p,
+            gb: i
+        }) : p]));
+        let h = [];
+        const g = ({groupBy: c, withValues: s}) => {
+            const [{getLabel: i},l] = c;
+            if (!l)
+                return Object.fromEntries(s.map(n => [i(n), t === "count" ? n.recordCount ?? n.count : n[d.name]]));
+            const p = C.default.groupBy(s, i)
+              , R = C.default.unique(Object.values(p).flatMap(n => n.map(l.getLabel)).sort((0,
+            E.default)(n => [n === "No Value", n], [-1, l.order === "desc" ? -1 : 1])))
+              , X = Object.fromEntries(Object.entries(p).map( ([n,Y]) => {
+                const Z = g({
+                    groupBy: [l],
+                    withValues: Y
+                });
+                return [n, Object.fromEntries(R.map(A => [A, Z[A] ?? null]))]
+            }
+            ));
+            return h = R.map(n => n === "No Value" ? n : l.formatter(n)),
+            X
+        }
+          , y = _({
+            obj: g({
+                groupBy: f,
+                withValues: r
+            }),
+            gb: f
+        })
+          , N = L.default[b]?.textAlign
+          , V = [{
+            name: f[0].field?.name ?? f[0].name,
+            width: 125
+        }, ...f.length === 1 ? [{
+            name: "Value",
+            width: 75,
+            align: N
+        }] : h.map(c => ({
+            align: N,
+            name: c,
+            width: 100
+        }))];
+        return (0,
+        e.jsx)(D.default.Provider, {
+            value: {
+                ...x,
+                formatCurrency: (c, s) => x.formatCurrency(c, {
+                    maximumFractionDigits: 0,
+                    ...s
+                })
+            },
+            children: (0,
+            e.jsxs)(u.default, {
+                className: "h-full flex flex-col",
+                columns: V,
+                children: [(0,
+                e.jsx)(u.default.Header, {
+                    className: "bg-white border-b",
+                    shouldStick: !0,
+                    children: (0,
+                    e.jsx)(u.default.Row, {
+                        className: "bg-white font-bold",
+                        children: V.map( ({align: c, name: s}, i) => (0,
+                        e.jsx)(u.default.Cell, {
+                            className: (0,
+                            v.default)("p-2", c),
+                            children: s.replaceAll("Custom: ", "")
+                        }, i))
+                    })
+                }), (0,
+                e.jsxs)(u.default.Body, {
+                    className: "divide-y grow",
+                    children: [Object.entries(y).map( ([c,s]) => (0,
+                    e.jsxs)(u.default.Row, {
+                        children: [(0,
+                        e.jsx)(u.default.Cell, {
+                            className: "p-2 font-semibold",
+                            children: c
+                        }), typeof s == "object" && s != null ? Object.entries(s).map( ([i,l]) => (0,
+                        e.jsx)(u.default.Cell, {
+                            className: (0,
+                            v.default)("p-2", N),
+                            children: (0,
+                            e.jsx)(P, {
+                                formatter: o,
+                                value: l,
+                                thresholds: w
+                            })
+                        }, i)) : (0,
+                        e.jsx)(u.default.Cell, {
+                            className: (0,
+                            v.default)("p-2", N),
+                            children: (0,
+                            e.jsx)(P, {
+                                formatter: o,
+                                value: s,
+                                thresholds: w
+                            })
+                        })]
+                    }, c)), a && (0,
+                    e.jsx)(u.default.Row, {
+                        children: (0,
+                        e.jsxs)(I.default, {
+                            onClick: a,
+                            fullWidth: !0,
+                            className: "border-t p-2 text-center hover:bg-blue-50",
+                            children: [(0,
+                            e.jsx)(K.default, {}), " Show More"]
+                        })
+                    })]
+                }), (0,
+                e.jsx)(u.default.Footer, {
+                    shouldStick: !0,
+                    children: (0,
+                    e.jsx)(u.default.Row, {
+                        className: "bg-white font-bold border-t-2",
+                        children: V.map( ({align: c}, s) => (0,
+                        e.jsx)(u.default.Cell, {
+                            className: (0,
+                            v.default)("p-2", c),
+                            children: s !== 0 && o(Object.values(y).reduce( (i, l) => l && typeof l == "object" ? Object.values(l)[s - 1] + (i ?? 0) : i + l, null) / (d?.type === "percentage" || b === "percentage" ? Object.keys(y).length : 1))
+                        }, s))
+                    })
+                })]
+            })
+        })
+    }
+    ;
+    var U = ({agg: t, aggs: r, fetchMore: a, field: d, groupBy: o, thresholds: f, valueType: w}) => {
+        const b = (0,
+        M.default)()
+          , x = t !== "count" && d
+          , _ = x ? L.default[d.type].renderer : C.default.identity;
+        if (o?.length > 0)
+            return (0,
+            e.jsx)(Q, {
+                agg: t,
+                aggs: r,
+                fetchMore: a,
+                field: d,
+                formatter: _,
+                groupBy: o,
+                thresholds: f,
+                valueType: w
+            });
+        const h = x ? r?.[`${d.id}:${t}`] : r?.count;
+        return (0,
+        e.jsx)(D.default.Provider, {
+            value: {
+                ...b,
+                formatCurrency: (g, y) => b.formatCurrency(g, {
+                    maximumFractionDigits: 0,
+                    ...y
+                })
+            },
+            children: (0,
+            e.jsx)("div", {
+                className: "flex items-center h-full text-2xl font-bold justify-center grow",
+                children: h != null && (0,
+                e.jsx)(P, {
+                    formatter: _,
+                    thresholds: f,
+                    value: h
+                })
+            })
+        })
+    }
+}
+);
+_jt.define("src/components/dashboards/custom.js", (C, pe, e, _e) => {
+    var E = Object.create
+      , m = Object.defineProperty
+      , G = Object.getOwnPropertyDescriptor
+      , H = Object.getOwnPropertyNames
+      , J = Object.getPrototypeOf
+      , V = Object.prototype.hasOwnProperty
+      , A = (t, s) => {
+        for (var a in s)
+            m(t, a, {
+                get: s[a],
+                enumerable: !0
+            })
+    }
+      , P = (t, s, a, c) => {
+        if (s && typeof s == "object" || typeof s == "function")
+            for (let d of H(s))
+                !V.call(t, d) && d !== a && m(t, d, {
+                    get: () => s[d],
+                    enumerable: !(c = G(s, d)) || c.enumerable
+                });
+        return t
+    }
+      , o = (t, s, a) => (a = t != null ? E(J(t)) : {},
+    P(s || !t || !t.__esModule ? m(a, "default", {
+        value: t,
+        enumerable: !0
+    }) : a, t))
+      , K = t => P(m({}, "__esModule", {
+        value: !0
+    }), t)
+      , B = {};
+    A(B, {
+        default: () => ne
+    }),
+    C.exports = K(B);
+    var i = e("node_modules/react/jsx-runtime.js")
+      , j = e("node_modules/react/index.js")
+      , Q = o(e("node_modules/underscore/underscore-esm.js"))
+      , U = o(e("shared/functions/clsx.js"))
+      , W = o(e("src/components/dashboards/chart.js"))
+      , X = o(e("src/components/dashboards/table.js"))
+      , Y = o(e("src/components/loading-area.js"))
+      , Z = o(e("src/components/notice.js"))
+      , M = o(e("src/constants/dashboards/old-field-id-map.js"))
+      , R = o(e("src/constants/data-view-queries.js"))
+      , q = o(e("src/functions/create-data-view-query.js"))
+      , ee = o(e("src/functions/dashboards/get-group-by-options.js"))
+      , te = o(e("src/functions/data-views/format-formula-field.js"))
+      , oe = o(e("src/functions/data-views/get-aggs-query.js"))
+      , se = o(e("src/hooks/use-connection.js"))
+      , ae = o(e("src/hooks/use-pave.js"))
+      , re = o(e("src/hooks/use-root-context.js"))
+      , ne = ({defaults: t, reloadRefs: s, tile: a}) => {
+        const {options: {agg: c, axis: d, chartType: h, fieldId: k, formula: _, groupBy: u, isStacked: ce, thresholds: $, targetType: I, valueName: v, valueType: g, where: [ie]}} = a
+          , {organization: N} = (0,
+        re.default)()
+          , {availableFields: y=[]} = t
+          , b = Q.default.indexBy(y, "id")
+          , r = (0,
+        j.useMemo)( () => _ ? {
+            type: g,
+            name: v,
+            id: `formula${v?.replace(/\s/, "") ?? ""}`
+        } : b[k], [k, _, v, g, b])
+          , z = (0,
+        j.useMemo)( () => {
+            if (_) {
+                const n = (0,
+                te.default)({
+                    availableFields: y,
+                    field: {
+                        ...r,
+                        formula: _
+                    }
+                });
+                return n ? [{
+                    ...n,
+                    ...(r.type === "currency" || r.type === "number" || r.type === "int" || r.type === "percentage") && {
+                        aggs: [c]
+                    }
+                }] : []
+            }
+            return c !== "count" && r ? [{
+                ...r,
+                aggs: [c]
+            }] : []
+        }
+        , [c, y, r, _])
+          , x = u?.flatMap( ({fieldId: n, ...f}) => {
+            M.default[n] && (n = M.default[n]);
+            const O = b?.[n ?? f.customFieldId];
+            if (!O && !f.formula)
+                return [];
+            const S = {
+                fieldId: n,
+                type: O?.type,
+                ...f,
+                field: O
+            }
+              , D = (0,
+            ee.default)({
+                availableFields: y,
+                groupBy: S
+            });
+            return D ? {
+                ...S,
+                ...D
+            } : []
+        }
+        )
+          , {$: de, ...ue} = (0,
+        q.default)({
+            where: ie,
+            groupBy: x,
+            fields: z
+        }, t)
+          , w = R.default[I]({
+            ...ue,
+            $: {
+                ...de,
+                size: 100
+            },
+            organizationId: N.id
+        })
+          , l = (0,
+        ae.default)({
+            query: (0,
+            oe.default)({
+                type: I,
+                query: {
+                    $: w.scope?.connection.$ ?? w.connection.$
+                },
+                organizationId: N.id,
+                columns: z,
+                useId: !0
+            }),
+            skip: u
+        })
+          , p = (0,
+        se.default)({
+            query: w,
+            skip: !u
+        })
+          , T = u ? p.items.map( ({node: n, withValue: f}) => ({
+            ...n,
+            ...f
+        })) : l.data?.scope?.connection ?? l.data?.connection
+          , F = u ? p.error : l.error
+          , le = u ? p.items.length > 0 || !p.isLoading : l.data || !l.isLoading
+          , L = h === "singleValue" || h === "table";
+        return (0,
+        j.useImperativeHandle)(s, () => ({
+            ...s.current,
+            [a.id]: () => u ? p.reload() : l.execute()
+        })),
+        (0,
+        i.jsxs)(i.Fragment, {
+            children: [F && (0,
+            i.jsx)(Z.default, {
+                children: F
+            }), (0,
+            i.jsx)("div", {
+                className: (0,
+                U.default)("w-full h-full", !L && "p-2"),
+                children: le ? L ? (0,
+                i.jsx)(X.default, {
+                    agg: c,
+                    aggs: T,
+                    fetchMore: p.fetchMore,
+                    field: r,
+                    groupBy: x,
+                    thresholds: $,
+                    valueType: g
+                }) : (0,
+                i.jsx)(W.default, {
+                    agg: c,
+                    aggs: T,
+                    axis: d,
+                    chartType: h,
+                    field: r,
+                    groupBy: x,
+                    isStacked: ce,
+                    thresholds: $,
+                    valueName: v,
+                    valueType: g
+                }) : (0,
+                i.jsx)(Y.default, {
+                    className: "w-full h-full"
+                })
+            })]
+        })
+    }
+}
+);
+_jt.define("src/components/dashboards/data-view.js", (y, S, a, z) => {
+    var j = Object.create
+      , n = Object.defineProperty
+      , w = Object.getOwnPropertyDescriptor
+      , x = Object.getOwnPropertyNames
+      , g = Object.getPrototypeOf
+      , O = Object.prototype.hasOwnProperty
+      , b = (e, t) => {
+        for (var o in t)
+            n(e, o, {
+                get: t[o],
+                enumerable: !0
+            })
+    }
+      , u = (e, t, o, p) => {
+        if (t && typeof t == "object" || typeof t == "function")
+            for (let r of x(t))
+                !O.call(e, r) && r !== o && n(e, r, {
+                    get: () => t[r],
+                    enumerable: !(p = w(t, r)) || p.enumerable
+                });
+        return e
+    }
+      , s = (e, t, o) => (o = e != null ? j(g(e)) : {},
+    u(t || !e || !e.__esModule ? n(o, "default", {
+        value: e,
+        enumerable: !0
+    }) : o, e))
+      , P = e => u(n({}, "__esModule", {
+        value: !0
+    }), e)
+      , d = {};
+    b(d, {
+        default: () => k
+    }),
+    y.exports = P(d);
+    var v = a("node_modules/react/jsx-runtime.js")
+      , l = a("node_modules/react/index.js")
+      , f = s(a("node_modules/underscore/underscore-esm.js"))
+      , h = s(a("src/components/data-views/index.js"))
+      , T = s(a("src/constants/root-context.js"))
+      , B = s(a("src/functions/data-views/index.js"))
+      , C = s(a("src/hooks/use-root-context.js"))
+      , k = ({can: e, customFields: t, reloadRefs: o, setChanges: p, tile: r}) => {
+        const c = (0,
+        C.default)()
+          , {organization: D} = c
+          , m = (0,
+        l.useRef)(null)
+          , F = f.default.groupBy(t, "targetType")
+          , M = B.default[r.options.targetType]({
+            can: e,
+            customFields: Object.fromEntries(Object.entries(F).map( ([i,_]) => [i, {
+                nodes: _
+            }]))
+        });
+        return (0,
+        l.useImperativeHandle)(o, () => ({
+            ...o.current,
+            [r.id]: () => m.current?.reload()
+        })),
+        (0,
+        v.jsx)(T.default.Provider, {
+            value: {
+                ...c,
+                formatCurrency: (i, _) => c.formatCurrency(i, {
+                    maximumFractionDigits: 0,
+                    ..._
+                })
+            },
+            children: (0,
+            v.jsx)(h.default, {
+                args: {
+                    fields: r.options.fields,
+                    options: {
+                        sortBy: [],
+                        ...f.default.pick(r.options, ["where", "sortBy", "groupBy"]),
+                        where: r.options.where[0]
+                    }
+                },
+                dataViewTableApiRef: m,
+                defaults: M,
+                isSimple: !0,
+                organizationId: D.id,
+                setChanges: p,
+                type: r.options.targetType
+            }, r.options.targetType)
+        })
+    }
+}
+);
+_jt.define("src/components/dashboards/text.js", (c, y, _, m) => {
+    var u = Object.create
+      , a = Object.defineProperty
+      , l = Object.getOwnPropertyDescriptor
+      , v = Object.getOwnPropertyNames
+      , f = Object.getPrototypeOf
+      , j = Object.prototype.hasOwnProperty
+      , O = (e, t) => {
+        for (var r in t)
+            a(e, r, {
+                get: t[r],
+                enumerable: !0
+            })
+    }
+      , n = (e, t, r, s) => {
+        if (t && typeof t == "object" || typeof t == "function")
+            for (let o of v(t))
+                !j.call(e, o) && o !== r && a(e, o, {
+                    get: () => t[o],
+                    enumerable: !(s = l(t, o)) || s.enumerable
+                });
+        return e
+    }
+      , i = (e, t, r) => (r = e != null ? u(f(e)) : {},
+    n(t || !e || !e.__esModule ? a(r, "default", {
+        value: e,
+        enumerable: !0
+    }) : r, e))
+      , b = e => n(a({}, "__esModule", {
+        value: !0
+    }), e)
+      , p = {};
+    O(p, {
+        default: () => d
+    }),
+    c.exports = b(p);
+    var x = _("node_modules/react/jsx-runtime.js")
+      , P = i(_("src/components/formatted-text.js"))
+      , d = ({tile: e}) => (0,
+    x.jsx)(P.default, {
+        className: "p-2",
+        children: e.options?.content
+    })
+}
+);
+_jt.define("src/components/dashboards/tile.js", (nt, co, a, po) => {
+    var it = Object.create
+      , z = Object.defineProperty
+      , ct = Object.getOwnPropertyDescriptor
+      , dt = Object.getOwnPropertyNames
+      , pt = Object.getPrototypeOf
+      , lt = Object.prototype.hasOwnProperty
+      , ft = (o, n) => {
+        for (var d in n)
+            z(o, d, {
+                get: n[d],
+                enumerable: !0
+            })
+    }
+      , L = (o, n, d, b) => {
+        if (n && typeof n == "object" || typeof n == "function")
+            for (let c of dt(n))
+                !lt.call(o, c) && c !== d && z(o, c, {
+                    get: () => n[c],
+                    enumerable: !(b = ct(n, c)) || b.enumerable
+                });
+        return o
+    }
+      , r = (o, n, d) => (d = o != null ? it(pt(o)) : {},
+    L(n || !o || !o.__esModule ? z(d, "default", {
+        value: o,
+        enumerable: !0
+    }) : d, o))
+      , ut = o => L(z({}, "__esModule", {
+        value: !0
+    }), o)
+      , G = {};
+    ft(G, {
+        default: () => At
+    }),
+    nt.exports = ut(G);
+    var s = a("node_modules/react/jsx-runtime.js")
+      , w = a("node_modules/react/index.js")
+      , m = r(a("node_modules/underscore/underscore-esm.js"))
+      , M = r(a("shared/functions/clsx.js"))
+      , X = r(a("src/components/clickable.js"))
+      , ht = r(a("src/components/dashboards/create-or-update-tile-overlay.js"))
+      , mt = r(a("src/components/icons/copy.js"))
+      , yt = r(a("src/components/icons/square-pen.js"))
+      , _t = r(a("src/components/icons/table.js"))
+      , vt = r(a("src/components/icons/trash-2.js"))
+      , xt = r(a("src/components/overflowable.js"))
+      , gt = r(a("src/components/tooltip-clickable.js"))
+      , D = r(a("src/constants/dashboards/cell-dimensions.js"))
+      , wt = r(a("src/constants/dashboards/old-field-id-map.js"))
+      , bt = r(a("src/constants/history.js"))
+      , jt = r(a("src/constants/sticky-context.js"))
+      , kt = r(a("src/functions/create-cid.js"))
+      , zt = r(a("src/functions/dashboards/get-group-by-options.js"))
+      , Nt = r(a("src/functions/data-views/index.js"))
+      , Ot = r(a("src/functions/encode-query.js"))
+      , p = r(a("src/hooks/use-drag-target.js"))
+      , Rt = r(a("src/hooks/use-root-context.js"))
+      , Mt = r(a("src/hooks/use-toggle.js"));
+    const {confirm: Dt} = globalThis
+      , Y = ["x", "y", "width", "height"]
+      , Bt = {
+        width: "x",
+        height: "y"
+    }
+      , Pt = {
+        width: "left",
+        height: "top"
+    }
+      , $ = (o, n) => o * n + Math.max(o - 1, 0) * D.default.gap
+      , y = (o, n) => Math.round((o + D.default.gap / 2) / (n + D.default.gap));
+    var At = ({addTileChange: o, can: n, canCreate: d, canUpdate: b, cellHeight: c, cellWidth: _, columnCount: It, customFields: B, customFieldsAreLoading: E, data: Tt, elWidth: J, endDragging: Ct, findNearestAvailableY: Ft, isDragging: K, isEditing: v, isPreview: St=!1, isSingleColumn: Vt, reloadRefs: Lt, scaleOrMove: U, startDragging: Q, targetId: Gt, targetType: Xt, tile: t}) => {
+        const {style: N} = t
+          , {organization: Yt, canUpdateOrganization: $t} = (0,
+        Rt.default)()
+          , [Et,P,Jt] = (0,
+        Mt.default)()
+          , [u,A] = (0,
+        w.useState)(void 0)
+          , [Kt,I] = (0,
+        w.useState)(void 0)
+          , Ut = (0,
+        w.useRef)(null)
+          , Qt = m.default.groupBy(B, "targetType")
+          , Zt = Object.fromEntries(Object.entries(Qt).map( ([e,i]) => [e, {
+            nodes: i
+        }]))
+          , Z = Nt.default[t.options.targetType]?.({
+            can: n,
+            customFields: Zt
+        })
+          , {availableFields: T=[]} = Z ?? {}
+          , H = m.default.indexBy(T, "id")
+          , W = H[t.options.fieldId]
+          , l = () => {
+            Ct(),
+            A(void 0),
+            I(void 0)
+        }
+          , h = ({keys: e, xAnchor: i, yAnchor: f}) => ({dragX: x, dragY: j}) => {
+            if (u) {
+                const {left: R, top: ro, initial: g, initialTile: k} = u
+                  , no = $(i === "end" ? k.x + k.width : It - k.x, _)
+                  , io = f === "top" ? 1 / 0 : $(k.height + k.y, c)
+                  , F = x - R
+                  , S = j - ro
+                  , et = Math.min(Math.max(g.width + (i === "start" ? F : -F), _), no)
+                  , st = Math.min(Math.max(g.height + (f === "top" ? S : -S), c), io)
+                  , at = Math.max(Math.min(g.left + F, J - _), 0)
+                  , rt = Math.max(g.top + S, 0);
+                U({
+                    tileId: t.id,
+                    type: "resize",
+                    geometry: m.default.pick({
+                        width: y(et, _),
+                        height: y(st, c),
+                        x: i === "start" ? t.x : y(at, _),
+                        y: f === "top" ? t.y : y(rt, c)
+                    }, [...e, ...e.map(V => Bt[V])])
+                }),
+                I(m.default.pick({
+                    left: i === "start" ? g.left : at,
+                    top: f === "top" ? g.top : rt,
+                    width: et,
+                    height: st
+                }, [...e, ...e.map(V => Pt[V])]))
+            } else
+                A({
+                    left: x,
+                    top: j,
+                    initial: N,
+                    initialTile: m.default.pick(t, Y)
+                }),
+                Q(t.id)
+        }
+          , {ref: Ht} = (0,
+        p.default)({
+            data: {
+                tile: t
+            },
+            onDrag: h({
+                keys: ["width", "height"],
+                xAnchor: "start",
+                yAnchor: "top"
+            }),
+            onDrop: l
+        })
+          , {ref: Wt} = (0,
+        p.default)({
+            data: {
+                tile: t
+            },
+            onDrag: h({
+                keys: ["width", "height"],
+                xAnchor: "end",
+                yAnchor: "top"
+            }),
+            onDrop: l
+        })
+          , {ref: qt} = (0,
+        p.default)({
+            data: {
+                tile: t
+            },
+            onDrag: h({
+                keys: ["width", "height"],
+                xAnchor: "start",
+                yAnchor: "bottom"
+            }),
+            onDrop: l
+        })
+          , {ref: to} = (0,
+        p.default)({
+            data: {
+                tile: t
+            },
+            onDrag: h({
+                keys: ["width", "height"],
+                xAnchor: "end",
+                yAnchor: "bottom"
+            }),
+            onDrop: l
+        })
+          , {ref: oo} = (0,
+        p.default)({
+            axis: "x",
+            data: {
+                tile: t
+            },
+            onDrag: h({
+                keys: ["width"],
+                xAnchor: "end"
+            }),
+            onDrop: l
+        })
+          , {ref: eo} = (0,
+        p.default)({
+            axis: "x",
+            data: {
+                tile: t
+            },
+            onDrag: h({
+                keys: ["width"],
+                xAnchor: "start"
+            }),
+            onDrop: l
+        })
+          , {ref: so} = (0,
+        p.default)({
+            axis: "y",
+            data: {
+                tile: t
+            },
+            onDrag: h({
+                keys: ["height"],
+                yAnchor: "top"
+            }),
+            onDrop: l
+        })
+          , {ref: ao} = (0,
+        p.default)({
+            axis: "y",
+            data: {
+                tile: t
+            },
+            onDrag: h({
+                keys: ["height"],
+                yAnchor: "bottom"
+            }),
+            onDrop: l
+        })
+          , {ref: q} = (0,
+        p.default)({
+            data: {
+                tile: t
+            },
+            onDrag: ({dragX: e, dragY: i}) => {
+                if (u) {
+                    const f = e - u.left
+                      , x = i - u.top
+                      , j = Math.max(Math.min(u.initial.left + f, J - u.initial.width), 0)
+                      , R = Math.max(u.initial.top + x, 0);
+                    I({
+                        left: j,
+                        top: R
+                    }),
+                    U({
+                        tileId: t.id,
+                        geometry: {
+                            x: y(j, _),
+                            y: y(R, c)
+                        }
+                    })
+                } else
+                    A({
+                        left: e,
+                        top: i,
+                        initial: N,
+                        initialTile: m.default.pick(t, Y)
+                    }),
+                    Q(t.id)
+            }
+            ,
+            onDrop: l
+        })
+          , O = b && !Vt && v;
+        (0,
+        w.useLayoutEffect)( () => {
+            t.shouldOpen && (P(),
+            o({
+                [t.id]: {
+                    shouldOpen: null
+                }
+            }))
+        }
+        , [t, P, o]);
+        const C = (t.options.groupBy ?? []).every(e => e.formula ? (0,
+        zt.default)({
+            availableFields: T,
+            groupBy: e
+        }) : !!H[wt.default[e.fieldId] ?? e.fieldId ?? e.customFieldId]);
+        if ((0,
+        w.useLayoutEffect)( () => {
+            !E && !C && o({
+                [t.id]: null
+            })
+        }
+        , [C, o, E, t.id]),
+        !C)
+            return;
+        const tt = [...!v && (t.options.type === "dataView" || t.options.type === "custom") && $t ? [{
+            label: "View Data",
+            icon: _t.default,
+            onClick: () => bt.default.push(`/reports/data-browser${(0,
+            Ot.default)({
+                argsB64: {
+                    options: {
+                        ...m.default.pick(t.options, ["groupBy"]),
+                        where: t.options.where?.[0]
+                    },
+                    fields: t.options.type === "dataView" ? t.options.fields : [...T.filter(e => e.isDefaultField), ...W ? [{
+                        path: W.path
+                    }] : t.options.formula ? [{
+                        formula: t.options.formula,
+                        name: t.options.valueName,
+                        type: t.options.valueType
+                    }] : []]
+                },
+                type: t.options.targetType
+            })}`)
+        }] : [], ...v && (t.options.type === "dataView" || t.options.type === "custom" || t.options.type === "text") ? [{
+            label: "Edit Tile",
+            icon: yt.default,
+            onClick: P
+        }, ...d ? [{
+            label: "Clone Tile",
+            icon: mt.default,
+            onClick: () => {
+                const e = (0,
+                kt.default)();
+                o({
+                    [e]: {
+                        ...t,
+                        options: {
+                            ...t.options,
+                            name: `${t.options.name} (Copy)`
+                        },
+                        id: e,
+                        y: Ft(t)
+                    }
+                })
+            }
+        }] : []] : [], ...v ? [{
+            label: "Delete Tile",
+            icon: vt.default,
+            onClick: () => Dt("Are you sure you want to delete this tile?") && o({
+                [t.id]: null
+            })
+        }] : []]
+          , ot = b && tt.length > 0 && (0,
+        s.jsx)(xt.default, {
+            items: tt.map( ({label: e, icon: i, onClick: f}) => ({
+                render: ({container: x}) => x === "popover" ? (0,
+                s.jsxs)(X.default, {
+                    resetColor: !0,
+                    fullWidth: !0,
+                    className: "p-3 text-left whitespace-nowrap hover:text-white hover:bg-blue-500",
+                    onClick: f,
+                    children: [(0,
+                    s.jsx)(i, {}), " ", e]
+                }) : (0,
+                s.jsx)(gt.default, {
+                    resetColor: !0,
+                    onClick: f,
+                    tooltip: e,
+                    className: "text-gray-400 hover:text-gray-700 p-2 shrink-0",
+                    children: (0,
+                    s.jsx)(i, {})
+                })
+            })),
+            overflowRenderer: ({ref: e, ...i}) => (0,
+            s.jsx)(X.default, {
+                className: "text-gray-400 shrink-0 hover:text-gray-700 focus:text-gray-700 p-2",
+                elRef: e,
+                ...i
+            }),
+            popoverClassName: "rounded-sm border bg-white divide-y",
+            className: t.isActivity ? void 0 : "grow max-w-24",
+            flexClassName: "grow justify-end"
+        });
+        return (0,
+        s.jsxs)(s.Fragment, {
+            children: [Et && (0,
+            s.jsx)(ht.default, {
+                addTileChange: o,
+                can: n,
+                customFields: B,
+                onClose: Jt,
+                tile: t
+            }), (0,
+            s.jsxs)("div", {
+                ref: Ut,
+                className: (0,
+                M.default)("bg-white flex flex-col grow overflow-hidden rounded-sm", !St && "absolute", K ? "z-[32] transition-[shadow] shadow-xl" : (0,
+                M.default)("border", v && "transition-all")),
+                style: {
+                    ...N,
+                    ...Kt
+                },
+                children: [t.hasHeader !== !1 && (0,
+                s.jsxs)("div", {
+                    className: "flex border-b",
+                    children: [(0,
+                    s.jsx)("div", {
+                        ref: O ? q : void 0,
+                        className: (0,
+                        M.default)("p-2 text-jtOrange grow uppercase font-bold", O && "cursor-[grab]"),
+                        children: t.options.name
+                    }), ot]
+                }), (0,
+                s.jsx)(jt.default, {
+                    value: null,
+                    children: (0,
+                    s.jsx)("div", {
+                        className: "grow min-h-0 overflow-y-auto",
+                        children: (0,
+                        s.jsx)(t.Component, {
+                            actions: ot,
+                            can: n,
+                            customFields: B,
+                            data: Tt,
+                            defaults: Z,
+                            dragRef: O ? q : void 0,
+                            isEditing: v,
+                            organizationId: Yt.id,
+                            reloadRefs: Lt,
+                            setChanges: e => o({
+                                [t.id]: {
+                                    options: e()
+                                }
+                            }),
+                            targetId: Gt,
+                            targetType: Xt,
+                            tile: t
+                        })
+                    })
+                }), O && (0,
+                s.jsxs)(s.Fragment, {
+                    children: [(0,
+                    s.jsx)("div", {
+                        ref: oo,
+                        className: "top-0 bottom-0 z-30 -left-2 w-4 absolute cursor-ew-resize"
+                    }), (0,
+                    s.jsx)("div", {
+                        ref: eo,
+                        className: "top-0 bottom-0 z-30 -right-2 w-4 absolute cursor-ew-resize"
+                    }), (0,
+                    s.jsx)("div", {
+                        ref: ao,
+                        className: "-top-2 right-0 z-30 left-0 h-4 absolute cursor-ns-resize"
+                    }), (0,
+                    s.jsx)("div", {
+                        ref: so,
+                        className: "-bottom-2 right-0 z-30 left-0 h-4 absolute cursor-ns-resize"
+                    }), (0,
+                    s.jsx)("div", {
+                        ref: Ht,
+                        className: "-bottom-2 -right-2 z-30 h-4 w-4 absolute cursor-nwse-resize"
+                    }), (0,
+                    s.jsx)("div", {
+                        ref: Wt,
+                        className: "-bottom-2 -left-2 z-30 h-4 w-4 absolute cursor-nesw-resize"
+                    }), (0,
+                    s.jsx)("div", {
+                        ref: qt,
+                        className: "-top-2 -right-2 z-30 h-4 w-4 absolute cursor-nesw-resize"
+                    }), (0,
+                    s.jsx)("div", {
+                        ref: to,
+                        className: "-top-2 -left-2 z-30 h-4 w-4 absolute cursor-nwse-resize"
+                    })]
+                })]
+            }), K && (0,
+            s.jsx)("div", {
+                className: "absolute border-2 rounded overflow-hidden border-blue-500 z-[31]",
+                style: N
+            })]
+        })
+    }
+}
+);
+_jt.define("node_modules/lucide-static/icons/chart-column-big.svg", (c, x, _, m) => {
+    var a = Object.defineProperty
+      , u = Object.getOwnPropertyDescriptor
+      , l = Object.getOwnPropertyNames
+      , p = Object.prototype.hasOwnProperty
+      , g = (e, r) => {
+        for (var n in r)
+            a(e, n, {
+                get: r[n],
+                enumerable: !0
+            })
+    }
+      , d = (e, r, n, s) => {
+        if (r && typeof r == "object" || typeof r == "function")
+            for (let t of l(r))
+                !p.call(e, t) && t !== n && a(e, t, {
+                    get: () => r[t],
+                    enumerable: !(s = u(r, t)) || s.enumerable
+                });
+        return e
+    }
+      , h = e => d(a({}, "__esModule", {
+        value: !0
+    }), e)
+      , i = {};
+    g(i, {
+        default: () => v
+    }),
+    c.exports = h(i);
+    var o = _("node_modules/react/jsx-runtime.js")
+      , v = e => (0,
+    o.jsxs)("svg", {
+        xmlns: "http://www.w3.org/2000/svg",
+        fill: "none",
+        stroke: "currentColor",
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+        strokeWidth: 2,
+        className: "lucide lucide-chart-column-big",
+        viewBox: "0 0 24 24",
+        ...e,
+        children: [(0,
+        o.jsx)("path", {
+            d: "M3 3v16a2 2 0 0 0 2 2h16"
+        }), (0,
+        o.jsx)("rect", {
+            width: 4,
+            height: 12,
+            x: 15,
+            y: 5,
+            rx: 1
+        }), (0,
+        o.jsx)("rect", {
+            width: 4,
+            height: 9,
+            x: 7,
+            y: 8,
+            rx: 1
+        })]
+    })
+}
+);
+_jt.define("src/components/icons/chart-column-big.js", (l, m, a, d) => {
+    var s = Object.create
+      , _ = Object.defineProperty
+      , i = Object.getOwnPropertyDescriptor
+      , v = Object.getOwnPropertyNames
+      , b = Object.getPrototypeOf
+      , f = Object.prototype.hasOwnProperty
+      , O = (e, t) => {
+        for (var r in t)
+            _(e, r, {
+                get: t[r],
+                enumerable: !0
+            })
+    }
+      , c = (e, t, r, u) => {
+        if (t && typeof t == "object" || typeof t == "function")
+            for (let o of v(t))
+                !f.call(e, o) && o !== r && _(e, o, {
+                    get: () => t[o],
+                    enumerable: !(u = i(t, o)) || u.enumerable
+                });
+        return e
+    }
+      , n = (e, t, r) => (r = e != null ? s(b(e)) : {},
+    c(t || !e || !e.__esModule ? _(r, "default", {
+        value: e,
+        enumerable: !0
+    }) : r, e))
+      , g = e => c(_({}, "__esModule", {
+        value: !0
+    }), e)
+      , p = {};
+    O(p, {
+        default: () => y
+    }),
+    l.exports = g(p);
+    var P = n(a("node_modules/lucide-static/icons/chart-column-big.svg"))
+      , j = n(a("src/functions/create-icon-component.js"))
+      , y = (0,
+    j.default)(P.default)
+}
+);
+_jt.define("node_modules/lucide-static/icons/chart-line.svg", (_, g, p, w) => {
+    var n = Object.defineProperty
+      , c = Object.getOwnPropertyDescriptor
+      , l = Object.getOwnPropertyNames
+      , u = Object.prototype.hasOwnProperty
+      , v = (e, r) => {
+        for (var o in r)
+            n(e, o, {
+                get: r[o],
+                enumerable: !0
+            })
+    }
+      , d = (e, r, o, i) => {
+        if (r && typeof r == "object" || typeof r == "function")
+            for (let t of l(r))
+                !u.call(e, t) && t !== o && n(e, t, {
+                    get: () => r[t],
+                    enumerable: !(i = c(r, t)) || i.enumerable
+                });
+        return e
+    }
+      , h = e => d(n({}, "__esModule", {
+        value: !0
+    }), e)
+      , s = {};
+    v(s, {
+        default: () => j
+    }),
+    _.exports = h(s);
+    var a = p("node_modules/react/jsx-runtime.js")
+      , j = e => (0,
+    a.jsxs)("svg", {
+        xmlns: "http://www.w3.org/2000/svg",
+        fill: "none",
+        stroke: "currentColor",
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+        strokeWidth: 2,
+        className: "lucide lucide-chart-line",
+        viewBox: "0 0 24 24",
+        ...e,
+        children: [(0,
+        a.jsx)("path", {
+            d: "M3 3v16a2 2 0 0 0 2 2h16"
+        }), (0,
+        a.jsx)("path", {
+            d: "m19 9-5 5-4-4-3 3"
+        })]
+    })
+}
+);
+_jt.define("src/components/icons/chart-line.js", (s, g, _, h) => {
+    var i = Object.create
+      , a = Object.defineProperty
+      , u = Object.getOwnPropertyDescriptor
+      , v = Object.getOwnPropertyNames
+      , f = Object.getPrototypeOf
+      , O = Object.prototype.hasOwnProperty
+      , b = (e, t) => {
+        for (var r in t)
+            a(e, r, {
+                get: t[r],
+                enumerable: !0
+            })
+    }
+      , n = (e, t, r, l) => {
+        if (t && typeof t == "object" || typeof t == "function")
+            for (let o of v(t))
+                !O.call(e, o) && o !== r && a(e, o, {
+                    get: () => t[o],
+                    enumerable: !(l = u(t, o)) || l.enumerable
+                });
+        return e
+    }
+      , c = (e, t, r) => (r = e != null ? i(f(e)) : {},
+    n(t || !e || !e.__esModule ? a(r, "default", {
+        value: e,
+        enumerable: !0
+    }) : r, e))
+      , P = e => n(a({}, "__esModule", {
+        value: !0
+    }), e)
+      , p = {};
+    b(p, {
+        default: () => d
+    }),
+    s.exports = P(p);
+    var j = c(_("node_modules/lucide-static/icons/chart-line.svg"))
+      , y = c(_("src/functions/create-icon-component.js"))
+      , d = (0,
+    y.default)(j.default)
+}
+);
+_jt.define("src/constants/dashboards/cell-dimensions.js", (s, O, b, y) => {
+    var a = Object.defineProperty
+      , p = Object.getOwnPropertyDescriptor
+      , i = Object.getOwnPropertyNames
+      , c = Object.prototype.hasOwnProperty
+      , l = (r, e) => {
+        for (var o in e)
+            a(r, o, {
+                get: e[o],
+                enumerable: !0
+            })
+    }
+      , u = (r, e, o, _) => {
+        if (e && typeof e == "object" || typeof e == "function")
+            for (let t of i(e))
+                !c.call(r, t) && t !== o && a(r, t, {
+                    get: () => e[t],
+                    enumerable: !(_ = p(e, t)) || _.enumerable
+                });
+        return r
+    }
+      , d = r => u(a({}, "__esModule", {
+        value: !0
+    }), r)
+      , n = {};
+    l(n, {
+        default: () => v
+    }),
+    s.exports = d(n);
+    var v = {
+        width: 100,
+        height: 125,
+        gap: 16
+    }
+}
+);
+_jt.define("src/components/dashboards/create-or-update-tile-overlay.js", (ne, Ct, s, kt) => {
+    var ie = Object.create
+      , A = Object.defineProperty
+      , re = Object.getOwnPropertyDescriptor
+      , ce = Object.getOwnPropertyNames
+      , de = Object.getPrototypeOf
+      , pe = Object.prototype.hasOwnProperty
+      , ue = (i, c) => {
+        for (var p in c)
+            A(i, p, {
+                get: c[p],
+                enumerable: !0
+            })
+    }
+      , $ = (i, c, p, y) => {
+        if (c && typeof c == "object" || typeof c == "function")
+            for (let j of ce(c))
+                !pe.call(i, j) && j !== p && A(i, j, {
+                    get: () => c[j],
+                    enumerable: !(y = re(c, j)) || y.enumerable
+                });
+        return i
+    }
+      , a = (i, c, p) => (p = i != null ? ie(de(i)) : {},
+    $(c || !i || !i.__esModule ? A(p, "default", {
+        value: i,
+        enumerable: !0
+    }) : p, i))
+      , me = i => $(A({}, "__esModule", {
+        value: !0
+    }), i)
+      , H = {};
+    ue(H, {
+        default: () => pt
+    }),
+    ne.exports = me(H);
+    var e = s("node_modules/react/jsx-runtime.js")
+      , M = s("node_modules/react/index.js")
+      , _ = a(s("node_modules/underscore/underscore-esm.js"))
+      , E = a(s("shared/functions/clsx.js"))
+      , he = a(s("shared/functions/pluralize.js"))
+      , N = a(s("shared/functions/titleize.js"))
+      , fe = a(s("src/components/blank-slate.js"))
+      , S = a(s("src/components/button.js"))
+      , C = a(s("src/components/clickable.js"))
+      , ve = a(s("src/components/connections/where-builder.js"))
+      , je = a(s("src/components/currency-input.js"))
+      , xe = a(s("src/components/dashboards/tile.js"))
+      , ge = a(s("src/components/data-views/panel/columns.js"))
+      , _e = a(s("src/components/data-views/panel/filters.js"))
+      , ye = a(s("src/components/data-views/panel/group-by.js"))
+      , be = a(s("src/components/data-views/panel/sort.js"))
+      , we = a(s("src/components/formatted-text-input.js"))
+      , Ne = a(s("src/components/formula-input.js"))
+      , Ce = a(s("src/components/help-popover.js"))
+      , ke = a(s("src/components/icons/ban.js"))
+      , Te = a(s("src/components/icons/chart-column-big.js"))
+      , Ve = a(s("src/components/icons/chart-line.js"))
+      , Fe = a(s("src/components/icons/chart-pie.js"))
+      , Oe = a(s("src/components/icons/check.js"))
+      , Be = a(s("src/components/icons/circle-alert.js"))
+      , Ae = a(s("src/components/icons/copy.js"))
+      , Se = a(s("src/components/icons/hash.js"))
+      , Pe = a(s("src/components/icons/list.js"))
+      , Ie = a(s("src/components/icons/plus.js"))
+      , ze = a(s("src/components/icons/square-function.js"))
+      , De = a(s("src/components/icons/table.js"))
+      , Me = a(s("src/components/icons/x.js"))
+      , k = a(s("src/components/input.js"))
+      , r = a(s("src/components/label.js"))
+      , Ee = a(s("src/components/number-input.js"))
+      , R = a(s("src/components/overlay-content.js"))
+      , Re = a(s("src/components/percentage-input.js"))
+      , P = a(s("src/components/simple-selector.js"))
+      , We = a(s("src/components/single-selector.js"))
+      , Ye = a(s("src/components/switch-input.js"))
+      , Ge = a(s("src/components/toggled-popover.js"))
+      , Le = a(s("src/components/tooltip-button.js"))
+      , Ue = a(s("src/components/tooltip.js"))
+      , $e = a(s("src/constants/dashboards/cell-dimensions.js"))
+      , He = a(s("src/constants/input-class-name.js"))
+      , J = a(s("src/constants/notifications.js"))
+      , Je = a(s("src/constants/scalar-types.js"))
+      , Qe = a(s("src/constants/sticky-context.js"))
+      , Ke = a(s("src/constants/type-displays.js"))
+      , Xe = a(s("src/functions/create-cid.js"))
+      , W = a(s("src/functions/data-views/index.js"))
+      , Ze = a(s("src/hooks/use-breakpoints.js"))
+      , qe = a(s("src/hooks/use-changes.js"))
+      , et = a(s("src/hooks/use-connection.js"))
+      , tt = a(s("src/hooks/use-notification.js"))
+      , st = a(s("src/hooks/use-root-context.js"));
+    const at = new Set(["jobtreadId", "object", "int", "string"])
+      , ot = new Set(["bar", "line", "singleValue", "table"])
+      , lt = new Set(["number", "int", "currency", "percentage"])
+      , nt = ["customer", "dailyLog", "document", "job", "location", "payment", "task", "timeEntry", "vendor"]
+      , it = {
+        bar: "Bar Chart",
+        line: "Line Chart",
+        pie: "Pie Chart",
+        table: "Table",
+        singleValue: "Single Value"
+    }
+      , rt = {
+        bar: Te.default,
+        line: Ve.default,
+        pie: Fe.default,
+        table: De.default,
+        singleValue: Se.default
+    }
+      , ct = i => [{
+        max: i === "percentage" ? .25 : 5,
+        color: "#ef4444"
+    }, {
+        min: i === "percentage" ? .25 : 5,
+        max: i === "percentage" ? .5 : 10,
+        color: "#f97316"
+    }, {
+        min: i === "percentage" ? .5 : 10,
+        color: "#22c55e"
+    }]
+      , dt = i => {
+        const {availableFields: c} = W.default[i]({
+            can: {},
+            customFields: {}
+        })
+          , {type: p, id: y} = c.find( ({isDefaultGroupBy: j}) => j) ?? c[0];
+        return {
+            chartType: "bar",
+            targetType: i,
+            groupBy: [{
+                fieldId: y,
+                ...(p === "date" || p === "datetime") && {
+                    datetimeFormat: "YYYY Q"
+                }
+            }],
+            agg: "count",
+            isStacked: void 0,
+            fieldId: void 0,
+            formula: void 0,
+            valueName: void 0,
+            valueType: void 0,
+            where: [],
+            axis: void 0,
+            thresholds: void 0
+        }
+    }
+    ;
+    var pt = ({addTileChange: i, can: c, customFields: p, onClose: y, tile: j}) => {
+        const Q = (0,
+        M.useRef)(null)
+          , [T,ut] = (0,
+        M.useState)("details")
+          , {user: mt, organization: K} = (0,
+        st.default)()
+          , {addChange: n, changed: m, changes: b, setChanges: I} = (0,
+        qe.default)({
+            initial: j
+        })
+          , {agg: w, axis: ht, content: X, chartType: d, fieldId: V, formula: F, groupBy: x, isStacked: ft, name: O, thresholds: o, targetType: f, type: Z, valueName: q, valueType: B, where: [vt]} = m.options ?? {}
+          , ee = _.default.groupBy(p, "targetType")
+          , jt = Object.fromEntries(Object.entries(ee).map( ([t,l]) => [t, {
+            nodes: l
+        }]))
+          , {availableFields: u=[]} = W.default[f]?.({
+            can: c,
+            customFields: jt
+        }) ?? {}
+          , te = _.default.indexBy(u, "id")
+          , {items: xt, error: gt} = (0,
+        et.default)({
+            query: {
+                scope: {
+                    _: "organization",
+                    $: {
+                        id: K.id
+                    },
+                    id: {},
+                    connection: {
+                        _: "dataViews",
+                        $: {
+                            size: 100,
+                            where: ["type", f]
+                        },
+                        nextPage: {},
+                        nodes: {
+                            id: {},
+                            name: {},
+                            options: {},
+                            fields: {}
+                        }
+                    }
+                }
+            },
+            skip: !f
+        });
+        (0,
+        tt.default)(gt);
+        const Y = xt.map( ({node: t}) => t)
+          , _t = _.default.indexBy(Y, "id")
+          , v = Z === "dataView"
+          , se = Z === "text"
+          , yt = {
+            ...m.options,
+            where: m.options.where[0] ?? null,
+            fields: m.options?.fields?.flatMap(t => t.formula ? {
+                id: t.name,
+                ...t
+            } : u.find( ({path: l}) => _.default.isEqual(t.path, l)) ?? []) ?? []
+        };
+        (0,
+        M.useLayoutEffect)( () => {
+            !v || m.options.fields?.length > 0 || !f || n({
+                options: {
+                    fields: u.filter( ({isDefaultField: t}) => t)
+                }
+            })
+        }
+        , [n, u, v, f, m.options.fields]);
+        const bt = T === "sort" ? be.default : T === "filters" ? _e.default : ge.default
+          , ae = o && o.some( ({min: t, max: l}) => l < t)
+          , z = v ? [].concat(f ? [] : "type", O?.trim() ? [] : "name") : se ? [].concat(O?.trim() ? [] : "name", X?.trim() ? [] : "content") : [].concat(f ? [] : "target type", d ? [] : "chart type", O?.trim() ? [] : "name", w ? [] : "agg", w !== "count" && (F == null ? !V : !B || !q || !F) ? "field or formula" : [], d !== "singleValue" && (!x || x?.length < 1) ? "grouping" : [], ae ? "threshold range" : [])
+          , G = (0,
+        Ze.default)({
+            containerRef: Q
+        })
+          , oe = te[V]
+          , le = (B ?? oe?.type) === "percentage" ? Re.default : (B ?? oe?.type) === "currency" ? je.default : Ee.default;
+        return (0,
+        e.jsxs)(R.default, {
+            maxWidthClassName: "max-w-screen-lg",
+            children: [(0,
+            e.jsxs)(R.default.Header, {
+                children: [m.id ? "Update" : "Create", " Tile"]
+            }), (0,
+            e.jsx)(Qe.default, {
+                value: null,
+                children: (0,
+                e.jsxs)("div", {
+                    ref: Q,
+                    className: (0,
+                    E.default)("grid", G.md ? "grid-cols-5 divide-x" : "divide-y"),
+                    children: [(0,
+                    e.jsx)("div", {
+                        className: (0,
+                        E.default)("h-full p-4 bg-gray-50 overflow-y-auto", G.md && "col-span-3 order-1"),
+                        children: (0,
+                        e.jsx)("div", {
+                            className: "flex flex-col",
+                            style: {
+                                height: $e.default.height * (d === "singleValue" ? 1 : 4)
+                            },
+                            children: z.length > 0 ? (0,
+                            e.jsx)(fe.default, {
+                                children: "Complete tile to preview"
+                            }) : (0,
+                            e.jsx)(xe.default, {
+                                addTileChange: ({[m.id]: t}) => n(t),
+                                can: c,
+                                customFields: p,
+                                isPreview: !0,
+                                tile: _.default.omit(m, ["style", "shouldOpen"])
+                            }, m.options.targetType)
+                        })
+                    }), (0,
+                    e.jsxs)("div", {
+                        className: (0,
+                        E.default)("space-y-3 p-4", G.md && "col-span-2 max-h-[60vh] overflow-y-auto", T === "fields" && "pb-0"),
+                        children: [v && (0,
+                        e.jsx)("div", {
+                            className: "flex",
+                            children: ["details", "fields", "sort", "filters"].map(t => (0,
+                            e.jsx)(S.default, {
+                                isGrouped: !0,
+                                fullWidth: !0,
+                                disabled: t !== "details" && z.length > 0,
+                                isActive: T === t,
+                                onClick: () => ut(t),
+                                children: (0,
+                                N.default)(t)
+                            }, t))
+                        }), T === "details" ? se ? (0,
+                        e.jsxs)(e.Fragment, {
+                            children: [(0,
+                            e.jsxs)(r.default, {
+                                children: [(0,
+                                e.jsx)(r.default.Name, {
+                                    children: "Tile Name"
+                                }), (0,
+                                e.jsx)(k.default, {
+                                    onChange: ({target: {value: t}}) => n({
+                                        options: {
+                                            name: t
+                                        }
+                                    }),
+                                    value: O ?? ""
+                                })]
+                            }), (0,
+                            e.jsxs)("div", {
+                                children: [(0,
+                                e.jsx)(r.default.Name, {
+                                    children: "Tile Content"
+                                }), (0,
+                                e.jsx)(we.default, {
+                                    onChange: t => n({
+                                        options: {
+                                            content: t
+                                        }
+                                    }),
+                                    value: X
+                                })]
+                            })]
+                        }) : (0,
+                        e.jsxs)(e.Fragment, {
+                            children: [(0,
+                            e.jsxs)(r.default, {
+                                children: [(0,
+                                e.jsx)(r.default.Name, {
+                                    children: "Tile Name"
+                                }), (0,
+                                e.jsx)(k.default, {
+                                    onChange: ({target: {value: t}}) => n({
+                                        options: {
+                                            name: t
+                                        }
+                                    }),
+                                    value: O ?? ""
+                                })]
+                            }), (0,
+                            e.jsxs)(r.default, {
+                                children: [(0,
+                                e.jsx)(r.default.Name, {
+                                    children: "Tile Data Source"
+                                }), (0,
+                                e.jsx)(P.default, {
+                                    onChange: t => n({
+                                        options: v ? {
+                                            groupBy: void 0,
+                                            fields: W.default[t]({
+                                                can: {},
+                                                customFields: Object.fromEntries(Object.entries(ee).map( ([l,h]) => [l, {
+                                                    nodes: h
+                                                }]))
+                                            }).availableFields.filter( ({isDefaultField: l}) => l),
+                                            where: [],
+                                            sortBy: [],
+                                            targetType: t,
+                                            isReport: t === "task" ? !0 : void 0
+                                        } : dt(t)
+                                    }),
+                                    options: nt.map(t => ({
+                                        id: t,
+                                        name: (0,
+                                        he.default)((0,
+                                        N.default)(t))
+                                    })),
+                                    value: f
+                                })]
+                            }), f && !v && (0,
+                            e.jsxs)("div", {
+                                children: [(0,
+                                e.jsx)(r.default.Name, {
+                                    children: "Display As"
+                                }), (0,
+                                e.jsx)("div", {
+                                    className: "flex",
+                                    children: ["bar", "line", "pie", "table", "singleValue"].map(t => {
+                                        const l = rt[t];
+                                        return (0,
+                                        e.jsx)(Le.default, {
+                                            isGrouped: !0,
+                                            tooltip: it[t],
+                                            fullWidth: !0,
+                                            isActive: t === m.options.chartType,
+                                            onClick: () => n({
+                                                options: {
+                                                    chartType: t,
+                                                    ...t === "singleValue" ? {
+                                                        groupBy: null,
+                                                        agg: "count",
+                                                        field: void 0,
+                                                        where: [],
+                                                        isStacked: void 0,
+                                                        axis: void 0,
+                                                        thresholds: void 0
+                                                    } : {
+                                                        axis: void 0,
+                                                        groupBy: t === "pie" || t === "line" ? x?.slice(0, 1) : x,
+                                                        isStacked: void 0
+                                                    }
+                                                }
+                                            }),
+                                            children: (0,
+                                            e.jsx)(l, {
+                                                className: "text-lg"
+                                            })
+                                        }, t)
+                                    }
+                                    )
+                                })]
+                            }), (v ? f : d) && Y.length > 0 && (0,
+                            e.jsx)(Ge.default, {
+                                placement: "bottom-end",
+                                renderAnchor: ({popover: t, ref: l, ...h}) => (0,
+                                e.jsxs)(C.default, {
+                                    elRef: l,
+                                    ...h,
+                                    children: [(0,
+                                    e.jsx)(Ae.default, {}), " Copy Settings from Data View", t]
+                                }),
+                                renderContent: t => (0,
+                                e.jsx)("div", {
+                                    className: "divide-y",
+                                    ...t,
+                                    children: Y.map( ({id: l, name: h}) => (0,
+                                    e.jsx)(C.default, {
+                                        resetColor: !0,
+                                        fullWidth: !0,
+                                        className: "p-2 text-left whitespace-nowrap hover:text-white hover:bg-blue-500",
+                                        onClick: () => {
+                                            const {options: {where: L, sortBy: D, groupBy: g}, fields: wt} = _t[l];
+                                            I({
+                                                ...b,
+                                                options: {
+                                                    ...b?.options,
+                                                    where: [L ?? void 0],
+                                                    ...v && D?.length > 0 && {
+                                                        sortBy: D
+                                                    },
+                                                    ...d !== "singleValue" && g && (!Array.isArray(g) || g.length > 0) && {
+                                                        groupBy: Array.isArray(g) ? g : [g]
+                                                    },
+                                                    ...v && {
+                                                        fields: wt.slice(0, 10).flatMap(U => U.formula ? U : u.find( ({path: Nt}) => _.default.isEqual(Nt, U.path)) ?? [])
+                                                    }
+                                                }
+                                            }),
+                                            J.default.create({
+                                                type: "success",
+                                                message: "Data view options copied successfully"
+                                            })
+                                        }
+                                        ,
+                                        children: h
+                                    }, l))
+                                })
+                            }), u.length > 0 && (v ? f : d && d !== "singleValue") && (0,
+                            e.jsx)(ye.default, {
+                                addChange: n,
+                                availableFields: u,
+                                canCreate: !x || x.length < (d === "line" || d === "pie" ? 1 : 2),
+                                groupBy: x
+                            }), d && (0,
+                            e.jsxs)(e.Fragment, {
+                                children: [x && x.length === 2 && d === "bar" && (0,
+                                e.jsxs)(r.default, {
+                                    className: "flex items-center space-x-2",
+                                    children: [(0,
+                                    e.jsx)(Ye.default, {
+                                        value: !!ft,
+                                        onChange: t => n({
+                                            options: {
+                                                isStacked: t
+                                            }
+                                        })
+                                    }), (0,
+                                    e.jsx)(r.default.Name, {
+                                        children: "Stacked"
+                                    })]
+                                }), d === "bar" && (0,
+                                e.jsxs)(r.default, {
+                                    children: [(0,
+                                    e.jsx)(r.default.Name, {
+                                        children: "Graph Direction"
+                                    }), (0,
+                                    e.jsx)(P.default, {
+                                        value: ht ?? "y",
+                                        onChange: t => n({
+                                            options: {
+                                                axis: t
+                                            }
+                                        }),
+                                        options: [{
+                                            id: "x",
+                                            name: "Horizontal"
+                                        }, {
+                                            id: "y",
+                                            name: "Vertical"
+                                        }]
+                                    })]
+                                }), (0,
+                                e.jsxs)("div", {
+                                    className: "flex gap-2",
+                                    children: [(0,
+                                    e.jsxs)(r.default, {
+                                        className: "w-full",
+                                        children: [(0,
+                                        e.jsx)(r.default.Name, {
+                                            children: "Calculation"
+                                        }), (0,
+                                        e.jsx)(P.default, {
+                                            value: w,
+                                            onChange: t => n({
+                                                options: {
+                                                    agg: t,
+                                                    ...t === "count" && {
+                                                        fieldId: void 0,
+                                                        formula: void 0,
+                                                        valueType: void 0,
+                                                        valueName: void 0
+                                                    }
+                                                }
+                                            }),
+                                            options: [{
+                                                id: "count",
+                                                name: "Count"
+                                            }, {
+                                                id: "sum",
+                                                name: "Sum"
+                                            }, {
+                                                id: "avg",
+                                                name: "Average"
+                                            }, {
+                                                id: "min",
+                                                name: "Minimum"
+                                            }, {
+                                                id: "max",
+                                                name: "Maximum"
+                                            }]
+                                        })]
+                                    }), w && w !== "count" && F == null && (0,
+                                    e.jsxs)("div", {
+                                        className: "w-full",
+                                        children: [(0,
+                                        e.jsxs)("div", {
+                                            className: "flex justify-between items-center",
+                                            children: [(0,
+                                            e.jsx)(r.default.Name, {
+                                                children: "Field"
+                                            }), (0,
+                                            e.jsxs)(C.default, {
+                                                onClick: () => n({
+                                                    options: {
+                                                        fieldId: void 0,
+                                                        formula: ""
+                                                    }
+                                                }),
+                                                children: [(0,
+                                                e.jsx)(ze.default, {}), " Use Formula"]
+                                            })]
+                                        }), (0,
+                                        e.jsx)(We.default, {
+                                            value: u.find( ({id: t}) => t === V),
+                                            onChange: t => {
+                                                n({
+                                                    options: {
+                                                        fieldId: t?.id ?? null
+                                                    }
+                                                })
+                                            }
+                                            ,
+                                            options: u.flatMap( ({type: t, id: l, name: h}) => lt.has(t) ? {
+                                                id: l,
+                                                name: h
+                                            } : [])
+                                        })]
+                                    })]
+                                }), w !== "count" && F != null && (0,
+                                e.jsxs)(e.Fragment, {
+                                    children: [(0,
+                                    e.jsxs)("div", {
+                                        children: [(0,
+                                        e.jsxs)("div", {
+                                            className: "flex justify-between items-center",
+                                            children: [(0,
+                                            e.jsx)(r.default.Name, {
+                                                children: "Value Name"
+                                            }), (0,
+                                            e.jsxs)(C.default, {
+                                                onClick: () => n({
+                                                    options: {
+                                                        formula: void 0,
+                                                        valueType: void 0,
+                                                        valueName: void 0
+                                                    }
+                                                }),
+                                                children: [(0,
+                                                e.jsx)(Pe.default, {}), " Use Field"]
+                                            })]
+                                        }), (0,
+                                        e.jsx)(k.default, {
+                                            onChange: ({target: {value: t}}) => n({
+                                                options: {
+                                                    valueName: t
+                                                }
+                                            }),
+                                            value: q ?? ""
+                                        })]
+                                    }), (0,
+                                    e.jsxs)(r.default, {
+                                        children: [(0,
+                                        e.jsx)(r.default.Name, {
+                                            children: "Value Formula"
+                                        }), (0,
+                                        e.jsx)(Ne.default, {
+                                            resolvedParameterAliases: Object.fromEntries(u.flatMap( ({customFieldName: t, name: l, id: h}) => t ? [[h, l]] : [])),
+                                            resolvedParameters: Object.fromEntries(u.map( ({id: t}) => [t, null])),
+                                            className: He.default,
+                                            formula: F,
+                                            onChange: t => n({
+                                                options: {
+                                                    formula: t
+                                                }
+                                            })
+                                        })]
+                                    }), (0,
+                                    e.jsxs)(r.default, {
+                                        children: [(0,
+                                        e.jsx)(r.default.Name, {
+                                            children: "Value Type"
+                                        }), (0,
+                                        e.jsx)(P.default, {
+                                            onChange: t => n({
+                                                options: {
+                                                    valueType: t
+                                                }
+                                            }),
+                                            value: B,
+                                            options: d === "table" ? Object.keys(Ke.default).flatMap(t => at.has(t) ? [] : {
+                                                name: (0,
+                                                N.default)(t),
+                                                id: t
+                                            }) : ["number", "currency", "percentage"].map(t => ({
+                                                name: (0,
+                                                N.default)(t),
+                                                id: t
+                                            }))
+                                        })]
+                                    })]
+                                }), ot.has(d) && (0,
+                                e.jsxs)("div", {
+                                    children: [(0,
+                                    e.jsxs)("div", {
+                                        className: "flex justify-between",
+                                        children: [(0,
+                                        e.jsxs)(r.default.Name, {
+                                            children: ["Thresholds", " ", (0,
+                                            e.jsx)(Ce.default, {
+                                                children: "Add thresholds to highlight key values"
+                                            }), ae && (0,
+                                            e.jsxs)(Ue.default, {
+                                                tooltip: "Invalid Range",
+                                                children: [" ", (0,
+                                                e.jsx)(Be.default, {
+                                                    className: "text-red-500"
+                                                })]
+                                            })]
+                                        }), o && (0,
+                                        e.jsxs)(C.default, {
+                                            resetColor: !0,
+                                            className: "text-red-500 hover:text-red-600",
+                                            onClick: () => n({
+                                                options: {
+                                                    thresholds: null
+                                                }
+                                            }),
+                                            children: [(0,
+                                            e.jsx)(ke.default, {}), " Clear"]
+                                        })]
+                                    }), (0,
+                                    e.jsx)("div", {
+                                        className: "space-y-0.5",
+                                        children: o ? (0,
+                                        e.jsxs)(e.Fragment, {
+                                            children: [(0,
+                                            e.jsxs)("div", {
+                                                className: "flex gap-0.5 h-9",
+                                                children: [(0,
+                                                e.jsx)("div", {
+                                                    className: "relative w-4 shrink-0 overflow-hidden rounded border",
+                                                    style: {
+                                                        background: o[2].color
+                                                    },
+                                                    children: (0,
+                                                    e.jsx)("input", {
+                                                        type: "color",
+                                                        className: "cursor-pointer w-full h-full opacity-0",
+                                                        onChange: ({target: {value: t}}) => n({
+                                                            options: {
+                                                                thresholds: [o[0], o[1], {
+                                                                    ...o[2],
+                                                                    color: t
+                                                                }]
+                                                            }
+                                                        }),
+                                                        value: o[2].color ?? ""
+                                                    })
+                                                }), (0,
+                                                e.jsx)(le, {
+                                                    as: k.default,
+                                                    className: "relative top-5",
+                                                    placeholder: "Value",
+                                                    value: o[1].max ?? "",
+                                                    onChange: t => n({
+                                                        options: {
+                                                            thresholds: [o[0], {
+                                                                ...o[1],
+                                                                max: t
+                                                            }, {
+                                                                ...o[2],
+                                                                min: t
+                                                            }]
+                                                        }
+                                                    })
+                                                })]
+                                            }), (0,
+                                            e.jsxs)("div", {
+                                                className: "flex gap-0.5 h-9",
+                                                children: [(0,
+                                                e.jsx)("div", {
+                                                    className: "relative w-4 shrink-0 overflow-hidden rounded border",
+                                                    style: {
+                                                        background: o[1].color
+                                                    },
+                                                    children: (0,
+                                                    e.jsx)("input", {
+                                                        type: "color",
+                                                        className: "cursor-pointer w-full h-full opacity-0",
+                                                        onChange: ({target: {value: t}}) => n({
+                                                            options: {
+                                                                thresholds: [o[0], {
+                                                                    ...o[1],
+                                                                    color: t
+                                                                }, o[2]]
+                                                            }
+                                                        }),
+                                                        value: o[1].color ?? ""
+                                                    })
+                                                }), (0,
+                                                e.jsx)(le, {
+                                                    as: k.default,
+                                                    className: "relative top-5",
+                                                    placeholder: "Value",
+                                                    value: o[0].max ?? "",
+                                                    onChange: t => n({
+                                                        options: {
+                                                            thresholds: [{
+                                                                ...o[0],
+                                                                max: t
+                                                            }, {
+                                                                ...o[1],
+                                                                min: t
+                                                            }, o[2]]
+                                                        }
+                                                    })
+                                                })]
+                                            }), (0,
+                                            e.jsx)("div", {
+                                                className: "flex gap-0.5 h-9",
+                                                children: (0,
+                                                e.jsx)("div", {
+                                                    className: "relative w-4 shrink-0 overflow-hidden rounded border",
+                                                    style: {
+                                                        background: o[0].color
+                                                    },
+                                                    children: (0,
+                                                    e.jsx)("input", {
+                                                        type: "color",
+                                                        className: "cursor-pointer w-full h-full opacity-0",
+                                                        onChange: ({target: {value: t}}) => n({
+                                                            options: {
+                                                                thresholds: [{
+                                                                    ...o[0],
+                                                                    color: t
+                                                                }, o[1], o[2]]
+                                                            }
+                                                        }),
+                                                        value: o[0].color ?? ""
+                                                    })
+                                                })
+                                            })]
+                                        }) : (0,
+                                        e.jsxs)(S.default, {
+                                            fullWidth: !0,
+                                            onClick: () => n({
+                                                options: {
+                                                    thresholds: [...o ?? [], ...o?.length >= 2 ? [{
+                                                        min: o.at(-1).max
+                                                    }] : ct(V ? te[V]?.type : B)]
+                                                }
+                                            }),
+                                            children: [(0,
+                                            e.jsx)(Ie.default, {}), " Add Thresholds"]
+                                        })
+                                    })]
+                                }), (0,
+                                e.jsxs)("div", {
+                                    children: [(0,
+                                    e.jsx)(r.default.Name, {
+                                        children: "Filters"
+                                    }), (0,
+                                    e.jsx)(ve.default, {
+                                        where: vt,
+                                        onChange: t => n({
+                                            options: {
+                                                where: [t]
+                                            }
+                                        }),
+                                        fields: u.flatMap( ({isAdminOnly: t, isQueryable: l, type: h, filtersType: L, path: D, ...g}) => l !== !1 && (!t || mt.isAdmin) ? {
+                                            ...g,
+                                            path: D.slice(1),
+                                            type: {
+                                                ...L ?? Je.default[h],
+                                                type: h
+                                            }
+                                        } : [])
+                                    })]
+                                })]
+                            })]
+                        }) : (0,
+                        e.jsx)(bt, {
+                            allowSortByChanges: !0,
+                            availableFields: u.map(t => ({
+                                ...t,
+                                isAccessible: !0
+                            })),
+                            changes: b ? _.default.pick(b.options, ["sortBy", "fields", "where"]) : void 0,
+                            organizationId: K.id,
+                            setChanges: ({fields: t, ...l}) => I({
+                                ...b,
+                                options: {
+                                    ...b?.options,
+                                    ...l,
+                                    ..."where"in l && {
+                                        where: Array.isArray(l.where) ? l.where : [l.where]
+                                    },
+                                    ...t && {
+                                        fields: t
+                                    }
+                                }
+                            }),
+                            view: yt
+                        })]
+                    })]
+                })
+            }), (0,
+            e.jsxs)(R.default.Footer, {
+                className: "gap-2",
+                children: [(0,
+                e.jsxs)(S.default, {
+                    size: "small",
+                    onClick: () => {
+                        I(void 0),
+                        y()
+                    }
+                    ,
+                    children: [(0,
+                    e.jsx)(Me.default, {}), " Cancel"]
+                }), (0,
+                e.jsxs)(S.default, {
+                    className: "ml-auto",
+                    size: "small",
+                    color: "greenText",
+                    onClick: () => {
+                        if (z.length > 0)
+                            return J.default.create({
+                                type: "error",
+                                message: `This tile requires a valid ${z.map(N.default).join(", ")}`
+                            });
+                        const t = {
+                            id: (0,
+                            Xe.default)(),
+                            height: d === "singleValue" ? 1 : 2,
+                            width: d === "singleValue" ? 1 : 2,
+                            ...m
+                        };
+                        i({
+                            [t.id]: t
+                        }),
+                        I(void 0),
+                        y()
+                    }
+                    ,
+                    children: [(0,
+                    e.jsx)(Oe.default, {}), " Done"]
+                })]
+            })]
+        })
+    }
+}
+);
+_jt.define("src/components/dashboards/widgets/action-items.js", (v, H, t, J) => {
+    var j = Object.create
+      , i = Object.defineProperty
+      , x = Object.getOwnPropertyDescriptor
+      , f = Object.getOwnPropertyNames
+      , h = Object.getPrototypeOf
+      , g = Object.prototype.hasOwnProperty
+      , b = (e, o) => {
+        for (var n in o)
+            i(e, n, {
+                get: o[n],
+                enumerable: !0
+            })
+    }
+      , d = (e, o, n, c) => {
+        if (o && typeof o == "object" || typeof o == "function")
+            for (let r of f(o))
+                !g.call(e, r) && r !== n && i(e, r, {
+                    get: () => o[r],
+                    enumerable: !(c = x(o, r)) || c.enumerable
+                });
+        return e
+    }
+      , a = (e, o, n) => (n = e != null ? j(h(e)) : {},
+    d(o || !e || !e.__esModule ? i(n, "default", {
+        value: e,
+        enumerable: !0
+    }) : n, e))
+      , y = e => d(i({}, "__esModule", {
+        value: !0
+    }), e)
+      , l = {};
+    b(l, {
+        default: () => E
+    }),
+    v.exports = y(l);
+    var s = t("node_modules/react/jsx-runtime.js")
+      , w = t("node_modules/luxon/build/es6/luxon.mjs")
+      , D = t("node_modules/react/index.js")
+      , k = a(t("shared/functions/clsx.js"))
+      , O = a(t("src/components/clickable.js"))
+      , N = a(t("src/components/currency.js"))
+      , P = a(t("src/components/date.js"))
+      , T = a(t("src/components/icons/arrow-right.js"))
+      , I = a(t("src/components/icons/check.js"))
+      , $ = a(t("src/components/icons/file-text.js"))
+      , M = a(t("src/components/icons/hammer.js"))
+      , z = a(t("src/components/loading-area.js"))
+      , R = a(t("src/components/notice.js"))
+      , S = a(t("src/functions/get-node-name.js"))
+      , B = a(t("src/functions/get-node-url.js"))
+      , C = a(t("src/hooks/use-pave.js"))
+      , W = a(t("src/hooks/use-root-context.js"));
+    const A = ({node: e}) => {
+        const o = e._type === "document" ? $.default : M.default
+          , n = e.fullName ?? e.name
+          , c = e.dueDate ?? e.endDate
+          , r = e._type === "document" && e.type === "customerInvoice" ? "invoice" : e._type === "document" ? "document" : "task";
+        return (0,
+        s.jsxs)(O.default, {
+            to: (0,
+            B.default)(e),
+            className: "flex gap-2 p-2 items-center hover:bg-gray-50 group",
+            resetColor: !0,
+            resetDisplay: !0,
+            children: [(0,
+            s.jsx)(o, {
+                className: "shrink-0 text-3xl text-blue-500",
+                strokeWidth: "1.5"
+            }), (0,
+            s.jsxs)("div", {
+                className: "grow min-w-0",
+                children: [(0,
+                s.jsx)("div", {
+                    className: "font-bold",
+                    children: n
+                }), (0,
+                s.jsxs)("div", {
+                    className: (0,
+                    k.default)("text-xs leading-none", c && c < w.DateTime.now().toISODate() ? "text-red-500" : "text-gray-500"),
+                    children: [r === "invoice" ? (0,
+                    s.jsxs)(s.Fragment, {
+                        children: [(0,
+                        s.jsx)(N.default, {
+                            value: e.balance
+                        }), " due", " "]
+                    }) : r === "document" ? "Review by " : c ? `${e.isToDo ? "To-Do" : "Task"} due ` : e.isToDo ? "To-Do" : "Task", c && (0,
+                    s.jsx)(P.default, {
+                        children: c
+                    }), (e.job ?? e.account) && ` on ${(0,
+                    S.default)(e.job ?? e.account)}`]
+                })]
+            }), (0,
+            s.jsxs)("div", {
+                className: "shrink-0 transition group-hover:translate-x-1 text-blue-500 font-bold",
+                children: [r === "task" ? "View" : "Review", (0,
+                s.jsx)(T.default, {
+                    strokeWidth: "3"
+                })]
+            })]
+        })
+    }
+    ;
+    var E = ({reloadRefs: e}) => {
+        const {organization: o, membership: n, user: c} = (0,
+        W.default)()
+          , {data: r, error: m, isLoading: u, execute: F} = (0,
+        C.default)({
+            query: {
+                organization: {
+                    $: {
+                        id: o.id
+                    },
+                    id: {},
+                    actionDocuments: {
+                        _: "documents",
+                        $: {
+                            with: {
+                                documentRecipients: {
+                                    $: {
+                                        where: [["user", "id"], c.id]
+                                    }
+                                }
+                            },
+                            where: {
+                                and: [["status", "=", "pending"], [["documentRecipients", "count"], ">", 0]]
+                            },
+                            expressions: {
+                                order: {
+                                    if: [["type", "customerInvoice"], 0, 1]
+                                }
+                            },
+                            sortBy: [{
+                                field: "order"
+                            }, {
+                                field: "dueDate"
+                            }]
+                        },
+                        nodes: {
+                            id: {},
+                            fullName: {},
+                            dueDate: {},
+                            type: {},
+                            balance: {},
+                            job: {
+                                id: {},
+                                name: {}
+                            }
+                        }
+                    },
+                    ...n.id !== "ephemeral" && {
+                        actionTasks: {
+                            _: "tasks",
+                            $: {
+                                with: {
+                                    assignedMemberships: {
+                                        $: {
+                                            where: ["id", n.id]
+                                        }
+                                    }
+                                },
+                                where: {
+                                    and: [["progress", "!=", 1], [["assignedMemberships", "count"], ">", 0]]
+                                },
+                                sortBy: [{
+                                    field: "endDate",
+                                    order: "asc nulls first"
+                                }, {
+                                    field: "name"
+                                }]
+                            },
+                            nodes: {
+                                id: {},
+                                isToDo: {},
+                                name: {},
+                                endDate: {},
+                                targetType: {},
+                                account: {
+                                    id: {},
+                                    type: {},
+                                    name: {}
+                                },
+                                job: {
+                                    id: {},
+                                    name: {}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        })
+          , p = [...r?.organization.actionDocuments.nodes ?? [], ...r?.organization.actionTasks?.nodes ?? []];
+        return (0,
+        D.useImperativeHandle)(e, () => ({
+            ...e.current,
+            actionItems: () => F()
+        })),
+        (0,
+        s.jsxs)("div", {
+            className: "divide-y",
+            children: [m && (0,
+            s.jsx)(R.default, {
+                children: m
+            }), u && !r && (0,
+            s.jsx)(z.default, {}), p.map(_ => (0,
+            s.jsx)(A, {
+                node: _
+            }, _.id)), !p.length && !u && (0,
+            s.jsxs)("div", {
+                className: "p-4 text-center",
+                children: [(0,
+                s.jsx)(I.default, {
+                    className: "text-green-500"
+                }), " You're all caught up"]
+            })]
+        })
+    }
+}
+);
+_jt.define("src/constants/dashboards/canned-tiles-by-type.js", (i, g, o, w) => {
+    var l = Object.create
+      , n = Object.defineProperty
+      , u = Object.getOwnPropertyDescriptor
+      , v = Object.getOwnPropertyNames
+      , y = Object.getPrototypeOf
+      , b = Object.prototype.hasOwnProperty
+      , d = (e, t) => {
+        for (var r in t)
+            n(e, r, {
+                get: t[r],
+                enumerable: !0
+            })
+    }
+      , s = (e, t, r, c) => {
+        if (t && typeof t == "object" || typeof t == "function")
+            for (let a of v(t))
+                !b.call(e, a) && a !== r && n(e, a, {
+                    get: () => t[a],
+                    enumerable: !(c = u(t, a)) || c.enumerable
+                });
+        return e
+    }
+      , _ = (e, t, r) => (r = e != null ? l(y(e)) : {},
+    s(t || !e || !e.__esModule ? n(r, "default", {
+        value: e,
+        enumerable: !0
+    }) : r, e))
+      , j = e => s(n({}, "__esModule", {
+        value: !0
+    }), e)
+      , p = {};
+    d(p, {
+        default: () => P
+    }),
+    i.exports = j(p);
+    var f = o("node_modules/react/jsx-runtime.js")
+      , m = _(o("src/components/dashboards/widgets/action-items.js"))
+      , O = _(o("src/components/events/container.js"))
+      , P = {
+        organization: {
+            actionItems: {
+                options: {
+                    name: "Action Items"
+                },
+                Component: m.default
+            },
+            activity: {
+                options: {
+                    name: "Activity Feed"
+                },
+                hasHeader: !1,
+                Component: e => (0,
+                f.jsx)(O.default, {
+                    contain: !0,
+                    ...e
+                })
+            }
+        }
+    }
+}
+);
+_jt.define("src/constants/dashboards/get-default-tiles.js", (i, h, y, w) => {
+    var d = Object.defineProperty
+      , l = Object.getOwnPropertyDescriptor
+      , s = Object.getOwnPropertyNames
+      , u = Object.prototype.hasOwnProperty
+      , c = (o, e) => {
+        for (var a in e)
+            d(o, a, {
+                get: e[a],
+                enumerable: !0
+            })
+    }
+      , m = (o, e, a, r) => {
+        if (e && typeof e == "object" || typeof e == "function")
+            for (let t of s(e))
+                !u.call(o, t) && t !== a && d(o, t, {
+                    get: () => e[t],
+                    enumerable: !(r = l(e, t)) || r.enumerable
+                });
+        return o
+    }
+      , p = o => m(d({}, "__esModule", {
+        value: !0
+    }), o)
+      , n = {};
+    c(n, {
+        default: () => f
+    }),
+    i.exports = p(n);
+    var f = {
+        organization: ({canReadOrganization: o, data: e}) => {
+            if (!o)
+                return [{
+                    options: {
+                        type: "activity"
+                    },
+                    width: 3,
+                    height: 6,
+                    x: 0,
+                    y: 0
+                }, {
+                    options: {
+                        type: "actionItems"
+                    },
+                    width: 2,
+                    height: 3,
+                    x: 3,
+                    y: 0
+                }];
+            const a = e?.organization.activeCustomerJobs.count > 0
+              , r = e?.organization.activeNonCustomerJobs.count > 0
+              , t = [{
+                x: 5,
+                y: 0
+            }, {
+                x: 7,
+                y: 0
+            }, {
+                x: 3,
+                y: 3
+            }, {
+                x: 5,
+                y: 3
+            }, {
+                x: 7,
+                y: 3
+            }, {
+                x: 3,
+                y: 6
+            }];
+            return [{
+                options: {
+                    type: "activity"
+                },
+                width: 3,
+                height: 6,
+                x: 0,
+                y: 0
+            }, {
+                options: {
+                    type: "actionItems"
+                },
+                width: 2,
+                height: 3,
+                x: 3,
+                y: 0
+            }, ...r && !a ? [] : [{
+                onlyIfCan: ["readCustomerOrders"],
+                options: {
+                    type: "dataView",
+                    targetType: "job",
+                    name: r ? "Active Customer Jobs" : "Active Jobs",
+                    where: {
+                        and: [{
+                            "=": [{
+                                field: ["closedOn"]
+                            }, {
+                                value: null
+                            }]
+                        }, {
+                            "!=": [{
+                                field: ["priceType"]
+                            }, {
+                                value: null
+                            }]
+                        }, {
+                            ">": [{
+                                field: ["approvedCustomerOrders", "price"]
+                            }, {
+                                value: 0
+                            }]
+                        }]
+                    },
+                    sortBy: [{
+                        field: ["createdAt"],
+                        order: "desc"
+                    }],
+                    fields: [{
+                        id: "customer",
+                        formula: "{location:account:name}",
+                        name: "Customer",
+                        type: "text",
+                        width: 175
+                    }, {
+                        id: "jobName",
+                        formula: "{name}",
+                        name: "Job",
+                        type: "text",
+                        width: 175
+                    }, {
+                        id: "total",
+                        formula: "{approvedOrdersWithTax}",
+                        name: "Total",
+                        type: "currency",
+                        width: 175
+                    }]
+                },
+                width: 2,
+                height: 3,
+                ...t.shift()
+            }], {
+                onlyIfCan: ["readCustomerInvoices"],
+                options: {
+                    type: "dataView",
+                    targetType: "document",
+                    name: "Open Customer Invoices",
+                    where: {
+                        and: [{
+                            "=": [{
+                                field: ["type"]
+                            }, {
+                                value: "customerInvoice"
+                            }]
+                        }, {
+                            "=": [{
+                                field: ["status"]
+                            }, {
+                                value: "pending"
+                            }]
+                        }]
+                    },
+                    sortBy: [{
+                        field: ["createdAt"],
+                        order: "desc"
+                    }],
+                    fields: [{
+                        id: "customer",
+                        formula: "{account:name}",
+                        name: "Customer",
+                        type: "text",
+                        width: 175
+                    }, {
+                        id: "document",
+                        formula: "{fullName}",
+                        name: "Document",
+                        type: "text",
+                        width: 175
+                    }, {
+                        path: ["node", "balance"],
+                        width: 175
+                    }]
+                },
+                width: 2,
+                height: 3,
+                ...t.shift()
+            }, ...r ? [{
+                onlyIfCan: ["readJobBudgets", "readVendorOrders", "readVendorBills"],
+                options: {
+                    type: "dataView",
+                    targetType: "job",
+                    name: a ? "Active Non-Customer Jobs" : "Active Jobs",
+                    where: {
+                        and: [{
+                            "=": [{
+                                field: ["closedOn"]
+                            }, {
+                                value: null
+                            }]
+                        }, {
+                            "=": [{
+                                field: ["priceType"]
+                            }, {
+                                value: null
+                            }]
+                        }]
+                    },
+                    sortBy: [{
+                        field: ["createdAt"],
+                        order: "desc"
+                    }],
+                    fields: [{
+                        id: "account",
+                        formula: "{location:account:name}",
+                        name: "Account",
+                        type: "text",
+                        width: 175
+                    }, {
+                        id: "jobName",
+                        formula: "{name}",
+                        name: "Job",
+                        type: "text",
+                        width: 175
+                    }, {
+                        path: ["withValue", "projectedCost"],
+                        width: 175
+                    }]
+                },
+                width: 2,
+                height: 3,
+                ...t.shift()
+            }] : [], {
+                onlyIfCan: ["readCustomerOrders"],
+                options: {
+                    type: "dataView",
+                    targetType: "document",
+                    name: "Pending Customer Orders",
+                    where: {
+                        and: [{
+                            "=": [{
+                                field: ["type"]
+                            }, {
+                                value: "customerOrder"
+                            }]
+                        }, {
+                            "=": [{
+                                field: ["status"]
+                            }, {
+                                value: "pending"
+                            }]
+                        }, {
+                            "=": [{
+                                field: ["includeInBudget"]
+                            }, {
+                                value: !0
+                            }]
+                        }, {
+                            "=": [{
+                                field: ["job", "closedOn"]
+                            }, {
+                                value: null
+                            }]
+                        }]
+                    },
+                    sortBy: [{
+                        field: ["createdAt"],
+                        order: "desc"
+                    }],
+                    fields: [{
+                        id: "customer",
+                        formula: "{account:name}",
+                        name: "Customer",
+                        type: "text",
+                        width: 175
+                    }, {
+                        id: "document",
+                        formula: "{fullName}",
+                        name: "Document",
+                        type: "text",
+                        width: 175
+                    }, {
+                        id: "total",
+                        formula: "{priceWithTax}",
+                        name: "Total",
+                        type: "currency",
+                        width: 175
+                    }]
+                },
+                width: 2,
+                height: 3,
+                ...t.shift()
+            }, {
+                onlyIfCan: ["readVendorOrders"],
+                options: {
+                    type: "dataView",
+                    targetType: "document",
+                    name: "Pending Vendor Orders",
+                    where: {
+                        and: [{
+                            "=": [{
+                                field: ["type"]
+                            }, {
+                                value: "vendorOrder"
+                            }]
+                        }, {
+                            "=": [{
+                                field: ["status"]
+                            }, {
+                                value: "pending"
+                            }]
+                        }, {
+                            "=": [{
+                                field: ["job", "closedOn"]
+                            }, {
+                                value: null
+                            }]
+                        }]
+                    },
+                    sortBy: [{
+                        field: ["createdAt"],
+                        order: "desc"
+                    }],
+                    fields: [{
+                        id: "vendor",
+                        formula: "{account:name}",
+                        name: "Vendor",
+                        type: "text",
+                        width: 175
+                    }, {
+                        id: "document",
+                        formula: "{fullName}",
+                        name: "Document",
+                        type: "text",
+                        width: 175
+                    }, {
+                        path: ["node", "cost"],
+                        width: 175
+                    }]
+                },
+                width: 2,
+                height: 3,
+                ...t.shift()
+            }, {
+                onlyIfCan: ["readVendorBills"],
+                options: {
+                    type: "dataView",
+                    targetType: "document",
+                    name: "Draft Vendor Bills",
+                    where: {
+                        and: [{
+                            "=": [{
+                                field: ["type"]
+                            }, {
+                                value: "vendorBill"
+                            }]
+                        }, {
+                            "=": [{
+                                field: ["status"]
+                            }, {
+                                value: "draft"
+                            }]
+                        }]
+                    },
+                    sortBy: [{
+                        field: ["createdAt"],
+                        order: "desc"
+                    }],
+                    fields: [{
+                        id: "vendor",
+                        formula: "{account:name}",
+                        name: "Vendor",
+                        type: "text",
+                        width: 175
+                    }, {
+                        id: "document",
+                        formula: "{fullName}",
+                        name: "Document",
+                        type: "text",
+                        width: 175
+                    }, {
+                        path: ["node", "cost"],
+                        width: 175
+                    }]
+                },
+                width: 2,
+                height: 3,
+                ...t.shift()
+            }]
+        }
+    }
+}
+);
+_jt.define("src/functions/api/create-dashboard.js", (c, g, i, w) => {
+    var u = Object.create
+      , _ = Object.defineProperty
+      , d = Object.getOwnPropertyDescriptor
+      , v = Object.getOwnPropertyNames
+      , b = Object.getPrototypeOf
+      , h = Object.prototype.hasOwnProperty
+      , l = (e, r) => {
+        for (var t in r)
+            _(e, t, {
+                get: r[t],
+                enumerable: !0
+            })
+    }
+      , p = (e, r, t, s) => {
+        if (r && typeof r == "object" || typeof r == "function")
+            for (let a of v(r))
+                !h.call(e, a) && a !== t && _(e, a, {
+                    get: () => r[a],
+                    enumerable: !(s = d(r, a)) || s.enumerable
+                });
+        return e
+    }
+      , y = (e, r, t) => (t = e != null ? u(b(e)) : {},
+    p(r || !e || !e.__esModule ? _(t, "default", {
+        value: e,
+        enumerable: !0
+    }) : t, e))
+      , O = e => p(_({}, "__esModule", {
+        value: !0
+    }), e)
+      , n = {};
+    l(n, {
+        default: () => P
+    }),
+    c.exports = O(n);
+    var f = y(i("src/constants/pave.js"))
+      , P = async ({dashboard: {name: e, organization: r, tiles: t, type: s, roles: a}, query: j}) => (await f.default.execute({
+        query: {
+            createDashboard: {
+                $: {
+                    name: e,
+                    organizationId: r?.id,
+                    tiles: t.map(o => ({
+                        height: o.height,
+                        options: o.options,
+                        width: o.width,
+                        x: o.x,
+                        y: o.y
+                    })),
+                    type: s,
+                    visibleToRoleIds: a?.map(o => o.id)
+                },
+                ...j
+            }
+        }
+    })).createDashboard
+}
+);
+_jt.define("src/functions/api/delete-dashboard.js", (n, j, u, h) => {
+    var l = Object.create
+      , _ = Object.defineProperty
+      , c = Object.getOwnPropertyDescriptor
+      , d = Object.getOwnPropertyNames
+      , v = Object.getPrototypeOf
+      , b = Object.prototype.hasOwnProperty
+      , i = (e, r) => {
+        for (var t in r)
+            _(e, t, {
+                get: r[t],
+                enumerable: !0
+            })
+    }
+      , o = (e, r, t, s) => {
+        if (r && typeof r == "object" || typeof r == "function")
+            for (let a of d(r))
+                !b.call(e, a) && a !== t && _(e, a, {
+                    get: () => r[a],
+                    enumerable: !(s = c(r, a)) || s.enumerable
+                });
+        return e
+    }
+      , O = (e, r, t) => (t = e != null ? l(v(e)) : {},
+    o(r || !e || !e.__esModule ? _(t, "default", {
+        value: e,
+        enumerable: !0
+    }) : t, e))
+      , f = e => o(_({}, "__esModule", {
+        value: !0
+    }), e)
+      , p = {};
+    i(p, {
+        default: () => P
+    }),
+    n.exports = f(p);
+    var y = O(u("src/constants/pave.js"))
+      , P = async ({dashboard: e, query: r}) => (await y.default.execute({
+        query: {
+            deleteDashboard: {
+                $: {
+                    id: e.id
+                },
+                ...r
+            }
+        }
+    })).deleteDashboard
+}
+);
+_jt.define("src/functions/api/update-dashboard.js", (i, P, _, w) => {
+    var c = Object.create
+      , p = Object.defineProperty
+      , f = Object.getOwnPropertyDescriptor
+      , v = Object.getOwnPropertyNames
+      , b = Object.getPrototypeOf
+      , l = Object.prototype.hasOwnProperty
+      , y = (e, t) => {
+        for (var a in t)
+            p(e, a, {
+                get: t[a],
+                enumerable: !0
+            })
+    }
+      , s = (e, t, a, r) => {
+        if (t && typeof t == "object" || typeof t == "function")
+            for (let o of v(t))
+                !l.call(e, o) && o !== a && p(e, o, {
+                    get: () => t[o],
+                    enumerable: !(r = f(t, o)) || r.enumerable
+                });
+        return e
+    }
+      , n = (e, t, a) => (a = e != null ? c(b(e)) : {},
+    s(t || !e || !e.__esModule ? p(a, "default", {
+        value: e,
+        enumerable: !0
+    }) : a, e))
+      , O = e => s(p({}, "__esModule", {
+        value: !0
+    }), e)
+      , u = {};
+    y(u, {
+        default: () => g
+    }),
+    i.exports = O(u);
+    var h = n(_("shared/functions/get-obj-diff.js"))
+      , j = n(_("src/constants/pave.js"));
+    const d = ({name: e, tiles: t, roles: a}) => ({
+        name: e,
+        tiles: t?.map(r => ({
+            height: r.height,
+            id: r.id,
+            options: r.options,
+            width: r.width,
+            x: r.x,
+            y: r.y
+        })),
+        visibleToRoleIds: a?.map(r => r.id)
+    });
+    var g = async ({initialDashboard: e, dashboard: t, query: a}) => {
+        const r = (0,
+        h.default)(d(t), d({
+            ...e
+        }));
+        if (r)
+            return (await j.default.execute({
+                query: {
+                    updateDashboard: {
+                        $: {
+                            id: t.id,
+                            ...r
+                        },
+                        ...a
+                    }
+                }
+            })).updateDashboard
+    }
+}
+);
+_jt.define("src/components/dashboards/index.js", (xt, eo, o, to) => {
+    var bt = Object.create
+      , ee = Object.defineProperty
+      , yt = Object.getOwnPropertyDescriptor
+      , _t = Object.getOwnPropertyNames
+      , wt = Object.getPrototypeOf
+      , kt = Object.prototype.hasOwnProperty
+      , Ct = (l, c) => {
+        for (var m in c)
+            ee(l, m, {
+                get: c[m],
+                enumerable: !0
+            })
+    }
+      , $e = (l, c, m, U) => {
+        if (c && typeof c == "object" || typeof c == "function")
+            for (let v of _t(c))
+                !kt.call(l, v) && v !== m && ee(l, v, {
+                    get: () => c[v],
+                    enumerable: !(U = yt(c, v)) || U.enumerable
+                });
+        return l
+    }
+      , a = (l, c, m) => (m = l != null ? bt(wt(l)) : {},
+    $e(c || !l || !l.__esModule ? ee(m, "default", {
+        value: l,
+        enumerable: !0
+    }) : m, l))
+      , Dt = l => $e(ee({}, "__esModule", {
+        value: !0
+    }), l)
+      , Be = {};
+    Ct(Be, {
+        default: () => ys
+    }),
+    xt.exports = Dt(Be);
+    var t = o("node_modules/react/jsx-runtime.js")
+      , f = o("node_modules/react/index.js")
+      , b = a(o("node_modules/underscore/underscore-esm.js"))
+      , Nt = a(o("shared/functions/capitalize.js"))
+      , Y = a(o("shared/functions/clsx.js"))
+      , V = a(o("shared/functions/create-comparator.js"))
+      , Ot = a(o("shared/functions/get-positions.js"))
+      , Et = a(o("shared/functions/merge.js"))
+      , It = a(o("shared/functions/pluralize.js"))
+      , W = a(o("src/components/button.js"))
+      , z = a(o("src/components/clickable.js"))
+      , Tt = a(o("src/components/dashboards/custom.js"))
+      , Ft = a(o("src/components/dashboards/data-view.js"))
+      , Wt = a(o("src/components/dashboards/text.js"))
+      , zt = a(o("src/components/dashboards/tile.js"))
+      , $t = a(o("src/components/icons/ban.js"))
+      , Bt = a(o("src/components/icons/check.js"))
+      , Lt = a(o("src/components/icons/chevron-down.js"))
+      , Le = a(o("src/components/icons/copy.js"))
+      , Mt = a(o("src/components/icons/maximize.js"))
+      , Me = a(o("src/components/icons/minimize.js"))
+      , Pt = a(o("src/components/icons/minus.js"))
+      , ce = a(o("src/components/icons/plus.js"))
+      , Rt = a(o("src/components/icons/redo.js"))
+      , Pe = a(o("src/components/icons/refresh-cw.js"))
+      , At = a(o("src/components/icons/settings.js"))
+      , St = a(o("src/components/icons/star.js"))
+      , Gt = a(o("src/components/icons/trash-2.js"))
+      , Yt = a(o("src/components/icons/undo.js"))
+      , Vt = a(o("src/components/icons/users.js"))
+      , Ut = a(o("src/components/icons/x.js"))
+      , Qt = a(o("src/components/input.js"))
+      , Jt = a(o("src/components/loading-area.js"))
+      , Kt = a(o("src/components/main-header.js"))
+      , Ht = a(o("src/components/multiple-selector.js"))
+      , ue = a(o("src/components/notice.js"))
+      , Xt = a(o("src/components/overflowable.js"))
+      , Zt = a(o("src/components/sticky-container.js"))
+      , pe = a(o("src/components/toggled-popover.js"))
+      , k = a(o("src/components/tooltip-button.js"))
+      , qt = a(o("src/components/tooltip.js"))
+      , es = a(o("src/constants/dashboards/canned-tiles-by-type.js"))
+      , C = a(o("src/constants/dashboards/cell-dimensions.js"))
+      , ts = a(o("src/constants/dashboards/get-default-tiles.js"))
+      , ss = a(o("src/constants/history.js"))
+      , Re = a(o("src/constants/pave.js"))
+      , os = a(o("src/constants/sticky-context.js"))
+      , as = a(o("src/functions/api/create-dashboard.js"))
+      , rs = a(o("src/functions/api/delete-dashboard.js"))
+      , ns = a(o("src/functions/api/update-dashboard.js"))
+      , ls = a(o("src/functions/api/update-membership.js"))
+      , Ae = a(o("src/functions/create-cid.js"))
+      , is = a(o("src/functions/data-views/index.js"))
+      , ds = a(o("src/functions/delete-node-from-cache.js"))
+      , cs = a(o("src/functions/encode-query.js"))
+      , fe = a(o("src/hooks/use-async.js"))
+      , us = a(o("src/hooks/use-can.js"))
+      , ps = a(o("src/hooks/use-changes.js"))
+      , he = a(o("src/hooks/use-connection.js"))
+      , Se = a(o("src/hooks/use-disk-state.js"))
+      , fs = a(o("src/hooks/use-el-watcher.js"))
+      , y = a(o("src/hooks/use-event.js"))
+      , L = a(o("src/hooks/use-notification.js"))
+      , te = a(o("src/hooks/use-pave.js"))
+      , hs = a(o("src/hooks/use-root-context.js"))
+      , ms = a(o("src/hooks/use-sticky-context.js"))
+      , Ge = a(o("src/hooks/use-toggle.js"));
+    const {document: me, confirm: vs, prompt: js, setTimeout: gs, clearTimeout: xs} = globalThis
+      , bs = 1e3 * 60 * 5
+      , M = 12
+      , $ = ["x", "y", "width", "height"]
+      , ve = {
+        id: {},
+        name: {},
+        organization: {
+            id: {}
+        },
+        roles: {
+            $: {
+                size: 20
+            },
+            nodes: {
+                id: {},
+                name: {}
+            }
+        },
+        tiles: {
+            $: {
+                size: M
+            },
+            nodes: {
+                height: {},
+                id: {},
+                options: {},
+                width: {},
+                x: {},
+                y: {}
+            }
+        },
+        type: {}
+    }
+      , Ye = (l, c) => l * c + Math.max(l - 1, 0) * C.default.gap
+      , se = (l, c) => l * c + Math.max(l, 0) * C.default.gap
+      , P = ({ref: l, x: c, y: m, width: U, height: v}) => !(l.x + l.width <= c || l.x >= c + U || l.y >= m + v || l.y + l.height <= m);
+    var ys = ({disableActions: l, enableActions: c, setItems: m, targetId: U, targetType: v}) => {
+        const {membership: {id: Q, role: Ve}, location: {path: _s, hash: ws, query: {dashboardId: oe}}, organization: D, page: N, canUpdateOrganization: Ue, canReadOrganization: O, viaUser: Qe} = (0,
+        hs.default)()
+          , [ks,Je] = (0,
+        f.useState)(void 0)
+          , [B,je] = (0,
+        Se.default)({
+            key: "dashboardAutoreloadInterval",
+            initialValue: null
+        })
+          , [E,Cs,Ds] = (0,
+        Ge.default)()
+          , Ke = (0,
+        f.useRef)(null)
+          , ge = (0,
+        f.useRef)(null)
+          , He = (0,
+        f.useRef)(null)
+          , Xe = (0,
+        f.useRef)({})
+          , xe = `default${(0,
+        Nt.default)(v)}Dashboard`
+          , Ze = {
+            membership: {
+                $: {
+                    id: Q
+                },
+                id: {},
+                defaultDashboard: {
+                    _: xe,
+                    id: {}
+                }
+            }
+        }
+          , {data: Ns, error: Os} = (0,
+        te.default)({
+            query: Ze,
+            skip: Q === "ephemeral" || !O
+        });
+        (0,
+        L.default)(Os);
+        const {data: Es, error: Is} = (0,
+        te.default)({
+            query: {
+                role: {
+                    $: {
+                        id: Ve?.id
+                    },
+                    id: {},
+                    defaultDashboard: {
+                        _: xe,
+                        id: {}
+                    }
+                }
+            },
+            skip: !Ve
+        });
+        (0,
+        L.default)(Is);
+        const be = Ue
+          , Ts = Es?.role.defaultDashboard?.id
+          , ae = Ns?.membership.defaultDashboard?.id
+          , ye = {
+            scope: {
+                _: "organization",
+                $: {
+                    id: D.id
+                },
+                id: {},
+                connection: {
+                    _: "dashboards",
+                    $: {
+                        size: 25,
+                        where: ["type", v],
+                        sortBy: [{
+                            field: ["name"]
+                        }]
+                    },
+                    nextPage: {},
+                    nodes: ve
+                }
+            }
+        }
+          , {items: _e, error: qe, isLoading: Fs} = (0,
+        he.default)({
+            all: !0,
+            skip: !O,
+            query: ye
+        })
+          , I = (0,
+        f.useMemo)( () => _e.map( ({node: e}) => ({
+            ...e,
+            roles: e.roles.nodes,
+            tiles: e.tiles.nodes
+        })), [_e])
+          , we = (0,
+        y.default)(e => ss.default.push(_s + (0,
+        cs.default)({
+            dashboardId: e
+        }) + ws))
+          , {data: Ws, error: zs} = (0,
+        te.default)({
+            skip: !O,
+            query: {
+                organization: {
+                    $: {
+                        id: D.id
+                    },
+                    id: {},
+                    activeCustomerJobs: {
+                        _: "jobs",
+                        $: {
+                            with: {
+                                id: {},
+                                approvedCustomerOrders: {
+                                    _: "documents",
+                                    $: {
+                                        where: {
+                                            and: [["type", "=", "customerOrder"], ["status", "=", "approved"], ["includeInBudget", !0]]
+                                        }
+                                    },
+                                    count: {},
+                                    sum: {
+                                        $: {
+                                            field: "priceWithTax"
+                                        }
+                                    }
+                                }
+                            },
+                            where: {
+                                and: [["closedOn", "=", null], ["priceType", "!=", null], [["approvedCustomerOrders", "count"], ">", 0]]
+                            }
+                        },
+                        count: {}
+                    },
+                    activeNonCustomerJobs: {
+                        _: "jobs",
+                        $: {
+                            where: {
+                                and: [["closedOn", "=", null], ["priceType", "=", null]]
+                            }
+                        },
+                        count: {}
+                    }
+                }
+            }
+        });
+        (0,
+        L.default)(zs);
+        const et = ts.default[v]({
+            canReadOrganization: O,
+            data: Ws
+        })
+          , re = I.find( ({id: e}) => e === oe) ?? I.find( ({id: e}) => e === ae) ?? I.find( ({id: e}) => e === Ts) ?? I[0] ?? {
+            tiles: et,
+            type: v,
+            organization: D,
+            roles: []
+        }
+          , $s = (0,
+        Ot.default)({
+            total: re.tiles.length + 1
+        })
+          , ke = {
+            ...re,
+            tiles: re.tiles.map( (e, s) => ({
+                id: s,
+                position: $s[s],
+                ...e,
+                options: {
+                    ...e.options,
+                    where: [e.options.where ?? void 0]
+                }
+            }))
+        }
+          , {addChange: X, changed: i, changes: Z, setChanges: ne, undo: Ce, redo: De} = (0,
+        ps.default)({
+            useKeyboardShortcuts: !0,
+            initial: {
+                ...ke,
+                tilesById: b.default.indexBy(ke.tiles, "id")
+            },
+            state: (0,
+            Se.default)({
+                key: `dashboard:${oe ?? re.id ?? "new"}`,
+                ttl: 3600 * 24
+            })
+        })
+          , [h,Bs,Ls] = (0,
+        Ge.default)(Ue && !!Z)
+          , Ne = (0,
+        y.default)( () => {
+            Bs(),
+            l()
+        }
+        )
+          , tt = (0,
+        y.default)( () => {
+            Ls(),
+            c()
+        }
+        );
+        (0,
+        f.useLayoutEffect)( () => {
+            h && l()
+        }
+        , [h, l]);
+        const [Oe,st] = (0,
+        f.useState)({})
+          , ot = es.default[v]
+          , at = Object.values(i.tilesById).flatMap(e => {
+            if (!e?.options)
+                return [];
+            if (e.options.type === "custom")
+                return {
+                    ...e,
+                    Component: Tt.default
+                };
+            if (e.options.type === "text")
+                return {
+                    ...e,
+                    Component: Wt.default
+                };
+            if (e.options.type === "dataView")
+                return {
+                    ...e,
+                    Component: Ft.default
+                };
+            const s = ot[e.options.type];
+            return s ? {
+                id: e.options.type,
+                isActivity: e.options.type === "activity",
+                ...e,
+                ...s
+            } : []
+        }
+        ).sort((0,
+        V.default)( ({position: e}) => [e]))
+          , Ms = b.default.unique(at.flatMap(e => e.onlyIfCan ?? []))
+          , {can: rt, isLoading: nt} = (0,
+        us.default)({
+            skip: !O,
+            actions: {
+                ...Object.fromEntries(["readCatalogCosts", "readCatalogPrices", "readCustomerInvoices", "readCustomerOrders", "readVendorBills", "readVendorOrders", "updateCatalog"].map(e => [e, D.id])),
+                ...Ms.reduce( (e, s) => ({
+                    ...e,
+                    [s]: D.id
+                }), {})
+            }
+        })
+          , [Ee,Ps] = (0,
+        fs.default)({
+            elRef: Ke,
+            getState: (0,
+            f.useCallback)(e => [e?.clientWidth ?? 0, e?.offsetTop ?? 0], [])
+        })
+          , lt = Math.max(Math.floor(Ee / (C.default.width + C.default.gap)), 1)
+          , R = at.filter(e => !e.onlyIfCan || e.onlyIfCan.every(s => rt[s]))
+          , Rs = b.default.indexBy(R, "id")
+          , A = Math.max(...R.map( ({x: e, width: s}) => e + s), 1)
+          , T = A > lt
+          , it = R.length > 0
+          , [dt,q] = (0,
+        f.useState)(A)
+          , g = it && T ? 1 : h ? dt : A;
+        (0,
+        f.useLayoutEffect)( () => {
+            h || q(A)
+        }
+        , [A, h]),
+        (0,
+        f.useLayoutEffect)( () => {
+            !nt && !T && it && q(A)
+        }
+        , [nt]);
+        const As = N.height - Ps - N.safe.top - 32
+          , le = Math.max(...R.map( ({y: e, height: s}) => e + s), 1)
+          , ct = (As - (le - 1) * C.default.gap) / le
+          , S = E && !T && ct > 75 ? ct : C.default.height
+          , J = (Ee - (g - 1) * C.default.gap) / g
+          , {tiles: G, maxY: Ss} = (0,
+        f.useMemo)( () => {
+            let e = 0
+              , s = C.default.height;
+            const r = {}
+              , n = j => {
+                let u = 0;
+                for (; Object.values(r).some(d => d && P({
+                    ref: d,
+                    ...b.default.pick(j, $),
+                    y: u
+                })); )
+                    u++;
+                return u
+            }
+            ;
+            return {
+                tiles: R.toSorted((0,
+                V.default)( ({x: j, y: u}) => [u, j])).map(j => {
+                    const u = Oe[j.id]
+                      , d = Object.fromEntries(["x", "y", "width", "height"].map(H => [H, u?.[H] ?? j[H]]))
+                      , x = T ? 0 : d.x
+                      , p = T ? e : I.length || u ? d.y : n(d);
+                    r[j.id] = {
+                        ...d,
+                        x,
+                        y: p
+                    },
+                    e += d.height;
+                    const F = Ye(d.height, S)
+                      , K = se(p, S);
+                    return s < K + F && (s = K + F),
+                    {
+                        ...j,
+                        style: {
+                            width: Ye(Math.min(d.width, g - x), J),
+                            height: F,
+                            left: se(x, J),
+                            top: K
+                        }
+                    }
+                }
+                ),
+                maxY: s
+            }
+        }
+        , [R, S, J, g, I.length, T, Oe])
+          , ie = G.reduce( (e, {query: s}) => s ? (0,
+        Et.default)(s, e ?? {}) : e, null)
+          , {data: Ie, error: ut, isLoading: Gs} = (0,
+        te.default)({
+            query: {
+                organization: {
+                    $: {
+                        id: D.id
+                    },
+                    id: {},
+                    ...ie
+                }
+            },
+            skip: !ie
+        })
+          , {items: pt, error: ft, isLoading: Ys} = (0,
+        he.default)({
+            all: !0,
+            skip: !O,
+            query: {
+                scope: {
+                    _: "organization",
+                    $: {
+                        id: D.id
+                    },
+                    id: {},
+                    connection: {
+                        _: "customFields",
+                        $: {
+                            size: 100
+                        },
+                        nextPage: {},
+                        nodes: {
+                            id: {},
+                            name: {},
+                            targetType: {},
+                            type: {},
+                            options: {}
+                        }
+                    }
+                }
+            }
+        })
+          , Vs = (0,
+        f.useMemo)( () => pt.map( ({node: e}) => e), [pt])
+          , {execute: ht, error: Us} = (0,
+        fe.default)(async e => await (0,
+        ls.default)({
+            initialMembership: {
+                id: Q
+            },
+            membership: {
+                id: Q,
+                [xe]: ae === e.id ? null : e
+            },
+            query: Ze
+        }));
+        (0,
+        L.default)(Us);
+        const w = (0,
+        fe.default)(async e => {
+            const s = {
+                ...i,
+                tiles: Object.values(i.tilesById).filter(r => r).sort((0,
+                V.default)( ({position: r}) => [r])).map(r => ({
+                    ...r,
+                    ...(typeof r.id != "string" || r.id.startsWith("_cid")) && {
+                        id: void 0
+                    },
+                    options: {
+                        ...Object.fromEntries(Object.entries(r.options).filter( ([,n]) => n != null)),
+                        ...r.options.where && Array.isArray(r.options.where) && {
+                            where: r.options.where[0]
+                        },
+                        ...r.options.fields && {
+                            fields: r.options.fields.map( ({path: n, width: _, type: j, name: u, formula: d}) => d ? {
+                                width: _,
+                                type: j,
+                                name: u,
+                                formula: d
+                            } : {
+                                width: _,
+                                path: n
+                            })
+                        },
+                        ...r.options.type === "text" && {
+                            where: void 0
+                        }
+                    }
+                })),
+                ...e
+            };
+            if (s.tiles.length === 0)
+                throw new Error("Dashboards must have at least one tile");
+            if (s.tiles.length > M)
+                throw new Error(`Dashboards can have a maximum of ${M} tiles`);
+            if (s.roles?.length > 20)
+                throw new Error("Dashboards can be visible to a maximum of 20 roles");
+            if (s.id)
+                await (0,
+                ns.default)({
+                    initialDashboard: ke,
+                    dashboard: s,
+                    query: {
+                        dashboard: {
+                            $: {
+                                id: i.id
+                            },
+                            ...ve
+                        }
+                    }
+                });
+            else {
+                if (!s.name && (s.name = js("Please enter a name for the new dashboard"),
+                !s.name?.trim()))
+                    return;
+                const {createdDashboard: r} = await (0,
+                as.default)({
+                    dashboard: s,
+                    query: {
+                        createdDashboard: ve
+                    }
+                })
+                  , n = Re.default.cacheExecute({
+                    query: ye
+                });
+                n && Re.default.update({
+                    data: {
+                        ...n,
+                        scope: {
+                            ...n.scope,
+                            connection: {
+                                ...n.scope.connection,
+                                nodes: [...n.scope.connection.nodes, r]
+                            }
+                        }
+                    },
+                    query: ye
+                }),
+                we(r.id)
+            }
+            ne(void 0)
+        }
+        );
+        (0,
+        L.default)(w.error);
+        const Te = (0,
+        fe.default)(async () => {
+            vs("Are you sure you want to delete this dashboard?") && (await (0,
+            rs.default)({
+                dashboard: i
+            }),
+            (0,
+            ds.default)(i))
+        }
+        );
+        (0,
+        L.default)(Te.error);
+        const mt = (0,
+        y.default)(e => {
+            let s = 0;
+            for (; Object.values(i.tilesById).some(r => r && P({
+                ref: r,
+                ...b.default.pick(e, $),
+                y: s
+            })); )
+                s++;
+            return s
+        }
+        )
+          , Qs = (0,
+        y.default)( ({tileId: e, geometry: s}) => {
+            s = {
+                ...b.default.pick(Rs[e], $),
+                ...s
+            };
+            const r = {}
+              , n = new Set([e])
+              , _ = ({tileId: u, geometry: d}) => {
+                n.add(u),
+                r[u] = d;
+                const x = R.filter(p => !n.has(p.id) && P({
+                    ref: d,
+                    ...b.default.pick(p, $)
+                })).sort((0,
+                V.default)( ({y: p}) => [p]));
+                for (const p of x) {
+                    if (p.id in r)
+                        continue;
+                    let F = Math.min(mt(p), p.y);
+                    for (; Object.values(r).some(H => H && P({
+                        ref: H,
+                        ...b.default.pick(p, $),
+                        y: F
+                    })); )
+                        F++;
+                    const K = {
+                        ...b.default.pick(p, $),
+                        y: F
+                    };
+                    n.add(p.id),
+                    r[p.id] = K,
+                    _({
+                        tileId: p.id,
+                        geometry: K
+                    })
+                }
+            }
+            ;
+            _({
+                tileId: e,
+                geometry: s
+            });
+            const j = Object.fromEntries(Object.entries({
+                ...i.tilesById,
+                ...r
+            }).filter( ([,u]) => u != null));
+            for (const [u,d] of Object.entries(j).sort((0,
+            V.default)( ([,{y: x}]) => [x]))) {
+                let x = d.y;
+                for (; !Object.values(b.default.omit(j, u)).some(F => P({
+                    ref: F,
+                    ...b.default.pick(d, $),
+                    y: x - 1
+                })) && x > 0; )
+                    x--;
+                if (x === d.y)
+                    continue;
+                const p = {
+                    ...b.default.pick(d, $),
+                    y: x
+                };
+                j[u] = p,
+                r[u] = p
+            }
+            st(r)
+        }
+        )
+          , Js = (0,
+        y.default)(e => X({
+            tilesById: e
+        }))
+          , Ks = (0,
+        y.default)( () => {
+            Je(void 0),
+            X({
+                tilesById: Oe
+            }),
+            st({})
+        }
+        )
+          , Hs = (0,
+        y.default)(e => Je(e))
+          , vt = (0,
+        he.default)({
+            all: !0,
+            skip: !O,
+            query: {
+                scope: {
+                    _: "organization",
+                    $: {
+                        id: D.id
+                    },
+                    id: {},
+                    connection: {
+                        _: "roles",
+                        $: {
+                            size: 100,
+                            sortBy: [{
+                                field: ["name"]
+                            }],
+                            where: ["type", "internal"]
+                        },
+                        nextPage: {},
+                        nodes: {
+                            id: {},
+                            name: {},
+                            type: {}
+                        }
+                    }
+                }
+            }
+        });
+        (0,
+        L.default)(vt.error);
+        const Xs = (0,
+        ms.default)()
+          , jt = E ? N.safe : Xs
+          , Zs = (0,
+        y.default)(e => {
+            for (let s = 0; s < le + 1; s++)
+                if (T) {
+                    if (G.some(r => P({
+                        ref: r,
+                        ...e,
+                        x: 0,
+                        y: s
+                    })))
+                        continue;
+                    return {
+                        ...e,
+                        x: 0,
+                        y: s
+                    }
+                } else
+                    for (let r = 0; r <= g - e.width; r++)
+                        if (!G.some(n => P({
+                            ref: n,
+                            ...e,
+                            x: r,
+                            y: s
+                        })))
+                            return {
+                                ...e,
+                                x: r,
+                                y: s
+                            }
+        }
+        )
+          , de = (0,
+        y.default)(e => {
+            e.where ?? (e.where = [void 0]);
+            const s = (0,
+            Ae.default)();
+            X({
+                tilesById: {
+                    [s]: {
+                        shouldOpen: e.type === "text" || e.type === "custom" || e.type === "dataView",
+                        id: s,
+                        options: e,
+                        ...Zs(e.chartType === "singleValue" ? {
+                            width: 1,
+                            height: 1
+                        } : {
+                            width: Math.min(2, dt),
+                            height: 2
+                        })
+                    }
+                }
+            })
+        }
+        )
+          , Fe = (0,
+        y.default)(e => {
+            ne({
+                tilesById: {
+                    ...Object.fromEntries(Object.keys(i.tilesById).map(s => [s, void 0])),
+                    ...e ? Object.fromEntries(et.map(s => {
+                        const r = (0,
+                        Ae.default)();
+                        return [r, {
+                            ...s,
+                            id: r
+                        }]
+                    }
+                    )) : []
+                },
+                roles: [],
+                id: null,
+                name: null
+            }),
+            q(12),
+            Ne()
+        }
+        )
+          , We = (0,
+        y.default)( () => {
+            E ? (me.fullscreenElement !== null && me.exitFullscreen && me.exitFullscreen(),
+            Ds()) : (Cs(),
+            ge.current?.requestFullscreen && ge.current?.requestFullscreen())
+        }
+        )
+          , qs = new Set(Object.values(i.tilesById).flatMap(e => e?.options?.type ?? []))
+          , ze = !!Z
+          , gt = (0,
+        f.useCallback)( () => O && m([...I.length > 0 ? [{
+            requiresDrawer: !0,
+            render: ( ({closeContainer: e, container: s}) => (0,
+            t.jsx)(pe.default, {
+                placement: "bottom-start",
+                renderAnchor: ({popover: r, ref: n, ..._}) => (0,
+                t.jsxs)(W.default, {
+                    elRef: n,
+                    isGrouped: s === "inline",
+                    fullWidth: s !== "inline",
+                    className: (0,
+                    Y.default)("min-w-24", !i?.id && "italic"),
+                    disabled: h,
+                    ..._,
+                    children: [i?.name ?? "No Dashboard Selected", (0,
+                    t.jsx)(Lt.default, {
+                        className: "ml-1"
+                    }), r]
+                }),
+                renderContent: r => (0,
+                t.jsx)("div", {
+                    className: "text-sm divide-y",
+                    ...r,
+                    children: I.map(n => (0,
+                    t.jsxs)("div", {
+                        className: (0,
+                        Y.default)("flex grow group", n.id === oe ? "bg-gray-100" : "hover:bg-gray-100"),
+                        children: [(0,
+                        t.jsx)(z.default, {
+                            className: "py-1 px-4 grow",
+                            resetDisplay: !0,
+                            resetColor: !0,
+                            onClick: () => {
+                                we(n.id),
+                                e?.()
+                            }
+                            ,
+                            children: n.name
+                        }), !Qe && Q !== "ephemeral" && (0,
+                        t.jsx)(z.default, {
+                            className: "px-2 py-1 text-center",
+                            resetDisplay: !0,
+                            resetColor: !0,
+                            onClick: _ => {
+                                _.stopPropagation(),
+                                ht(n)
+                            }
+                            ,
+                            children: (0,
+                            t.jsx)(St.default, {
+                                className: (0,
+                                Y.default)(ae === n.id ? "fill-current" : "opacity-0 group-hover:opacity-100")
+                            })
+                        })]
+                    }, n.id))
+                })
+            }))
+        }] : [], ...N.width <= 640 ? [] : [{
+            requiresDrawer: !0,
+            render: ({container: e}) => {
+                const s = E ? "Exit Fullscreen" : "Enter Fullscreen";
+                return (0,
+                t.jsxs)(k.default, {
+                    className: "shrink-0",
+                    onClick: We,
+                    disabled: h,
+                    ...e === "inline" ? {
+                        tooltip: s,
+                        isGrouped: !0
+                    } : {
+                        fullWidth: !0,
+                        resetDisplay: !0,
+                        tooltip: void 0
+                    },
+                    children: [E ? (0,
+                    t.jsx)(Me.default, {}) : (0,
+                    t.jsx)(Mt.default, {}), e === "drawer" && (0,
+                    t.jsxs)(t.Fragment, {
+                        children: [" ", s]
+                    })]
+                })
+            }
+        }, {
+            requiresDrawer: !0,
+            render: ({container: e}) => {
+                const s = B ? "Stop Autoreload" : "Start Autoreload";
+                return (0,
+                t.jsxs)(k.default, {
+                    className: "shrink-0",
+                    disabled: h,
+                    color: B ? "blueText" : void 0,
+                    onClick: () => je(!B),
+                    ...e === "inline" ? {
+                        tooltip: s,
+                        isGrouped: !0
+                    } : {
+                        fullWidth: !0,
+                        resetDisplay: !0,
+                        tooltip: void 0
+                    },
+                    children: [(0,
+                    t.jsx)(Pe.default, {}), e === "drawer" && (0,
+                    t.jsxs)(t.Fragment, {
+                        children: [" ", s]
+                    })]
+                })
+            }
+        }], ...be ? [{
+            requiresDrawer: !0,
+            render: ({container: e}) => {
+                const s = "New Dashboard";
+                return (0,
+                t.jsx)(pe.default, {
+                    placement: "bottom-start",
+                    renderAnchor: ({popover: r, ref: n, ..._}) => (0,
+                    t.jsxs)(k.default, {
+                        ..._,
+                        elRef: n,
+                        className: "shrink-0",
+                        disabled: h,
+                        ...e === "inline" ? {
+                            tooltip: s,
+                            isGrouped: !0
+                        } : {
+                            fullWidth: !0,
+                            resetDisplay: !0,
+                            tooltip: void 0
+                        },
+                        children: [(0,
+                        t.jsx)(ce.default, {}), e === "drawer" && (0,
+                        t.jsxs)(t.Fragment, {
+                            children: [" ", s]
+                        }), r]
+                    }),
+                    renderContent: r => (0,
+                    t.jsxs)("div", {
+                        ...r,
+                        children: [(0,
+                        t.jsx)(z.default, {
+                            resetColor: !0,
+                            fullWidth: !0,
+                            className: "p-2 hover:bg-blue-500 hover:text-white",
+                            onClick: () => Fe(!1),
+                            children: "From Scratch"
+                        }), (0,
+                        t.jsx)(z.default, {
+                            resetColor: !0,
+                            fullWidth: !0,
+                            className: "p-2 hover:bg-blue-500 hover:text-white",
+                            onClick: () => Fe(!0),
+                            children: "From Default"
+                        })]
+                    })
+                })
+            }
+        }, {
+            requiresDrawer: !0,
+            render: ( ({closeContainer: e, container: s}) => {
+                const r = "Edit Dashboard";
+                return (0,
+                t.jsxs)(k.default, {
+                    onClick: () => {
+                        Ne(),
+                        e?.()
+                    }
+                    ,
+                    className: "shrink-0",
+                    disabled: h,
+                    ...s === "inline" ? {
+                        tooltip: r,
+                        isGrouped: !0
+                    } : {
+                        fullWidth: !0,
+                        resetDisplay: !0,
+                        tooltip: void 0
+                    },
+                    children: [(0,
+                    t.jsx)(At.default, {}), s === "drawer" && (0,
+                    t.jsxs)(t.Fragment, {
+                        children: [" ", r]
+                    }), ze && (0,
+                    t.jsx)("div", {
+                        className: "absolute top-1 right-1 w-2 h-2 rounded-full bg-red-500 text-white text-2xs flex items-center justify-center"
+                    })]
+                })
+            }
+            )
+        }] : []]), [O, be, Fe, I, oe, i.id, i.name, ae, ze, Q, h, E, N.width, we, ht, m, je, B, Ne, We, Qe]);
+        return (0,
+        f.useLayoutEffect)( () => {
+            gt()
+        }
+        , [gt]),
+        (0,
+        f.useEffect)( () => {
+            if (!B)
+                return;
+            let e;
+            const s = () => e = gs( () => {
+                Object.values(Xe.current).forEach(r => r()),
+                s()
+            }
+            , bs);
+            return s(),
+            () => xs(e)
+        }
+        , [B]),
+        (0,
+        t.jsxs)("div", {
+            ref: ge,
+            className: (0,
+            Y.default)("flex flex-col h-full", E && "fixed inset-0 z-[41] overflow-auto"),
+            style: E ? {
+                paddingBottom: N.safe.bottom,
+                paddingLeft: N.safe.left,
+                paddingRight: N.safe.right,
+                paddingTop: N.safe.top
+            } : void 0,
+            children: [h ? (0,
+            t.jsx)("div", {
+                ref: He,
+                style: {
+                    top: jt.top
+                },
+                className: "sticky bg-white px-4 py-2 shadow-line-top z-30",
+                children: (0,
+                t.jsx)(Xt.default, {
+                    items: [{
+                        priority: 1,
+                        render: () => (0,
+                        t.jsx)(Qt.default, {
+                            className: "grow-[999] min-w-36",
+                            value: i.name,
+                            placeholder: "Enter a dashboard name...",
+                            onChange: ({target: {value: e}}) => X({
+                                name: e
+                            })
+                        })
+                    }, {
+                        priority: 3,
+                        render: ({container: e}) => (0,
+                        t.jsx)(pe.default, {
+                            placement: "bottom-start",
+                            renderAnchor: ({popover: s, ref: r, ...n}) => (0,
+                            t.jsx)(qt.default, {
+                                tooltip: G.length >= M ? `Maximum of ${M} tiles per dashboard` : void 0,
+                                children: (0,
+                                t.jsxs)(W.default, {
+                                    ...n,
+                                    elRef: r,
+                                    fullWidth: e === "drawer",
+                                    className: "shrink-0",
+                                    disabled: G.length >= M,
+                                    children: [(0,
+                                    t.jsx)(ce.default, {}), " Tile", s]
+                                })
+                            }),
+                            renderContent: s => (0,
+                            t.jsxs)("div", {
+                                ...s,
+                                children: [Object.entries(ot).sort((0,
+                                V.default)( ([r]) => [r])).map( ([r,{options: n}]) => !qs.has(r) && (0,
+                                t.jsx)(z.default, {
+                                    resetColor: !0,
+                                    fullWidth: !0,
+                                    className: "p-2 hover:bg-blue-500 hover:text-white",
+                                    onClick: () => de({
+                                        type: r
+                                    }),
+                                    children: n.name
+                                }, r)), (0,
+                                t.jsx)(z.default, {
+                                    resetColor: !0,
+                                    fullWidth: !0,
+                                    className: "p-2 hover:bg-blue-500 hover:text-white",
+                                    onClick: () => de({
+                                        type: "custom",
+                                        targetType: "job",
+                                        chartType: "bar",
+                                        groupBy: [{
+                                            fieldId: "createdAt",
+                                            datetimeFormat: "YYYY Q"
+                                        }],
+                                        name: "New Tile",
+                                        agg: "count"
+                                    }),
+                                    children: "Chart"
+                                }), (0,
+                                t.jsx)(z.default, {
+                                    resetColor: !0,
+                                    fullWidth: !0,
+                                    className: "p-2 hover:bg-blue-500 hover:text-white",
+                                    onClick: () => de({
+                                        type: "dataView",
+                                        targetType: "job",
+                                        name: "New Tile",
+                                        fields: is.default.job({
+                                            can: {},
+                                            customFields: {}
+                                        }).availableFields.filter( ({isDefaultField: r}) => r),
+                                        sortBy: []
+                                    }),
+                                    children: "Report"
+                                }), (0,
+                                t.jsx)(z.default, {
+                                    resetColor: !0,
+                                    fullWidth: !0,
+                                    className: "p-2 hover:bg-blue-500 hover:text-white",
+                                    onClick: () => de({
+                                        type: "text",
+                                        name: "New Tile"
+                                    }),
+                                    children: "Text"
+                                })]
+                            })
+                        })
+                    }, {
+                        requiresDrawer: !0,
+                        render: ({container: e}) => (0,
+                        t.jsx)(Ht.default, {
+                            tooltip: "Edit Role Access",
+                            values: i.roles ?? [],
+                            buttonProps: {
+                                resetPadding: !1,
+                                resetDisplay: !1,
+                                className: e === "drawer" ? "w-full" : null,
+                                color: i.roles?.length > 0 ? "blueText" : void 0
+                            },
+                            renderAnchorContent: () => (0,
+                            t.jsxs)(t.Fragment, {
+                                children: [i.roles?.length > 0 && (0,
+                                t.jsx)("strong", {
+                                    children: i.roles.length
+                                }), "  ", (0,
+                                t.jsx)(Vt.default, {})]
+                            }),
+                            items: vt.items.map( ({node: s}) => s),
+                            onChange: s => X({
+                                roles: s
+                            }),
+                            inputProps: {
+                                placeholder: "Search Roles..."
+                            }
+                        })
+                    }, ...T ? [] : [{
+                        requiresDrawer: !0,
+                        render: ({container: e}) => (0,
+                        t.jsxs)("div", {
+                            className: (0,
+                            Y.default)("flex", e === "drawer" && "w-full"),
+                            children: [(0,
+                            t.jsx)(W.default, {
+                                isGrouped: !0,
+                                disabled: g === A,
+                                onClick: () => q(g - 1),
+                                children: (0,
+                                t.jsx)(Pt.default, {})
+                            }), (0,
+                            t.jsxs)(W.default, {
+                                className: (0,
+                                Y.default)(e === "drawer" && "grow"),
+                                isGrouped: !0,
+                                disabled: !0,
+                                children: [g, " ", (0,
+                                It.default)("column", g)]
+                            }), (0,
+                            t.jsx)(W.default, {
+                                isGrouped: !0,
+                                disabled: g >= lt,
+                                onClick: () => q(g + 1),
+                                children: (0,
+                                t.jsx)(ce.default, {})
+                            })]
+                        })
+                    }], {
+                        priority: 3,
+                        render: ({container: e}) => (0,
+                        t.jsxs)("div", {
+                            className: "flex",
+                            children: [(0,
+                            t.jsx)(k.default, {
+                                fullWidth: e === "drawer",
+                                disabled: !Ce || w.isLoading,
+                                isGrouped: !0,
+                                onClick: Ce || void 0,
+                                tooltip: "Undo",
+                                children: (0,
+                                t.jsx)(Yt.default, {})
+                            }), (0,
+                            t.jsx)(k.default, {
+                                fullWidth: e === "drawer",
+                                disabled: !De || w.isLoading,
+                                isGrouped: !0,
+                                onClick: De || void 0,
+                                tooltip: "Redo",
+                                children: (0,
+                                t.jsx)(Rt.default, {})
+                            }), (0,
+                            t.jsx)(k.default, {
+                                fullWidth: e === "drawer",
+                                disabled: !Z || w.isLoading,
+                                isGrouped: !0,
+                                onClick: () => {
+                                    ne(void 0),
+                                    tt()
+                                }
+                                ,
+                                color: Z && !w.isLoading && "redText",
+                                tooltip: "Discard Changes",
+                                children: (0,
+                                t.jsx)($t.default, {})
+                            })]
+                        })
+                    }, ...Z ? [{
+                        render: ({container: e}) => (0,
+                        t.jsxs)(W.default, {
+                            fullWidth: e === "drawer",
+                            className: "shrink-0",
+                            isLoading: w.isLoading,
+                            onClick: () => w.execute({
+                                id: null,
+                                name: null
+                            }),
+                            children: [(0,
+                            t.jsx)(Le.default, {}), " Save As"]
+                        })
+                    }, {
+                        priority: 4,
+                        render: ({container: e}) => (0,
+                        t.jsxs)(W.default, {
+                            fullWidth: e === "drawer",
+                            className: "shrink-0",
+                            color: "blue",
+                            isLoading: w.isLoading,
+                            onClick: () => w.execute(),
+                            children: [(0,
+                            t.jsx)(Bt.default, {}), " Save"]
+                        })
+                    }] : i.id ? [{
+                        render: () => (0,
+                        t.jsxs)("div", {
+                            className: "flex",
+                            children: [(0,
+                            t.jsx)(k.default, {
+                                isGrouped: !0,
+                                isLoading: w.isLoading,
+                                onClick: () => w.execute({
+                                    id: null,
+                                    name: `${i.name} (Copy)`
+                                }),
+                                tooltip: "Clone Dashboard",
+                                children: (0,
+                                t.jsx)(Le.default, {})
+                            }), (0,
+                            t.jsx)(k.default, {
+                                isGrouped: !0,
+                                isLoading: Te.isLoading,
+                                onClick: () => Te.execute(),
+                                color: "redText",
+                                tooltip: "Delete Dashboard",
+                                children: (0,
+                                t.jsx)(Gt.default, {})
+                            })]
+                        })
+                    }] : [], {
+                        priority: 3,
+                        render: ({container: e}) => {
+                            const s = "Close Edit";
+                            return (0,
+                            t.jsxs)(k.default, {
+                                disabled: i.id && ze,
+                                onClick: () => {
+                                    tt(),
+                                    i.id || ne(void 0)
+                                }
+                                ,
+                                fullWidth: e === "drawer",
+                                className: "shrink-0",
+                                tooltip: e === "inline" ? s : void 0,
+                                children: [(0,
+                                t.jsx)(Ut.default, {}), " ", e === "drawer" ? ` ${s}` : void 0]
+                            })
+                        }
+                    }],
+                    overflowRenderer: ({ref: e, ...s}) => (0,
+                    t.jsx)(W.default, {
+                        className: "grow shrink-0",
+                        elRef: e,
+                        ...s
+                    }),
+                    flexClassName: "gap-1 justify-end",
+                    popoverClassName: "bg-white shadow-sm rounded-sm p-1 flex flex-wrap gap-1",
+                    drawerClassName: "p-4 space-y-2"
+                })
+            }) : E ? (0,
+            t.jsx)(Kt.default, {
+                supertitle: D.name,
+                actions: [{
+                    onClick: () => je(!B),
+                    color: B ? "blueText" : void 0,
+                    children: (0,
+                    t.jsx)(Pe.default, {})
+                }, {
+                    onClick: We,
+                    children: (0,
+                    t.jsxs)(t.Fragment, {
+                        children: [(0,
+                        t.jsx)(Me.default, {}), " Exit Fullscreen"]
+                    })
+                }],
+                className: "bg-white",
+                children: i.name ?? "Dashboard"
+            }) : null, (0,
+            t.jsx)(Zt.default, {
+                topRef: He,
+                children: (0,
+                t.jsx)(os.default, {
+                    value: jt,
+                    children: (0,
+                    t.jsxs)("div", {
+                        className: "border-t p-4 bg-gray-50 space-y-2 flex flex-col grow",
+                        children: [ft && (0,
+                        t.jsx)(ue.default, {
+                            children: ft
+                        }), qe && (0,
+                        t.jsx)(ue.default, {
+                            children: qe
+                        }), !_e.length && Fs && (!ie || Gs) && !Ie && (0,
+                        t.jsx)(Jt.default, {}), ut && (0,
+                        t.jsx)(ue.default, {
+                            children: ut
+                        }), (!ie || Ie) && (0,
+                        t.jsxs)("div", {
+                            ref: Ke,
+                            className: "relative w-full",
+                            style: {
+                                height: Ss + (h ? S + C.default.gap : 0)
+                            },
+                            children: [h && Array.from({
+                                length: g
+                            }, (e, s) => Array.from({
+                                length: le + 1
+                            }, (r, n) => (0,
+                            t.jsx)("div", {
+                                className: "border border-gray-300 rounded absolute",
+                                style: {
+                                    width: J,
+                                    height: S,
+                                    left: se(s, J),
+                                    top: se(n, S)
+                                }
+                            }, `${s}-${n}`))).flat(), G.map(e => (0,
+                            t.jsx)(zt.default, {
+                                addTileChange: Js,
+                                can: rt,
+                                canCreate: G.length < M,
+                                canUpdate: be,
+                                cellHeight: S,
+                                cellWidth: J,
+                                columnCount: g,
+                                customFields: Vs,
+                                customFieldsAreLoading: Ys,
+                                data: Ie,
+                                elWidth: Ee,
+                                endDragging: Ks,
+                                findNearestAvailableY: mt,
+                                isDragging: ks === e.id,
+                                isEditing: h,
+                                isSingleColumn: T,
+                                reloadRefs: Xe,
+                                scaleOrMove: Qs,
+                                startDragging: Hs,
+                                targetId: U,
+                                targetType: v,
+                                tile: e
+                            }, e.id))]
+                        })]
+                    })
+                })
+            })]
+        })
+    }
+}
+);
+_jt.define("src/components/home/getting-started.js", (_, L, a, D) => {
+    var m = Object.create
+      , c = Object.defineProperty
+      , g = Object.getOwnPropertyDescriptor
+      , v = Object.getOwnPropertyNames
+      , u = Object.getPrototypeOf
+      , j = Object.prototype.hasOwnProperty
+      , x = (e, s) => {
+        for (var r in s)
+            c(e, r, {
+                get: s[r],
+                enumerable: !0
+            })
+    }
+      , d = (e, s, r, i) => {
+        if (s && typeof s == "object" || typeof s == "function")
+            for (let o of v(s))
+                !j.call(e, o) && o !== r && c(e, o, {
+                    get: () => s[o],
+                    enumerable: !(i = g(s, o)) || i.enumerable
+                });
+        return e
+    }
+      , n = (e, s, r) => (r = e != null ? m(u(e)) : {},
+    d(s || !e || !e.__esModule ? c(r, "default", {
+        value: e,
+        enumerable: !0
+    }) : r, e))
+      , f = e => d(c({}, "__esModule", {
+        value: !0
+    }), e)
+      , l = {};
+    x(l, {
+        default: () => z
+    }),
+    _.exports = f(l);
+    var t = a("node_modules/react/jsx-runtime.js")
+      , w = n(a("src/components/customer-success-manager/index.js"))
+      , h = n(a("src/components/help/getting-started-step.js"))
+      , O = n(a("src/components/help/live-trainings.js"))
+      , b = n(a("src/components/loading-area.js"))
+      , y = n(a("src/components/notice.js"))
+      , P = n(a("src/components/vimeo-video.js"))
+      , N = n(a("src/constants/help/getting-started-steps.js"))
+      , k = n(a("src/hooks/use-pave.js"))
+      , S = n(a("src/hooks/use-root-context.js"))
+      , z = () => {
+        const {canUpdateOrganization: e, organization: {id: s}} = (0,
+        S.default)()
+          , {data: r, error: i, isLoading: o} = (0,
+        k.default)({
+            query: {
+                organization: {
+                    $: {
+                        id: s
+                    },
+                    id: {},
+                    customerSuccessManager: {
+                        id: {}
+                    },
+                    remainingSetupTasks: {}
+                }
+            },
+            skip: !e
+        });
+        if (!e)
+            return;
+        const {organization: p} = r ?? {};
+        return (0,
+        t.jsxs)(t.Fragment, {
+            children: [i && (0,
+            t.jsx)(y.default, {
+                children: i
+            }), !p && o && (0,
+            t.jsx)(b.default, {}), p?.remainingSetupTasks.includes("readyToGoLive") && (0,
+            t.jsxs)("div", {
+                className: "max-w-screen-2xl",
+                children: [(0,
+                t.jsxs)("div", {
+                    className: "px-4 flex flex-wrap items-start gap-4",
+                    children: [(0,
+                    t.jsx)(P.default, {
+                        id: "907633024?h=08fb22035c",
+                        className: "grow min-w-0 max-w-xl rounded-sm shadow-sm"
+                    }), (0,
+                    t.jsxs)("div", {
+                        className: "grow-[999] min-w-0",
+                        children: [(0,
+                        t.jsx)("div", {
+                            className: "font-bold uppercase text-jtOrange",
+                            children: "Upcoming Live Trainings"
+                        }), (0,
+                        t.jsx)(O.default, {
+                            compact: !0,
+                            size: 3
+                        })]
+                    }), (0,
+                    t.jsx)("div", {
+                        className: "grow min-w-0 w-min max-w-max",
+                        children: (0,
+                        t.jsx)(w.default, {
+                            id: p.customerSuccessManager?.id
+                        })
+                    })]
+                }), (0,
+                t.jsx)("div", {
+                    className: "flex flex-wrap gap-4 p-4",
+                    children: N.default.map( (M, T) => (0,
+                    t.jsx)("div", {
+                        className: "grow min-w-0 w-96",
+                        children: (0,
+                        t.jsx)(h.default, {
+                            step: M,
+                            organization: p
+                        })
+                    }, T))
+                })]
+            })]
+        })
+    }
+}
+);
+_jt.define("src/components/home/index.js", (d, E, t, F) => {
+    var p = Object.create
+      , c = Object.defineProperty
+      , u = Object.getOwnPropertyDescriptor
+      , m = Object.getOwnPropertyNames
+      , f = Object.getPrototypeOf
+      , j = Object.prototype.hasOwnProperty
+      , v = (e, o) => {
+        for (var r in o)
+            c(e, r, {
+                get: o[r],
+                enumerable: !0
+            })
+    }
+      , l = (e, o, r, i) => {
+        if (o && typeof o == "object" || typeof o == "function")
+            for (let a of m(o))
+                !j.call(e, a) && a !== r && c(e, a, {
+                    get: () => o[a],
+                    enumerable: !(i = u(o, a)) || i.enumerable
+                });
+        return e
+    }
+      , s = (e, o, r) => (r = e != null ? p(f(e)) : {},
+    l(o || !e || !e.__esModule ? c(r, "default", {
+        value: e,
+        enumerable: !0
+    }) : r, e))
+      , g = e => l(c({}, "__esModule", {
+        value: !0
+    }), e)
+      , _ = {};
+    v(_, {
+        default: () => C
+    }),
+    d.exports = g(_);
+    var n = t("node_modules/react/jsx-runtime.js")
+      , b = t("node_modules/react/index.js")
+      , h = s(t("shared/constants/jobtread-conferences/connect-2026.js"))
+      , x = s(t("src/components/clickable.js"))
+      , y = s(t("src/components/dashboards/index.js"))
+      , O = s(t("src/components/home/getting-started.js"))
+      , P = s(t("src/components/icons/arrow-right.js"))
+      , w = s(t("src/components/main-header.js"))
+      , k = s(t("src/functions/get-manifest-url.js"))
+      , A = s(t("src/hooks/use-notification.js"))
+      , D = s(t("src/hooks/use-pave.js"))
+      , I = s(t("src/hooks/use-root-context.js"))
+      , z = s(t("src/hooks/use-toggle.js"))
+      , C = () => {
+        const {organization: {name: e}, user: o} = (0,
+        I.default)()
+          , [r,i,a] = (0,
+        z.default)()
+          , [M,N] = (0,
+        b.useState)(void 0)
+          , {data: S, error: $} = (0,
+        D.default)({
+            query: {
+                user: {
+                    $: {
+                        id: o.id
+                    },
+                    id: {},
+                    conferenceAttendees: {
+                        $: {
+                            size: 1,
+                            where: ["conferenceId", "connect-2026-01-14"]
+                        },
+                        nextPage: {},
+                        nodes: {
+                            id: {}
+                        }
+                    }
+                }
+            }
+        });
+        (0,
+        A.default)($);
+        const T = S?.user.conferenceAttendees.nodes[0] && h.default.isPublished;
+        return (0,
+        n.jsxs)(n.Fragment, {
+            children: [T && (0,
+            n.jsxs)(x.default, {
+                resetColor: !0,
+                fullWidth: !0,
+                style: {
+                    backgroundImage: `url("${(0,
+                    k.default)("src/components/conferences/images/bg-blue.jpg")}")`
+                },
+                to: "/conferences/connect2026",
+                className: "bg-center bg-cover bg-no-repeat text-center text-white py-2 px-4",
+                children: ["Visit the ", (0,
+                n.jsx)("strong", {
+                    children: "Connect App"
+                }), " to build your schedule", " ", (0,
+                n.jsx)(P.default, {})]
+            }), (0,
+            n.jsx)(w.default, {
+                actionsAreDisabled: r,
+                supertitle: "Home",
+                overflowableItems: M,
+                children: e
+            }), (0,
+            n.jsx)(O.default, {}), (0,
+            n.jsx)(y.default, {
+                enableActions: a,
+                disableActions: i,
+                setItems: N,
+                targetType: "organization"
+            })]
+        })
+    }
+}
+);
