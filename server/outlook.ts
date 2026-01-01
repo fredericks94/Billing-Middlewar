@@ -255,3 +255,60 @@ export async function testConnection(): Promise<{ connected: boolean; email?: st
     };
   }
 }
+
+export interface SendEmailOptions {
+  to: string[];
+  cc?: string[];
+  subject: string;
+  body: string;
+  isHtml?: boolean;
+  attachments?: {
+    name: string;
+    contentType: string;
+    contentBytes: string; // Base64 encoded
+  }[];
+}
+
+export async function sendEmail(options: SendEmailOptions): Promise<{ success: boolean; messageId?: string; error?: string }> {
+  try {
+    const client = await getOutlookClient();
+    
+    const message: any = {
+      subject: options.subject,
+      body: {
+        contentType: options.isHtml ? 'HTML' : 'Text',
+        content: options.body,
+      },
+      toRecipients: options.to.map(email => ({
+        emailAddress: { address: email }
+      })),
+    };
+
+    if (options.cc && options.cc.length > 0) {
+      message.ccRecipients = options.cc.map(email => ({
+        emailAddress: { address: email }
+      }));
+    }
+
+    if (options.attachments && options.attachments.length > 0) {
+      message.attachments = options.attachments.map(att => ({
+        '@odata.type': '#microsoft.graph.fileAttachment',
+        name: att.name,
+        contentType: att.contentType,
+        contentBytes: att.contentBytes,
+      }));
+    }
+
+    const response = await client
+      .api('/me/sendMail')
+      .post({ message, saveToSentItems: true });
+
+    return { success: true };
+  } catch (error: any) {
+    console.error('Error sending email:', error);
+    return { 
+      success: false, 
+      error: error.message || 'Failed to send email' 
+    };
+  }
+}

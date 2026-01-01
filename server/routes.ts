@@ -13345,6 +13345,134 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
+  // Send remittance email to vendor
+  app.post("/api/vendor-payments/:paymentId/remittances/send-email", async (req, res) => {
+    try {
+      const paymentId = parseInt(req.params.paymentId);
+      if (isNaN(paymentId)) {
+        return res.status(400).json({ error: "Invalid payment ID" });
+      }
+
+      // Get the remittance (must exist with PDF)
+      const [remittance] = await db.select().from(vendorRemittances).where(eq(vendorRemittances.vendorPaymentId, paymentId));
+      if (!remittance) {
+        return res.status(404).json({ error: "Remittance not found. Generate the PDF first." });
+      }
+      if (!remittance.pdfFilePath) {
+        return res.status(400).json({ error: "Remittance PDF not generated yet" });
+      }
+
+      // Get payment and vendor details
+      const [payment] = await db.select().from(vendorPayments).where(eq(vendorPayments.id, paymentId));
+      if (!payment) {
+        return res.status(404).json({ error: "Vendor payment not found" });
+      }
+
+      const [vendor] = await db.select().from(jobtreadVendors).where(eq(jobtreadVendors.jobtreadId, payment.vendorId));
+      if (!vendor) {
+        return res.status(404).json({ error: "Vendor not found" });
+      }
+
+      // Get vendor email - prefer custom email from request, then vendor record
+      const recipientEmail = req.body.email || vendor.email;
+      if (!recipientEmail) {
+        return res.status(400).json({ error: "No email address available for this vendor. Please provide an email address." });
+      }
+
+      // Get allocations to list what bills were paid
+      const allocations = await db.select().from(vendorPaymentAllocations).where(eq(vendorPaymentAllocations.vendorPaymentId, paymentId));
+      const billIds = allocations.map(a => a.vendorBillId);
+      const bills = billIds.length > 0 
+        ? await db.select().from(vendorBills).where(
+            billIds.length === 1 
+              ? eq(vendorBills.id, billIds[0])
+              : sql`${vendorBills.id} IN (${sql.join(billIds.map(id => sql`${id}`), sql`, `)})`
+          )
+        : [];
+
+      // Fetch the PDF from object storage
+      const privateDir = process.env.PRIVATE_OBJECT_DIR;
+      if (!privateDir) {
+        return res.status(500).json({ error: "Object storage not configured" });
+      }
+
+      const pdfPath = remittance.pdfFilePath.replace('/objects/', '');
+      const fullPath = `${privateDir}/${pdfPath}`;
+      const pathParts = fullPath.startsWith('/') ? fullPath.slice(1).split('/') : fullPath.split('/');
+      const bucketName = pathParts[0];
+      const objectName = pathParts.slice(1).join('/');
+
+      const bucket = objectStorageClient.bucket(bucketName);
+      const file = bucket.file(objectName);
+      const [fileContents] = await file.download();
+      const pdfBase64 = fileContents.toString('base64');
+
+      // Build email content
+      const billList = bills.map(b => `  - ${b.billNumber}: $${(b.total || 0).toFixed(2)}`).join('\n');
+      const totalAmount = payment.amount || 0;
+      const paymentRef = payment.paymentReference || `PAY-${payment.id}`;
+      const paymentDate = payment.paymentDate ? new Date(payment.paymentDate).toLocaleDateString() : 'N/A';
+
+      const emailBody = `
+Dear ${vendor.name},
+
+This email confirms that a payment has been made to you.
+
+Payment Details:
+- Reference: ${paymentRef}
+- Amount: $${totalAmount.toFixed(2)}
+- Date: ${paymentDate}
+- Method: ${payment.paymentMethod || 'Bank Transfer'}
+
+Bills Included in This Payment:
+${billList || '  (No bills listed)'}
+
+Please find the attached remittance advice PDF for your records.
+
+If you have any questions about this payment, please don't hesitate to contact us.
+
+Best regards,
+Accounts Payable
+      `.trim();
+
+      // Send the email
+      const result = await outlook.sendEmail({
+        to: [recipientEmail],
+        subject: `Payment Confirmation - ${paymentRef}`,
+        body: emailBody,
+        isHtml: false,
+        attachments: [{
+          name: `Remittance-${paymentRef}.pdf`,
+          contentType: 'application/pdf',
+          contentBytes: pdfBase64,
+        }],
+      });
+
+      if (!result.success) {
+        return res.status(500).json({ error: result.error || "Failed to send email" });
+      }
+
+      // Update remittance with sent status
+      const [updatedRemittance] = await db.update(vendorRemittances)
+        .set({
+          sentAt: new Date(),
+          sentVia: 'email',
+          recipientEmail: recipientEmail,
+        })
+        .where(eq(vendorRemittances.id, remittance.id))
+        .returning();
+
+      res.json({
+        success: true,
+        message: `Remittance email sent to ${recipientEmail}`,
+        remittance: updatedRemittance,
+      });
+    } catch (error) {
+      console.error("Error sending remittance email:", error);
+      res.status(500).json({ error: "Failed to send remittance email" });
+    }
+  });
+
   app.patch("/api/vendor-remittances/:id", async (req, res) => {
     try {
       const id = parseInt(req.params.id);
