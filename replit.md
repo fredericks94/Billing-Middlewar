@@ -78,6 +78,8 @@ Preferred communication style: Simple, everyday language.
 - **Vendor Payments Page** (`/vendor-payments`): Record payments to vendors, allocate to bills, post/void payments
 - **Payment Allocations**: Link payments to specific vendor bills with amount tracking
 - **Remittance PDF Generation**: Auto-generate remittance PDFs upon payment posting, stored in object storage
+- **Remittance Email Sending**: Send remittance emails with PDF attachments to vendors via Microsoft Graph API (POST /api/vendor-payments/:paymentId/remittances/send-email)
+- **Remittance Tracking**: Track sent status (sentAt, sentVia, recipientEmail) in vendorRemittances table
 - **Remittance Downloads**: Vendors can download remittance PDFs via signed URLs in the Vendor Portal
 
 ### AI Chat Assistant
