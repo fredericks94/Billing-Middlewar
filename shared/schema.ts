@@ -3225,9 +3225,22 @@ export const budgetItems = pgTable("budget_items", {
   budgetId: integer("budget_id").notNull().references(() => budgets.id),
   costCodeId: integer("cost_code_id").references(() => costCodes.id),
   description: text("description").notNull(),
+  
+  // Takeoff linkage for automated quantity
+  takeoffMeasurementId: integer("takeoff_measurement_id"),
+  quantity: real("quantity").default(1),
+  unit: text("unit"), // sqm, lm, each, hours, etc.
+  unitCost: real("unit_cost").default(0),
+  quantitySource: text("quantity_source").default("manual"), // manual, takeoff, formula
+  
+  // Cost tracking
   plannedCost: real("planned_cost").notNull().default(0),
   plannedRevenue: real("planned_revenue").default(0),
   actualCost: real("actual_cost").default(0),
+  
+  // Category for grouping
+  category: text("category"), // labor, materials, equipment, subcontractor, overhead
+  
   notes: text("notes"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
