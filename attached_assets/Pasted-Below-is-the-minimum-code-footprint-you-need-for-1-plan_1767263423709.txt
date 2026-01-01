@@ -1,0 +1,486 @@
+Below is the minimum code footprint you need for (1) plan upload and (2) a usable take-off module (calibrate scale → draw lengths/areas → compute quantities → save markup). I’m going to assume you’re building this in Flutter / FlutterFlow (because that’s the only sensible path if you want a mobile-first takeoff experience with GPS, photos, and job records).
+
+⸻
+
+1) Plan upload component (PDF + images)
+
+Target architecture (what you want in production)
+	•	Storage: Firebase Storage (or Supabase Storage / S3).
+	•	Metadata: Firestore (or Postgres) record per plan: jobId, fileUrl, pageCount, uploadBy, timestamps, version.
+	•	File selection: file_picker.
+	•	Upload: firebase_storage.
+
+Flutter code (pick a PDF + upload to Firebase Storage)
+
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+Future<void> uploadPlanPdf({
+  required String jobId,
+  required String uploadedByUserId,
+}) async {
+  final result = await FilePicker.platform.pickFiles(
+    type: FileType.custom,
+    allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
+    withData: false,
+  );
+
+  if (result == null || result.files.single.path == null) return;
+
+  final file = File(result.files.single.path!);
+  final fileName = result.files.single.name;
+  final ext = fileName.split('.').last.toLowerCase();
+
+  final storagePath =
+      'jobs/$jobId/plans/${DateTime.now().millisecondsSinceEpoch}_$fileName';
+
+  final ref = FirebaseStorage.instance.ref(storagePath);
+
+  final metadata = SettableMetadata(
+    contentType: ext == 'pdf' ? 'application/pdf' : 'image/$ext',
+    customMetadata: {
+      'jobId': jobId,
+      'uploadedBy': uploadedByUserId,
+    },
+  );
+
+  final uploadTask = await ref.putFile(file, metadata);
+  final fileUrl = await uploadTask.ref.getDownloadURL();
+
+  // Store metadata in Firestore
+  await FirebaseFirestore.instance
+      .collection('jobs')
+      .doc(jobId)
+      .collection('plans')
+      .add({
+    'fileName': fileName,
+    'storagePath': storagePath,
+    'fileUrl': fileUrl,
+    'fileType': ext,
+    'uploadedBy': uploadedByUserId,
+    'createdAt': FieldValue.serverTimestamp(),
+    'status': 'active',
+    'version': 1,
+  });
+}
+
+If you’re doing this in FlutterFlow
+
+You implement the above as:
+	•	Custom Action: uploadPlanPdf(jobId, userId)
+	•	Bind it to an “Upload Plans” button.
+	•	Save the returned fileUrl + metadata into your Plans table/collection.
+
+Opinionated guidance: don’t over-engineer upload. Get versioning + metadata right from day one, otherwise you’ll be flying blind.
+
+⸻
+
+2) Take-off component (the real work)
+
+A takeoff module is basically:
+	1.	Render the PDF
+	2.	Overlay a drawing layer
+	3.	Calibrate scale (so pixels → metres/mm)
+	4.	Measurement tools: length, area, count
+	5.	Compute quantities
+	6.	Persist annotations
+
+Recommended approach
+	•	PDF viewer: pdfx (clean) or Syncfusion PDF Viewer (powerful but licensing considerations).
+	•	Overlay: Stack(PdfView, GestureDetector + CustomPaint)
+	•	State: store shapes as normalized coordinates (relative to displayed page) so zoom/pan doesn’t break you.
+
+⸻
+
+2A) Data models (length + area + count)
+
+enum ToolType { none, calibrate, length, area, count }
+
+class PlanPoint {
+  final double x; // 0..1 normalized
+  final double y; // 0..1 normalized
+  const PlanPoint(this.x, this.y);
+}
+
+class TakeoffShape {
+  final String id;
+  final ToolType type;
+  final List<PlanPoint> points; // polyline or polygon
+  final int count; // for count tool
+  final String label; // e.g. "External Angles"
+  final double? value; // cached computed value (m, m2, etc.)
+  TakeoffShape({
+    required this.id,
+    required this.type,
+    required this.points,
+    this.count = 0,
+    required this.label,
+    this.value,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'type': type.name,
+    'points': points.map((p) => {'x': p.x, 'y': p.y}).toList(),
+    'count': count,
+    'label': label,
+    'value': value,
+  };
+}
+
+
+⸻
+
+2B) Calibration (scale) logic
+
+Calibration is: “two points on the plan represent known real-world length”.
+
+Store calibration result
+	•	pixelsDistanceDisplayed is irrelevant long-term if you normalize.
+	•	Use normalized points + page render size at runtime:
+	•	Convert normalized → screen points
+	•	Measure screen distance
+	•	Derive metres per screen pixel (or metres per normalized unit)
+
+Practical: compute metres per normalized unit using the current rendered page size.
+
+class Calibration {
+  final PlanPoint a;
+  final PlanPoint b;
+  final double realMeters; // user input, e.g. 3.6m
+  Calibration({required this.a, required this.b, required this.realMeters});
+
+  // given rendered page size in pixels:
+  double metersPerPixel({required double pageW, required double pageH}) {
+    final ax = a.x * pageW, ay = a.y * pageH;
+    final bx = b.x * pageW, by = b.y * pageH;
+    final dx = bx - ax, dy = by - ay;
+    final pixelDist = (dx * dx + dy * dy).sqrt();
+    return realMeters / pixelDist;
+  }
+}
+
+extension on double {
+  double sqrt() => (this > 0) ? Math.sqrt(this) : 0;
+}
+
+(You’ll need dart:math for sqrt.)
+
+Non-negotiable: without calibration, takeoff is theatre, not measurement.
+
+⸻
+
+2C) PDF render + overlay skeleton
+
+import 'package:flutter/material.dart';
+import 'package:pdfx/pdfx.dart';
+import 'dart:math' as math;
+
+class TakeoffViewer extends StatefulWidget {
+  final String fileUrl; // download and open locally, or use cache
+  const TakeoffViewer({super.key, required this.fileUrl});
+
+  @override
+  State<TakeoffViewer> createState() => _TakeoffViewerState();
+}
+
+class _TakeoffViewerState extends State<TakeoffViewer> {
+  late PdfControllerPinch _pdfController;
+  ToolType _tool = ToolType.none;
+
+  final List<TakeoffShape> _shapes = [];
+  List<PlanPoint> _activePoints = [];
+
+  Calibration? _calibration;
+
+  // Use a GlobalKey to get rendered size of the page widget
+  final GlobalKey _pageKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    _pdfController = PdfControllerPinch(
+      document: PdfDocument.openData(/* load bytes from url/cache */),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        _toolbar(),
+        Expanded(
+          child: Stack(
+            children: [
+              PdfViewPinch(
+                key: _pageKey,
+                controller: _pdfController,
+              ),
+              Positioned.fill(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final pageW = constraints.maxWidth;
+                    final pageH = constraints.maxHeight;
+
+                    return GestureDetector(
+                      onTapDown: (d) => _handleTap(d.localPosition, pageW, pageH),
+                      child: CustomPaint(
+                        painter: _TakeoffPainter(
+                          shapes: _shapes,
+                          activePoints: _activePoints,
+                          tool: _tool,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _toolbar() {
+    return Row(
+      children: [
+        TextButton(onPressed: () => setState(() => _tool = ToolType.calibrate), child: const Text('Calibrate')),
+        TextButton(onPressed: () => setState(() => _tool = ToolType.length), child: const Text('Length')),
+        TextButton(onPressed: () => setState(() => _tool = ToolType.area), child: const Text('Area')),
+        TextButton(onPressed: () => setState(() => _tool = ToolType.count), child: const Text('Count')),
+        const Spacer(),
+        TextButton(onPressed: _undo, child: const Text('Undo')),
+        TextButton(onPressed: _clear, child: const Text('Clear')),
+      ],
+    );
+  }
+
+  void _handleTap(Offset p, double pageW, double pageH) async {
+    final np = PlanPoint(p.dx / pageW, p.dy / pageH);
+
+    setState(() => _activePoints.add(np));
+
+    if (_tool == ToolType.count) {
+      setState(() {
+        _shapes.add(TakeoffShape(
+          id: DateTime.now().microsecondsSinceEpoch.toString(),
+          type: ToolType.count,
+          points: [np],
+          count: 1,
+          label: 'Count item',
+          value: 1,
+        ));
+        _activePoints = [];
+      });
+      return;
+    }
+
+    // Calibrate needs exactly 2 points then a real-world length input
+    if (_tool == ToolType.calibrate && _activePoints.length == 2) {
+      final real = await _askForRealLengthMeters(context);
+      if (real != null && real > 0) {
+        setState(() {
+          _calibration = Calibration(a: _activePoints[0], b: _activePoints[1], realMeters: real);
+          _activePoints = [];
+        });
+      }
+      return;
+    }
+
+    // Length tool: 2 points creates a line
+    if (_tool == ToolType.length && _activePoints.length == 2) {
+      final meters = _computePolylineMeters(_activePoints, pageW, pageH);
+      setState(() {
+        _shapes.add(TakeoffShape(
+          id: DateTime.now().microsecondsSinceEpoch.toString(),
+          type: ToolType.length,
+          points: List.of(_activePoints),
+          label: 'Length item',
+          value: meters,
+        ));
+        _activePoints = [];
+      });
+      return;
+    }
+
+    // Area tool: tap multiple points, double-tap or long-press to close polygon
+    // (For MVP, close on 4 points or add a "Finish" button)
+  }
+
+  double _computePolylineMeters(List<PlanPoint> pts, double pageW, double pageH) {
+    if (_calibration == null) return 0;
+    final mpp = _calibration!.metersPerPixel(pageW: pageW, pageH: pageH);
+
+    double sum = 0;
+    for (int i = 1; i < pts.length; i++) {
+      final ax = pts[i - 1].x * pageW, ay = pts[i - 1].y * pageH;
+      final bx = pts[i].x * pageW, by = pts[i].y * pageH;
+      final dx = bx - ax, dy = by - ay;
+      final distPx = math.sqrt(dx * dx + dy * dy);
+      sum += distPx * mpp;
+    }
+    return sum;
+  }
+
+  Future<double?> _askForRealLengthMeters(BuildContext context) async {
+    final controller = TextEditingController();
+    return showDialog<double>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Enter real length (metres)'),
+        content: TextField(controller: controller, keyboardType: TextInputType.number),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () {
+              final v = double.tryParse(controller.text.trim());
+              Navigator.pop(context, v);
+            },
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _undo() {
+    setState(() {
+      if (_activePoints.isNotEmpty) {
+        _activePoints.removeLast();
+      } else if (_shapes.isNotEmpty) {
+        _shapes.removeLast();
+      }
+    });
+  }
+
+  void _clear() {
+    setState(() {
+      _activePoints = [];
+      _shapes.clear();
+      _calibration = null;
+    });
+  }
+}
+
+class _TakeoffPainter extends CustomPainter {
+  final List<TakeoffShape> shapes;
+  final List<PlanPoint> activePoints;
+  final ToolType tool;
+
+  _TakeoffPainter({required this.shapes, required this.activePoints, required this.tool});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+
+    // Draw existing shapes
+    for (final s in shapes) {
+      final points = s.points
+          .map((p) => Offset(p.x * size.width, p.y * size.height))
+          .toList();
+
+      if (s.type == ToolType.length && points.length == 2) {
+        canvas.drawLine(points[0], points[1], paint);
+      } else if (s.type == ToolType.area && points.length >= 3) {
+        final path = Path()..moveTo(points[0].dx, points[0].dy);
+        for (int i = 1; i < points.length; i++) path.lineTo(points[i].dx, points[i].dy);
+        path.close();
+        canvas.drawPath(path, paint);
+      } else if (s.type == ToolType.count) {
+        canvas.drawCircle(points[0], 6, paint..style = PaintingStyle.fill);
+        paint.style = PaintingStyle.stroke;
+      }
+    }
+
+    // Draw active in-progress points
+    final ap = activePoints
+        .map((p) => Offset(p.x * size.width, p.y * size.height))
+        .toList();
+
+    for (final p in ap) {
+      canvas.drawCircle(p, 4, paint..style = PaintingStyle.fill);
+      paint.style = PaintingStyle.stroke;
+    }
+
+    if (tool == ToolType.length && ap.length == 2) {
+      canvas.drawLine(ap[0], ap[1], paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _TakeoffPainter oldDelegate) =>
+      oldDelegate.shapes != shapes || oldDelegate.activePoints != activePoints || oldDelegate.tool != tool;
+}
+
+This is an MVP skeleton. To make it real, you add:
+	•	Area finishing UX (Finish button / double-tap to close polygon)
+	•	Area calculation (shoelace formula on pixel coords × (mpp²))
+	•	Pan/zoom stability (best done by storing annotations in PDF page coordinates or using a viewer that exposes transformation matrices)
+
+⸻
+
+2D) Persisting takeoff markup (save/load)
+
+Store each shape JSON under:
+	•	jobs/{jobId}/plans/{planId}/takeoffs/{takeoffId}
+
+Future<void> saveTakeoff({
+  required String jobId,
+  required String planId,
+  required String takeoffId,
+  required List<TakeoffShape> shapes,
+  required Calibration? calibration,
+}) async {
+  await FirebaseFirestore.instance
+      .collection('jobs')
+      .doc(jobId)
+      .collection('plans')
+      .doc(planId)
+      .collection('takeoffs')
+      .doc(takeoffId)
+      .set({
+    'calibration': calibration == null ? null : {
+      'a': {'x': calibration.a.x, 'y': calibration.a.y},
+      'b': {'x': calibration.b.x, 'y': calibration.b.y},
+      'realMeters': calibration.realMeters,
+    },
+    'shapes': shapes.map((s) => s.toJson()).toList(),
+    'updatedAt': FieldValue.serverTimestamp(),
+  }, SetOptions(merge: true));
+}
+
+
+⸻
+
+Bottom line: what code you actually need
+
+Upload plans
+	•	File picker + cloud upload + metadata record
+✅ (code above)
+
+Takeoff
+	•	PDF render + drawing overlay
+	•	Calibration scale
+	•	Length/area/count tools
+	•	Calculations
+	•	Persist annotations
+✅ (skeleton above; production-hardening required)
+
+⸻
+
+Strong recommendation (so you don’t waste weeks)
+
+If your goal is a business-grade takeoff (multi-page, snapping, page coordinates, stable zoom/pan, accurate scaling, exportable BOQ), don’t try to “wing it” with a generic PDF widget. You want either:
+	•	a PDF viewer that exposes page geometry + transformations, or
+	•	render pages to images yourself and control the transform pipeline end-to-end.
+
+That’s the difference between a demo and an asset.
+
+⸻
+
+If you tell me which stack you’re implementing right now (FlutterFlow + Firebase, FlutterFlow + Supabase, or pure Flutter), I’ll tailor the exact Custom Action / Custom Widget drop-in code and the database schema so it plugs straight into your Jobs/Plans tables without refactoring.
