@@ -25,7 +25,7 @@ import { notificationService } from "./notificationService";
 import { insertNotificationSettingsSchema } from "@shared/schema";
 import { paymentSyncService } from './paymentSyncService';
 import { generatePurchaseOrderPDF, generateInvoicePDF, generateQuotePDF, generateRemittancePDF } from './pdfTemplates';
-import { objectStorageClient } from './replit_integrations/object_storage/objectStorage';
+import { objectStorageClient, ObjectStorageService } from './replit_integrations/object_storage/objectStorage';
 import bcrypt from 'bcryptjs';
 
 async function applyVendorAlias(aiResult: AIResult): Promise<{
@@ -7317,18 +7317,31 @@ Keep the tone professional but clear.`;
       const file = req.file;
       
       // Save to object storage
+      const objectStorageService = new ObjectStorageService();
+      const privateDir = objectStorageService.getPrivateObjectDir();
       const timestamp = Date.now();
       const sanitizedName = file.originalname.replace(/[^a-zA-Z0-9.-]/g, '_');
-      const storagePath = `takeoffs/${id}/plans/${timestamp}_${sanitizedName}`;
+      const objectName = `takeoffs/${id}/plans/${timestamp}_${sanitizedName}`;
+      const fullPath = `${privateDir}/${objectName}`;
       
-      const bucket = getAttachmentsBucket();
-      const storageFile = bucket.file(storagePath);
+      // Parse path to get bucket and object name
+      const pathParts = fullPath.split('/').filter(Boolean);
+      const bucketName = pathParts[0];
+      const objectPath = pathParts.slice(1).join('/');
+      
+      const bucket = objectStorageClient.bucket(bucketName);
+      const storageFile = bucket.file(objectPath);
       await storageFile.save(file.buffer, {
+        contentType: file.mimetype,
         metadata: {
-          contentType: file.mimetype,
+          originalName: file.originalname,
+          uploadedAt: new Date().toISOString(),
+          takeoffId: id.toString(),
         },
       });
       
+      // Store path in database as /objects/ path
+      const storagePath = `/objects/${objectName}`;
       console.log(`Uploaded takeoff plan to: ${storagePath}`);
       
       // Update takeoff with planFilePath
