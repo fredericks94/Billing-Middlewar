@@ -30,8 +30,11 @@ import {
   MapPin,
   Calendar,
   Briefcase,
-  FileText
+  FileText,
+  Download,
+  Loader2
 } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
 import type { Quote, QuoteLineItem, InsertQuoteLineItem } from "@shared/schema";
 
 const lineItemFormSchema = z.object({
@@ -43,6 +46,16 @@ const lineItemFormSchema = z.object({
 });
 
 type LineItemFormData = z.infer<typeof lineItemFormSchema>;
+
+const editQuoteFormSchema = z.object({
+  title: z.string().min(1, "Title is required"),
+  customerName: z.string().min(1, "Customer name is required"),
+  customerEmail: z.string().email().optional().or(z.literal("")),
+  customerPhone: z.string().optional(),
+  customerAddress: z.string().optional(),
+});
+
+type EditQuoteFormData = z.infer<typeof editQuoteFormSchema>;
 
 function getStatusBadgeVariant(status: string): "default" | "secondary" | "outline" | "destructive" {
   switch (status) {
@@ -120,6 +133,8 @@ export default function QuoteDetailsPage() {
   const [isLineItemDialogOpen, setIsLineItemDialogOpen] = useState(false);
   const [editingLineItem, setEditingLineItem] = useState<QuoteLineItem | null>(null);
   const [deletingLineItem, setDeletingLineItem] = useState<QuoteLineItem | null>(null);
+  const [isEditQuoteDialogOpen, setIsEditQuoteDialogOpen] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
 
   const { data: quote, isLoading: quoteLoading } = useQuery<Quote>({
     queryKey: ["/api/quotes", quoteId],
@@ -139,6 +154,17 @@ export default function QuoteDetailsPage() {
       quantity: 1,
       unit: "each",
       unitPrice: 0,
+    },
+  });
+
+  const editQuoteForm = useForm<EditQuoteFormData>({
+    resolver: zodResolver(editQuoteFormSchema),
+    defaultValues: {
+      title: "",
+      customerName: "",
+      customerEmail: "",
+      customerPhone: "",
+      customerAddress: "",
     },
   });
 
@@ -253,6 +279,58 @@ export default function QuoteDetailsPage() {
     },
   });
 
+  const updateQuoteMutation = useMutation({
+    mutationFn: async (data: EditQuoteFormData) => {
+      const response = await apiRequest("PATCH", `/api/quotes/${quoteId}`, data);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/quotes", quoteId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/quotes"] });
+      setIsEditQuoteDialogOpen(false);
+      toast({ title: "Quote updated", description: "Quote details have been saved." });
+    },
+    onError: (error) => {
+      toast({ title: "Error", description: error.message || "Failed to update quote.", variant: "destructive" });
+    },
+  });
+
+  const handleOpenEditQuoteDialog = () => {
+    if (quote) {
+      editQuoteForm.reset({
+        title: quote.title || "",
+        customerName: quote.customerName || "",
+        customerEmail: quote.customerEmail || "",
+        customerPhone: quote.customerPhone || "",
+        customerAddress: quote.customerAddress || "",
+      });
+    }
+    setIsEditQuoteDialogOpen(true);
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!quoteId) return;
+    setIsDownloading(true);
+    try {
+      const response = await fetch(`/api/quotes/${quoteId}/pdf`);
+      if (!response.ok) throw new Error("Failed to generate PDF");
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `Quote-${quote?.quoteNumber || quoteId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      toast({ title: "PDF Downloaded", description: "Quote PDF has been downloaded." });
+    } catch (error: any) {
+      toast({ title: "Error", description: error.message || "Failed to download PDF.", variant: "destructive" });
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
   const handleOpenLineItemDialog = (item?: QuoteLineItem) => {
     if (item) {
       setEditingLineItem(item);
@@ -365,13 +443,30 @@ export default function QuoteDetailsPage() {
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleDownloadPdf}
+            disabled={isDownloading}
+            data-testid="button-download-quote"
+          >
+            {isDownloading ? (
+              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4 mr-2" />
+            )}
+            Download PDF
+          </Button>
           {canEdit && (
-            <Link href={`/quotes/${quoteId}/edit`}>
-              <Button variant="outline" size="sm" data-testid="button-edit-quote">
-                <Pencil className="h-4 w-4 mr-2" />
-                Edit
-              </Button>
-            </Link>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleOpenEditQuoteDialog}
+              data-testid="button-edit-quote"
+            >
+              <Pencil className="h-4 w-4 mr-2" />
+              Edit
+            </Button>
           )}
           {canSend && (
             <Button
@@ -760,6 +855,107 @@ export default function QuoteDetailsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog open={isEditQuoteDialogOpen} onOpenChange={setIsEditQuoteDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Edit Quote</DialogTitle>
+          </DialogHeader>
+          <Form {...editQuoteForm}>
+            <form onSubmit={editQuoteForm.handleSubmit((data) => updateQuoteMutation.mutate(data))} className="space-y-4">
+              <FormField
+                control={editQuoteForm.control}
+                name="title"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Quote Title</FormLabel>
+                    <FormControl>
+                      <Input {...field} data-testid="input-edit-title" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={editQuoteForm.control}
+                name="customerName"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Customer Name</FormLabel>
+                    <FormControl>
+                      <Input {...field} data-testid="input-edit-customer-name" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={editQuoteForm.control}
+                name="customerEmail"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Customer Email</FormLabel>
+                    <FormControl>
+                      <Input type="email" {...field} data-testid="input-edit-customer-email" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={editQuoteForm.control}
+                name="customerPhone"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Customer Phone</FormLabel>
+                    <FormControl>
+                      <Input {...field} data-testid="input-edit-customer-phone" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={editQuoteForm.control}
+                name="customerAddress"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Customer Address</FormLabel>
+                    <FormControl>
+                      <Input {...field} data-testid="input-edit-customer-address" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsEditQuoteDialogOpen(false)}
+                  data-testid="button-cancel-edit-quote"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={updateQuoteMutation.isPending}
+                  data-testid="button-save-edit-quote"
+                >
+                  {updateQuoteMutation.isPending ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    "Save Changes"
+                  )}
+                </Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

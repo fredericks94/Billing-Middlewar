@@ -138,11 +138,11 @@ export function QuoteDrawer({
       queryClient.invalidateQueries({ queryKey: ["/api/quotes"] });
       toast({
         title: "Quote Created",
-        description: "You can now add line items to your quote.",
+        description: `Quote ${newQuote.quoteNumber} created. Click 'Open' to add line items.`,
       });
       form.reset();
       setShowForm(false);
-      window.location.href = `/quotes/${newQuote.id}`;
+      // Stay on job page - don't redirect
     },
     onError: (error: Error) => {
       toast({
