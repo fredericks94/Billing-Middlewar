@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
@@ -18,19 +17,20 @@ import {
   Sun,
   CloudRain,
   Wind,
-  Thermometer,
   Users,
   Clock,
   Camera,
   Plus,
-  CheckCircle,
   AlertCircle,
   X,
   Save,
   HardHat,
   Truck,
   FileText,
-  Calendar
+  Trash2,
+  Upload,
+  Image,
+  Loader2,
 } from "lucide-react";
 
 interface DailyLogDrawerProps {
@@ -56,16 +56,32 @@ interface WeatherCondition {
   notes: string;
 }
 
+interface DailyLogPhoto {
+  id: number;
+  dailyLogId: number;
+  photoPath: string;
+  photoType: string;
+  caption: string | null;
+  takenAt: string | null;
+  takenBy: number | null;
+  sortOrder: number;
+  createdAt: string;
+}
+
 export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, existingLogId }: DailyLogDrawerProps) {
   const { toast } = useToast();
   const today = new Date().toISOString().split("T")[0];
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const [currentLogId, setCurrentLogId] = useState<number | undefined>(existingLogId);
   const [logDate, setLogDate] = useState(today);
   const [notes, setNotes] = useState("");
   const [workCompleted, setWorkCompleted] = useState("");
   const [issuesEncountered, setIssuesEncountered] = useState("");
   const [materialsUsed, setMaterialsUsed] = useState("");
   const [visitorsOnSite, setVisitorsOnSite] = useState("");
+  const [isUploading, setIsUploading] = useState(false);
+  const [photoUrls, setPhotoUrls] = useState<Record<number, string>>({});
   
   const [weather, setWeather] = useState<WeatherCondition>({
     condition: "sunny",
@@ -81,6 +97,10 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, existingLog
 
   const [crewOnSite, setCrewOnSite] = useState<CrewMember[]>([]);
 
+  useEffect(() => {
+    setCurrentLogId(existingLogId);
+  }, [existingLogId]);
+
   const { data: employees = [] } = useQuery<any[]>({
     queryKey: ["/api/employees"],
   });
@@ -89,25 +109,69 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, existingLog
     queryKey: ["/api/time-entries"],
   });
 
+  const { data: photos = [], refetch: refetchPhotos } = useQuery<DailyLogPhoto[]>({
+    queryKey: ["/api/daily-logs", currentLogId, "photos"],
+    queryFn: async () => {
+      if (!currentLogId) return [];
+      const res = await fetch(`/api/daily-logs/${currentLogId}/photos`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!currentLogId,
+  });
+
+  useEffect(() => {
+    const loadPhotoUrls = async () => {
+      const newUrls: Record<number, string> = {};
+      for (const photo of photos) {
+        try {
+          const res = await fetch(`/api/daily-log-photos/${photo.id}/url`);
+          if (res.ok) {
+            const data = await res.json();
+            newUrls[photo.id] = data.url;
+          }
+        } catch (e) {
+          console.error("Failed to load photo URL:", e);
+        }
+      }
+      setPhotoUrls(newUrls);
+    };
+    if (photos.length > 0) {
+      loadPhotoUrls();
+    }
+  }, [photos]);
+
   const jobTimeEntries = timeEntries.filter((entry: any) => {
     const entryDate = entry.clockIn ? new Date(entry.clockIn).toISOString().split("T")[0] : null;
     return entry.jobId === jobId && entryDate === logDate;
   });
 
   const saveMutation = useMutation({
-    mutationFn: async (data: any) => {
-      const payload = existingLogId ? { ...data, id: existingLogId } : data;
-      return apiRequest(existingLogId ? "PATCH" : "POST", "/api/daily-logs", payload);
+    mutationFn: async (data: any): Promise<{ id: number } | null> => {
+      if (currentLogId) {
+        const res = await apiRequest("PATCH", `/api/daily-logs/${currentLogId}`, data);
+        return res.json();
+      }
+      const res = await apiRequest("POST", "/api/daily-logs", data);
+      return res.json();
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ["/api/daily-logs"] });
-      toast({
-        title: "Daily Log Saved",
-        description: `Log for ${logDate} has been saved successfully.`,
-      });
-      onOpenChange(false);
+      if (!currentLogId && result?.id) {
+        setCurrentLogId(result.id);
+        toast({
+          title: "Log Created",
+          description: "Daily log saved. You can now add photos.",
+        });
+      } else {
+        toast({
+          title: "Daily Log Saved",
+          description: `Log for ${logDate} has been saved successfully.`,
+        });
+        onOpenChange(false);
+      }
     },
-    onError: (error) => {
+    onError: () => {
       toast({
         title: "Error",
         description: "Failed to save daily log. Please try again.",
@@ -116,15 +180,32 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, existingLog
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: async (photoId: number) => {
+      return apiRequest("DELETE", `/api/daily-log-photos/${photoId}`, undefined);
+    },
+    onSuccess: () => {
+      refetchPhotos();
+      queryClient.invalidateQueries({ queryKey: ["/api/daily-logs", currentLogId, "photos"] });
+      toast({ title: "Photo deleted" });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to delete photo.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleSave = () => {
-    // Map client fields to server schema fields
     const logData = {
-      jobId: String(jobId), // Server expects text
+      jobId: String(jobId),
       jobName: jobName,
-      date: logDate, // Server transforms to Date
-      supervisorId: 1, // Default supervisor - TODO: get from logged-in user
-      createdById: 1, // Default creator - TODO: get from logged-in user
-      workPerformed: workCompleted || "Work in progress", // Required field
+      date: logDate,
+      supervisorId: 1,
+      createdById: 1,
+      workPerformed: workCompleted || "Work in progress",
       materialsUsed: materialsUsed || null,
       issuesEncountered: issuesEncountered || null,
       nextDayPlan: notes || null,
@@ -134,6 +215,44 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, existingLog
       totalWorkersOnSite: crewOnSite.filter(c => c.present).length || 1,
     };
     saveMutation.mutate(logData);
+  };
+
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0 || !currentLogId) return;
+
+    setIsUploading(true);
+    
+    for (const file of Array.from(files)) {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("photoType", "progress");
+      
+      try {
+        const res = await fetch(`/api/daily-logs/${currentLogId}/photos/upload`, {
+          method: "POST",
+          body: formData,
+        });
+        
+        if (!res.ok) {
+          const error = await res.json();
+          throw new Error(error.error || "Upload failed");
+        }
+      } catch (error) {
+        toast({
+          title: "Upload Failed",
+          description: error instanceof Error ? error.message : "Failed to upload photo",
+          variant: "destructive",
+        });
+      }
+    }
+
+    setIsUploading(false);
+    refetchPhotos();
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+    toast({ title: "Photos uploaded", description: `${files.length} photo(s) uploaded successfully` });
   };
 
   const weatherIcons = {
@@ -422,18 +541,89 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, existingLog
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Camera className="h-5 w-5" />
                   Photos
+                  {photos.length > 0 && (
+                    <Badge variant="secondary" className="ml-2">{photos.length}</Badge>
+                  )}
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="grid grid-cols-3 gap-2">
-                  <Button variant="outline" className="aspect-square flex flex-col gap-1" data-testid="button-add-photo">
-                    <Plus className="h-6 w-6" />
-                    <span className="text-xs">Add Photo</span>
-                  </Button>
-                </div>
-                <p className="text-xs text-muted-foreground mt-2">
-                  Photo upload coming soon
-                </p>
+                {!currentLogId ? (
+                  <div className="text-center py-6 text-muted-foreground border-2 border-dashed rounded-lg" data-testid="photos-save-first">
+                    <Image className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                    <p className="text-sm font-medium">Save the log first to add photos</p>
+                    <p className="text-xs mt-1">Click Save below, then you can upload photos</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={handleFileSelect}
+                      className="hidden"
+                      data-testid="input-photo-file"
+                    />
+                    
+                    <div className="grid grid-cols-3 gap-2">
+                      {photos.map((photo) => (
+                        <div
+                          key={photo.id}
+                          className="relative aspect-square rounded-md overflow-hidden bg-muted group"
+                          data-testid={`photo-${photo.id}`}
+                        >
+                          {photoUrls[photo.id] ? (
+                            <img
+                              src={photoUrls[photo.id]}
+                              alt={photo.caption || "Daily log photo"}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center">
+                              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                            </div>
+                          )}
+                          <Button
+                            variant="destructive"
+                            size="icon"
+                            className="absolute top-1 right-1 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+                            onClick={() => deleteMutation.mutate(photo.id)}
+                            data-testid={`button-delete-photo-${photo.id}`}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </Button>
+                          <Badge
+                            variant="secondary"
+                            className="absolute bottom-1 left-1 text-[10px] px-1 py-0"
+                          >
+                            {photo.photoType}
+                          </Badge>
+                        </div>
+                      ))}
+                      
+                      <Button
+                        variant="outline"
+                        className="aspect-square flex flex-col gap-1"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={isUploading}
+                        data-testid="button-add-photo"
+                      >
+                        {isUploading ? (
+                          <Loader2 className="h-6 w-6 animate-spin" />
+                        ) : (
+                          <>
+                            <Upload className="h-6 w-6" />
+                            <span className="text-xs">Add Photo</span>
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                    
+                    <p className="text-xs text-muted-foreground">
+                      Tap to add photos from your device. Photos help document daily progress.
+                    </p>
+                  </div>
+                )}
               </CardContent>
             </Card>
 
@@ -485,7 +675,7 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, existingLog
             data-testid="button-save-daily-log"
           >
             <Save className="h-4 w-4 mr-2" />
-            {saveMutation.isPending ? "Saving..." : "Save Daily Log"}
+            {saveMutation.isPending ? "Saving..." : (currentLogId ? "Save Changes" : "Save Log")}
           </Button>
         </div>
       </SheetContent>

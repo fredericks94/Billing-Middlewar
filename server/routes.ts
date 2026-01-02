@@ -9485,6 +9485,123 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
     }
   });
 
+  // Upload photo file for daily log
+  app.post("/api/daily-logs/:dailyLogId/photos/upload", upload.single('file'), async (req, res) => {
+    try {
+      const dailyLogId = parseInt(req.params.dailyLogId);
+      if (isNaN(dailyLogId)) {
+        return res.status(400).json({ error: "Invalid daily log ID" });
+      }
+      
+      const dailyLog = await storage.getDailyLog(dailyLogId);
+      if (!dailyLog) {
+        return res.status(404).json({ error: "Daily log not found" });
+      }
+
+      const file = req.file;
+      if (!file) {
+        return res.status(400).json({ error: "No file uploaded" });
+      }
+
+      // Validate file size (max 10MB)
+      const maxSize = 10 * 1024 * 1024; // 10MB
+      if (file.size > maxSize) {
+        return res.status(400).json({ error: "File too large. Maximum size is 10MB." });
+      }
+
+      // Validate file type (images only)
+      const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
+      if (!allowedTypes.includes(file.mimetype)) {
+        return res.status(400).json({ error: "Invalid file type. Only images are allowed." });
+      }
+
+      // Generate unique filename with timestamp
+      const timestamp = Date.now();
+      const ext = file.originalname.split('.').pop() || 'jpg';
+      const filename = `daily-log-${dailyLogId}-${timestamp}.${ext}`;
+      const storagePath = `.private/daily-logs/${dailyLog.jobId}/${filename}`;
+
+      // Upload to object storage
+      const bucketId = process.env.REPLIT_DEFAULT_BUCKET_ID;
+      if (!bucketId) {
+        return res.status(500).json({ error: "Object storage not configured" });
+      }
+
+      const { Storage } = await import("@google-cloud/storage");
+      const gcsStorage = new Storage();
+      const bucket = gcsStorage.bucket(bucketId);
+      const gcsFile = bucket.file(storagePath);
+      
+      await gcsFile.save(file.buffer, {
+        metadata: {
+          contentType: file.mimetype,
+        },
+      });
+
+      // Create photo record in database
+      const photoType = req.body.photoType || 'progress';
+      const caption = req.body.caption || null;
+      
+      const photoData = {
+        dailyLogId,
+        photoPath: storagePath,
+        photoType,
+        caption,
+        takenAt: new Date(),
+        takenBy: req.body.takenBy ? parseInt(req.body.takenBy) : null,
+      };
+
+      const photo = await storage.createDailyLogPhoto(photoData);
+
+      // Update photo count on daily log
+      await storage.updateDailyLog(dailyLogId, {
+        photosUploaded: (dailyLog.photosUploaded || 0) + 1
+      });
+
+      console.log(`Uploaded daily log photo to: ${storagePath}`);
+      res.status(201).json(photo);
+    } catch (error) {
+      console.error("Error uploading daily log photo:", error);
+      res.status(500).json({ error: "Failed to upload photo" });
+    }
+  });
+
+  // Get signed URL for viewing a daily log photo
+  app.get("/api/daily-log-photos/:id/url", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid photo ID" });
+      }
+
+      const photo = await storage.getDailyLogPhoto(id);
+      if (!photo) {
+        return res.status(404).json({ error: "Photo not found" });
+      }
+
+      const bucketId = process.env.REPLIT_DEFAULT_BUCKET_ID;
+      if (!bucketId) {
+        return res.status(500).json({ error: "Object storage not configured" });
+      }
+
+      const { Storage } = await import("@google-cloud/storage");
+      const gcsStorage = new Storage();
+      const bucket = gcsStorage.bucket(bucketId);
+      const file = bucket.file(photo.photoPath);
+
+      // Generate signed URL valid for 1 hour
+      const [signedUrl] = await file.getSignedUrl({
+        action: 'read',
+        expires: Date.now() + 60 * 60 * 1000, // 1 hour
+      });
+
+      res.json({ url: signedUrl });
+    } catch (error) {
+      console.error("Error generating signed URL:", error);
+      res.status(500).json({ error: "Failed to generate photo URL" });
+    }
+  });
+
   app.delete("/api/daily-log-photos/:id", async (req, res) => {
     try {
       const id = parseInt(req.params.id);

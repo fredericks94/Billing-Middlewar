@@ -698,6 +698,7 @@ export interface IStorage {
   
   // Daily Log Photos
   getDailyLogPhotos(dailyLogId: number): Promise<DailyLogPhoto[]>;
+  getDailyLogPhoto(id: number): Promise<DailyLogPhoto | undefined>;
   createDailyLogPhoto(data: InsertDailyLogPhoto): Promise<DailyLogPhoto>;
   deleteDailyLogPhoto(id: number): Promise<void>;
   updateDailyLogPhotoCount(dailyLogId: number): Promise<void>;
@@ -5187,6 +5188,11 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(dailyLogPhotos)
       .where(eq(dailyLogPhotos.dailyLogId, dailyLogId))
       .orderBy(dailyLogPhotos.sortOrder);
+  }
+
+  async getDailyLogPhoto(id: number): Promise<DailyLogPhoto | undefined> {
+    const [result] = await db.select().from(dailyLogPhotos).where(eq(dailyLogPhotos.id, id));
+    return result;
   }
 
   async createDailyLogPhoto(data: InsertDailyLogPhoto): Promise<DailyLogPhoto> {
