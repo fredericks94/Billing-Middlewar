@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
@@ -692,6 +692,9 @@ export default function QuoteDetailsPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{editingLineItem ? "Edit Line Item" : "Add Line Item"}</DialogTitle>
+            <DialogDescription>
+              {editingLineItem ? "Modify line item details" : "Add a new line item to this quote"}
+            </DialogDescription>
           </DialogHeader>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(handleSubmitLineItem)} className="space-y-4">
@@ -860,6 +863,7 @@ export default function QuoteDetailsPage() {
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>Edit Quote</DialogTitle>
+            <DialogDescription>Update quote details and customer information</DialogDescription>
           </DialogHeader>
           <Form {...editQuoteForm}>
             <form onSubmit={editQuoteForm.handleSubmit((data) => updateQuoteMutation.mutate(data))} className="space-y-4">
