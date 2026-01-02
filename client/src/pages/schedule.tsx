@@ -1,19 +1,22 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { format, startOfWeek, addDays, addWeeks, subWeeks, isSameDay, parseISO } from "date-fns";
+import { format, startOfWeek, startOfMonth, endOfMonth, addDays, addWeeks, subWeeks, addMonths, subMonths, isSameDay, isSameMonth, parseISO, eachDayOfInterval, endOfWeek } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { ChevronLeft, ChevronRight, Calendar, Plus, GripVertical, X, User, ChevronDown, ChevronUp, Truck, Building } from "lucide-react";
+import { ChevronLeft, ChevronRight, Calendar, Plus, GripVertical, X, User, ChevronDown, ChevronUp, Truck, Building, LayoutGrid, List } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { Employee, ScheduleAssignment, JobTask } from "@shared/schema";
+
+type ViewMode = "week" | "month";
 
 interface JobtreadJob {
   id: number;
@@ -44,6 +47,8 @@ const TASK_COLORS: Record<string, string> = {
 
 export default function Schedule() {
   const { toast } = useToast();
+  const [viewMode, setViewMode] = useState<ViewMode>("week");
+  const [currentDate, setCurrentDate] = useState(new Date());
   const [currentWeekStart, setCurrentWeekStart] = useState(() => 
     startOfWeek(new Date(), { weekStartsOn: 1 })
   );
@@ -66,8 +71,30 @@ export default function Schedule() {
     return Array.from({ length: 7 }, (_, i) => addDays(currentWeekStart, i));
   }, [currentWeekStart]);
 
-  const startDate = format(weekDays[0], "yyyy-MM-dd");
-  const endDate = format(weekDays[6], "yyyy-MM-dd");
+  const monthDays = useMemo(() => {
+    const monthStart = startOfMonth(currentDate);
+    const monthEnd = endOfMonth(currentDate);
+    const calStart = startOfWeek(monthStart, { weekStartsOn: 1 });
+    const calEnd = endOfWeek(monthEnd, { weekStartsOn: 1 });
+    return eachDayOfInterval({ start: calStart, end: calEnd });
+  }, [currentDate]);
+
+  const dateRange = useMemo(() => {
+    if (viewMode === "week") {
+      return {
+        start: format(weekDays[0], "yyyy-MM-dd"),
+        end: format(weekDays[6], "yyyy-MM-dd"),
+      };
+    } else {
+      return {
+        start: format(monthDays[0], "yyyy-MM-dd"),
+        end: format(monthDays[monthDays.length - 1], "yyyy-MM-dd"),
+      };
+    }
+  }, [viewMode, weekDays, monthDays]);
+
+  const startDate = dateRange.start;
+  const endDate = dateRange.end;
 
   const { data: employees = [], isLoading: loadingEmployees } = useQuery<Employee[]>({
     queryKey: ["/api/employees"],
@@ -78,7 +105,12 @@ export default function Schedule() {
   });
 
   const { data: assignments = [], isLoading: loadingAssignments } = useQuery<ScheduleAssignment[]>({
-    queryKey: ["/api/schedule-assignments", { startDate, endDate }],
+    queryKey: ["/api/schedule-assignments", startDate, endDate],
+    queryFn: async () => {
+      const res = await fetch(`/api/schedule-assignments?startDate=${startDate}&endDate=${endDate}`);
+      if (!res.ok) return [];
+      return res.json();
+    },
   });
 
   const { data: unscheduledTasks = [] } = useQuery<JobTask[]>({
@@ -279,43 +311,77 @@ export default function Schedule() {
         <div className="flex items-center justify-between gap-4 p-4 border-b bg-background sticky top-0 z-10">
           <div className="flex items-center gap-2">
             <Calendar className="h-5 w-5 text-muted-foreground" />
-            <h1 className="text-xl font-semibold">Weekly Schedule</h1>
+            <h1 className="text-xl font-semibold" data-testid="text-schedule-title">Company Schedule</h1>
           </div>
           
           <div className="flex items-center gap-2">
-            <Button 
-              variant="outline" 
-              size="icon"
-              onClick={() => setCurrentWeekStart(subWeeks(currentWeekStart, 1))}
-              data-testid="button-prev-week"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            
-            <Button
-              variant="outline"
-              onClick={() => setCurrentWeekStart(startOfWeek(new Date(), { weekStartsOn: 1 }))}
-              data-testid="button-today"
-            >
-              Today
-            </Button>
-            
-            <span className="min-w-[200px] text-center font-medium">
-              {format(weekDays[0], "MMM d")} - {format(weekDays[6], "MMM d, yyyy")}
-            </span>
-            
-            <Button 
-              variant="outline" 
-              size="icon"
-              onClick={() => setCurrentWeekStart(addWeeks(currentWeekStart, 1))}
-              data-testid="button-next-week"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
+            <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as ViewMode)}>
+              <TabsList>
+                <TabsTrigger value="week" data-testid="tab-week">
+                  <List className="h-4 w-4 mr-2" />
+                  Week
+                </TabsTrigger>
+                <TabsTrigger value="month" data-testid="tab-month">
+                  <LayoutGrid className="h-4 w-4 mr-2" />
+                  Month
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+
+            <div className="flex items-center gap-2 ml-4">
+              <Button 
+                variant="outline" 
+                size="icon"
+                onClick={() => {
+                  if (viewMode === "week") {
+                    setCurrentWeekStart(subWeeks(currentWeekStart, 1));
+                  } else {
+                    setCurrentDate(subMonths(currentDate, 1));
+                  }
+                }}
+                data-testid="button-prev"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setCurrentWeekStart(startOfWeek(new Date(), { weekStartsOn: 1 }));
+                  setCurrentDate(new Date());
+                }}
+                data-testid="button-today"
+              >
+                Today
+              </Button>
+              
+              <span className="min-w-[200px] text-center font-medium">
+                {viewMode === "week" 
+                  ? `${format(weekDays[0], "MMM d")} - ${format(weekDays[6], "MMM d, yyyy")}`
+                  : format(currentDate, "MMMM yyyy")
+                }
+              </span>
+              
+              <Button 
+                variant="outline" 
+                size="icon"
+                onClick={() => {
+                  if (viewMode === "week") {
+                    setCurrentWeekStart(addWeeks(currentWeekStart, 1));
+                  } else {
+                    setCurrentDate(addMonths(currentDate, 1));
+                  }
+                }}
+                data-testid="button-next"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
         </div>
 
         <ScrollArea className="flex-1">
+          {viewMode === "week" ? (
           <div className="min-w-[1000px]">
             <div className="grid grid-cols-[180px_repeat(7,1fr)] gap-px bg-border sticky top-0 z-10">
               <div className="bg-muted p-3 font-medium text-muted-foreground">
@@ -447,6 +513,73 @@ export default function Schedule() {
               ))
             )}
           </div>
+          ) : (
+          <div className="p-4" data-testid="month-view">
+            <div className="grid grid-cols-7 gap-1 mb-1">
+              {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
+                <div key={day} className="p-2 text-center text-sm font-medium text-muted-foreground">
+                  {day}
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-7 gap-1">
+              {monthDays.map((day) => {
+                const dayAssignments = assignments.filter(
+                  a => a.assignedDate === format(day, "yyyy-MM-dd")
+                );
+                const isCurrentMonth = isSameMonth(day, currentDate);
+                const isToday = isSameDay(day, new Date());
+
+                return (
+                  <div
+                    key={day.toISOString()}
+                    className={`min-h-[100px] p-2 rounded-md border cursor-pointer hover-elevate ${
+                      isCurrentMonth ? "bg-card" : "bg-muted/30"
+                    } ${isToday ? "border-primary border-2" : "border-border/50"}`}
+                    onClick={() => {
+                      setCurrentWeekStart(startOfWeek(day, { weekStartsOn: 1 }));
+                      setViewMode("week");
+                    }}
+                    data-testid={`calendar-day-${format(day, "yyyy-MM-dd")}`}
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <span
+                        className={`text-sm font-medium ${
+                          isToday ? "bg-primary text-primary-foreground rounded-full w-6 h-6 flex items-center justify-center" : ""
+                        } ${!isCurrentMonth ? "text-muted-foreground" : ""}`}
+                      >
+                        {format(day, "d")}
+                      </span>
+                    </div>
+                    <div className="space-y-0.5 overflow-hidden">
+                      {dayAssignments.slice(0, 3).map((assignment) => {
+                        const job = getJobInfo(assignment.jobId);
+                        const taskColor = TASK_COLORS[assignment.taskType || "General"] || TASK_COLORS.General;
+                        const employee = activeEmployees.find(e => e.id === assignment.employeeId);
+                        return (
+                          <div
+                            key={assignment.id}
+                            className={`text-xs p-1 rounded truncate ${taskColor}`}
+                            data-testid={`month-event-${assignment.id}`}
+                          >
+                            <span className="font-medium">{employee?.firstName?.charAt(0) || "?"}</span>
+                            {" - "}
+                            {job?.name || assignment.jobId}
+                          </div>
+                        );
+                      })}
+                      {dayAssignments.length > 3 && (
+                        <div className="text-xs text-muted-foreground pl-1">
+                          +{dayAssignments.length - 3} more
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          )}
         </ScrollArea>
       </div>
 
