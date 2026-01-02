@@ -13,67 +13,70 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import crewIqLogo from "@assets/e95ed742-c511-482f-bd02-8218fd103ecc_1767152987539.png";
 import { useAuth } from "@/hooks/use-auth";
-import { useState, type ComponentType } from "react";
+import { useState, lazy, Suspense, type ComponentType } from "react";
 import { cn } from "@/lib/utils";
 import { useViewAsRole } from "@/contexts/view-as-role-context";
 import { ViewAsRoleProvider } from "@/contexts/view-as-role-context";
+
 import LandingPage from "@/pages/landing";
 import Dashboard from "@/pages/dashboard";
 import ReviewQueue from "@/pages/review-queue";
-import AuditLogPage from "@/pages/audit-log";
 import Settings from "@/pages/settings";
 import ChatPage from "@/pages/chat";
-import EmailInbox from "@/pages/email-inbox";
 import JobsPage from "@/pages/jobs";
-import XeroPage from "@/pages/xero";
-import JobTreadPage from "@/pages/jobtread";
-import SafetyPage from "@/pages/safety";
-import CustomerInvoicesPage from "@/pages/customer-invoices";
-import VendorRulesPage from "@/pages/vendor-rules";
-import VendorAliasesPage from "@/pages/vendor-aliases";
-import UploadInvoicePage from "@/pages/upload-invoice";
-import ReportsPage from "@/pages/reports";
-import InvoiceAgingPage from "@/pages/invoice-aging";
-import UserManagementPage from "@/pages/user-management";
-import ApprovalSettingsPage from "@/pages/approval-settings";
-import NotificationSettingsPage from "@/pages/notification-settings";
-import PaymentSyncPage from "@/pages/payment-sync";
-import BinPage from "@/pages/bin";
-import GettingStartedPage from "@/pages/getting-started";
-import XeroFinancialsPage from "@/pages/xero-financials";
-import JobTreadDataPage from "@/pages/jobtread-data";
-import FinancialComparisonPage from "@/pages/financial-comparison";
-import EmployeesPage from "@/pages/employees";
-import EmployeeDetailPage from "@/pages/employee-detail";
-import TimeClockPage from "@/pages/time-clock";
-import TimesheetsPage from "@/pages/timesheets";
 import JobDetailsPage from "@/pages/job-details";
-import QuotesPage from "@/pages/quotes";
-import QuoteDetailsPage from "@/pages/quote-details";
-import TakeoffsPage from "@/pages/takeoffs";
-import TakeoffDetailsPage from "@/pages/takeoff-details";
-import ParametersPage from "@/pages/parameters";
-import PurchaseOrdersPage from "@/pages/purchase-orders";
-import VendorPaymentsPage from "@/pages/vendor-payments";
-import WorkOrdersPage from "@/pages/work-orders";
-import CostingPage from "@/pages/costing";
-import PayrollPage from "@/pages/payroll";
-import DefectsPage from "@/pages/defects";
-import DailyLogsPage from "@/pages/daily-logs";
-import SwmsTemplatesPage from "@/pages/swms-templates";
-import ScopeBuilderPage from "@/pages/scope-builder";
-import SchedulePage from "@/pages/schedule";
-import ScheduleHub from "@/pages/schedule-hub";
-import Financial from "@/pages/financial";
-import DocumentsHub from "@/pages/documents-hub";
-import TaskTemplatesPage from "@/pages/task-templates";
-import MaterialsCatalogPage from "@/pages/materials-catalog";
-import QuotingParametersPage from "@/pages/quoting-parameters";
-import QuoteCatalogPage from "@/pages/quote-catalog";
-import ClientPortalPage from "@/pages/client-portal";
-import VendorPortalPage from "@/pages/vendor-portal";
-import LoginPage from "@/pages/login";
 import NotFound from "@/pages/not-found";
+import LoginPage from "@/pages/login";
+
+const AuditLogPage = lazy(() => import("@/pages/audit-log"));
+const EmailInbox = lazy(() => import("@/pages/email-inbox"));
+const XeroPage = lazy(() => import("@/pages/xero"));
+const JobTreadPage = lazy(() => import("@/pages/jobtread"));
+const SafetyPage = lazy(() => import("@/pages/safety"));
+const CustomerInvoicesPage = lazy(() => import("@/pages/customer-invoices"));
+const VendorRulesPage = lazy(() => import("@/pages/vendor-rules"));
+const VendorAliasesPage = lazy(() => import("@/pages/vendor-aliases"));
+const UploadInvoicePage = lazy(() => import("@/pages/upload-invoice"));
+const ReportsPage = lazy(() => import("@/pages/reports"));
+const InvoiceAgingPage = lazy(() => import("@/pages/invoice-aging"));
+const UserManagementPage = lazy(() => import("@/pages/user-management"));
+const ApprovalSettingsPage = lazy(() => import("@/pages/approval-settings"));
+const NotificationSettingsPage = lazy(() => import("@/pages/notification-settings"));
+const PaymentSyncPage = lazy(() => import("@/pages/payment-sync"));
+const BinPage = lazy(() => import("@/pages/bin"));
+const GettingStartedPage = lazy(() => import("@/pages/getting-started"));
+const XeroFinancialsPage = lazy(() => import("@/pages/xero-financials"));
+const JobTreadDataPage = lazy(() => import("@/pages/jobtread-data"));
+const FinancialComparisonPage = lazy(() => import("@/pages/financial-comparison"));
+const EmployeesPage = lazy(() => import("@/pages/employees"));
+const EmployeeDetailPage = lazy(() => import("@/pages/employee-detail"));
+const TimeClockPage = lazy(() => import("@/pages/time-clock"));
+const TimesheetsPage = lazy(() => import("@/pages/timesheets"));
+const QuotesPage = lazy(() => import("@/pages/quotes"));
+const QuoteDetailsPage = lazy(() => import("@/pages/quote-details"));
+const TakeoffsPage = lazy(() => import("@/pages/takeoffs"));
+const TakeoffDetailsPage = lazy(() => import("@/pages/takeoff-details"));
+const ParametersPage = lazy(() => import("@/pages/parameters"));
+const PurchaseOrdersPage = lazy(() => import("@/pages/purchase-orders"));
+const VendorPaymentsPage = lazy(() => import("@/pages/vendor-payments"));
+const WorkOrdersPage = lazy(() => import("@/pages/work-orders"));
+const CostingPage = lazy(() => import("@/pages/costing"));
+const PayrollPage = lazy(() => import("@/pages/payroll"));
+const DefectsPage = lazy(() => import("@/pages/defects"));
+const DailyLogsPage = lazy(() => import("@/pages/daily-logs"));
+const SwmsTemplatesPage = lazy(() => import("@/pages/swms-templates"));
+const ScopeBuilderPage = lazy(() => import("@/pages/scope-builder"));
+const SchedulePage = lazy(() => import("@/pages/schedule"));
+const ScheduleHub = lazy(() => import("@/pages/schedule-hub"));
+const Financial = lazy(() => import("@/pages/financial"));
+const DocumentsHub = lazy(() => import("@/pages/documents-hub"));
+const TaskTemplatesPage = lazy(() => import("@/pages/task-templates"));
+const MaterialsCatalogPage = lazy(() => import("@/pages/materials-catalog"));
+const QuotingParametersPage = lazy(() => import("@/pages/quoting-parameters"));
+const QuoteCatalogPage = lazy(() => import("@/pages/quote-catalog"));
+const ClientPortalPage = lazy(() => import("@/pages/client-portal"));
+const VendorPortalPage = lazy(() => import("@/pages/vendor-portal"));
+
 import { InstallAppButton } from "@/components/install-app-button";
 
 const routeTitles: Record<string, string> = {
@@ -218,10 +221,19 @@ function Breadcrumb() {
   );
 }
 
+function PageLoadingFallback() {
+  return (
+    <div className="flex items-center justify-center h-full min-h-[200px]">
+      <Loader2 className="h-6 w-6 animate-spin text-primary" />
+    </div>
+  );
+}
+
 function Router() {
   return (
-    <Switch>
-      <Route path="/" component={Dashboard} />
+    <Suspense fallback={<PageLoadingFallback />}>
+      <Switch>
+        <Route path="/" component={Dashboard} />
       <Route path="/home/overview" component={Dashboard} />
       <Route path="/home/action-required" component={Dashboard} />
       <Route path="/home/my-work" component={Dashboard} />
@@ -380,12 +392,13 @@ function Router() {
       <Route path="/scope-builder" component={ScopeBuilderPage} />
       <Route path="/materials" component={MaterialsCatalogPage} />
       <Route path="/quoting-parameters" component={QuotingParametersPage} />
-      <Route path="/quote-catalog" component={QuoteCatalogPage} />
-      <Route path="/client-portal" component={ClientPortalPage} />
-      <Route path="/vendor-portal" component={VendorPortalPage} />
-      
-      <Route component={NotFound} />
-    </Switch>
+        <Route path="/quote-catalog" component={QuoteCatalogPage} />
+        <Route path="/client-portal" component={ClientPortalPage} />
+        <Route path="/vendor-portal" component={VendorPortalPage} />
+        
+        <Route component={NotFound} />
+      </Switch>
+    </Suspense>
   );
 }
 

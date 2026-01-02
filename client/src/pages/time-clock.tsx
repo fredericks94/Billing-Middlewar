@@ -11,9 +11,10 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useAuth } from "@/hooks/use-auth";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
-import { Clock, MapPin, Loader2, Play, Square, Coffee, FileText, Briefcase, AlertCircle, Car, User, MessageSquare, Send, X, Navigation } from "lucide-react";
+import { Clock, MapPin, Loader2, Play, Square, Coffee, FileText, Briefcase, AlertCircle, Car, User, MessageSquare, Send, X, Navigation, UserX } from "lucide-react";
 import { SwmsSigningDialog } from "@/components/swms-signing-dialog";
 import type { TimeEntry, JobtreadJob, TravelSegment, Employee } from "@shared/schema";
 
@@ -23,8 +24,6 @@ interface PendingSwmsSignature {
   taskType: string;
   jobSwmsId?: number;
 }
-
-const EMPLOYEE_ID = 1;
 
 const WORK_TASKS = [
   { value: "battens", label: "Battens" },
@@ -210,6 +209,7 @@ export default function TimeClockPage() {
   const currentTime = useCurrentTime();
   const gps = useGPS();
   const isMobile = useIsMobile();
+  const { user, isLoading: isLoadingAuth } = useAuth();
   
   const [selectedJobId, setSelectedJobId] = useState<string>("");
   const [selectedTask, setSelectedTask] = useState<string>("");
@@ -263,14 +263,24 @@ export default function TimeClockPage() {
     pendingSignatures: [],
   });
 
+  const { data: currentEmployee, isLoading: isLoadingEmployee, error: employeeError } = useQuery<Employee>({
+    queryKey: ["/api/employees/me"],
+    enabled: !!user,
+    retry: false,
+  });
+
+  const employeeId = currentEmployee?.id;
+
   const { data: activeEntry, isLoading: isLoadingActive } = useQuery<TimeEntry | null>({
-    queryKey: ["/api/time-entries/active", EMPLOYEE_ID],
+    queryKey: ["/api/time-entries/active", employeeId],
     refetchInterval: 5000,
+    enabled: !!employeeId,
   });
 
   const { data: activeTravel, isLoading: isLoadingTravel } = useQuery<TravelSegment | null>({
-    queryKey: ["/api/travel-segments/active", EMPLOYEE_ID],
+    queryKey: ["/api/travel-segments/active", employeeId],
     refetchInterval: 5000,
+    enabled: !!employeeId,
   });
 
   const { data: jobs, isLoading: isLoadingJobs } = useQuery<JobtreadJob[]>({
@@ -281,15 +291,11 @@ export default function TimeClockPage() {
     queryKey: ["/api/employees"],
   });
 
-  const { data: currentEmployee } = useQuery<Employee>({
-    queryKey: ["/api/employees", EMPLOYEE_ID],
-  });
-
   const clockInMutation = useMutation({
     mutationFn: async ({ position, geofence }: { position: GPSPosition | null; geofence: GeofenceStatus }) => {
       const selectedJob = jobs?.find((j) => String(j.jobtreadId) === selectedJobId);
       const body: Record<string, unknown> = {
-        employeeId: EMPLOYEE_ID,
+        employeeId,
       };
       
       if (selectedJobId && selectedJobId !== "__none__") {
@@ -318,7 +324,7 @@ export default function TimeClockPage() {
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/time-entries/active", EMPLOYEE_ID] });
+      queryClient.invalidateQueries({ queryKey: ["/api/time-entries/active", employeeId] });
       queryClient.invalidateQueries({ queryKey: ["/api/time-entries"] });
       setSelectedJobId("");
       setSelectedTask("");
@@ -365,7 +371,7 @@ export default function TimeClockPage() {
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/time-entries/active", EMPLOYEE_ID] });
+      queryClient.invalidateQueries({ queryKey: ["/api/time-entries/active", employeeId] });
       queryClient.invalidateQueries({ queryKey: ["/api/time-entries"] });
       setBreakMinutes("");
       setNotes("");
@@ -387,7 +393,7 @@ export default function TimeClockPage() {
     mutationFn: async (params: { position: GPSPosition | null; targetJob: JobtreadJob | null }) => {
       const { position, targetJob } = params;
       const body: Record<string, unknown> = {
-        employeeId: EMPLOYEE_ID,
+        employeeId,
         jobId: targetJob?.jobtreadId || selectedJobId,
         jobName: targetJob?.name || "",
       };
@@ -402,7 +408,7 @@ export default function TimeClockPage() {
       return { result: await response.json(), position, targetJob };
     },
     onSuccess: ({ position, targetJob }) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/travel-segments/active", EMPLOYEE_ID] });
+      queryClient.invalidateQueries({ queryKey: ["/api/travel-segments/active", employeeId] });
       setSelectedJobId("");
       toast({
         title: "Travel Started",
@@ -483,8 +489,8 @@ export default function TimeClockPage() {
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/travel-segments/active", EMPLOYEE_ID] });
-      queryClient.invalidateQueries({ queryKey: ["/api/time-entries/active", EMPLOYEE_ID] });
+      queryClient.invalidateQueries({ queryKey: ["/api/travel-segments/active", employeeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/time-entries/active", employeeId] });
       queryClient.invalidateQueries({ queryKey: ["/api/time-entries"] });
       toast({
         title: "Arrived & Clocked In",
@@ -514,7 +520,7 @@ export default function TimeClockPage() {
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/travel-segments/active", EMPLOYEE_ID] });
+      queryClient.invalidateQueries({ queryKey: ["/api/travel-segments/active", employeeId] });
       toast({
         title: "Travel Ended",
         description: "Your travel has been recorded.",
@@ -578,7 +584,7 @@ export default function TimeClockPage() {
     }
 
     try {
-      const response = await apiRequest("GET", `/api/job-swms/check-signed/${selectedJobId}/${EMPLOYEE_ID}`);
+      const response = await apiRequest("GET", `/api/job-swms/check-signed/${selectedJobId}/${employeeId}`);
       const data = await response.json();
       
       if (!data.allSigned && data.pendingSignatures && data.pendingSignatures.length > 0) {
@@ -689,8 +695,8 @@ export default function TimeClockPage() {
       await createDailyLogMutation.mutateAsync({
         jobId: activeEntry.jobId,
         timeEntryId: activeEntry.id,
-        supervisorId: EMPLOYEE_ID,
-        createdById: EMPLOYEE_ID,
+        supervisorId: employeeId,
+        createdById: employeeId,
         date: new Date().toISOString(),
         workPerformed: dailyLogForm.workPerformed,
         materialsUsed: dailyLogForm.materialsUsed || null,
@@ -761,6 +767,79 @@ export default function TimeClockPage() {
   const isReadyToClockIn = isJobSelected && isTaskSelected;
 
   const currentStatus = isClockedIn ? "working" : isTraveling ? "traveling" : "idle";
+
+  if (isLoadingAuth || isLoadingEmployee) {
+    return (
+      <div className="min-h-[100dvh] px-4 py-4 pb-safe max-w-lg mx-auto space-y-4 overflow-y-auto">
+        <div className="text-center space-y-1 pt-safe animate-fade-in">
+          <h1 className="text-xl font-semibold" data-testid="text-page-title">Time Clock</h1>
+        </div>
+        <Card className="animate-fade-in">
+          <CardContent className="pt-6">
+            <div className="flex flex-col items-center justify-center py-8 space-y-4">
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+              <p className="text-sm text-muted-foreground">Loading your profile...</p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="min-h-[100dvh] px-4 py-4 pb-safe max-w-lg mx-auto space-y-4 overflow-y-auto">
+        <div className="text-center space-y-1 pt-safe animate-fade-in">
+          <h1 className="text-xl font-semibold" data-testid="text-page-title">Time Clock</h1>
+        </div>
+        <Card className="animate-fade-in">
+          <CardContent className="pt-6">
+            <div className="flex flex-col items-center justify-center py-8 space-y-4 text-center">
+              <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center">
+                <User className="h-6 w-6 text-muted-foreground" />
+              </div>
+              <div className="space-y-2">
+                <h2 className="font-semibold text-lg">Sign In Required</h2>
+                <p className="text-sm text-muted-foreground max-w-xs">
+                  Please sign in to access the time clock.
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (employeeError || !currentEmployee) {
+    return (
+      <div className="min-h-[100dvh] px-4 py-4 pb-safe max-w-lg mx-auto space-y-4 overflow-y-auto">
+        <div className="text-center space-y-1 pt-safe animate-fade-in">
+          <h1 className="text-xl font-semibold" data-testid="text-page-title">Time Clock</h1>
+        </div>
+        <Card className="animate-fade-in">
+          <CardContent className="pt-6">
+            <div className="flex flex-col items-center justify-center py-8 space-y-4 text-center">
+              <div className="w-12 h-12 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center">
+                <UserX className="h-6 w-6 text-amber-600 dark:text-amber-400" />
+              </div>
+              <div className="space-y-2">
+                <h2 className="font-semibold text-lg">Employee Profile Not Found</h2>
+                <p className="text-sm text-muted-foreground max-w-xs">
+                  Your user account is not linked to an employee profile. Please contact your administrator to set up your employee profile.
+                </p>
+              </div>
+              <div className="pt-2">
+                <Badge variant="outline" className="text-xs">
+                  Logged in as: {user.email || user.firstName || 'User'}
+                </Badge>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-[100dvh] px-4 py-4 pb-safe max-w-lg mx-auto space-y-4 overflow-y-auto">
@@ -1468,7 +1547,7 @@ export default function TimeClockPage() {
         jobId={selectedJobId}
         jobName={jobs?.find((j) => String(j.jobtreadId) === selectedJobId)?.name || ""}
         jobAddress={jobs?.find((j) => String(j.jobtreadId) === selectedJobId)?.address || undefined}
-        employeeId={EMPLOYEE_ID}
+        employeeId={employeeId || 0}
         employeeName={currentEmployee ? `${currentEmployee.firstName} ${currentEmployee.lastName}` : "Employee"}
         gpsLatitude={swmsDialog.position?.lat}
         gpsLongitude={swmsDialog.position?.lng}

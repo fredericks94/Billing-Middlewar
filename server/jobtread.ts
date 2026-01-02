@@ -291,84 +291,61 @@ export class JobTreadService {
     return mappedJobs.slice(0, limit);
   }
 
-  // Get ALL jobs (for sync purposes) - fetches jobs with pagination (100 per page)
+  // Get ALL jobs (for sync purposes) - fetches up to 100 jobs (API max per request)
+  // Note: JobTread API does not support pageInfo pagination on jobs
   async getAllJobs(includeFiltered = false): Promise<JobTreadJob[]> {
     const orgId = await this.getOrganizationId();
     if (!orgId) throw new Error("Organization ID not available");
 
-    console.log(`[JobTread] Fetching all jobs with pagination...`);
+    console.log(`[JobTread] Fetching jobs...`);
 
-    const allJobs: JobTreadJob[] = [];
-    let hasMore = true;
-    let cursor: string | undefined = undefined;
     const pageSize = 100; // Max allowed by JobTread API
 
-    while (hasMore) {
-      const queryParams: Record<string, unknown> = {
-        size: pageSize,
-        sortBy: [{ field: "createdAt", order: "desc" }],
-      };
-      
-      if (cursor) {
-        queryParams.after = cursor;
-      }
-
-      const response = await this.executeQuery({
-        organization: {
-          $: { id: orgId },
-          id: {},
-          jobs: {
-            $: queryParams,
-            pageInfo: {
-              hasNextPage: {},
-              endCursor: {},
-            },
-            nodes: {
-              id: {},
-              name: {},
-              number: {},
-              status: {},
-              location: {
-                address: {},
-              },
+    const response = await this.executeQuery({
+      organization: {
+        $: { id: orgId },
+        id: {},
+        jobs: {
+          $: {
+            size: pageSize,
+            sortBy: [{ field: "createdAt", order: "desc" }],
+          },
+          nodes: {
+            id: {},
+            name: {},
+            number: {},
+            status: {},
+            location: {
+              address: {},
             },
           },
         },
-      });
+      },
+    });
 
-      const jobsData = (response as any)?.organization?.jobs;
-      const jobs = (jobsData?.nodes || []) as Array<{
-        id: string;
-        name: string;
-        number?: string;
-        status?: string;
-        location?: { address?: string };
-      }>;
-      
-      // Map and add jobs
-      for (const job of jobs) {
-        allJobs.push({
-          id: job.id,
-          name: job.name,
-          number: job.number,
-          address: job.location?.address,
-          status: job.status,
-        });
-      }
+    const jobs = ((response as any)?.organization?.jobs?.nodes || []) as Array<{
+      id: string;
+      name: string;
+      number?: string;
+      status?: string;
+      location?: { address?: string };
+    }>;
 
-      // Check for more pages
-      hasMore = jobsData?.pageInfo?.hasNextPage || false;
-      cursor = jobsData?.pageInfo?.endCursor;
-      
-      console.log(`[JobTread] Fetched ${jobs.length} jobs, total: ${allJobs.length}, hasMore: ${hasMore}`);
-    }
+    // Map jobs to our interface
+    const allJobs = jobs.map(job => ({
+      id: job.id,
+      name: job.name,
+      number: job.number,
+      address: job.location?.address,
+      status: job.status,
+    }));
 
     // Filter out unwanted jobs unless includeFiltered is true
     let mappedJobs = includeFiltered 
       ? allJobs 
       : allJobs.filter(job => !shouldExcludeJob(job));
 
-    console.log(`[JobTread] Final count: ${allJobs.length} total, ${mappedJobs.length} after filtering`);
+    console.log(`[JobTread] Fetched ${allJobs.length} total jobs, ${mappedJobs.length} after filtering`);
     return mappedJobs;
   }
 

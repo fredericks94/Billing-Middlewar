@@ -6082,6 +6082,27 @@ Keep the tone professional but clear.`;
     }
   });
 
+  app.get("/api/employees/me", async (req, res) => {
+    try {
+      const sessionUser = req.user as any;
+      const userId = sessionUser?.claims?.sub || sessionUser?.id;
+      
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      
+      const employee = await storage.getEmployeeByUserId(userId);
+      if (!employee) {
+        return res.status(404).json({ error: "No employee profile found for this user" });
+      }
+      
+      res.json(employee);
+    } catch (error) {
+      console.error("Error fetching current employee:", error);
+      res.status(500).json({ error: "Failed to fetch employee profile" });
+    }
+  });
+
   app.get("/api/employees/:id", async (req, res) => {
     try {
       const id = parseInt(req.params.id);
