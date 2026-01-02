@@ -31,7 +31,8 @@ import type { JobBudget, TimeEntry } from "@shared/schema";
 interface JobDashboardDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  jobId: string | number;
+  jobId: number;
+  jobtreadId?: string;
   jobName: string;
 }
 
@@ -99,27 +100,29 @@ const COST_COLORS = {
   overhead: "hsl(220, 14%, 50%)",
 };
 
-export function JobDashboardDrawer({ open, onOpenChange, jobId, jobName }: JobDashboardDrawerProps) {
+export function JobDashboardDrawer({ open, onOpenChange, jobId, jobtreadId, jobName }: JobDashboardDrawerProps) {
   const jobIdStr = String(jobId);
+  const jobtreadIdStr = jobtreadId || jobIdStr;
 
   const { data: jobDetails, isLoading: jobLoading } = useQuery<JobDetails>({
-    queryKey: ["/api/jobtread/jobs", jobIdStr],
+    queryKey: ["/api/jobtread/jobs", jobtreadIdStr],
     queryFn: async () => {
-      const res = await fetch(`/api/jobtread/jobs/${encodeURIComponent(jobIdStr)}`);
+      const res = await fetch(`/api/jobtread/jobs/${encodeURIComponent(jobtreadIdStr)}`);
       if (!res.ok) return null;
       return res.json();
     },
-    enabled: open,
+    enabled: open && !!jobtreadIdStr,
   });
 
   const { data: budgets = [], isLoading: budgetLoading } = useQuery<JobBudget[]>({
-    queryKey: ["/api/jobs", jobIdStr, "budgets"],
+    queryKey: ["/api/job-budgets/job", jobtreadIdStr],
     queryFn: async () => {
-      const res = await fetch(`/api/jobs/${encodeURIComponent(jobIdStr)}/budgets`);
+      const res = await fetch(`/api/job-budgets/job/${encodeURIComponent(jobtreadIdStr)}`);
       if (!res.ok) return [];
-      return res.json();
+      const data = await res.json();
+      return data ? [data] : [];
     },
-    enabled: open,
+    enabled: open && !!jobtreadIdStr,
   });
 
   const { data: timeEntries = [], isLoading: timeLoading } = useQuery<TimeEntry[]>({
@@ -133,27 +136,34 @@ export function JobDashboardDrawer({ open, onOpenChange, jobId, jobName }: JobDa
   });
 
   const { data: vendorBills = [], isLoading: billsLoading } = useQuery<VendorBill[]>({
-    queryKey: ["/api/jobs", jobIdStr, "vendor-bills"],
+    queryKey: ["/api/emails", "job", jobtreadIdStr],
     queryFn: async () => {
-      const res = await fetch(`/api/jobs/${encodeURIComponent(jobIdStr)}/vendor-bills`);
+      const res = await fetch(`/api/emails?jobId=${encodeURIComponent(jobtreadIdStr)}`);
       if (!res.ok) return [];
-      return res.json();
+      const emails = await res.json();
+      return emails.map((e: any) => ({
+        id: e.id,
+        vendorName: e.vendorName || "Unknown Vendor",
+        total: e.total || 0,
+        status: e.status || "pending",
+        category: "Materials"
+      }));
     },
-    enabled: open,
+    enabled: open && !!jobtreadIdStr,
   });
 
   const { data: changeOrders = [], isLoading: changeOrdersLoading } = useQuery<ChangeOrder[]>({
-    queryKey: ["/api/jobs", jobIdStr, "change-orders"],
+    queryKey: ["/api/change-orders/job", jobtreadIdStr],
     queryFn: async () => {
-      const res = await fetch(`/api/jobs/${encodeURIComponent(jobIdStr)}/change-orders`);
+      const res = await fetch(`/api/change-orders/job/${encodeURIComponent(jobtreadIdStr)}`);
       if (!res.ok) return [];
       return res.json();
     },
-    enabled: open,
+    enabled: open && !!jobtreadIdStr,
   });
 
   const isLoading = jobLoading || budgetLoading || timeLoading || billsLoading || changeOrdersLoading;
-  const budget = budgets[0];
+  const budget = budgets?.[0] ?? null;
 
   const metrics = useMemo(() => {
     const contractValue = jobDetails?.approvedPrice ?? jobDetails?.contractValue ?? 0;

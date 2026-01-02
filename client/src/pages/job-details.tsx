@@ -1540,7 +1540,8 @@ export default function JobDetailsPage() {
           <JobDashboardDrawer
             open={dashboardDrawerOpen}
             onOpenChange={setDashboardDrawerOpen}
-            jobId={job.jobtreadId || String(job.id)}
+            jobId={job.id}
+            jobtreadId={job.jobtreadId || undefined}
             jobName={job.name || "Job"}
           />
         </>
