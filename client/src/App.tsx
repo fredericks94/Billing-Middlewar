@@ -210,7 +210,7 @@ function AuthenticatedApp() {
           <AppSidebar />
         </div>
         <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-          <header className="flex h-14 md:h-12 items-center justify-between gap-2 border-b border-primary/20 px-3 md:px-4 bg-background/95 backdrop-blur-sm">
+          <header className="flex h-12 items-center justify-between gap-2 border-b px-3 md:px-4 bg-background">
             <div className="flex items-center gap-2 md:gap-3">
               <SidebarTrigger data-testid="button-sidebar-toggle" className="hidden md:flex h-8 w-8 text-muted-foreground hover:text-foreground" />
               <div className="md:hidden">

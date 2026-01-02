@@ -750,21 +750,19 @@ export default function TimesheetsPage() {
                             <Button
                               size="icon"
                               variant="ghost"
-                              className="h-7 w-7"
                               onClick={() => handleOpenEditDialog(workEntry)}
                               data-testid={`button-edit-${workEntry.id}`}
                             >
-                              <Edit className="h-3.5 w-3.5" />
+                              <Edit className="h-4 w-4" />
                             </Button>
                             {workEntry.status === "pending" && (
                               <Button
                                 size="icon"
                                 variant="ghost"
-                                className="h-7 w-7"
                                 onClick={() => setRejectingEntry(workEntry)}
                                 data-testid={`button-reject-${workEntry.id}`}
                               >
-                                <XCircle className="h-3.5 w-3.5 text-destructive" />
+                                <XCircle className="h-4 w-4 text-destructive" />
                               </Button>
                             )}
                           </div>
@@ -831,21 +829,19 @@ export default function TimesheetsPage() {
                               <Button
                                 size="icon"
                                 variant="ghost"
-                                className="h-7 w-7"
                                 onClick={() => approveTravelMutation.mutate(travelEntry.id)}
                                 disabled={approveTravelMutation.isPending}
                                 data-testid={`button-approve-travel-${travelEntry.id}`}
                               >
-                                <CheckCircle className="h-3.5 w-3.5 text-green-600" />
+                                <CheckCircle className="h-4 w-4 text-green-600" />
                               </Button>
                               <Button
                                 size="icon"
                                 variant="ghost"
-                                className="h-7 w-7"
                                 onClick={() => setRejectingTravel(travelEntry)}
                                 data-testid={`button-reject-travel-${travelEntry.id}`}
                               >
-                                <XCircle className="h-3.5 w-3.5 text-destructive" />
+                                <XCircle className="h-4 w-4 text-destructive" />
                               </Button>
                             </div>
                           )}

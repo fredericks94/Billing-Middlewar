@@ -245,17 +245,12 @@ export function AppSidebar() {
 
   return (
     <Sidebar className="border-r-0 bg-sidebar">
-      <SidebarHeader className="px-4 py-6 border-b border-sidebar-border bg-gradient-to-b from-sidebar-accent/30 to-transparent animate-fade-in relative overflow-hidden">
-        {/* Ambient glow effect behind logo */}
-        <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-32 h-32 bg-primary/10 rounded-full blur-3xl floating-orb" />
-        </div>
-        <Link href="/" className="flex items-center relative z-10 group">
+      <SidebarHeader className="px-4 py-4 border-b border-sidebar-border/50">
+        <Link href="/" className="flex items-center group">
           <img 
             src={crewIqLogo} 
             alt="CrewIQ - Smart Construction. Powered by AI." 
-            className="h-12 w-auto transition-all duration-300 group-hover:scale-105" 
-            style={{ filter: 'drop-shadow(0 0 8px hsl(160 84% 39% / 0.3))' }}
+            className="h-10 w-auto" 
           />
         </Link>
       </SidebarHeader>
@@ -275,7 +270,7 @@ export function AppSidebar() {
           <>
             <div className="mx-4 my-3 border-t border-sidebar-border/50 transition-premium" />
             <SidebarGroup className="py-0 animate-fade-in-up opacity-0 stagger-2">
-              <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest transition-premium">
+              <div className="px-5 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
                 Finance
               </div>
               <SidebarGroupContent>
@@ -287,7 +282,7 @@ export function AppSidebar() {
 
             <div className="mx-4 my-3 border-t border-sidebar-border/50 transition-premium" />
             <SidebarGroup className="py-0 animate-fade-in-up opacity-0 stagger-3">
-              <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest transition-premium">
+              <div className="px-5 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
                 Financial Data
               </div>
               <SidebarGroupContent>
@@ -303,7 +298,7 @@ export function AppSidebar() {
         
         {/* Time Tracking - field workers only see Time Clock */}
         <SidebarGroup className="py-0 animate-fade-in-up opacity-0 stagger-4">
-          <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest transition-premium">
+          <div className="px-5 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
             Time Tracking
           </div>
           <SidebarGroupContent>
@@ -322,7 +317,7 @@ export function AppSidebar() {
           <>
             <div className="mx-4 my-3 border-t border-sidebar-border/50 transition-premium" />
             <SidebarGroup className="py-0 animate-fade-in-up opacity-0 stagger-6">
-              <div className="px-5 py-2 text-[10px] font-semibold text-primary/80 uppercase tracking-widest transition-premium">
+              <div className="px-5 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
                 Admin
               </div>
               <SidebarGroupContent>
