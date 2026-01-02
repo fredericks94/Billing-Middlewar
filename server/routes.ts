@@ -9,7 +9,7 @@ import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJ
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
-import { JobTreadService } from "./jobtread";
+import { JobTreadService, getJobTreadService } from "./jobtread";
 import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 import { setupAuth, registerAuthRoutes } from "./replit_integrations/auth";
 import { saveEmailAttachment, getAttachmentDownloadUrl, getAttachmentFile } from "./attachmentStorage";
@@ -3504,13 +3504,13 @@ export async function registerRoutes(
         name: job.name,
         number: job.number,
         status: job.status,
-        location: job.location ? {
-          streetAddress: job.location,
-          latitude: job.latitude,
-          longitude: job.longitude
+        location: job.address ? {
+          streetAddress: job.address,
+          latitude: job.geofenceLat,
+          longitude: job.geofenceLng
         } : null,
         customer: job.customerName ? { name: job.customerName } : null,
-        jobTasks: job.tasks || []
+        jobTasks: []
       }));
       
       res.json(formattedJobs);

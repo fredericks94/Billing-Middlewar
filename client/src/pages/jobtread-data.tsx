@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -24,8 +24,55 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { RefreshCw, FileText, Receipt, Clock, AlertCircle } from "lucide-react";
+import { RefreshCw, FileText, Receipt, Clock, AlertCircle, Users, Timer, DollarSign, FileCheck } from "lucide-react";
 import type { JobtreadVendorBill, JobtreadCustomerInvoice, FinancialSyncStatus } from "@shared/schema";
+
+interface JobTreadEmployee {
+  id: string;
+  name: string;
+  email?: string;
+  phone?: string;
+  role?: string;
+  isActive?: boolean;
+}
+
+interface JobTreadTimeEntry {
+  id: string;
+  userId: string;
+  userName?: string;
+  jobId?: string;
+  jobName?: string;
+  jobNumber?: string;
+  date: string;
+  hours: number;
+  description?: string;
+  costCodeName?: string;
+}
+
+interface JobTreadBudget {
+  id: string;
+  jobId: string;
+  jobName?: string;
+  jobNumber?: string;
+  name: string;
+  estimatedCost?: number;
+  actualCost?: number;
+  estimatedLabor?: number;
+  actualLabor?: number;
+  status?: string;
+}
+
+interface JobTreadQuote {
+  id: string;
+  name: string;
+  number?: string;
+  type: string;
+  status: string;
+  date?: string;
+  total?: number;
+  jobName?: string;
+  customerName?: string;
+}
 
 function formatCurrency(amount: number | null | undefined, currency = "AUD") {
   if (amount === null || amount === undefined) return "-";
@@ -49,6 +96,7 @@ function getStatusVariant(status: string | null | undefined): "default" | "secon
     case "PAID":
     case "APPROVED":
     case "COMPLETE":
+    case "ACTIVE":
       return "default";
     case "PENDING":
     case "DRAFT":
@@ -64,12 +112,50 @@ function getStatusVariant(status: string | null | undefined): "default" | "secon
 }
 
 export default function JobTreadDataPage() {
-  const [activeTab, setActiveTab] = useState<string>("bills");
+  const [activeTab, setActiveTab] = useState<string>("employees");
   const [selectedYear, setSelectedYear] = useState<string>("2025");
   const { toast } = useToast();
 
   const { data: syncStatus, isLoading: syncStatusLoading } = useQuery<FinancialSyncStatus[]>({
     queryKey: ["/api/financials/sync-status"],
+  });
+
+  const { data: employees, isLoading: employeesLoading, refetch: refetchEmployees } = useQuery<JobTreadEmployee[]>({
+    queryKey: ["/api/jobtread/employees"],
+    queryFn: async () => {
+      const res = await fetch("/api/jobtread/employees");
+      if (!res.ok) throw new Error("Failed to fetch employees");
+      return res.json();
+    },
+  });
+
+  const { data: timeEntries, isLoading: timeEntriesLoading, refetch: refetchTimeEntries } = useQuery<JobTreadTimeEntry[]>({
+    queryKey: ["/api/jobtread/time-entries", selectedYear],
+    queryFn: async () => {
+      const startDate = new Date(parseInt(selectedYear), 0, 1).toISOString().split('T')[0];
+      const endDate = new Date(parseInt(selectedYear), 11, 31).toISOString().split('T')[0];
+      const res = await fetch(`/api/jobtread/time-entries?startDate=${startDate}&endDate=${endDate}&limit=500`);
+      if (!res.ok) throw new Error("Failed to fetch time entries");
+      return res.json();
+    },
+  });
+
+  const { data: budgets, isLoading: budgetsLoading, refetch: refetchBudgets } = useQuery<JobTreadBudget[]>({
+    queryKey: ["/api/jobtread/budgets"],
+    queryFn: async () => {
+      const res = await fetch("/api/jobtread/budgets");
+      if (!res.ok) throw new Error("Failed to fetch budgets");
+      return res.json();
+    },
+  });
+
+  const { data: quotes, isLoading: quotesLoading, refetch: refetchQuotes } = useQuery<JobTreadQuote[]>({
+    queryKey: ["/api/jobtread/quotes"],
+    queryFn: async () => {
+      const res = await fetch("/api/jobtread/quotes");
+      if (!res.ok) throw new Error("Failed to fetch quotes");
+      return res.json();
+    },
   });
 
   const { data: bills, isLoading: billsLoading, refetch: refetchBills } = useQuery<JobtreadVendorBill[]>({
@@ -90,52 +176,54 @@ export default function JobTreadDataPage() {
     },
   });
 
-  const syncBillsMutation = useMutation({
+  const syncAllMutation = useMutation({
     mutationFn: async () => {
-      const res = await apiRequest("POST", "/api/financials/sync-jobtread-bills", { year: parseInt(selectedYear) });
+      const res = await apiRequest("POST", "/api/jobtread/sync-all-data", {
+        dataTypes: ["employees", "timeEntries", "budgets", "quotes", "invoices"]
+      });
       return res.json();
     },
     onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/financials/jobtread-bills"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/financials/sync-status"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobtread"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/financials"] });
       toast({
-        title: "Bills Synced",
-        description: `Successfully synced ${data.count || 0} bills from JobTread.`,
+        title: "Data Synced",
+        description: `Successfully synced data from JobTread.`,
       });
     },
     onError: (error: Error) => {
       toast({
         title: "Sync Failed",
-        description: error.message || "Failed to sync bills from JobTread.",
+        description: error.message || "Failed to sync data from JobTread.",
         variant: "destructive",
       });
     },
   });
 
-  const syncInvoicesMutation = useMutation({
-    mutationFn: async () => {
-      const res = await apiRequest("POST", "/api/financials/sync-jobtread-invoices", { year: parseInt(selectedYear) });
-      return res.json();
-    },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/financials/jobtread-invoices"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/financials/sync-status"] });
-      toast({
-        title: "Invoices Synced",
-        description: `Successfully synced ${data.count || 0} customer invoices from JobTread.`,
-      });
-    },
-    onError: (error: Error) => {
-      toast({
-        title: "Sync Failed",
-        description: error.message || "Failed to sync invoices from JobTread.",
-        variant: "destructive",
-      });
-    },
-  });
+  const timeEntriesTotal = useMemo(() => {
+    if (!timeEntries) return { hours: 0, count: 0 };
+    return {
+      hours: timeEntries.reduce((sum, entry) => sum + (entry.hours || 0), 0),
+      count: timeEntries.length,
+    };
+  }, [timeEntries]);
 
-  const billsSyncStatus = syncStatus?.find(s => s.system === "jobtread_bills");
-  const invoicesSyncStatus = syncStatus?.find(s => s.system === "jobtread_invoices");
+  const budgetsTotal = useMemo(() => {
+    if (!budgets) return { estimated: 0, actual: 0, count: 0 };
+    return {
+      estimated: budgets.reduce((sum, b) => sum + (b.estimatedCost || 0), 0),
+      actual: budgets.reduce((sum, b) => sum + (b.actualCost || 0), 0),
+      count: budgets.length,
+    };
+  }, [budgets]);
+
+  const quotesTotal = useMemo(() => {
+    if (!quotes) return { total: 0, count: 0 };
+    return {
+      total: quotes.reduce((sum, q) => sum + (q.total || 0), 0),
+      count: quotes.length,
+    };
+  }, [quotes]);
 
   const billsTotal = useMemo(() => {
     if (!bills) return { total: 0, count: 0 };
@@ -154,21 +242,17 @@ export default function JobTreadDataPage() {
     };
   }, [invoices]);
 
-  const isSyncing = syncBillsMutation.isPending || syncInvoicesMutation.isPending;
-
-  const handleSyncAll = () => {
-    if (activeTab === "bills") {
-      syncBillsMutation.mutate();
-    } else {
-      syncInvoicesMutation.mutate();
-    }
-  };
+  const isSyncing = syncAllMutation.isPending;
+  const isAnyLoading = employeesLoading || timeEntriesLoading || budgetsLoading || quotesLoading || billsLoading || invoicesLoading;
 
   const handleRefresh = () => {
-    if (activeTab === "bills") {
-      refetchBills();
-    } else {
-      refetchInvoices();
+    switch (activeTab) {
+      case "employees": refetchEmployees(); break;
+      case "timeEntries": refetchTimeEntries(); break;
+      case "budgets": refetchBudgets(); break;
+      case "quotes": refetchQuotes(); break;
+      case "bills": refetchBills(); break;
+      case "invoices": refetchInvoices(); break;
     }
   };
 
@@ -178,7 +262,7 @@ export default function JobTreadDataPage() {
         <div>
           <h1 className="text-2xl font-semibold">JobTread Data</h1>
           <p className="text-muted-foreground text-sm mt-1">
-            View and sync vendor bills and customer invoices from JobTread
+            View and sync comprehensive data from JobTread
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -189,70 +273,375 @@ export default function JobTreadDataPage() {
             <SelectContent>
               <SelectItem value="2024" data-testid="select-year-2024">2024</SelectItem>
               <SelectItem value="2025" data-testid="select-year-2025">2025</SelectItem>
+              <SelectItem value="2026" data-testid="select-year-2026">2026</SelectItem>
             </SelectContent>
           </Select>
           <Button
             variant="outline"
             onClick={handleRefresh}
-            disabled={billsLoading || invoicesLoading}
+            disabled={isAnyLoading}
             data-testid="button-refresh"
           >
-            <RefreshCw className={`h-4 w-4 mr-2 ${(billsLoading || invoicesLoading) ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-4 w-4 mr-2 ${isAnyLoading ? "animate-spin" : ""}`} />
             Refresh
           </Button>
           <Button
-            onClick={handleSyncAll}
+            onClick={() => syncAllMutation.mutate()}
             disabled={isSyncing}
             data-testid="button-sync-jobtread"
           >
             <RefreshCw className={`h-4 w-4 mr-2 ${isSyncing ? "animate-spin" : ""}`} />
-            Sync from JobTread
+            Sync All Data
           </Button>
         </div>
       </div>
 
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-2 mb-2">
+              <Users className="h-4 w-4 text-primary" />
+              <span className="text-sm font-medium">Employees</span>
+            </div>
+            <div className="text-2xl font-bold" data-testid="stat-employees-count">
+              {employeesLoading ? <Skeleton className="h-8 w-16" /> : employees?.length || 0}
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-2 mb-2">
+              <Timer className="h-4 w-4 text-primary" />
+              <span className="text-sm font-medium">Time Hours</span>
+            </div>
+            <div className="text-2xl font-bold" data-testid="stat-hours-count">
+              {timeEntriesLoading ? <Skeleton className="h-8 w-16" /> : timeEntriesTotal.hours.toFixed(1)}
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-2 mb-2">
+              <DollarSign className="h-4 w-4 text-primary" />
+              <span className="text-sm font-medium">Budgets</span>
+            </div>
+            <div className="text-2xl font-bold" data-testid="stat-budgets-count">
+              {budgetsLoading ? <Skeleton className="h-8 w-16" /> : budgets?.length || 0}
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-2 mb-2">
+              <FileCheck className="h-4 w-4 text-primary" />
+              <span className="text-sm font-medium">Quotes</span>
+            </div>
+            <div className="text-2xl font-bold" data-testid="stat-quotes-count">
+              {quotesLoading ? <Skeleton className="h-8 w-16" /> : quotes?.length || 0}
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-2 mb-2">
+              <Receipt className="h-4 w-4 text-primary" />
+              <span className="text-sm font-medium">Bills</span>
+            </div>
+            <div className="text-2xl font-bold" data-testid="stat-bills-count">
+              {billsLoading ? <Skeleton className="h-8 w-16" /> : bills?.length || 0}
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-2 mb-2">
+              <FileText className="h-4 w-4 text-primary" />
+              <span className="text-sm font-medium">Invoices</span>
+            </div>
+            <div className="text-2xl font-bold" data-testid="stat-invoices-count">
+              {invoicesLoading ? <Skeleton className="h-8 w-16" /> : invoices?.length || 0}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid w-full max-w-md grid-cols-2" data-testid="tabs-data-type">
+        <TabsList className="flex flex-wrap gap-1 h-auto p-1" data-testid="tabs-data-type">
+          <TabsTrigger value="employees" className="flex items-center gap-2" data-testid="tab-employees">
+            <Users className="h-4 w-4" />
+            Employees
+          </TabsTrigger>
+          <TabsTrigger value="timeEntries" className="flex items-center gap-2" data-testid="tab-time-entries">
+            <Timer className="h-4 w-4" />
+            Time Entries
+          </TabsTrigger>
+          <TabsTrigger value="budgets" className="flex items-center gap-2" data-testid="tab-budgets">
+            <DollarSign className="h-4 w-4" />
+            Budgets
+          </TabsTrigger>
+          <TabsTrigger value="quotes" className="flex items-center gap-2" data-testid="tab-quotes">
+            <FileCheck className="h-4 w-4" />
+            Quotes
+          </TabsTrigger>
           <TabsTrigger value="bills" className="flex items-center gap-2" data-testid="tab-bills">
             <Receipt className="h-4 w-4" />
-            Vendor Bills
-            {billsTotal.count > 0 && (
-              <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-xs">
-                {billsTotal.count}
-              </Badge>
-            )}
+            Bills
           </TabsTrigger>
           <TabsTrigger value="invoices" className="flex items-center gap-2" data-testid="tab-invoices">
             <FileText className="h-4 w-4" />
-            Customer Invoices
-            {invoicesTotal.count > 0 && (
-              <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-xs">
-                {invoicesTotal.count}
-              </Badge>
-            )}
+            Invoices
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="bills" className="mt-6">
+        <TabsContent value="employees" className="mt-6">
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-4 pb-4">
-              <CardTitle className="text-lg">JobTread Vendor Bills</CardTitle>
-              {billsSyncStatus && (
-                <div className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="status-bills-sync">
-                  <Clock className="h-4 w-4" />
-                  <span>
-                    Last synced: {billsSyncStatus.lastSyncAt 
-                      ? format(new Date(billsSyncStatus.lastSyncAt), "dd MMM yyyy HH:mm")
-                      : "Never"}
-                  </span>
-                  <Badge variant="outline" className="ml-2">
-                    {billsSyncStatus.recordCount || 0} records
-                  </Badge>
-                </div>
-              )}
+            <CardHeader>
+              <CardTitle className="text-lg">JobTread Employees</CardTitle>
+              <CardDescription>Team members synced from your JobTread organization</CardDescription>
             </CardHeader>
             <CardContent className="p-0">
-              {billsLoading || syncStatusLoading ? (
+              {employeesLoading ? (
+                <div className="p-6 space-y-3">
+                  {[...Array(5)].map((_, i) => (
+                    <Skeleton key={i} className="h-12 w-full" />
+                  ))}
+                </div>
+              ) : employees && employees.length > 0 ? (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Email</TableHead>
+                      <TableHead>Phone</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {employees.map((emp) => (
+                      <TableRow key={emp.id} data-testid={`row-employee-${emp.id}`}>
+                        <TableCell className="font-medium">{emp.name}</TableCell>
+                        <TableCell>{emp.email || "-"}</TableCell>
+                        <TableCell>{emp.phone || "-"}</TableCell>
+                        <TableCell>
+                          <Badge variant={emp.isActive ? "default" : "secondary"}>
+                            {emp.isActive ? "Active" : "Inactive"}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              ) : (
+                <div className="p-12 text-center">
+                  <AlertCircle className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+                  <p className="text-muted-foreground">No employees found</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="timeEntries" className="mt-6">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between gap-4">
+              <div>
+                <CardTitle className="text-lg">JobTread Time Entries</CardTitle>
+                <CardDescription>Time tracked in JobTread for {selectedYear}</CardDescription>
+              </div>
+              <Badge variant="outline" className="text-sm">
+                {timeEntriesTotal.count} entries / {timeEntriesTotal.hours.toFixed(1)} hours
+              </Badge>
+            </CardHeader>
+            <CardContent className="p-0">
+              {timeEntriesLoading ? (
+                <div className="p-6 space-y-3">
+                  {[...Array(5)].map((_, i) => (
+                    <Skeleton key={i} className="h-12 w-full" />
+                  ))}
+                </div>
+              ) : timeEntries && timeEntries.length > 0 ? (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Employee</TableHead>
+                      <TableHead>Job</TableHead>
+                      <TableHead>Description</TableHead>
+                      <TableHead className="text-right">Hours</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {timeEntries.slice(0, 50).map((entry) => (
+                      <TableRow key={entry.id} data-testid={`row-time-${entry.id}`}>
+                        <TableCell>{formatDate(entry.date)}</TableCell>
+                        <TableCell className="font-medium">{entry.userName || "-"}</TableCell>
+                        <TableCell>{entry.jobName || "-"}</TableCell>
+                        <TableCell className="max-w-xs truncate">{entry.description || "-"}</TableCell>
+                        <TableCell className="text-right font-mono">{entry.hours.toFixed(2)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell colSpan={4} className="font-semibold">
+                        Total ({timeEntriesTotal.count} entries)
+                      </TableCell>
+                      <TableCell className="text-right font-semibold font-mono">
+                        {timeEntriesTotal.hours.toFixed(2)}
+                      </TableCell>
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              ) : (
+                <div className="p-12 text-center">
+                  <AlertCircle className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+                  <p className="text-muted-foreground">No time entries found for {selectedYear}</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="budgets" className="mt-6">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between gap-4">
+              <div>
+                <CardTitle className="text-lg">Job Budgets</CardTitle>
+                <CardDescription>Budget tracking for jobs in JobTread</CardDescription>
+              </div>
+              <div className="flex gap-4 text-sm">
+                <Badge variant="outline">Est: {formatCurrency(budgetsTotal.estimated)}</Badge>
+                <Badge variant="outline">Actual: {formatCurrency(budgetsTotal.actual)}</Badge>
+              </div>
+            </CardHeader>
+            <CardContent className="p-0">
+              {budgetsLoading ? (
+                <div className="p-6 space-y-3">
+                  {[...Array(5)].map((_, i) => (
+                    <Skeleton key={i} className="h-12 w-full" />
+                  ))}
+                </div>
+              ) : budgets && budgets.length > 0 ? (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Job</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Estimated Cost</TableHead>
+                      <TableHead className="text-right">Actual Cost</TableHead>
+                      <TableHead className="text-right">Variance</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {budgets.map((budget) => {
+                      const variance = (budget.estimatedCost || 0) - (budget.actualCost || 0);
+                      return (
+                        <TableRow key={budget.id} data-testid={`row-budget-${budget.id}`}>
+                          <TableCell className="font-medium">
+                            <div>{budget.jobName}</div>
+                            {budget.jobNumber && (
+                              <div className="text-xs text-muted-foreground">{budget.jobNumber}</div>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={getStatusVariant(budget.status)}>
+                              {budget.status || "Unknown"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-right">{formatCurrency(budget.estimatedCost)}</TableCell>
+                          <TableCell className="text-right">{formatCurrency(budget.actualCost)}</TableCell>
+                          <TableCell className={`text-right ${variance >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                            {variance >= 0 ? '+' : ''}{formatCurrency(variance)}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              ) : (
+                <div className="p-12 text-center">
+                  <AlertCircle className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+                  <p className="text-muted-foreground">No budgets found</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="quotes" className="mt-6">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between gap-4">
+              <div>
+                <CardTitle className="text-lg">JobTread Quotes</CardTitle>
+                <CardDescription>Estimates and quotes sent to customers</CardDescription>
+              </div>
+              <Badge variant="outline">Total: {formatCurrency(quotesTotal.total)}</Badge>
+            </CardHeader>
+            <CardContent className="p-0">
+              {quotesLoading ? (
+                <div className="p-6 space-y-3">
+                  {[...Array(5)].map((_, i) => (
+                    <Skeleton key={i} className="h-12 w-full" />
+                  ))}
+                </div>
+              ) : quotes && quotes.length > 0 ? (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Quote Number</TableHead>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Customer</TableHead>
+                      <TableHead>Job</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead className="text-right">Amount</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {quotes.map((quote) => (
+                      <TableRow key={quote.id} data-testid={`row-quote-${quote.id}`}>
+                        <TableCell className="font-medium">{quote.number || "-"}</TableCell>
+                        <TableCell>{quote.name}</TableCell>
+                        <TableCell>{quote.customerName || "-"}</TableCell>
+                        <TableCell>{quote.jobName || "-"}</TableCell>
+                        <TableCell>{formatDate(quote.date)}</TableCell>
+                        <TableCell className="text-right">{formatCurrency(quote.total)}</TableCell>
+                        <TableCell>
+                          <Badge variant={getStatusVariant(quote.status)}>
+                            {quote.status || "Unknown"}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell colSpan={5} className="font-semibold">
+                        Total ({quotesTotal.count} quotes)
+                      </TableCell>
+                      <TableCell className="text-right font-semibold">{formatCurrency(quotesTotal.total)}</TableCell>
+                      <TableCell></TableCell>
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              ) : (
+                <div className="p-12 text-center">
+                  <AlertCircle className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+                  <p className="text-muted-foreground">No quotes found</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="bills" className="mt-6">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between gap-4">
+              <CardTitle className="text-lg">JobTread Vendor Bills</CardTitle>
+              <Badge variant="outline">Total: {formatCurrency(billsTotal.total)}</Badge>
+            </CardHeader>
+            <CardContent className="p-0">
+              {billsLoading ? (
                 <div className="p-6 space-y-3">
                   {[...Array(5)].map((_, i) => (
                     <Skeleton key={i} className="h-12 w-full" />
@@ -273,22 +662,12 @@ export default function JobTreadDataPage() {
                   <TableBody>
                     {bills.map((bill) => (
                       <TableRow key={bill.id} data-testid={`row-bill-${bill.id}`}>
-                        <TableCell className="font-medium" data-testid={`text-bill-number-${bill.id}`}>
-                          {bill.billNumber || "-"}
-                        </TableCell>
-                        <TableCell data-testid={`text-vendor-name-${bill.id}`}>
-                          {bill.vendorName}
-                        </TableCell>
-                        <TableCell data-testid={`text-job-name-${bill.id}`}>
-                          {bill.jobName || "-"}
-                        </TableCell>
-                        <TableCell data-testid={`text-bill-date-${bill.id}`}>
-                          {formatDate(bill.billDate)}
-                        </TableCell>
-                        <TableCell className="text-right" data-testid={`text-total-${bill.id}`}>
-                          {formatCurrency(bill.total)}
-                        </TableCell>
-                        <TableCell data-testid={`badge-status-${bill.id}`}>
+                        <TableCell className="font-medium">{bill.billNumber || "-"}</TableCell>
+                        <TableCell>{bill.vendorName}</TableCell>
+                        <TableCell>{bill.jobName || "-"}</TableCell>
+                        <TableCell>{formatDate(bill.billDate)}</TableCell>
+                        <TableCell className="text-right">{formatCurrency(bill.total)}</TableCell>
+                        <TableCell>
                           <Badge variant={getStatusVariant(bill.status)}>
                             {bill.status || "Unknown"}
                           </Badge>
@@ -297,13 +676,11 @@ export default function JobTreadDataPage() {
                     ))}
                   </TableBody>
                   <TableFooter>
-                    <TableRow data-testid="row-bills-totals">
+                    <TableRow>
                       <TableCell colSpan={4} className="font-semibold">
                         Totals ({billsTotal.count} bills)
                       </TableCell>
-                      <TableCell className="text-right font-semibold" data-testid="text-bills-total-amount">
-                        {formatCurrency(billsTotal.total)}
-                      </TableCell>
+                      <TableCell className="text-right font-semibold">{formatCurrency(billsTotal.total)}</TableCell>
                       <TableCell></TableCell>
                     </TableRow>
                   </TableFooter>
@@ -312,15 +689,6 @@ export default function JobTreadDataPage() {
                 <div className="p-12 text-center">
                   <AlertCircle className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
                   <p className="text-muted-foreground">No vendor bills found for {selectedYear}</p>
-                  <Button
-                    className="mt-4"
-                    onClick={() => syncBillsMutation.mutate()}
-                    disabled={syncBillsMutation.isPending}
-                    data-testid="button-sync-bills-empty"
-                  >
-                    <RefreshCw className={`h-4 w-4 mr-2 ${syncBillsMutation.isPending ? "animate-spin" : ""}`} />
-                    Sync Bills from JobTread
-                  </Button>
                 </div>
               )}
             </CardContent>
@@ -329,24 +697,15 @@ export default function JobTreadDataPage() {
 
         <TabsContent value="invoices" className="mt-6">
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-4 pb-4">
+            <CardHeader className="flex flex-row items-center justify-between gap-4">
               <CardTitle className="text-lg">JobTread Customer Invoices</CardTitle>
-              {invoicesSyncStatus && (
-                <div className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="status-invoices-sync">
-                  <Clock className="h-4 w-4" />
-                  <span>
-                    Last synced: {invoicesSyncStatus.lastSyncAt 
-                      ? format(new Date(invoicesSyncStatus.lastSyncAt), "dd MMM yyyy HH:mm")
-                      : "Never"}
-                  </span>
-                  <Badge variant="outline" className="ml-2">
-                    {invoicesSyncStatus.recordCount || 0} records
-                  </Badge>
-                </div>
-              )}
+              <div className="flex gap-2">
+                <Badge variant="outline">Total: {formatCurrency(invoicesTotal.total)}</Badge>
+                <Badge variant="outline">Paid: {formatCurrency(invoicesTotal.paid)}</Badge>
+              </div>
             </CardHeader>
             <CardContent className="p-0">
-              {invoicesLoading || syncStatusLoading ? (
+              {invoicesLoading ? (
                 <div className="p-6 space-y-3">
                   {[...Array(5)].map((_, i) => (
                     <Skeleton key={i} className="h-12 w-full" />
@@ -368,44 +727,28 @@ export default function JobTreadDataPage() {
                   <TableBody>
                     {invoices.map((invoice) => (
                       <TableRow key={invoice.id} data-testid={`row-invoice-${invoice.id}`}>
-                        <TableCell className="font-medium" data-testid={`text-invoice-number-${invoice.id}`}>
-                          {invoice.invoiceNumber || "-"}
-                        </TableCell>
-                        <TableCell data-testid={`text-customer-name-${invoice.id}`}>
-                          {invoice.customerName}
-                        </TableCell>
-                        <TableCell data-testid={`text-job-name-${invoice.id}`}>
-                          {invoice.jobName || "-"}
-                        </TableCell>
-                        <TableCell data-testid={`text-invoice-date-${invoice.id}`}>
-                          {formatDate(invoice.invoiceDate)}
-                        </TableCell>
-                        <TableCell className="text-right" data-testid={`text-total-${invoice.id}`}>
-                          {formatCurrency(invoice.total)}
-                        </TableCell>
-                        <TableCell data-testid={`badge-status-${invoice.id}`}>
+                        <TableCell className="font-medium">{invoice.invoiceNumber || "-"}</TableCell>
+                        <TableCell>{invoice.customerName}</TableCell>
+                        <TableCell>{invoice.jobName || "-"}</TableCell>
+                        <TableCell>{formatDate(invoice.invoiceDate)}</TableCell>
+                        <TableCell className="text-right">{formatCurrency(invoice.total)}</TableCell>
+                        <TableCell>
                           <Badge variant={getStatusVariant(invoice.status)}>
                             {invoice.status || "Unknown"}
                           </Badge>
                         </TableCell>
-                        <TableCell className="text-right" data-testid={`text-amount-paid-${invoice.id}`}>
-                          {formatCurrency(invoice.amountPaid)}
-                        </TableCell>
+                        <TableCell className="text-right">{formatCurrency(invoice.amountPaid)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
                   <TableFooter>
-                    <TableRow data-testid="row-invoices-totals">
+                    <TableRow>
                       <TableCell colSpan={4} className="font-semibold">
                         Totals ({invoicesTotal.count} invoices)
                       </TableCell>
-                      <TableCell className="text-right font-semibold" data-testid="text-invoices-total-amount">
-                        {formatCurrency(invoicesTotal.total)}
-                      </TableCell>
+                      <TableCell className="text-right font-semibold">{formatCurrency(invoicesTotal.total)}</TableCell>
                       <TableCell></TableCell>
-                      <TableCell className="text-right font-semibold" data-testid="text-invoices-total-paid">
-                        {formatCurrency(invoicesTotal.paid)}
-                      </TableCell>
+                      <TableCell className="text-right font-semibold">{formatCurrency(invoicesTotal.paid)}</TableCell>
                     </TableRow>
                   </TableFooter>
                 </Table>
@@ -413,15 +756,6 @@ export default function JobTreadDataPage() {
                 <div className="p-12 text-center">
                   <AlertCircle className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
                   <p className="text-muted-foreground">No customer invoices found for {selectedYear}</p>
-                  <Button
-                    className="mt-4"
-                    onClick={() => syncInvoicesMutation.mutate()}
-                    disabled={syncInvoicesMutation.isPending}
-                    data-testid="button-sync-invoices-empty"
-                  >
-                    <RefreshCw className={`h-4 w-4 mr-2 ${syncInvoicesMutation.isPending ? "animate-spin" : ""}`} />
-                    Sync Invoices from JobTread
-                  </Button>
                 </div>
               )}
             </CardContent>
