@@ -1,10 +1,11 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
+  SheetDescription,
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,22 +13,35 @@ import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/use-auth";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import {
   MessageCircle,
   Send,
   User,
   Building2,
+  Truck,
+  Users,
+  X,
+  Loader2,
 } from "lucide-react";
 import type { JobMessage } from "@shared/schema";
 
 interface MessageDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  jobId: number;
+  jobId: number | string;
   jobName: string;
 }
+
+const CHANNELS = [
+  { value: "internal", label: "Internal", icon: Users, description: "Team messages only" },
+  { value: "client", label: "Client", icon: Building2, description: "Visible to client" },
+  { value: "vendor", label: "Vendor", icon: Truck, description: "Visible to vendor" },
+];
 
 function formatMessageTime(date: string | Date | null | undefined): string {
   if (!date) return "";
@@ -49,6 +63,15 @@ function formatMessageTime(date: string | Date | null | undefined): string {
   });
 }
 
+function getInitials(name: string): string {
+  return name
+    .split(" ")
+    .map((n) => n[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+}
+
 export function MessageDrawer({
   open,
   onOpenChange,
@@ -56,30 +79,36 @@ export function MessageDrawer({
   jobName,
 }: MessageDrawerProps) {
   const { toast } = useToast();
+  const { user } = useAuth();
+  const [activeChannel, setActiveChannel] = useState("internal");
   const [newMessage, setNewMessage] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const { data: messages, isLoading } = useQuery<JobMessage[]>({
+  const { data: messages = [], isLoading } = useQuery<JobMessage[]>({
     queryKey: ["/api/jobs", jobId, "messages"],
+    queryFn: async () => {
+      const res = await fetch(`/api/jobs/${encodeURIComponent(String(jobId))}/messages`);
+      if (!res.ok) throw new Error("Failed to fetch messages");
+      return res.json();
+    },
     enabled: open,
     refetchInterval: open ? 10000 : false,
   });
 
   const sendMutation = useMutation({
-    mutationFn: async (content: string) => {
-      const response = await apiRequest("POST", `/api/jobs/${jobId}/messages`, {
-        body: content,
-        channel: "internal",
+    mutationFn: async (data: { channel: string; body: string }) => {
+      return apiRequest("POST", `/api/jobs/${encodeURIComponent(String(jobId))}/messages`, {
+        ...data,
         postedByType: "user",
-        postedById: "system",
+        postedById: user?.id || "system",
       });
-      return response.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "messages"] });
       setNewMessage("");
+      toast({ title: "Message sent" });
     },
-    onError: (error) => {
+    onError: (error: Error) => {
       toast({
         title: "Error",
         description: error.message || "Failed to send message.",
@@ -88,9 +117,29 @@ export function MessageDrawer({
     },
   });
 
+  const channelMessages = useMemo(() => {
+    return messages.filter((m) => m.channel === activeChannel);
+  }, [messages, activeChannel]);
+
+  const getMessageCounts = useMemo(() => {
+    const counts: Record<string, number> = { internal: 0, client: 0, vendor: 0 };
+    messages.forEach((m) => {
+      if (counts[m.channel] !== undefined) {
+        counts[m.channel]++;
+      }
+    });
+    return counts;
+  }, [messages]);
+
+  useEffect(() => {
+    if (scrollRef.current && channelMessages.length) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [channelMessages]);
+
   const handleSend = () => {
     if (!newMessage.trim()) return;
-    sendMutation.mutate(newMessage.trim());
+    sendMutation.mutate({ channel: activeChannel, body: newMessage.trim() });
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -100,12 +149,6 @@ export function MessageDrawer({
     }
   };
 
-  useEffect(() => {
-    if (scrollRef.current && messages?.length) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [messages]);
-
   const handleClose = () => {
     setNewMessage("");
     onOpenChange(false);
@@ -114,97 +157,158 @@ export function MessageDrawer({
   return (
     <Sheet open={open} onOpenChange={handleClose}>
       <SheetContent side="right" className="w-full sm:max-w-lg p-0 flex flex-col">
-        <SheetHeader className="p-6 pb-4 border-b shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-md bg-primary/10 flex items-center justify-center">
-              <MessageCircle className="h-5 w-5 text-primary" />
+        <SheetHeader className="px-4 py-3 border-b shrink-0">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-md bg-primary/10 flex items-center justify-center">
+                <MessageCircle className="h-5 w-5 text-primary" />
+              </div>
+              <div>
+                <SheetTitle className="text-left" data-testid="drawer-messages-title">Job Messages</SheetTitle>
+                <SheetDescription className="text-left text-sm">{jobName}</SheetDescription>
+              </div>
             </div>
-            <div className="flex-1">
-              <SheetTitle className="text-left">Job Messages</SheetTitle>
-              <p className="text-sm text-muted-foreground text-left">{jobName}</p>
-            </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={handleClose}
+              data-testid="button-close-messages-drawer"
+            >
+              <X className="h-4 w-4" />
+            </Button>
           </div>
         </SheetHeader>
 
-        <ScrollArea className="flex-1 p-4" ref={scrollRef}>
-          {isLoading ? (
-            <div className="space-y-4">
-              <Skeleton className="h-16 w-3/4" />
-              <Skeleton className="h-16 w-3/4 ml-auto" />
-              <Skeleton className="h-16 w-3/4" />
-            </div>
-          ) : messages && messages.length > 0 ? (
-            <div className="space-y-4">
-              {messages.map((message) => {
-                const isInternal = message.postedByType === "user";
-                return (
-                  <div
-                    key={message.id}
-                    className={`flex gap-3 ${isInternal ? "flex-row-reverse" : ""}`}
-                    data-testid={`message-${message.id}`}
-                  >
-                    <Avatar className="h-8 w-8 shrink-0">
-                      <AvatarFallback className={isInternal ? "bg-primary text-primary-foreground" : "bg-muted"}>
-                        {isInternal ? <User className="h-4 w-4" /> : <Building2 className="h-4 w-4" />}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className={`max-w-[75%] ${isInternal ? "text-right" : ""}`}>
-                      <div
-                        className={`rounded-lg p-3 ${
-                          isInternal
-                            ? "bg-primary text-primary-foreground"
-                            : "bg-muted"
-                        }`}
-                      >
-                        <p className="text-sm whitespace-pre-wrap">{message.body}</p>
-                      </div>
-                      <div className={`flex items-center gap-2 mt-1 text-xs text-muted-foreground ${isInternal ? "justify-end" : ""}`}>
-                        <span>{isInternal ? "You" : "Client"}</span>
-                        <span>{formatMessageTime(message.createdAt)}</span>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <Card>
-              <CardContent className="flex flex-col items-center justify-center py-12 text-center">
-                <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center mb-4">
-                  <MessageCircle className="h-6 w-6 text-muted-foreground" />
-                </div>
-                <h3 className="font-medium mb-2">No Messages Yet</h3>
-                <p className="text-sm text-muted-foreground max-w-xs">
-                  Start a conversation with the client about this job.
-                </p>
-              </CardContent>
-            </Card>
-          )}
-        </ScrollArea>
-
-        <div className="p-4 border-t shrink-0">
-          <div className="flex gap-2">
-            <Textarea
-              placeholder="Type a message..."
-              value={newMessage}
-              onChange={(e) => setNewMessage(e.target.value)}
-              onKeyDown={handleKeyDown}
-              rows={2}
-              className="resize-none"
-              data-testid="input-message"
-            />
-            <Button
-              onClick={handleSend}
-              disabled={!newMessage.trim() || sendMutation.isPending}
-              data-testid="button-send-message"
-            >
-              <Send className="h-4 w-4" />
-            </Button>
+        <Tabs value={activeChannel} onValueChange={setActiveChannel} className="flex-1 flex flex-col overflow-hidden">
+          <div className="px-4 py-2 border-b">
+            <TabsList className="w-full" data-testid="tabs-message-channels">
+              {CHANNELS.map((channel) => (
+                <TabsTrigger
+                  key={channel.value}
+                  value={channel.value}
+                  className="flex-1 gap-1"
+                  data-testid={`tab-channel-${channel.value}`}
+                >
+                  <channel.icon className="h-4 w-4" />
+                  <span className="hidden sm:inline">{channel.label}</span>
+                  {getMessageCounts[channel.value] > 0 && (
+                    <Badge variant="secondary" className="ml-1 text-xs">
+                      {getMessageCounts[channel.value]}
+                    </Badge>
+                  )}
+                </TabsTrigger>
+              ))}
+            </TabsList>
           </div>
-          <p className="text-xs text-muted-foreground mt-2">
-            Press Enter to send. Shift+Enter for new line.
-          </p>
-        </div>
+
+          {CHANNELS.map((channel) => (
+            <TabsContent
+              key={channel.value}
+              value={channel.value}
+              className="flex-1 flex flex-col mt-0 overflow-hidden"
+            >
+              <div className="px-4 py-2 border-b bg-muted/30">
+                <p className="text-xs text-muted-foreground">{channel.description}</p>
+              </div>
+
+              <ScrollArea className="flex-1 p-4" ref={channel.value === activeChannel ? scrollRef : undefined}>
+                {isLoading ? (
+                  <div className="space-y-4">
+                    <Skeleton className="h-16 w-3/4" />
+                    <Skeleton className="h-16 w-3/4 ml-auto" />
+                    <Skeleton className="h-16 w-3/4" />
+                  </div>
+                ) : channelMessages.length > 0 ? (
+                  <div className="space-y-4" data-testid={`message-list-${channel.value}`}>
+                    {channelMessages.map((message) => {
+                      const isCurrentUser = message.postedById === user?.id || message.postedById === "system";
+                      const senderName = message.postedByType === "user" 
+                        ? (isCurrentUser ? "You" : `User`)
+                        : message.postedByType === "client"
+                        ? "Client"
+                        : "Vendor";
+
+                      return (
+                        <div
+                          key={message.id}
+                          className={`flex gap-3 ${isCurrentUser ? "flex-row-reverse" : ""}`}
+                          data-testid={`message-${message.id}`}
+                        >
+                          <Avatar className="h-8 w-8 shrink-0">
+                            <AvatarFallback className={isCurrentUser ? "bg-primary text-primary-foreground" : "bg-muted"}>
+                              {message.postedByType === "user" ? (
+                                <User className="h-4 w-4" />
+                              ) : message.postedByType === "client" ? (
+                                <Building2 className="h-4 w-4" />
+                              ) : (
+                                <Truck className="h-4 w-4" />
+                              )}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className={`max-w-[75%] ${isCurrentUser ? "text-right" : ""}`}>
+                            <div
+                              className={`rounded-lg p-3 ${
+                                isCurrentUser
+                                  ? "bg-primary text-primary-foreground"
+                                  : "bg-muted"
+                              }`}
+                            >
+                              <p className="text-sm whitespace-pre-wrap">{message.body}</p>
+                            </div>
+                            <div className={`flex items-center gap-2 mt-1 text-xs text-muted-foreground ${isCurrentUser ? "justify-end" : ""}`}>
+                              <span>{senderName}</span>
+                              <span>{formatMessageTime(message.createdAt)}</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <Card>
+                    <CardContent className="flex flex-col items-center justify-center py-12 text-center">
+                      <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center mb-4">
+                        <MessageCircle className="h-6 w-6 text-muted-foreground" />
+                      </div>
+                      <h3 className="font-medium mb-2">No Messages Yet</h3>
+                      <p className="text-sm text-muted-foreground max-w-xs">
+                        Start a conversation in the {channel.label.toLowerCase()} channel.
+                      </p>
+                    </CardContent>
+                  </Card>
+                )}
+              </ScrollArea>
+
+              <div className="p-4 border-t shrink-0">
+                <div className="flex gap-2">
+                  <Textarea
+                    placeholder={`Message ${channel.label.toLowerCase()} channel...`}
+                    value={newMessage}
+                    onChange={(e) => setNewMessage(e.target.value)}
+                    onKeyDown={handleKeyDown}
+                    rows={2}
+                    className="resize-none"
+                    data-testid={`input-message-${channel.value}`}
+                  />
+                  <Button
+                    onClick={handleSend}
+                    disabled={!newMessage.trim() || sendMutation.isPending}
+                    data-testid={`button-send-message-${channel.value}`}
+                  >
+                    {sendMutation.isPending ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Send className="h-4 w-4" />
+                    )}
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground mt-2">
+                  Press Enter to send. Shift+Enter for new line.
+                </p>
+              </div>
+            </TabsContent>
+          ))}
+        </Tabs>
       </SheetContent>
     </Sheet>
   );
