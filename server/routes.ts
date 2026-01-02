@@ -3996,6 +3996,162 @@ export async function registerRoutes(
     }
   });
 
+  // Fetch employees from JobTread
+  app.get("/api/jobtread/employees", async (req, res) => {
+    try {
+      const grantKey = process.env.JOBTREAD_GRANT_KEY;
+      if (!grantKey) {
+        return res.status(400).json({ error: "JobTread not configured" });
+      }
+
+      const limit = parseInt(req.query.limit as string) || 100;
+      const service = await getJobTreadService(grantKey);
+      const employees = await service.getEmployees(limit);
+      
+      res.json(employees);
+    } catch (error) {
+      console.error("Error fetching JobTread employees:", error);
+      res.status(500).json({ error: "Failed to fetch employees from JobTread" });
+    }
+  });
+
+  // Fetch time entries from JobTread
+  app.get("/api/jobtread/time-entries", async (req, res) => {
+    try {
+      const grantKey = process.env.JOBTREAD_GRANT_KEY;
+      if (!grantKey) {
+        return res.status(400).json({ error: "JobTread not configured" });
+      }
+
+      const limit = parseInt(req.query.limit as string) || 500;
+      const startDate = req.query.startDate ? new Date(req.query.startDate as string) : undefined;
+      const endDate = req.query.endDate ? new Date(req.query.endDate as string) : undefined;
+      
+      const service = await getJobTreadService(grantKey);
+      const timeEntries = await service.getTimeEntries(startDate, endDate, limit);
+      
+      res.json(timeEntries);
+    } catch (error) {
+      console.error("Error fetching JobTread time entries:", error);
+      res.status(500).json({ error: "Failed to fetch time entries from JobTread" });
+    }
+  });
+
+  // Fetch job budgets from JobTread
+  app.get("/api/jobtread/budgets", async (req, res) => {
+    try {
+      const grantKey = process.env.JOBTREAD_GRANT_KEY;
+      if (!grantKey) {
+        return res.status(400).json({ error: "JobTread not configured" });
+      }
+
+      const limit = parseInt(req.query.limit as string) || 100;
+      const service = await getJobTreadService(grantKey);
+      const budgets = await service.getJobBudgets(limit);
+      
+      res.json(budgets);
+    } catch (error) {
+      console.error("Error fetching JobTread budgets:", error);
+      res.status(500).json({ error: "Failed to fetch budgets from JobTread" });
+    }
+  });
+
+  // Fetch quotes from JobTread
+  app.get("/api/jobtread/quotes", async (req, res) => {
+    try {
+      const grantKey = process.env.JOBTREAD_GRANT_KEY;
+      if (!grantKey) {
+        return res.status(400).json({ error: "JobTread not configured" });
+      }
+
+      const limit = parseInt(req.query.limit as string) || 100;
+      const service = await getJobTreadService(grantKey);
+      const quotes = await service.getQuotes(limit);
+      
+      res.json(quotes);
+    } catch (error) {
+      console.error("Error fetching JobTread quotes:", error);
+      res.status(500).json({ error: "Failed to fetch quotes from JobTread" });
+    }
+  });
+
+  // Comprehensive JobTread data sync endpoint
+  app.post("/api/jobtread/sync-all-data", async (req, res) => {
+    try {
+      const grantKey = process.env.JOBTREAD_GRANT_KEY;
+      if (!grantKey) {
+        return res.status(400).json({ error: "JobTread not configured" });
+      }
+
+      const { dataTypes = ["employees", "timeEntries", "budgets", "quotes", "jobs", "invoices"] } = req.body;
+      const currentYear = new Date().getFullYear();
+      const startOfYear = new Date(currentYear, 0, 1);
+      
+      const results: Record<string, { count: number; error?: string }> = {};
+      const service = await getJobTreadService(grantKey);
+
+      // Sync employees
+      if (dataTypes.includes("employees")) {
+        try {
+          const employees = await service.getEmployees(100);
+          results.employees = { count: employees.length };
+        } catch (e) {
+          results.employees = { count: 0, error: e instanceof Error ? e.message : "Unknown error" };
+        }
+      }
+
+      // Sync time entries for current year
+      if (dataTypes.includes("timeEntries")) {
+        try {
+          const timeEntries = await service.getTimeEntries(startOfYear, new Date(), 1000);
+          results.timeEntries = { count: timeEntries.length };
+        } catch (e) {
+          results.timeEntries = { count: 0, error: e instanceof Error ? e.message : "Unknown error" };
+        }
+      }
+
+      // Sync budgets
+      if (dataTypes.includes("budgets")) {
+        try {
+          const budgets = await service.getJobBudgets(100);
+          results.budgets = { count: budgets.length };
+        } catch (e) {
+          results.budgets = { count: 0, error: e instanceof Error ? e.message : "Unknown error" };
+        }
+      }
+
+      // Sync quotes
+      if (dataTypes.includes("quotes")) {
+        try {
+          const quotes = await service.getQuotes(100);
+          results.quotes = { count: quotes.length };
+        } catch (e) {
+          results.quotes = { count: 0, error: e instanceof Error ? e.message : "Unknown error" };
+        }
+      }
+
+      // Sync invoices
+      if (dataTypes.includes("invoices")) {
+        try {
+          const invoices = await service.getAllCustomerInvoices(100);
+          results.invoices = { count: invoices.length };
+        } catch (e) {
+          results.invoices = { count: 0, error: e instanceof Error ? e.message : "Unknown error" };
+        }
+      }
+
+      await storage.createAuditLog({
+        eventType: "jobtread_data_synced",
+        payload: { dataTypes, results },
+      });
+
+      res.json({ success: true, results });
+    } catch (error) {
+      console.error("Error syncing JobTread data:", error);
+      res.status(500).json({ error: "Failed to sync data from JobTread" });
+    }
+  });
+
   // ============== LOCAL JOBS ROUTES ==============
   
   // Create a new local job (not synced from JobTread)
