@@ -1,0 +1,136 @@
+What you wrote is the right energy, but it’s not actionable enough for Replit AI to execute cleanly. Add acceptance criteria, scope boundaries, and a definition of done so it can’t “hand-wave” anything.
+
+Here’s a stronger, copy-paste version you can send to Replit AI (plus a few extra constraints that will force a professional result).
+
+⸻
+
+Copy/paste to Replit AI
+
+PROJECT: CrewIQ — Professional MVP Hardening + Mobile First + Feature Completion
+
+You are taking over this codebase and must deliver a production-quality MVP. Do not partially implement features. Every click path must be either fully functional or removed from UI. No placeholders in the main navigation.
+
+1) Non-negotiable constraints
+	•	Single Next.js App Router app (no Express server, no Vite middleware, no SPA router like wouter).
+	•	Run on port 5000.
+	•	Clean repo: delete dead/legacy code and any unused packages or duplicate systems.
+	•	Mobile-first UX: fast, responsive, touch-friendly, no cramped layouts.
+
+2) Navigation must match exactly (left sidebar)
+
+Home (dashboard)
+Messages (internal + external)
+Schedule (company schedule + job schedules + “select job” dropdown to filter)
+Financial (everything finance related)
+Jobs (Kanban by status)
+Documents (invoices, quotes, POs, WOs, variations, etc.)
+Vendors (Kanban by type: supplier/subcontractor/etc.)
+Files (PDFs + photos, including plans)
+Reports
+Settings (Admin only)
+
+If any nav item is greyed out, either:
+	•	implement it end-to-end, or
+	•	remove it from nav until complete (no dead buttons).
+
+3) Settings (Admin only) must contain these pages
+
+User Management
+SWMS Templates
+Task Templates
+Approval Settings
+Notifications
+Payment Sync (no Stripe)
+Vendor Rules
+Audit Log
+Financial Data
+JobTread Data
+Xero Financials
+Compare Systems
+JobTread Sync
+Bin
+
+All must be routable and load without errors. If not implemented yet, each page must still have correct structure, permissions, and clear “next actions” with no broken UI.
+
+4) Functional requirements (must work end-to-end)
+
+Jobs
+	•	Create/edit jobs
+	•	Jobs Kanban works (statuses correct)
+	•	Job detail page exists and loads
+
+Time Tracking
+	•	Timer works from the job context (start/stop, persists, resumes correctly)
+	•	Time entries saved to DB
+	•	Timesheets page shows accurate totals and filtering
+	•	Edge cases handled: double clock-in, missing clock-out, job change
+
+Files + Plans
+	•	Upload plan PDFs
+	•	Store + list plans
+	•	Open/preview plans
+	•	Include sample plan PDFs in seed/dev data to verify takeoffs
+
+Takeoffs
+	•	Takeoff creation from a plan must work
+	•	Takeoff viewer must load the PDF reliably
+	•	Minimum viable tools: page navigation + zoom + basic measurement framework OR clearly defined measurement v1 scope
+	•	No broken buttons
+
+Documents
+	•	Basic document types scaffolded: invoices/quotes/PO/WO/variations
+	•	Upload + list + open documents
+	•	“AI receipt reader” exists as a working flow: upload → extract → review → save result
+
+Vendors
+	•	Vendor Kanban by vendor type works
+	•	Vendor profile loads
+	•	Vendor payment history structure exists
+	•	Remittance feature: create a payment record and generate a “paid summary” listing invoices paid (even if email sending is later)
+
+Messages
+	•	At minimum: messages index loads, job-thread placeholder is not broken, permissions enforced
+
+5) Quality bar / Definition of done
+
+You must deliver:
+	•	Zero console errors in normal flows
+	•	Every nav item works, every page loads, every form submits, every table populates (or removed if not ready)
+	•	RBAC enforced server-side and UI-side (admin/internal/field/vendor/client)
+	•	Seed data so I can test immediately (jobs, vendors, employees/users, sample plans, sample invoices)
+	•	Performance: fast on mobile (optimize bundle, avoid heavy client rendering, lazy-load large modules like PDF viewer)
+	•	Basic test coverage:
+	•	Unit tests for core helpers
+	•	E2E tests for critical flows (login, create job, upload plan, create takeoff, start timer, timesheet totals)
+
+6) Execution approach
+	•	Start by auditing current repo: remove unused dependencies, delete legacy folders, simplify routing.
+	•	Implement core flows first: auth → jobs → timer/time entries → plans upload → takeoffs viewer.
+	•	Then finish documents, vendors, messages, schedule, and settings sections.
+	•	Provide a short changelog and checklist of what was verified.
+
+Deliver a working codebase where I can click everything and it behaves correctly.
+
+⸻
+
+Two extra things to add (high leverage)
+	1.	Acceptance test checklist (forces real verification)
+Ask it to provide a checklist like:
+
+	•	✅ Login works (admin + non-admin)
+	•	✅ Jobs create/edit, Kanban updates
+	•	✅ Timer start/stop persists, timesheet totals match
+	•	✅ PDF upload/open works on mobile
+	•	✅ Takeoff viewer loads sample plans
+…and so on.
+
+	2.	Performance targets (prevents “pretty but slow”)
+Add:
+
+	•	Mobile page load under ~2s on typical 4G (best effort)
+	•	No huge JS bundle on initial route
+	•	PDF viewer only loads on takeoff routes
+
+⸻
+
+If you want, paste me your current top-level repo tree (just the folder names) and I’ll tailor this message with specific “delete these folders / keep these folders” instructions so Replit AI can’t miss.

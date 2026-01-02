@@ -1113,6 +1113,7 @@ export default function TakeoffDetailsPage() {
                     currentPage={currentPage}
                     onPageChange={handlePageChange}
                     totalPages={totalPages}
+                    onTotalPagesChange={setTotalPages}
                     pixelsPerUnit={currentPageData?.pixelsPerUnit || undefined}
                     scaleUnit={currentPageData?.scaleUnit || "mm"}
                     mode={currentTool}

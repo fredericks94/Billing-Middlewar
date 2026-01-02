@@ -38,6 +38,7 @@ export interface PdfMeasurementViewerProps {
   currentPage: number;
   onPageChange: (page: number) => void;
   totalPages: number;
+  onTotalPagesChange?: (pages: number) => void;
   pixelsPerUnit?: number;
   scaleUnit?: string;
   mode: ToolMode;
@@ -123,6 +124,7 @@ export function PdfMeasurementViewer({
   currentPage,
   onPageChange,
   totalPages,
+  onTotalPagesChange,
   pixelsPerUnit,
   scaleUnit = "mm",
   mode,
@@ -162,13 +164,16 @@ export function PdfMeasurementViewer({
       const loadingTask = pdfjsLib.getDocument(pdfUrl);
       const pdf = await loadingTask.promise;
       setPdfDoc(pdf);
+      if (onTotalPagesChange && pdf.numPages) {
+        onTotalPagesChange(pdf.numPages);
+      }
     } catch (err) {
       console.error("Error loading PDF:", err);
       setError("Failed to load PDF document");
     } finally {
       setIsLoading(false);
     }
-  }, [pdfUrl, totalPages, onPageChange]);
+  }, [pdfUrl, onTotalPagesChange]);
 
   const renderPage = useCallback(async () => {
     if (!pdfDoc || !canvasRef.current) return;
@@ -1072,9 +1077,7 @@ export function PdfMeasurementViewer({
               data-testid="stage-measurements"
             >
               <Layer>
-                {measurements
-                  .filter((m) => !m.pageId || m.pageId === currentPage)
-                  .map(renderMeasurement)}
+                {measurements.map(renderMeasurement)}
                 {renderDrawingPreview()}
               </Layer>
             </Stage>

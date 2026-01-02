@@ -30,14 +30,14 @@ interface NavItem {
 
 const primaryNavItems: NavItem[] = [
   { title: "Home", url: "/", icon: Home },
-  { title: "Messages", url: "/chat", icon: MessageSquare },
+  { title: "Messages", url: "/messages", icon: MessageSquare },
   { title: "Schedule", url: "/schedule", icon: Calendar },
   { title: "Jobs", url: "/jobs", icon: Briefcase },
   { title: "Time", url: "/time-clock", icon: Clock },
 ];
 
 const moreNavItems: NavItem[] = [
-  { title: "Documents", url: "/review", icon: FileText },
+  { title: "Documents", url: "/documents", icon: FileText },
   { title: "Timesheets", url: "/timesheets", icon: ClipboardList },
   { title: "Employees", url: "/employees", icon: Users },
   { title: "Safety", url: "/safety", icon: Shield },

@@ -3622,25 +3622,54 @@ Be concise but thorough. If the user asks about a specific vendor or job, look f
     }
   });
 
-  // Search jobs in JobTread
+  // Search jobs in JobTread (with fallback to cached jobs)
   app.get("/api/jobtread/jobs", async (req, res) => {
     try {
       const grantKey = process.env.JOBTREAD_GRANT_KEY;
-      if (!grantKey) {
-        return res.status(400).json({ error: "JobTread is not configured" });
-      }
-
-      const settings = await storage.getJobtreadSettings();
-      const service = new JobTreadService(grantKey, settings?.organizationId ?? undefined);
-      
       const search = req.query.search as string | undefined;
       const limit = parseInt(req.query.limit as string) || 20;
       
-      const jobs = await service.searchJobs(search, limit);
-      res.json(jobs);
+      if (grantKey) {
+        try {
+          const settings = await storage.getJobtreadSettings();
+          const service = new JobTreadService(grantKey, settings?.organizationId ?? undefined);
+          const jobs = await service.searchJobs(search, limit);
+          return res.json(jobs);
+        } catch (apiError) {
+          console.error("JobTread API error, falling back to cached jobs:", apiError);
+        }
+      }
+      
+      let cachedJobs = await storage.getCachedJobtreadJobs();
+      
+      if (search) {
+        const searchLower = search.toLowerCase();
+        cachedJobs = cachedJobs.filter(job => 
+          job.name?.toLowerCase().includes(searchLower) ||
+          job.number?.toLowerCase().includes(searchLower)
+        );
+      }
+      
+      cachedJobs = cachedJobs.slice(0, limit);
+      
+      const formattedJobs = cachedJobs.map(job => ({
+        id: job.jobtreadId,
+        name: job.name,
+        number: job.number,
+        status: job.status,
+        location: job.location ? {
+          streetAddress: job.location,
+          latitude: job.latitude,
+          longitude: job.longitude
+        } : null,
+        customer: job.customerName ? { name: job.customerName } : null,
+        jobTasks: job.tasks || []
+      }));
+      
+      res.json(formattedJobs);
     } catch (error) {
-      console.error("JobTread jobs search error:", error);
-      res.status(500).json({ error: "Failed to search JobTread jobs" });
+      console.error("Jobs fetch error:", error);
+      res.status(500).json({ error: "Failed to fetch jobs" });
     }
   });
 
@@ -6525,11 +6554,7 @@ Keep the tone professional but clear.`;
       }
       
       const segment = await storage.getActiveTravelSegment(employeeId);
-      if (!segment) {
-        return res.status(404).json({ error: "No active travel segment found" });
-      }
-      
-      res.json(segment);
+      res.json(segment || null);
     } catch (error) {
       console.error("Error fetching active travel segment:", error);
       res.status(500).json({ error: "Failed to fetch active travel segment" });

@@ -672,7 +672,7 @@ export default function TimeClockPage() {
   };
 
   const completeClockOut = async () => {
-    if (!activeEntry || !clockOutDialog.position) return;
+    if (!activeEntry) return;
     
     const isSupervisor = currentEmployee && ['project_manager', 'admin', 'director'].includes(currentEmployee.role);
     

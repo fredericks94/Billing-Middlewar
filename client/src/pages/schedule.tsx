@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { ChevronLeft, ChevronRight, Calendar, Plus, GripVertical, X, User, ChevronDown, ChevronUp, Truck, Building, LayoutGrid, List, ClipboardList } from "lucide-react";
+import { ChevronLeft, ChevronRight, Calendar, Plus, GripVertical, X, User, ChevronDown, ChevronUp, Truck, Building, LayoutGrid, List, ClipboardList, Briefcase } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { Employee, ScheduleAssignment, JobTask } from "@shared/schema";
@@ -67,6 +67,7 @@ export default function Schedule() {
     vendorName: ""
   });
   const [isUnscheduledPanelOpen, setIsUnscheduledPanelOpen] = useState(true);
+  const [selectedJobFilter, setSelectedJobFilter] = useState<string>("__all__");
 
   const weekDays = useMemo(() => {
     return Array.from({ length: 7 }, (_, i) => addDays(currentWeekStart, i));
@@ -209,9 +210,14 @@ export default function Schedule() {
     return job || null;
   };
 
+  const filteredAssignments = useMemo(() => {
+    if (selectedJobFilter === "__all__") return assignments;
+    return assignments.filter(a => a.jobId === selectedJobFilter);
+  }, [assignments, selectedJobFilter]);
+
   const getAssignmentsForCell = (employeeId: number, date: Date) => {
     const dateStr = format(date, "yyyy-MM-dd");
-    return assignments.filter(
+    return filteredAssignments.filter(
       a => a.employeeId === employeeId && a.assignedDate === dateStr
     );
   };
@@ -414,6 +420,23 @@ export default function Schedule() {
             </div>
           </div>
 
+          <div className="flex items-center gap-2 flex-wrap">
+            <Select value={selectedJobFilter} onValueChange={setSelectedJobFilter}>
+              <SelectTrigger className="h-8 w-36 md:w-44 text-xs" data-testid="select-job-filter">
+                <Briefcase className="h-3 w-3 mr-1" />
+                <SelectValue placeholder="All Jobs" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All Jobs</SelectItem>
+                {jobs.map((job) => (
+                  <SelectItem key={job.jobtreadId} value={job.jobtreadId}>
+                    {job.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
           <div className="flex items-center justify-center gap-1 md:gap-2">
             <Button 
               variant="outline" 
@@ -614,7 +637,7 @@ export default function Schedule() {
             </div>
             <div className="grid grid-cols-7 gap-0.5 md:gap-1">
               {monthDays.map((day) => {
-                const dayAssignments = assignments.filter(
+                const dayAssignments = filteredAssignments.filter(
                   a => a.assignedDate === format(day, "yyyy-MM-dd")
                 );
                 const isCurrentMonth = isSameMonth(day, currentDate);
