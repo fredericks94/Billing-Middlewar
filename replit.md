@@ -38,7 +38,7 @@ Preferred communication style: Simple, everyday language.
 ### Navigation Structure (JobTread-Style)
 The sidebar is organized into 10 top-level collapsible modules with role-based access control:
 1. **Home** - Dashboard, Action Required, My Work (`/`, `/home/*`)
-2. **Messages** - Inbox, Job Threads, Announcements, AI Assistant (`/messages/*`)
+2. **Messages** - Job-scoped messaging with Internal/Client/Vendor channels (`/messages`)
 3. **Schedule** - Company/Jobs/Crew Schedule, Time Clock, Timesheets, Payroll (`/schedule/*`)
 4. **Financial** - Dashboard, Vendor Bills, Vendor Payments, Client Invoicing, Receipts, Profitability (`/financial/*`) - Admin/PM/Director only
 5. **Jobs** - All Jobs, Board View, List View, New Job (`/jobs/*`)
@@ -97,11 +97,11 @@ Portal routes are namespaced: `/portal/client/:jobId`, `/portal/vendor/*`
 - **Remittance Tracking**: Track sent status (sentAt, sentVia, recipientEmail) in vendorRemittances table
 - **Remittance Downloads**: Vendors can download remittance PDFs via signed URLs in the Vendor Portal
 
-### AI Chat Assistant
-- **Job/Role Scoping**: AI chat filters data based on selected job and user role
-- **Role-Based Permissions**: Server-enforced data filtering (admin/director/PM/accounts see all; field_worker/client/vendor see restricted data)
-- **Job Selector**: Dropdown to scope chat responses to specific job context
-- **Financial Data Protection**: Restricted roles cannot see amounts, totals, or pricing in AI responses
+### Job Messaging System
+- **Channel-Based Messaging**: Three channels per job - Internal (team only), Client (visible to client), Vendor (visible to vendors)
+- **Job-Scoped Threads**: All messages tied to specific jobs for context
+- **Real-Time Updates**: Auto-refresh for new messages
+- **Role-Based Access**: Staff see all channels, clients/vendors see only their channel
 
 ### Financial Governance
 - **Budget Lock Mechanism**: Budgets must be in "locked" status before job can go Active

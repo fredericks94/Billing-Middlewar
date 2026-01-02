@@ -22,7 +22,7 @@ import LandingPage from "@/pages/landing";
 import Dashboard from "@/pages/dashboard";
 import ReviewQueue from "@/pages/review-queue";
 import Settings from "@/pages/settings";
-import ChatPage from "@/pages/chat";
+import MessagesPage from "@/pages/messages";
 import JobsPage from "@/pages/jobs";
 import JobDetailsPage from "@/pages/job-details";
 import NotFound from "@/pages/not-found";
@@ -131,9 +131,6 @@ const routeTitles: Record<string, string> = {
   "/home/action-required": "Action Required",
   "/home/my-work": "My Work",
   "/messages": "Messages",
-  "/messages/job": "Job Messages",
-  "/messages/announcements": "Announcements",
-  "/messages/ai": "AI Assistant",
   "/schedule/company": "Company Schedule",
   "/schedule/jobs": "Job Schedule",
   "/schedule/crew": "Crew Schedule",
@@ -253,11 +250,7 @@ function Router() {
       
       <Route path="/inbox" component={EmailInbox} />
       
-      <Route path="/messages" component={ChatPage} />
-      <Route path="/messages/job" component={ChatPage} />
-      <Route path="/messages/announcements" component={ChatPage} />
-      <Route path="/messages/ai" component={ChatPage} />
-      <Route path="/chat" component={ChatPage} />
+      <Route path="/messages" component={MessagesPage} />
       
       <Route path="/schedule" component={ScheduleHub} />
       <Route path="/schedule/company" component={SchedulePage} />
