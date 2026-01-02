@@ -287,7 +287,7 @@ export default function TimeClockPage() {
 
   const clockInMutation = useMutation({
     mutationFn: async ({ position, geofence }: { position: GPSPosition | null; geofence: GeofenceStatus }) => {
-      const selectedJob = jobs?.find((j) => j.jobtreadId === selectedJobId);
+      const selectedJob = jobs?.find((j) => String(j.jobtreadId) === selectedJobId);
       const body: Record<string, unknown> = {
         employeeId: EMPLOYEE_ID,
       };
@@ -624,7 +624,7 @@ export default function TimeClockPage() {
     } catch {
     }
 
-    const selectedJob = jobs?.find((j) => j.jobtreadId === selectedJobId);
+    const selectedJob = jobs?.find((j) => String(j.jobtreadId) === selectedJobId);
     const geofence = checkGeofence(position, selectedJob);
 
     if (geofence.geofenceConfigured && geofence.isWithinGeofence === false) {
@@ -726,7 +726,7 @@ export default function TimeClockPage() {
       position = await gps.getPosition();
     } catch {
     }
-    const targetJob = jobs?.find((j) => j.jobtreadId === selectedJobId) || null;
+    const targetJob = jobs?.find((j) => String(j.jobtreadId) === selectedJobId) || null;
     startTravelMutation.mutate({ position, targetJob });
   };
 
@@ -1028,14 +1028,19 @@ export default function TimeClockPage() {
               {isLoadingJobs ? (
                 <Skeleton className="h-12 w-full" />
               ) : (
-                <Select value={selectedJobId} onValueChange={setSelectedJobId}>
+                <Select 
+                  value={selectedJobId} 
+                  onValueChange={(value) => {
+                    setSelectedJobId(value);
+                  }}
+                >
                   <SelectTrigger id="job-select" className={cn("h-12 text-base", isMobile && "min-h-14 text-lg")} data-testid="select-job">
                     <SelectValue placeholder="Choose a job..." />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent position="popper" className="max-h-[300px]">
                     <SelectItem value="__none__">No job selected</SelectItem>
-                    {jobs?.map((job) => (
-                      <SelectItem key={job.jobtreadId} value={job.jobtreadId}>
+                    {jobs?.filter((job) => job.jobtreadId).map((job) => (
+                      <SelectItem key={job.jobtreadId} value={String(job.jobtreadId)}>
                         {job.name}
                         {job.number && ` (${job.number})`}
                       </SelectItem>
@@ -1050,11 +1055,16 @@ export default function TimeClockPage() {
                 <FileText className="h-4 w-4" />
                 Select Task
               </Label>
-              <Select value={selectedTask} onValueChange={setSelectedTask}>
+              <Select 
+                value={selectedTask} 
+                onValueChange={(value) => {
+                  setSelectedTask(value);
+                }}
+              >
                 <SelectTrigger id="task-select" className={cn("h-12 text-base", isMobile && "min-h-14 text-lg")} data-testid="select-task">
                   <SelectValue placeholder="Choose a task..." />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent position="popper" className="max-h-[300px]">
                   {WORK_TASKS.map((task) => (
                     <SelectItem key={task.value} value={task.value}>
                       {task.label}
@@ -1456,8 +1466,8 @@ export default function TimeClockPage() {
           }
         }}
         jobId={selectedJobId}
-        jobName={jobs?.find((j) => j.jobtreadId === selectedJobId)?.name || ""}
-        jobAddress={jobs?.find((j) => j.jobtreadId === selectedJobId)?.address || undefined}
+        jobName={jobs?.find((j) => String(j.jobtreadId) === selectedJobId)?.name || ""}
+        jobAddress={jobs?.find((j) => String(j.jobtreadId) === selectedJobId)?.address || undefined}
         employeeId={EMPLOYEE_ID}
         employeeName={currentEmployee ? `${currentEmployee.firstName} ${currentEmployee.lastName}` : "Employee"}
         gpsLatitude={swmsDialog.position?.lat}

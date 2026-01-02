@@ -6,12 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { ChevronLeft, ChevronRight, Calendar, Plus, GripVertical, X, User, ChevronDown, ChevronUp, Truck, Building, LayoutGrid, List } from "lucide-react";
+import { ChevronLeft, ChevronRight, Calendar, Plus, GripVertical, X, User, ChevronDown, ChevronUp, Truck, Building, LayoutGrid, List, ClipboardList } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { Employee, ScheduleAssignment, JobTask } from "@shared/schema";
@@ -305,86 +306,174 @@ export default function Schedule() {
 
   const isLoading = loadingEmployees || loadingAssignments;
 
-  return (
-    <div className="flex h-full">
-      <div className="flex flex-col flex-1 min-w-0">
-        <div className="flex items-center justify-between gap-4 p-4 border-b bg-background sticky top-0 z-10">
-          <div className="flex items-center gap-2">
-            <Calendar className="h-5 w-5 text-muted-foreground" />
-            <h1 className="text-xl font-semibold" data-testid="text-schedule-title">Company Schedule</h1>
-          </div>
-          
-          <div className="flex items-center gap-2">
-            <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as ViewMode)}>
-              <TabsList>
-                <TabsTrigger value="week" data-testid="tab-week">
-                  <List className="h-4 w-4 mr-2" />
-                  Week
-                </TabsTrigger>
-                <TabsTrigger value="month" data-testid="tab-month">
-                  <LayoutGrid className="h-4 w-4 mr-2" />
-                  Month
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
+  const [isMobileTasksOpen, setIsMobileTasksOpen] = useState(false);
 
-            <div className="flex items-center gap-2 ml-4">
-              <Button 
-                variant="outline" 
-                size="icon"
-                onClick={() => {
-                  if (viewMode === "week") {
-                    setCurrentWeekStart(subWeeks(currentWeekStart, 1));
-                  } else {
-                    setCurrentDate(subMonths(currentDate, 1));
-                  }
-                }}
-                data-testid="button-prev"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </Button>
-              
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setCurrentWeekStart(startOfWeek(new Date(), { weekStartsOn: 1 }));
-                  setCurrentDate(new Date());
-                }}
-                data-testid="button-today"
-              >
-                Today
-              </Button>
-              
-              <span className="min-w-[200px] text-center font-medium">
-                {viewMode === "week" 
-                  ? `${format(weekDays[0], "MMM d")} - ${format(weekDays[6], "MMM d, yyyy")}`
-                  : format(currentDate, "MMMM yyyy")
-                }
-              </span>
-              
-              <Button 
-                variant="outline" 
-                size="icon"
-                onClick={() => {
-                  if (viewMode === "week") {
-                    setCurrentWeekStart(addWeeks(currentWeekStart, 1));
-                  } else {
-                    setCurrentDate(addMonths(currentDate, 1));
-                  }
-                }}
-                data-testid="button-next"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </Button>
+  const UnscheduledTasksContent = () => (
+    <div className="p-3 space-y-3">
+      {Object.keys(groupedUnscheduledTasks).length === 0 ? (
+        <div className="text-center py-4 text-sm text-muted-foreground">
+          No unscheduled tasks
+        </div>
+      ) : (
+        Object.entries(groupedUnscheduledTasks).map(([jobId, { job, tasks }]) => (
+          <Card key={jobId} className="p-3">
+            <div className="font-medium text-sm mb-2 flex items-center gap-2">
+              <Building className="h-3 w-3" />
+              <span className="truncate">{job?.name || jobId}</span>
+              {job?.number && (
+                <span className="text-xs text-muted-foreground">#{job.number}</span>
+              )}
             </div>
+            <div className="space-y-1">
+              {tasks.map((task) => {
+                const taskColor = TASK_COLORS[task.taskType] || TASK_COLORS.General;
+                return (
+                  <div
+                    key={task.id}
+                    draggable
+                    onDragStart={(e) => handleTaskDragStart(e, task)}
+                    className={`group rounded-md border p-2 cursor-grab active:cursor-grabbing ${taskColor} transition-all hover:shadow-md`}
+                    data-testid={`unscheduled-task-${task.id}`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <GripVertical className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100" />
+                      <div className="flex-1 min-w-0">
+                        <div className="font-medium text-xs truncate">
+                          {task.name}
+                        </div>
+                        <div className="flex items-center gap-1 mt-1 flex-wrap">
+                          <Badge variant="secondary" className="text-[10px] px-1 py-0">
+                            {task.taskType}
+                          </Badge>
+                          {task.estimatedDays && (
+                            <span className="text-[10px] text-muted-foreground">
+                              {task.estimatedDays}d
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+        ))
+      )}
+    </div>
+  );
+
+  return (
+    <div className="flex h-full flex-col md:flex-row">
+      <div className="flex flex-col flex-1 min-w-0">
+        <div className="flex flex-col gap-3 p-3 md:p-4 border-b bg-background sticky top-0 z-10">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Calendar className="h-5 w-5 text-muted-foreground flex-shrink-0" />
+              <h1 className="text-lg md:text-xl font-semibold truncate" data-testid="text-schedule-title">Schedule</h1>
+            </div>
+            
+            <div className="flex items-center gap-2">
+              <Sheet open={isMobileTasksOpen} onOpenChange={setIsMobileTasksOpen}>
+                <SheetTrigger asChild>
+                  <Button variant="outline" size="icon" className="md:hidden" data-testid="button-mobile-tasks">
+                    <ClipboardList className="h-4 w-4" />
+                    {unscheduledTasks.length > 0 && (
+                      <span className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-primary text-[10px] text-primary-foreground flex items-center justify-center">
+                        {unscheduledTasks.length}
+                      </span>
+                    )}
+                  </Button>
+                </SheetTrigger>
+                <SheetContent side="right" className="w-[300px] sm:w-[350px] p-0">
+                  <SheetHeader className="p-4 border-b">
+                    <SheetTitle className="flex items-center gap-2">
+                      <Calendar className="h-4 w-4" />
+                      Unscheduled Tasks
+                      <Badge variant="secondary">{unscheduledTasks.length}</Badge>
+                    </SheetTitle>
+                  </SheetHeader>
+                  <ScrollArea className="h-[calc(100vh-80px)]">
+                    <UnscheduledTasksContent />
+                  </ScrollArea>
+                </SheetContent>
+              </Sheet>
+              
+              <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as ViewMode)}>
+                <TabsList className="h-8 md:h-9">
+                  <TabsTrigger value="week" className="text-xs md:text-sm px-2 md:px-3" data-testid="tab-week">
+                    <List className="h-3 w-3 md:h-4 md:w-4 mr-1 md:mr-2" />
+                    <span className="hidden sm:inline">Week</span>
+                  </TabsTrigger>
+                  <TabsTrigger value="month" className="text-xs md:text-sm px-2 md:px-3" data-testid="tab-month">
+                    <LayoutGrid className="h-3 w-3 md:h-4 md:w-4 mr-1 md:mr-2" />
+                    <span className="hidden sm:inline">Month</span>
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-center gap-1 md:gap-2">
+            <Button 
+              variant="outline" 
+              size="icon"
+              className="h-8 w-8 md:h-9 md:w-9"
+              onClick={() => {
+                if (viewMode === "week") {
+                  setCurrentWeekStart(subWeeks(currentWeekStart, 1));
+                } else {
+                  setCurrentDate(subMonths(currentDate, 1));
+                }
+              }}
+              data-testid="button-prev"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 md:h-9 text-xs md:text-sm px-2 md:px-3"
+              onClick={() => {
+                setCurrentWeekStart(startOfWeek(new Date(), { weekStartsOn: 1 }));
+                setCurrentDate(new Date());
+              }}
+              data-testid="button-today"
+            >
+              Today
+            </Button>
+            
+            <span className="min-w-[120px] md:min-w-[200px] text-center font-medium text-xs md:text-sm">
+              {viewMode === "week" 
+                ? `${format(weekDays[0], "MMM d")} - ${format(weekDays[6], "MMM d, yyyy")}`
+                : format(currentDate, "MMMM yyyy")
+              }
+            </span>
+            
+            <Button 
+              variant="outline" 
+              size="icon"
+              className="h-8 w-8 md:h-9 md:w-9"
+              onClick={() => {
+                if (viewMode === "week") {
+                  setCurrentWeekStart(addWeeks(currentWeekStart, 1));
+                } else {
+                  setCurrentDate(addMonths(currentDate, 1));
+                }
+              }}
+              data-testid="button-next"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </Button>
           </div>
         </div>
 
-        <ScrollArea className="flex-1">
+        <div className="flex-1 overflow-x-auto">
           {viewMode === "week" ? (
-          <div className="min-w-[1000px]">
-            <div className="grid grid-cols-[180px_repeat(7,1fr)] gap-px bg-border sticky top-0 z-10">
-              <div className="bg-muted p-3 font-medium text-muted-foreground">
+          <div className="min-w-[700px] md:min-w-[900px]">
+            <div className="grid grid-cols-[100px_repeat(7,1fr)] md:grid-cols-[160px_repeat(7,1fr)] gap-px bg-border sticky top-0 z-10">
+              <div className="bg-muted p-2 md:p-3 font-medium text-muted-foreground text-xs md:text-sm">
                 Employee
               </div>
               {weekDays.map((day, i) => {
@@ -392,14 +481,14 @@ export default function Schedule() {
                 return (
                   <div 
                     key={i}
-                    className={`p-3 text-center font-medium ${
+                    className={`p-1.5 md:p-3 text-center font-medium ${
                       isToday 
                         ? "bg-primary/10 text-primary" 
                         : "bg-muted text-muted-foreground"
                     }`}
                   >
-                    <div className="text-sm">{format(day, "EEE")}</div>
-                    <div className={`text-lg ${isToday ? "font-bold" : ""}`}>
+                    <div className="text-[10px] md:text-sm">{format(day, "EEE")}</div>
+                    <div className={`text-sm md:text-lg ${isToday ? "font-bold" : ""}`}>
                       {format(day, "d")}
                     </div>
                   </div>
@@ -421,17 +510,17 @@ export default function Schedule() {
               activeEmployees.map((employee) => (
                 <div 
                   key={employee.id}
-                  className="grid grid-cols-[180px_repeat(7,1fr)] gap-px bg-border"
+                  className="grid grid-cols-[100px_repeat(7,1fr)] md:grid-cols-[160px_repeat(7,1fr)] gap-px bg-border"
                 >
-                  <div className="bg-card p-3 flex items-start gap-2">
-                    <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                      <User className="h-4 w-4 text-primary" />
+                  <div className="bg-card p-2 md:p-3 flex items-start gap-1.5 md:gap-2">
+                    <div className="w-6 h-6 md:w-8 md:h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                      <User className="h-3 w-3 md:h-4 md:w-4 text-primary" />
                     </div>
                     <div className="min-w-0">
-                      <div className="font-medium truncate">
+                      <div className="font-medium text-xs md:text-sm truncate">
                         {employee.firstName} {employee.lastName}
                       </div>
-                      <div className="text-xs text-muted-foreground capitalize">
+                      <div className="text-[10px] md:text-xs text-muted-foreground capitalize hidden md:block">
                         {employee.role?.replace("_", " ")}
                       </div>
                     </div>
@@ -444,7 +533,7 @@ export default function Schedule() {
                     return (
                       <div
                         key={dayIndex}
-                        className={`bg-card p-2 min-h-[100px] transition-colors ${
+                        className={`bg-card p-1 md:p-2 min-h-[80px] md:min-h-[100px] transition-colors ${
                           isToday ? "bg-primary/5" : ""
                         } ${(draggedTask || draggedAssignment) ? "hover:bg-primary/10" : ""}`}
                         onDragOver={handleDragOver}
@@ -461,22 +550,22 @@ export default function Schedule() {
                                 key={assignment.id}
                                 draggable
                                 onDragStart={(e) => handleDragStart(e, assignment)}
-                                className={`group relative rounded-md border p-2 cursor-grab active:cursor-grabbing ${taskColor} transition-all hover:shadow-md`}
+                                className={`group relative rounded border p-1 md:p-2 cursor-grab active:cursor-grabbing ${taskColor} transition-all hover:shadow-md`}
                                 data-testid={`assignment-${assignment.id}`}
                               >
-                                <div className="flex items-start gap-1">
-                                  <GripVertical className="h-3 w-3 text-muted-foreground flex-shrink-0 mt-0.5 opacity-50 group-hover:opacity-100" />
+                                <div className="flex items-start gap-0.5 md:gap-1">
+                                  <GripVertical className="h-3 w-3 text-muted-foreground flex-shrink-0 mt-0.5 opacity-50 group-hover:opacity-100 hidden md:block" />
                                   <div className="flex-1 min-w-0">
-                                    <div className="font-medium text-xs truncate">
+                                    <div className="font-medium text-[10px] md:text-xs truncate">
                                       {job?.name || assignment.jobId}
                                     </div>
                                     {job?.number && (
-                                      <div className="text-[10px] text-muted-foreground">
+                                      <div className="text-[9px] md:text-[10px] text-muted-foreground hidden md:block">
                                         #{job.number}
                                       </div>
                                     )}
                                     {assignment.taskType && (
-                                      <Badge variant="secondary" className="mt-1 text-[10px] px-1 py-0">
+                                      <Badge variant="secondary" className="mt-0.5 md:mt-1 text-[9px] md:text-[10px] px-1 py-0">
                                         {assignment.taskType}
                                       </Badge>
                                     )}
@@ -484,11 +573,11 @@ export default function Schedule() {
                                   <Button
                                     size="icon"
                                     variant="ghost"
-                                    className="h-5 w-5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
+                                    className="h-4 w-4 md:h-5 md:w-5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
                                     onClick={() => deleteMutation.mutate(assignment.id)}
                                     data-testid={`button-delete-assignment-${assignment.id}`}
                                   >
-                                    <X className="h-3 w-3" />
+                                    <X className="h-2.5 w-2.5 md:h-3 md:w-3" />
                                   </Button>
                                 </div>
                               </div>
@@ -498,12 +587,12 @@ export default function Schedule() {
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="w-full h-6 text-xs opacity-0 hover:opacity-100 focus:opacity-100 transition-opacity"
+                            className="w-full h-5 md:h-6 text-[10px] md:text-xs opacity-0 hover:opacity-100 focus:opacity-100 transition-opacity"
                             onClick={() => handleAddClick(employee.id, day)}
                             data-testid={`button-add-${employee.id}-${format(day, "yyyy-MM-dd")}`}
                           >
-                            <Plus className="h-3 w-3 mr-1" />
-                            Add
+                            <Plus className="h-2.5 w-2.5 md:h-3 md:w-3 mr-0.5 md:mr-1" />
+                            <span className="hidden md:inline">Add</span>
                           </Button>
                         </div>
                       </div>
@@ -514,15 +603,16 @@ export default function Schedule() {
             )}
           </div>
           ) : (
-          <div className="p-4" data-testid="month-view">
-            <div className="grid grid-cols-7 gap-1 mb-1">
-              {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
-                <div key={day} className="p-2 text-center text-sm font-medium text-muted-foreground">
-                  {day}
+          <div className="p-2 md:p-4" data-testid="month-view">
+            <div className="grid grid-cols-7 gap-0.5 md:gap-1 mb-1">
+              {["M", "T", "W", "T", "F", "S", "S"].map((day, idx) => (
+                <div key={idx} className="p-1 md:p-2 text-center text-[10px] md:text-sm font-medium text-muted-foreground">
+                  <span className="md:hidden">{day}</span>
+                  <span className="hidden md:inline">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][idx]}</span>
                 </div>
               ))}
             </div>
-            <div className="grid grid-cols-7 gap-1">
+            <div className="grid grid-cols-7 gap-0.5 md:gap-1">
               {monthDays.map((day) => {
                 const dayAssignments = assignments.filter(
                   a => a.assignedDate === format(day, "yyyy-MM-dd")
@@ -533,7 +623,7 @@ export default function Schedule() {
                 return (
                   <div
                     key={day.toISOString()}
-                    className={`min-h-[100px] p-2 rounded-md border cursor-pointer hover-elevate ${
+                    className={`min-h-[60px] md:min-h-[100px] p-1 md:p-2 rounded border md:rounded-md cursor-pointer hover-elevate ${
                       isCurrentMonth ? "bg-card" : "bg-muted/30"
                     } ${isToday ? "border-primary border-2" : "border-border/50"}`}
                     onClick={() => {
@@ -542,35 +632,37 @@ export default function Schedule() {
                     }}
                     data-testid={`calendar-day-${format(day, "yyyy-MM-dd")}`}
                   >
-                    <div className="flex items-center justify-between mb-1">
+                    <div className="flex items-center justify-between mb-0.5 md:mb-1">
                       <span
-                        className={`text-sm font-medium ${
-                          isToday ? "bg-primary text-primary-foreground rounded-full w-6 h-6 flex items-center justify-center" : ""
+                        className={`text-[10px] md:text-sm font-medium ${
+                          isToday ? "bg-primary text-primary-foreground rounded-full w-5 h-5 md:w-6 md:h-6 flex items-center justify-center text-[9px] md:text-sm" : ""
                         } ${!isCurrentMonth ? "text-muted-foreground" : ""}`}
                       >
                         {format(day, "d")}
                       </span>
                     </div>
                     <div className="space-y-0.5 overflow-hidden">
-                      {dayAssignments.slice(0, 3).map((assignment) => {
+                      {dayAssignments.slice(0, 2).map((assignment) => {
                         const job = getJobInfo(assignment.jobId);
                         const taskColor = TASK_COLORS[assignment.taskType || "General"] || TASK_COLORS.General;
                         const employee = activeEmployees.find(e => e.id === assignment.employeeId);
                         return (
                           <div
                             key={assignment.id}
-                            className={`text-xs p-1 rounded truncate ${taskColor}`}
+                            className={`text-[9px] md:text-xs p-0.5 md:p-1 rounded truncate ${taskColor}`}
                             data-testid={`month-event-${assignment.id}`}
                           >
                             <span className="font-medium">{employee?.firstName?.charAt(0) || "?"}</span>
-                            {" - "}
-                            {job?.name || assignment.jobId}
+                            <span className="hidden md:inline">
+                              {" - "}
+                              {job?.name || assignment.jobId}
+                            </span>
                           </div>
                         );
                       })}
-                      {dayAssignments.length > 3 && (
-                        <div className="text-xs text-muted-foreground pl-1">
-                          +{dayAssignments.length - 3} more
+                      {dayAssignments.length > 2 && (
+                        <div className="text-[9px] md:text-xs text-muted-foreground">
+                          +{dayAssignments.length - 2} more
                         </div>
                       )}
                     </div>
@@ -580,10 +672,10 @@ export default function Schedule() {
             </div>
           </div>
           )}
-        </ScrollArea>
+        </div>
       </div>
 
-      <div className="w-80 border-l bg-card flex flex-col">
+      <div className="hidden md:flex w-72 lg:w-80 border-l bg-card flex-col">
         <Collapsible open={isUnscheduledPanelOpen} onOpenChange={setIsUnscheduledPanelOpen}>
           <CollapsibleTrigger asChild>
             <Button
@@ -607,58 +699,7 @@ export default function Schedule() {
           </CollapsibleTrigger>
           <CollapsibleContent>
             <ScrollArea className="flex-1 max-h-[calc(100vh-200px)]">
-              <div className="p-3 space-y-3">
-                {Object.keys(groupedUnscheduledTasks).length === 0 ? (
-                  <div className="text-center py-4 text-sm text-muted-foreground">
-                    No unscheduled tasks
-                  </div>
-                ) : (
-                  Object.entries(groupedUnscheduledTasks).map(([jobId, { job, tasks }]) => (
-                    <Card key={jobId} className="p-3">
-                      <div className="font-medium text-sm mb-2 flex items-center gap-2">
-                        <Building className="h-3 w-3" />
-                        <span className="truncate">{job?.name || jobId}</span>
-                        {job?.number && (
-                          <span className="text-xs text-muted-foreground">#{job.number}</span>
-                        )}
-                      </div>
-                      <div className="space-y-1">
-                        {tasks.map((task) => {
-                          const taskColor = TASK_COLORS[task.taskType] || TASK_COLORS.General;
-                          return (
-                            <div
-                              key={task.id}
-                              draggable
-                              onDragStart={(e) => handleTaskDragStart(e, task)}
-                              className={`group rounded-md border p-2 cursor-grab active:cursor-grabbing ${taskColor} transition-all hover:shadow-md`}
-                              data-testid={`unscheduled-task-${task.id}`}
-                            >
-                              <div className="flex items-center gap-2">
-                                <GripVertical className="h-3 w-3 text-muted-foreground opacity-50 group-hover:opacity-100" />
-                                <div className="flex-1 min-w-0">
-                                  <div className="font-medium text-xs truncate">
-                                    {task.name}
-                                  </div>
-                                  <div className="flex items-center gap-1 mt-1">
-                                    <Badge variant="secondary" className="text-[10px] px-1 py-0">
-                                      {task.taskType}
-                                    </Badge>
-                                    {task.estimatedDays && (
-                                      <span className="text-[10px] text-muted-foreground">
-                                        {task.estimatedDays}d
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </Card>
-                  ))
-                )}
-              </div>
+              <UnscheduledTasksContent />
             </ScrollArea>
           </CollapsibleContent>
         </Collapsible>

@@ -8,11 +8,14 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { MobileNav } from "@/components/mobile-nav";
-import { ChevronRight, Loader2, Search, Camera, Bell, Menu } from "lucide-react";
+import { ChevronRight, Loader2, Search, Camera, Bell, Menu, Home, MessageSquare, Calendar, DollarSign, Briefcase, FileText, Truck, FolderOpen, BarChart3, Settings as SettingsIcon, LogOut, HelpCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import crewIqLogo from "@assets/e95ed742-c511-482f-bd02-8218fd103ecc_1767152987539.png";
 import { useAuth } from "@/hooks/use-auth";
+import { useState, type ComponentType } from "react";
+import { cn } from "@/lib/utils";
+import { useViewAsRole } from "@/contexts/view-as-role-context";
 import { ViewAsRoleProvider } from "@/contexts/view-as-role-context";
 import LandingPage from "@/pages/landing";
 import Dashboard from "@/pages/dashboard";
@@ -386,7 +389,111 @@ function Router() {
   );
 }
 
+interface MobileNavItem {
+  title: string;
+  url: string;
+  icon: ComponentType<{ className?: string }>;
+  roles?: string[];
+}
+
+const mobileNavItems: MobileNavItem[] = [
+  { title: "Home", url: "/", icon: Home },
+  { title: "Messages", url: "/messages", icon: MessageSquare },
+  { title: "Schedule", url: "/schedule", icon: Calendar },
+  { title: "Financial", url: "/financial", icon: DollarSign, roles: ["project_manager", "admin", "director"] },
+  { title: "Jobs", url: "/jobs", icon: Briefcase },
+  { title: "Documents", url: "/documents", icon: FileText, roles: ["project_manager", "admin", "director"] },
+  { title: "Vendors", url: "/vendors", icon: Truck, roles: ["project_manager", "admin", "director"] },
+  { title: "Files", url: "/files", icon: FolderOpen },
+  { title: "Reports", url: "/reports", icon: BarChart3, roles: ["project_manager", "admin", "director"] },
+  { title: "Settings", url: "/settings", icon: SettingsIcon },
+];
+
+function MobileSidebarMenu({ onClose }: { onClose: () => void }) {
+  const [location] = useLocation();
+  const { viewAsRole } = useViewAsRole();
+  
+  const filterByRole = <T extends { roles?: string[] }>(items: T[]): T[] => {
+    return items.filter(item => {
+      if (!item.roles) return true;
+      return item.roles.includes(viewAsRole);
+    });
+  };
+
+  const isNavItemActive = (url: string) => {
+    if (url === "/") return location === "/";
+    return location === url || location.startsWith(url + "/");
+  };
+
+  return (
+    <div className="flex flex-col h-full bg-sidebar text-sidebar-foreground">
+      <div className="px-4 py-4 border-b border-sidebar-border/50">
+        <Link href="/" onClick={onClose}>
+          <img 
+            src={crewIqLogo} 
+            alt="CrewIQ - Smart Construction. Powered by AI." 
+            className="h-10 w-auto" 
+          />
+        </Link>
+      </div>
+      
+      <nav className="flex-1 py-2 overflow-y-auto">
+        <div className="space-y-0.5">
+          {filterByRole(mobileNavItems).map((item) => {
+            const isActive = isNavItemActive(item.url);
+            const IconComponent = item.icon;
+            
+            return (
+              <Link
+                key={item.title}
+                href={item.url}
+                onClick={onClose}
+                className={cn(
+                  "flex items-center gap-3 px-5 py-2.5 text-sm transition-colors relative",
+                  "text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent/70",
+                  isActive && "text-sidebar-foreground bg-sidebar-accent/50 font-medium"
+                )}
+                data-testid={`mobile-menu-${item.title.toLowerCase()}`}
+              >
+                {isActive && (
+                  <div className="absolute left-0 top-1 bottom-1 w-0.5 bg-primary rounded-r" />
+                )}
+                <IconComponent className={cn(
+                  "h-4 w-4 shrink-0 transition-colors",
+                  isActive ? "text-primary" : "text-sidebar-foreground/50"
+                )} />
+                <span>{item.title}</span>
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
+      
+      <div className="border-t border-sidebar-border py-2 mt-auto">
+        <Link
+          href="/chat"
+          onClick={onClose}
+          className="flex items-center gap-3 px-5 py-2 text-sm text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent transition-colors"
+          data-testid="mobile-menu-help"
+        >
+          <HelpCircle className="h-4 w-4 shrink-0" />
+          <span>Help Desk</span>
+        </Link>
+        <a
+          href="/api/logout"
+          className="flex items-center gap-3 px-5 py-2 text-sm text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent transition-colors"
+          data-testid="mobile-menu-logout"
+        >
+          <LogOut className="h-4 w-4 shrink-0" />
+          <span>Log Out</span>
+        </a>
+      </div>
+    </div>
+  );
+}
+
 function AuthenticatedApp() {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const sidebarStyle = {
     "--sidebar-width": "14rem",
     "--sidebar-width-icon": "3rem",
@@ -443,7 +550,7 @@ function AuthenticatedApp() {
                   <Bell className="h-5 w-5" />
                 </Link>
               </Button>
-              <Sheet>
+              <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
                 <SheetTrigger asChild>
                   <Button 
                     variant="ghost" 
@@ -454,10 +561,8 @@ function AuthenticatedApp() {
                     <Menu className="h-5 w-5" />
                   </Button>
                 </SheetTrigger>
-                <SheetContent side="right" className="w-72">
-                  <div className="py-4">
-                    <AppSidebar />
-                  </div>
+                <SheetContent side="right" className="w-72 p-0">
+                  <MobileSidebarMenu onClose={() => setMobileMenuOpen(false)} />
                 </SheetContent>
               </Sheet>
               <div className="hidden md:flex items-center gap-1">
