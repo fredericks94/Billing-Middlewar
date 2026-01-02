@@ -17,7 +17,17 @@ import {
   CheckCircle2,
   AlertCircle,
   Briefcase,
-  ExternalLink
+  ExternalLink,
+  Users,
+  ListTodo,
+  ShieldCheck,
+  ArrowLeftRight,
+  ScrollText,
+  Database,
+  GitCompare,
+  Trash2,
+  Clock,
+  ChevronRight
 } from "lucide-react";
 
 interface JobTreadStatus {
@@ -31,6 +41,32 @@ interface XeroStatus {
   connected: boolean;
   tenantId?: string;
   tenantName?: string;
+}
+
+interface SettingsLinkProps {
+  href: string;
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  description: string;
+}
+
+function SettingsLink({ href, icon: Icon, title, description }: SettingsLinkProps) {
+  return (
+    <Button variant="ghost" className="w-full justify-start h-auto py-3 px-4" asChild>
+      <Link href={href}>
+        <div className="flex items-center gap-3 w-full">
+          <div className="h-9 w-9 rounded-md bg-muted flex items-center justify-center shrink-0">
+            <Icon className="h-4 w-4 text-muted-foreground" />
+          </div>
+          <div className="flex-1 text-left min-w-0">
+            <div className="font-medium text-sm">{title}</div>
+            <div className="text-xs text-muted-foreground truncate">{description}</div>
+          </div>
+          <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+        </div>
+      </Link>
+    </Button>
+  );
 }
 
 export default function Settings() {
@@ -47,7 +83,7 @@ export default function Settings() {
       <div>
         <h1 className="text-2xl font-semibold">Settings</h1>
         <p className="text-muted-foreground text-sm mt-1">
-          Configure your AI billing middleware settings
+          Configure your CrewIQ settings and integrations
         </p>
       </div>
 
@@ -65,7 +101,7 @@ export default function Settings() {
             <CardDescription className="mt-1">Manage external service connections</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-md icon-gradient-primary flex items-center justify-center">
                   <Briefcase className="h-5 w-5" />
@@ -93,15 +129,15 @@ export default function Settings() {
                     {jobtreadStatus?.configured ? "Ready" : "Needs Setup"}
                   </Badge>
                 )}
-                <Link href="/jobtread">
-                  <Button variant="ghost" size="icon" data-testid="button-jobtread-settings">
+                <Button variant="ghost" size="icon" asChild data-testid="button-jobtread-settings">
+                  <Link href="/jobtread">
                     <ExternalLink className="h-4 w-4" />
-                  </Button>
-                </Link>
+                  </Link>
+                </Button>
               </div>
             </div>
             <Separator />
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-md icon-gradient-accent flex items-center justify-center">
                   <SiXero className="h-5 w-5" />
@@ -129,15 +165,15 @@ export default function Settings() {
                     Needs Setup
                   </Badge>
                 )}
-                <Link href="/xero">
-                  <Button variant="ghost" size="icon" data-testid="button-xero-settings">
+                <Button variant="ghost" size="icon" asChild data-testid="button-xero-settings">
+                  <Link href="/xero">
                     <ExternalLink className="h-4 w-4" />
-                  </Button>
-                </Link>
+                  </Link>
+                </Button>
               </div>
             </div>
             <Separator />
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-md icon-gradient-success flex items-center justify-center">
                   <Zap className="h-5 w-5" />
@@ -151,6 +187,114 @@ export default function Settings() {
                 <CheckCircle2 className="h-3 w-3" />
                 Connected
               </Badge>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-premium card-lift dark:glass-card">
+          <CardHeader className="pb-4">
+            <div className="jt-widget-header">
+              <div className="flex items-center gap-2">
+                <div className="h-8 w-8 rounded-md icon-gradient-accent flex items-center justify-center">
+                  <Users className="h-4 w-4 text-white" />
+                </div>
+                <span>Administration</span>
+              </div>
+            </div>
+            <CardDescription className="mt-1">Manage users, templates, and system settings</CardDescription>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="divide-y">
+              <SettingsLink
+                href="/user-management"
+                icon={Users}
+                title="User Management"
+                description="Manage users, roles, and permissions"
+              />
+              <SettingsLink
+                href="/swms-templates"
+                icon={Shield}
+                title="SWMS Templates"
+                description="Safe work method statement templates"
+              />
+              <SettingsLink
+                href="/task-templates"
+                icon={ListTodo}
+                title="Task Templates"
+                description="Reusable task templates for jobs"
+              />
+              <SettingsLink
+                href="/approval-settings"
+                icon={ShieldCheck}
+                title="Approval Settings"
+                description="Configure approval workflows"
+              />
+              <SettingsLink
+                href="/notification-settings"
+                icon={Bell}
+                title="Notifications"
+                description="Email and push notification preferences"
+              />
+              <SettingsLink
+                href="/vendor-rules"
+                icon={Shield}
+                title="Vendor Rules"
+                description="Auto-matching rules for vendors"
+              />
+              <SettingsLink
+                href="/audit"
+                icon={ScrollText}
+                title="Audit Log"
+                description="View system activity and changes"
+              />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-premium card-lift dark:glass-card">
+          <CardHeader className="pb-4">
+            <div className="jt-widget-header">
+              <div className="flex items-center gap-2">
+                <div className="h-8 w-8 rounded-md icon-gradient-primary flex items-center justify-center">
+                  <Database className="h-4 w-4 text-white" />
+                </div>
+                <span>Financial Data</span>
+              </div>
+            </div>
+            <CardDescription className="mt-1">View and compare financial data across systems</CardDescription>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="divide-y">
+              <SettingsLink
+                href="/jobtread-data"
+                icon={Database}
+                title="JobTread Data"
+                description="View synced JobTread jobs and vendors"
+              />
+              <SettingsLink
+                href="/xero-financials"
+                icon={SiXero}
+                title="Xero Financials"
+                description="View Xero accounts and balances"
+              />
+              <SettingsLink
+                href="/financial-comparison"
+                icon={GitCompare}
+                title="Compare Systems"
+                description="Compare data between JobTread and Xero"
+              />
+              <SettingsLink
+                href="/payment-sync"
+                icon={ArrowLeftRight}
+                title="Payment Sync"
+                description="Sync payments between systems"
+              />
+              <SettingsLink
+                href="/bin"
+                icon={Trash2}
+                title="Deleted Items"
+                description="View and restore deleted invoices"
+              />
             </div>
           </CardContent>
         </Card>
@@ -204,41 +348,6 @@ export default function Settings() {
                 </p>
               </div>
               <Switch defaultChecked data-testid="switch-duplicate-detection" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="shadow-premium card-lift dark:glass-card">
-          <CardHeader className="pb-4">
-            <div className="jt-widget-header">
-              <div className="flex items-center gap-2">
-                <div className="h-8 w-8 rounded-md icon-gradient-warning flex items-center justify-center">
-                  <Bell className="h-4 w-4 text-white" />
-                </div>
-                <span>Notifications</span>
-              </div>
-            </div>
-            <CardDescription className="mt-1">Configure notification preferences</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="flex items-center justify-between">
-              <div className="space-y-1">
-                <Label className="text-sm font-medium">Email notifications</Label>
-                <p className="text-xs text-muted-foreground">
-                  Receive email alerts for flagged bills
-                </p>
-              </div>
-              <Switch defaultChecked data-testid="switch-email-notifications" />
-            </div>
-            <Separator />
-            <div className="flex items-center justify-between">
-              <div className="space-y-1">
-                <Label className="text-sm font-medium">Error notifications</Label>
-                <p className="text-xs text-muted-foreground">
-                  Get notified when processing errors occur
-                </p>
-              </div>
-              <Switch defaultChecked data-testid="switch-error-notifications" />
             </div>
           </CardContent>
         </Card>

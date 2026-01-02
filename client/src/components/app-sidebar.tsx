@@ -96,15 +96,6 @@ const financeNavItems: NavItem[] = [
   { title: "Invoice Aging", url: "/invoice-aging", icon: CalendarClock },
   { title: "Customer Invoices", url: "/customer-invoices", icon: Receipt },
   { title: "Business Costing", url: "/costing", icon: DollarSign },
-  { title: "JobTread Sync", url: "/jobtread", icon: Clock },
-  { title: "Bin", url: "/bin", icon: Trash2 },
-];
-
-// Financial comparison - hidden from field workers
-const financialComparisonNavItems: NavItem[] = [
-  { title: "JobTread Data", url: "/jobtread-data", icon: Database },
-  { title: "Xero Financials", url: "/xero-financials", icon: SiXero as ComponentType<{ className?: string }> },
-  { title: "Compare Systems", url: "/financial-comparison", icon: GitCompare },
 ];
 
 // Time tracking - field workers only see Time Clock
@@ -280,18 +271,6 @@ export function AppSidebar() {
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
-
-            <div className="mx-4 my-3 border-t border-sidebar-border/50 transition-premium" />
-            <SidebarGroup className="py-0 animate-fade-in-up opacity-0 stagger-3">
-              <div className="px-5 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
-                Financial Data
-              </div>
-              <SidebarGroupContent>
-                <SidebarMenu className="gap-0">
-                  {financialComparisonNavItems.map((item, index) => renderNavItem(item, index))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
           </>
         )}
 
@@ -311,24 +290,7 @@ export function AppSidebar() {
 
         {/* Estimating and Operations sections REMOVED from sidebar
            These are now accessed via Job detail page tabs (Overview, Takeoffs, Estimating, Budget, Orders)
-           Arrays are kept defined above for reference if we need to restore them */}
-
-        {/* Admin section - only for admin and director roles */}
-        {(userRole === "admin" || userRole === "director") && (
-          <>
-            <div className="mx-4 my-3 border-t border-sidebar-border/50 transition-premium" />
-            <SidebarGroup className="py-0 animate-fade-in-up opacity-0 stagger-6">
-              <div className="px-5 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
-                Admin
-              </div>
-              <SidebarGroupContent>
-                <SidebarMenu className="gap-0">
-                  {adminNavItems.map((item, index) => renderNavItem(item, index))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          </>
-        )}
+           Admin and Financial Data sections moved to Settings page */}
       </SidebarContent>
       
       <SidebarFooter className="border-t border-sidebar-border py-2 mt-auto animate-fade-in">
