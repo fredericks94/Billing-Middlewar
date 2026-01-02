@@ -83,7 +83,7 @@ const mainNavItems: NavItem[] = [
   { title: "My Dashboard", url: "/", icon: LayoutDashboard },
   { title: "Messages", url: "/chat", icon: MessageSquare },
   { title: "Jobs", url: "/jobs", icon: Briefcase },
-  { title: "Documents", url: "/review", icon: FileText, roles: ["project_manager", "admin", "director"] },
+  { title: "Bill Review", url: "/review", icon: FileText, roles: ["project_manager", "admin", "director"] },
   { title: "Vendors", url: "/vendor-aliases", icon: Truck, roles: ["project_manager", "admin", "director"] },
   { title: "Reports", url: "/reports", icon: BarChart3, roles: ["project_manager", "admin", "director"] },
   { title: "Settings", url: "/settings", icon: Settings },
