@@ -330,7 +330,7 @@ function AppContent() {
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider defaultTheme="dark" storageKey="jobtread-ui-theme">
+      <ThemeProvider defaultTheme="light" storageKey="jobtread-ui-theme">
         <TooltipProvider>
           <ViewAsRoleProvider>
             <AppContent />

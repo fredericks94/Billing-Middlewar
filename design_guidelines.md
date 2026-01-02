@@ -1,160 +1,146 @@
-# Design Guidelines: CrewIQ Smart Construction Platform
+# Design Guidelines: CrewIQ - JobTread Style
 
 ## Design Approach
 
-**Brand:** CrewIQ - Smart Construction. Powered by AI.
-**Selected System:** Premium modern SaaS design system
-**Rationale:** Professional, premium interface optimized for construction management workflows with a "million dollar app" aesthetic.
-
-## Official Logo
-
-**Logo File:** `attached_assets/e95ed742-c511-482f-bd02-8218fd103ecc_1767152987539.png`
-
-### Logo Usage Guidelines
-- Always use the official logo file, never recreate or approximate
-- Maintain clear space around the logo (minimum padding equal to logo height / 4)
-- Logo includes the brain icon with CrewIQ wordmark and tagline
-- Use on dark navy backgrounds for best visibility
-- Add subtle emerald glow effect on hover for premium feel
-
-### Logo Import
-```tsx
-import crewIqLogo from "@assets/e95ed742-c511-482f-bd02-8218fd103ecc_1767152987539.png";
-```
+**Brand:** CrewIQ - Smart Construction Platform
+**Selected System:** JobTread-inspired clean, professional interface
+**Rationale:** Clean, data-dense interface optimized for construction management workflows. Prioritizes usability, readability, and efficient data presentation.
 
 ## Core Color Palette
 
 ### Primary Colors
-**Primary Emerald Green:** #10B981
-- HSL: 160 84% 39%
-- Usage: Primary buttons, active states, brand accents, icons
-- Glow effect class: `.emerald-glow`
+**Primary Orange:** #ff5600
+- HSL: 21 100% 50%
+- Usage: Primary buttons, active states, brand accents, links
+- JobTread's signature color
 
-**Dark Navy Background:** #0F172A
-- HSL: 222 47% 11%
-- Usage: Sidebar, dark mode backgrounds, landing page hero
-- Provides premium dark theme foundation
+**Dark Slate Sidebar:** #2d3748
+- HSL: 220 18% 20%
+- Usage: Sidebar background, navigation
 
-### Accent Colors
-**Accent Teal:** #2BA3A3
-- HSL: 168 60% 40%
-- Usage: Secondary highlights, gradients, visual variety
+### Background Colors
+**Background:** #ffffff (light mode) / #1e2433 (dark mode)
+**Card:** #ffffff (light mode) / #252d3d (dark mode)
+**Muted:** #f7fafc (light mode) / #2d3748 (dark mode)
 
-### Supporting Colors
-**Success:** Same as Primary (#10B981)
-**Warning:** #EAB308 (HSL: 37 79% 57%)
-**Destructive:** #EF4444 (HSL: 0 71% 61%)
+### Status Colors
+**Success:** #22c55e (Green)
+**Warning:** #f59e0b (Amber)
+**Destructive:** #ef4444 (Red)
+**Info:** #3b82f6 (Blue)
 
-## Premium Design Utilities
+## JobTread UI Patterns
 
-### Glassmorphism
-Use the `.glass-card` class for premium glass effects:
-```css
-.glass-card {
-  background: hsl(var(--card) / 0.7);
-  backdrop-filter: blur(20px) saturate(1.5);
-  border: 1px solid hsl(var(--border) / 0.3);
-}
+### Page Layout
+```tsx
+<div className="jt-page">
+  <div className="jt-page-header">
+    <h1 className="jt-page-title">Page Title</h1>
+    <div className="flex items-center gap-2">
+      {/* Action buttons */}
+    </div>
+  </div>
+  <div className="jt-toolbar">
+    {/* Filters, search, bulk actions */}
+  </div>
+  <div className="jt-page-content">
+    {/* Main content */}
+  </div>
+</div>
 ```
 
-### Emerald Glow Effects
-- `.emerald-glow` - Standard glow
-- `.emerald-glow-subtle` - Subtle glow for hover states
-- `.emerald-glow-intense` - Strong glow for emphasis
+### Tables
+Use compact, dense tables with subtle row hover states:
+```tsx
+<table className="jt-table">
+  <thead>
+    <tr>
+      <th>Column</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Data</td>
+    </tr>
+  </tbody>
+</table>
+```
 
-### Premium Gradients
-- `.premium-gradient` - Primary emerald to teal gradient
-- `.premium-gradient-subtle` - Subtle version for backgrounds
-- `.text-gradient-hero` - Hero text gradient (white to emerald)
+For even more compact tables, add `jt-table-compact`.
 
-### Button Effects
-- `.button-emerald-glow` - Button with emerald glow on hover
+### Status Badges
+```tsx
+<span className="jt-badge jt-badge-success">Approved</span>
+<span className="jt-badge jt-badge-warning">Pending</span>
+<span className="jt-badge jt-badge-error">Rejected</span>
+<span className="jt-badge jt-badge-info">In Progress</span>
+<span className="jt-badge jt-badge-neutral">Draft</span>
+```
 
-## Theme Configuration
+### Filter Pills
+```tsx
+<button className="jt-filter-pill active">All</button>
+<button className="jt-filter-pill">Active</button>
+<button className="jt-filter-pill">Completed</button>
+```
 
-### Light Mode
-- Background: Near-white (#F8FAFC)
-- Foreground: Dark navy
-- Cards: White with subtle borders
-- Sidebar: Always dark navy for brand consistency
-
-### Dark Mode
-- Background: Dark navy (#0F172A)
-- Foreground: Near-white (#F8FAFC)
-- Cards: Elevated dark surfaces
-- Full dark navy theme
+### Section Headers
+```tsx
+<h2 className="jt-section-header">Section Title</h2>
+<div className="jt-widget-header">
+  <span>Widget Title</span>
+  <button className="jt-view-all">View All</button>
+</div>
+```
 
 ## Typography System
 
 **Font Family:** Inter, system fonts fallback
 
 **Hierarchy:**
-- Hero Headlines: text-5xl to text-8xl font-bold
-- Page Headers: text-xl font-semibold
-- Section Headers: text-sm font-semibold uppercase tracking-wide text-primary
-- Card Titles: text-sm font-medium
+- Page Headers: text-lg font-semibold
+- Section Headers: text-xs font-semibold uppercase tracking-wider text-primary
+- Table Headers: text-xs font-medium uppercase tracking-wider text-muted-foreground
 - Body Text: text-sm
-- Table Headers: text-xs font-medium uppercase tracking-wide text-muted-foreground
 - Metadata: text-xs text-muted-foreground
-
-## Layout Components
-
-### Sidebar (CrewIQ Style)
-- Dark navy background (--sidebar: 222 47% 11%)
-- Light text for contrast
-- Emerald green accent bar on active items
-- Official logo prominently displayed in header
-- Subtle glow effect on logo hover
-
-### Landing Page
-- Dark navy background throughout
-- Large hero with logo and tagline
-- Glassmorphism cards and elements
-- Floating orb animations in background
-- Premium gradient accents
-- Smooth framer-motion animations
-
-### Cards
-- Use `.glass-card` for premium glass effect
-- Subtle hover lift animations
-- Emerald glow on hover for interactive cards
 
 ## Spacing
 
-- Page padding: p-6
-- Section margins: border-t pt-6
-- Card padding: p-4 to p-6
-- Table cell padding: px-4 py-3
-- Gap between cards: gap-4 to gap-6
+- Page padding: px-4 py-3
+- Section margins: border-t py-4
+- Card padding: p-4
+- Table cell padding: px-3 py-2 (standard) / px-3 py-1.5 (compact)
+- Gap between elements: gap-2 to gap-4
 
-## Animations
+## Component Usage
 
-### Recommended Animations
-- Fade in up for sections: `animate-fade-in-up`
-- Staggered animations: `stagger-1` through `stagger-9`
-- Premium transitions: `transition-premium`
-- Floating orbs for backgrounds
-- Smooth hover transforms
+### Buttons
+- Primary actions: Use shadcn Button with default variant
+- Secondary actions: Use Button with secondary variant
+- Icon buttons: Use Button with size="icon" and variant="ghost"
+- Toolbar buttons: Use smaller buttons with text and icons
 
-### Framer Motion Patterns
-```tsx
-const fadeInUp = {
-  hidden: { opacity: 0, y: 30 },
-  visible: { opacity: 1, y: 0 }
-};
-```
+### Cards
+- Minimal use - prefer flat layouts
+- When used, keep borders subtle
+- Use for grouping related stat cards or forms
 
-## Charts
-
-When implementing charts, use these colors:
-- Chart 1 (Teal): HSL 168 60% 40%
-- Chart 2 (Emerald/Primary): HSL 160 84% 39%
-- Chart 3 (Success): HSL 147 43% 52%
-- Chart 4 (Warning): HSL 37 79% 57%
-- Chart 5 (Destructive): HSL 0 71% 61%
+### Dialogs/Drawers
+- Use Sheet for side panels (job details, bulk edit)
+- Use Dialog for confirmations and quick forms
+- Keep content compact and focused
 
 ## Responsive Design
 
-- Mobile: Single column, collapsible sidebar
-- Tablet (md): 2-column grids
-- Desktop (lg+): 4-column stat grids, full sidebar visible, maximum premium effects
+- Mobile: Full-width tables with horizontal scroll
+- Tablet (md): 2-column stat grids
+- Desktop (lg+): Full toolbar visibility, wider sidebar
+
+## Key Principles
+
+1. **Data Density:** Show more information per screen
+2. **Clean Backgrounds:** White/light backgrounds with subtle borders
+3. **Compact Tables:** 36-40px row height for data tables
+4. **Inline Actions:** Action buttons inline or on hover
+5. **Orange Accents:** Use primary orange sparingly for emphasis
+6. **Consistent Spacing:** Use the spacing scale consistently
