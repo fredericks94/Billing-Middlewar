@@ -60,6 +60,9 @@ import DailyLogsPage from "@/pages/daily-logs";
 import SwmsTemplatesPage from "@/pages/swms-templates";
 import ScopeBuilderPage from "@/pages/scope-builder";
 import SchedulePage from "@/pages/schedule";
+import ScheduleHub from "@/pages/schedule-hub";
+import Financial from "@/pages/financial";
+import DocumentsHub from "@/pages/documents-hub";
 import TaskTemplatesPage from "@/pages/task-templates";
 import MaterialsCatalogPage from "@/pages/materials-catalog";
 import QuotingParametersPage from "@/pages/quoting-parameters";
@@ -241,44 +244,44 @@ function Router() {
       <Route path="/messages/ai" component={ChatPage} />
       <Route path="/chat" component={ChatPage} />
       
-      <Route path="/schedule" component={SchedulePage} />
-      <Route path="/schedule/company" component={SchedulePage} />
-      <Route path="/schedule/jobs" component={SchedulePage} />
-      <Route path="/schedule/job/:jobId" component={SchedulePage} />
-      <Route path="/schedule/crew" component={SchedulePage} />
-      <Route path="/schedule/crew/:userId" component={SchedulePage} />
-      <Route path="/schedule/time-clock" component={TimeClockPage} />
-      <Route path="/schedule/timesheets" component={TimesheetsPage} />
-      <Route path="/schedule/payroll" component={PayrollPage} />
+      <Route path="/schedule" component={ScheduleHub} />
+      <Route path="/schedule/company" component={ScheduleHub} />
+      <Route path="/schedule/jobs" component={ScheduleHub} />
+      <Route path="/schedule/job/:jobId" component={ScheduleHub} />
+      <Route path="/schedule/crew" component={ScheduleHub} />
+      <Route path="/schedule/crew/:userId" component={ScheduleHub} />
+      <Route path="/schedule/time-clock" component={ScheduleHub} />
+      <Route path="/schedule/timesheets" component={ScheduleHub} />
+      <Route path="/schedule/payroll" component={ScheduleHub} />
       
-      <Route path="/financial" component={Dashboard} />
-      <Route path="/financial/vendor-bills/:billId" component={ReviewQueue} />
-      <Route path="/financial/vendor-bills" component={ReviewQueue} />
-      <Route path="/financial/vendor-payments/new" component={VendorPaymentsPage} />
-      <Route path="/financial/vendor-payments/:paymentId" component={VendorPaymentsPage} />
-      <Route path="/financial/vendor-payments" component={VendorPaymentsPage} />
-      <Route path="/financial/client-invoicing" component={CustomerInvoicesPage} />
-      <Route path="/financial/receipts" component={UploadInvoicePage} />
-      <Route path="/financial/profitability" component={CostingPage} />
-      <Route path="/financial/integrations" component={Settings} />
-      <Route path="/financial/receipt-reader" component={UploadInvoicePage} />
-      <Route path="/financial/invoice-aging" component={InvoiceAgingPage} />
-      <Route path="/financial/inbox" component={EmailInbox} />
+      <Route path="/financial" component={Financial} />
+      <Route path="/financial/vendor-bills/:billId" component={Financial} />
+      <Route path="/financial/vendor-bills" component={Financial} />
+      <Route path="/financial/vendor-payments/new" component={Financial} />
+      <Route path="/financial/vendor-payments/:paymentId" component={Financial} />
+      <Route path="/financial/vendor-payments" component={Financial} />
+      <Route path="/financial/client-invoicing" component={Financial} />
+      <Route path="/financial/receipts" component={Financial} />
+      <Route path="/financial/profitability" component={Financial} />
+      <Route path="/financial/integrations" component={Financial} />
+      <Route path="/financial/receipt-reader" component={Financial} />
+      <Route path="/financial/invoice-aging" component={Financial} />
+      <Route path="/financial/inbox" component={Financial} />
       
-      <Route path="/documents" component={ReviewQueue} />
-      <Route path="/documents/invoices" component={ReviewQueue} />
-      <Route path="/documents/invoices/vendor" component={ReviewQueue} />
-      <Route path="/documents/invoices/client" component={CustomerInvoicesPage} />
-      <Route path="/documents/invoices/upload" component={UploadInvoicePage} />
-      <Route path="/documents/invoices/review" component={ReviewQueue} />
+      <Route path="/documents" component={DocumentsHub} />
+      <Route path="/documents/invoices" component={DocumentsHub} />
+      <Route path="/documents/invoices/vendor" component={DocumentsHub} />
+      <Route path="/documents/invoices/client" component={DocumentsHub} />
+      <Route path="/documents/invoices/upload" component={DocumentsHub} />
+      <Route path="/documents/invoices/review" component={DocumentsHub} />
       <Route path="/documents/quotes/:quoteId" component={QuoteDetailsPage} />
-      <Route path="/documents/quotes" component={QuotesPage} />
+      <Route path="/documents/quotes" component={DocumentsHub} />
       <Route path="/documents/purchase-orders/:poId" component={PurchaseOrdersPage} />
-      <Route path="/documents/purchase-orders" component={PurchaseOrdersPage} />
+      <Route path="/documents/purchase-orders" component={DocumentsHub} />
       <Route path="/documents/work-orders/:woId" component={WorkOrdersPage} />
-      <Route path="/documents/work-orders" component={WorkOrdersPage} />
-      <Route path="/documents/variations" component={DefectsPage} />
-      <Route path="/documents/approvals" component={ReviewQueue} />
+      <Route path="/documents/work-orders" component={DocumentsHub} />
+      <Route path="/documents/variations" component={DocumentsHub} />
+      <Route path="/documents/approvals" component={DocumentsHub} />
       
       <Route path="/vendors" component={VendorAliasesPage} />
       <Route path="/vendors/board" component={VendorAliasesPage} />
