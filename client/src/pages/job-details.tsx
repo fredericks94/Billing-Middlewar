@@ -56,13 +56,15 @@ import {
   ExternalLink,
   Ruler,
   Calculator,
-  Plus
+  Plus,
+  FolderOpen
 } from "lucide-react";
 import type { JobtreadJob, FavoriteJob, TimeEntry, Employee, ProcessedEmail, JobBudget, PurchaseOrder, JobOrder } from "@shared/schema";
 import { useAuth } from "@/hooks/use-auth";
 import { DailyLogDrawer } from "@/components/job-workflows/daily-log-drawer";
 import { JobWorkflowDrawer } from "@/components/job-workflows/job-workflow-drawer";
 import { BudgetDrawer } from "@/components/job-workflows/budget-drawer";
+import { DocumentsDrawer } from "@/components/job-workflows/documents-drawer";
 import { TakeoffDrawer } from "@/components/job-workflows/takeoff-drawer";
 import { PurchaseOrderDrawer } from "@/components/job-workflows/purchase-order-drawer";
 import { WorkOrderDrawer } from "@/components/job-workflows/work-order-drawer";
@@ -295,6 +297,7 @@ export default function JobDetailsPage() {
   const [woDrawerOpen, setWoDrawerOpen] = useState(false);
   const [taskDrawerOpen, setTaskDrawerOpen] = useState(false);
   const [messageDrawerOpen, setMessageDrawerOpen] = useState(false);
+  const [documentsDrawerOpen, setDocumentsDrawerOpen] = useState(false);
 
   const { data: jobs, isLoading: jobsLoading } = useQuery<JobtreadJob[]>({
     queryKey: ["/api/jobtread/cached-jobs"],
@@ -805,6 +808,7 @@ export default function JobDetailsPage() {
             <TabsTrigger value="estimating" data-testid="tab-estimating">Estimating</TabsTrigger>
             <TabsTrigger value="budget" data-testid="tab-budget">Budget</TabsTrigger>
             <TabsTrigger value="orders" data-testid="tab-orders">Orders</TabsTrigger>
+            <TabsTrigger value="documents" data-testid="tab-documents">Documents</TabsTrigger>
           </TabsList>
         </div>
 
@@ -1433,6 +1437,33 @@ export default function JobDetailsPage() {
             </div>
           </div>
         </TabsContent>
+
+        <TabsContent value="documents" className="flex-1 overflow-auto mt-0">
+          <div className="p-6" data-testid="tab-content-documents">
+            <div className="flex items-center justify-between mb-6">
+              <div>
+                <h3 className="text-lg font-semibold">Documents</h3>
+                <p className="text-sm text-muted-foreground">Plans, photos, and files for this job</p>
+              </div>
+              <Button data-testid="button-open-documents" onClick={() => setDocumentsDrawerOpen(true)}>
+                <FolderOpen className="h-4 w-4 mr-2" />
+                Manage Documents
+              </Button>
+            </div>
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center py-12 text-center">
+                <FolderOpen className="h-12 w-12 text-muted-foreground/50 mb-4" />
+                <p className="text-muted-foreground mb-4">
+                  Upload and organize job documents, plans, and photos
+                </p>
+                <Button variant="outline" onClick={() => setDocumentsDrawerOpen(true)} data-testid="button-upload-documents">
+                  <Plus className="h-4 w-4 mr-2" />
+                  Add Documents
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
       </Tabs>
 
       {job && (
@@ -1485,6 +1516,12 @@ export default function JobDetailsPage() {
             open={messageDrawerOpen}
             onOpenChange={setMessageDrawerOpen}
             jobId={job.id}
+            jobName={job.name || "Job"}
+          />
+          <DocumentsDrawer
+            open={documentsDrawerOpen}
+            onOpenChange={setDocumentsDrawerOpen}
+            jobId={job.jobtreadId || String(job.id)}
             jobName={job.name || "Job"}
           />
         </>
