@@ -4,8 +4,6 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
@@ -22,14 +20,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Label } from "@/components/ui/label";
 import { Loader2, Search, TrendingUp, Upload, Package, X, Save } from "lucide-react";
 import type { MaterialCatalogItem } from "@shared/schema";
@@ -231,26 +221,31 @@ export default function MaterialsCatalogPage() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      <div className="jt-page">
+        <div className="jt-loading h-64">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold" data-testid="page-title">Materials Catalog</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage your materials pricing and markups
-          </p>
+    <div className="jt-page">
+      <div className="jt-page-header">
+        <div className="flex items-center gap-3">
+          <Package className="h-5 w-5 text-muted-foreground" />
+          <div>
+            <h1 className="jt-page-title" data-testid="page-title">Materials Catalog</h1>
+            <p className="text-xs text-muted-foreground">
+              {materials.length} items
+            </p>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
             <DialogTrigger asChild>
-              <Button variant="outline" data-testid="button-import-csv">
-                <Upload className="h-4 w-4 mr-2" />
+              <Button variant="outline" size="sm" data-testid="button-import-csv">
+                <Upload className="h-4 w-4 mr-1.5" />
                 Import CSV
               </Button>
             </DialogTrigger>
@@ -292,8 +287,8 @@ export default function MaterialsCatalogPage() {
 
           <Dialog open={adjustPricesOpen} onOpenChange={setAdjustPricesOpen}>
             <DialogTrigger asChild>
-              <Button data-testid="button-adjust-prices">
-                <TrendingUp className="h-4 w-4 mr-2" />
+              <Button size="sm" data-testid="button-adjust-prices">
+                <TrendingUp className="h-4 w-4 mr-1.5" />
                 Adjust Prices
               </Button>
             </DialogTrigger>
@@ -365,95 +360,91 @@ export default function MaterialsCatalogPage() {
         </div>
       </div>
 
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <CardTitle className="text-base font-medium flex items-center gap-2">
-              <Package className="h-4 w-4" />
-              Materials ({materials.length})
-            </CardTitle>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <div className="relative">
-                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search materials..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-8 w-full sm:w-64"
-                  data-testid="input-search-materials"
-                />
-              </div>
-              <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-                <SelectTrigger className="w-full sm:w-48" data-testid="select-category-filter">
-                  <SelectValue placeholder="All Categories" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Categories</SelectItem>
-                  {categories.map((cat) => (
-                    <SelectItem key={cat} value={cat!}>{cat}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="text-xs font-medium uppercase">Name</TableHead>
-                  <TableHead className="text-xs font-medium uppercase hidden md:table-cell">Description</TableHead>
-                  <TableHead className="text-xs font-medium uppercase">Category</TableHead>
-                  <TableHead className="text-xs font-medium uppercase">Unit</TableHead>
-                  <TableHead className="text-xs font-medium uppercase text-right">Unit Cost</TableHead>
-                  <TableHead className="text-xs font-medium uppercase text-right">Markup %</TableHead>
-                  <TableHead className="text-xs font-medium uppercase text-right">Sell Price</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {materials.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
-                      No materials found. Import CSV data to get started.
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  materials.map((material) => (
-                    <TableRow
-                      key={material.id}
-                      className="cursor-pointer hover-elevate"
-                      onClick={() => {
-                        setEditMaterial(material);
-                        setEditMarkupPct(String(material.priceMarkupPct || 0));
-                      }}
-                      data-testid={`row-material-${material.id}`}
-                    >
-                      <TableCell className="font-medium">{material.name}</TableCell>
-                      <TableCell className="hidden md:table-cell text-muted-foreground text-sm max-w-xs truncate">
-                        {material.description || "-"}
-                      </TableCell>
-                      <TableCell>
-                        {material.category ? (
-                          <Badge variant="secondary" className="text-xs">
-                            {material.category}
-                          </Badge>
-                        ) : "-"}
-                      </TableCell>
-                      <TableCell>{material.unit || "-"}</TableCell>
-                      <TableCell className="text-right">{formatCurrency(material.unitCost || 0)}</TableCell>
-                      <TableCell className="text-right">{material.priceMarkupPct || 0}%</TableCell>
-                      <TableCell className="text-right font-medium">
-                        {formatCurrency(calculateSellPrice(material.unitCost, material.priceMarkupPct))}
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </CardContent>
-      </Card>
+      <div className="jt-toolbar flex-wrap">
+        <div className="relative flex-1 min-w-[200px] max-w-sm">
+          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Search materials..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="pl-8 h-9"
+            data-testid="input-search-materials"
+          />
+        </div>
+        <div className="jt-toolbar-divider hidden sm:block" />
+        <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+          <SelectTrigger className="w-[180px] h-9" data-testid="select-category-filter">
+            <SelectValue placeholder="All Categories" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Categories</SelectItem>
+            {categories.map((cat) => (
+              <SelectItem key={cat} value={cat!}>{cat}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="jt-page-content">
+        <div className="overflow-x-auto">
+          <table className="jt-table jt-table-compact">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th className="hidden md:table-cell">Description</th>
+                <th>Category</th>
+                <th>Unit</th>
+                <th className="text-right">Unit Cost</th>
+                <th className="text-right">Markup %</th>
+                <th className="text-right">Sell Price</th>
+              </tr>
+            </thead>
+            <tbody>
+              {materials.length === 0 ? (
+                <tr>
+                  <td colSpan={7}>
+                    <div className="jt-empty">
+                      <Package className="jt-empty-icon" />
+                      <p className="jt-empty-title">No materials found</p>
+                      <p className="jt-empty-description">Import CSV data to get started.</p>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                materials.map((material) => (
+                  <tr
+                    key={material.id}
+                    className="cursor-pointer"
+                    onClick={() => {
+                      setEditMaterial(material);
+                      setEditMarkupPct(String(material.priceMarkupPct || 0));
+                    }}
+                    data-testid={`row-material-${material.id}`}
+                  >
+                    <td className="font-medium">{material.name}</td>
+                    <td className="hidden md:table-cell text-muted-foreground max-w-xs truncate">
+                      {material.description || "-"}
+                    </td>
+                    <td>
+                      {material.category ? (
+                        <span className="jt-badge jt-badge-neutral">
+                          {material.category}
+                        </span>
+                      ) : "-"}
+                    </td>
+                    <td>{material.unit || "-"}</td>
+                    <td className="text-right tabular-nums">{formatCurrency(material.unitCost || 0)}</td>
+                    <td className="text-right tabular-nums">{material.priceMarkupPct || 0}%</td>
+                    <td className="text-right tabular-nums font-medium">
+                      {formatCurrency(calculateSellPrice(material.unitCost, material.priceMarkupPct))}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
 
       <Dialog open={!!editMaterial} onOpenChange={(open) => !open && setEditMaterial(null)}>
         <DialogContent className="sm:max-w-md">
@@ -476,11 +467,11 @@ export default function MaterialsCatalogPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <Label className="text-muted-foreground">Unit Cost</Label>
-                  <p>{formatCurrency(editMaterial.unitCost || 0)}</p>
+                  <p className="tabular-nums">{formatCurrency(editMaterial.unitCost || 0)}</p>
                 </div>
                 <div className="space-y-1">
                   <Label className="text-muted-foreground">Current Sell Price</Label>
-                  <p>{formatCurrency(calculateSellPrice(editMaterial.unitCost, editMaterial.priceMarkupPct))}</p>
+                  <p className="tabular-nums">{formatCurrency(calculateSellPrice(editMaterial.unitCost, editMaterial.priceMarkupPct))}</p>
                 </div>
               </div>
               <div className="space-y-2">
@@ -497,7 +488,7 @@ export default function MaterialsCatalogPage() {
               <div className="p-3 bg-muted rounded-md">
                 <p className="text-sm text-muted-foreground">
                   New sell price:{" "}
-                  <span className="font-semibold text-foreground">
+                  <span className="font-semibold text-foreground tabular-nums">
                     {formatCurrency(calculateSellPrice(editMaterial.unitCost, parseFloat(editMarkupPct) || 0))}
                   </span>
                 </p>

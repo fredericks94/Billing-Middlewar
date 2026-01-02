@@ -1,8 +1,6 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -16,20 +14,20 @@ import { Calendar } from "@/components/ui/calendar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Clock, CalendarIcon, CheckCircle, XCircle, Filter, Users, Briefcase, Timer, Download, Car, MapPin, Edit, Coffee, Plus, Trash2 } from "lucide-react";
+import { Clock, CalendarIcon, CheckCircle, XCircle, Users, Briefcase, Timer, Download, Car, MapPin, Edit, Coffee, Plus, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { TimeEntry, Employee, JobtreadJob, TravelSegment } from "@shared/schema";
 
 function getStatusBadgeClass(status: string): string {
   switch (status) {
     case "approved":
-      return "badge-gradient-success";
+      return "jt-badge jt-badge-success";
     case "rejected":
-      return "badge-gradient-destructive";
+      return "jt-badge jt-badge-error";
     case "pending":
     case "completed":
     default:
-      return "badge-gradient-warning";
+      return "jt-badge jt-badge-warning";
   }
 }
 
@@ -462,481 +460,422 @@ export default function TimesheetsPage() {
   const isLoading = isLoadingEntries || isLoadingTravel;
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold" data-testid="text-page-title">Timesheets</h1>
-          <p className="text-muted-foreground">View and manage all time entries and travel segments</p>
+    <div className="jt-page">
+      <div className="jt-page-header">
+        <div className="flex items-center gap-4">
+          <h1 className="jt-page-title" data-testid="text-page-title">Timesheets</h1>
+          <span className="text-sm text-muted-foreground">
+            {unifiedEntries.length} {unifiedEntries.length === 1 ? "entry" : "entries"}
+          </span>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            onClick={handleExportPayroll}
-            disabled={!completedWorkEntries.length}
-            data-testid="button-export-payroll"
-          >
-            <Download className="h-4 w-4 mr-2" />
-            Export Payroll
-          </Button>
+        <div className="flex items-center gap-2">
           {selectedWorkIds.size > 0 && (
             <Button
+              size="sm"
               onClick={handleApproveSelectedWork}
               disabled={approveMutation.isPending}
               data-testid="button-approve-selected"
             >
-              <CheckCircle className="h-4 w-4 mr-2" />
-              {approveMutation.isPending ? "Approving..." : `Approve Selected (${selectedWorkIds.size})`}
+              <CheckCircle className="h-4 w-4 mr-1" />
+              {approveMutation.isPending ? "Approving..." : `Approve (${selectedWorkIds.size})`}
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleExportPayroll}
+            disabled={!completedWorkEntries.length}
+            data-testid="button-export-payroll"
+          >
+            <Download className="h-4 w-4 mr-1" />
+            Export
+          </Button>
+        </div>
+      </div>
+
+      <div className="jt-toolbar flex-wrap">
+        <div className="flex items-center gap-4 px-2 py-1 border-r border-border mr-2">
+          <div className="jt-stat" data-testid="stat-total-entries">
+            <span className="jt-stat-value text-lg" data-testid="text-total-entries">
+              {isLoading ? "-" : completedWorkEntries.length}
+            </span>
+            <span className="jt-stat-label">Entries</span>
+          </div>
+          <div className="jt-stat" data-testid="stat-work-hours">
+            <span className="jt-stat-value text-lg" data-testid="text-total-hours">
+              {isLoading ? "-" : totalWorkHours.toFixed(1)}
+            </span>
+            <span className="jt-stat-label">Work Hrs</span>
+          </div>
+          <div className="jt-stat" data-testid="stat-pending">
+            <span className="jt-stat-value text-lg text-amber-600 dark:text-amber-400" data-testid="text-pending-count">
+              {isLoading ? "-" : (pendingWorkCount + pendingTravelCount)}
+            </span>
+            <span className="jt-stat-label">Pending</span>
+          </div>
+          <div className="jt-stat" data-testid="card-travel-hours">
+            <span className="jt-stat-value text-lg" data-testid="text-travel-hours">
+              {isLoading ? "-" : totalTravelHours.toFixed(1)}
+            </span>
+            <span className="jt-stat-label">Travel Hrs</span>
+          </div>
+          <div className="jt-stat" data-testid="card-travel-km">
+            <span className="jt-stat-value text-lg" data-testid="text-travel-km">
+              {isLoading ? "-" : totalTravelKm.toFixed(0)}
+            </span>
+            <span className="jt-stat-label">KM</span>
+          </div>
+        </div>
+
+        <div className="jt-toolbar-divider" />
+
+        <div className="flex items-center gap-2 flex-wrap flex-1">
+          {isLoadingEmployees ? (
+            <Skeleton className="h-8 w-32" />
+          ) : (
+            <Select value={selectedEmployeeId} onValueChange={setSelectedEmployeeId}>
+              <SelectTrigger className="h-8 w-36 text-xs" data-testid="select-filter-employee">
+                <Users className="h-3 w-3 mr-1" />
+                <SelectValue placeholder="All Employees" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All Employees</SelectItem>
+                {employees?.map((emp) => (
+                  <SelectItem key={emp.id} value={emp.id.toString()}>
+                    {emp.firstName} {emp.lastName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+
+          {isLoadingJobs ? (
+            <Skeleton className="h-8 w-32" />
+          ) : (
+            <Select value={selectedJobId} onValueChange={setSelectedJobId}>
+              <SelectTrigger className="h-8 w-36 text-xs" data-testid="select-filter-job">
+                <Briefcase className="h-3 w-3 mr-1" />
+                <SelectValue placeholder="All Jobs" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All Jobs</SelectItem>
+                {jobs?.map((job) => (
+                  <SelectItem key={job.jobtreadId} value={job.jobtreadId}>
+                    {job.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+
+          <Select value={selectedStatus} onValueChange={setSelectedStatus}>
+            <SelectTrigger className="h-8 w-28 text-xs" data-testid="select-filter-status">
+              <SelectValue placeholder="Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all__">All Status</SelectItem>
+              <SelectItem value="pending">Pending</SelectItem>
+              <SelectItem value="approved">Approved</SelectItem>
+              <SelectItem value="rejected">Rejected</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Select value={selectedType} onValueChange={setSelectedType}>
+            <SelectTrigger className="h-8 w-28 text-xs" data-testid="select-filter-type">
+              <SelectValue placeholder="Type" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all__">All Types</SelectItem>
+              <SelectItem value="work">Work</SelectItem>
+              <SelectItem value="travel">Travel</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                className={cn(
+                  "h-8 text-xs",
+                  !startDate && "text-muted-foreground"
+                )}
+                data-testid="button-start-date"
+              >
+                <CalendarIcon className="h-3 w-3 mr-1" />
+                {startDate ? format(startDate, "dd/MM/yy") : "From"}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="start">
+              <Calendar
+                mode="single"
+                selected={startDate}
+                onSelect={setStartDate}
+                initialFocus
+              />
+            </PopoverContent>
+          </Popover>
+
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                className={cn(
+                  "h-8 text-xs",
+                  !endDate && "text-muted-foreground"
+                )}
+                data-testid="button-end-date"
+              >
+                <CalendarIcon className="h-3 w-3 mr-1" />
+                {endDate ? format(endDate, "dd/MM/yy") : "To"}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="start">
+              <Calendar
+                mode="single"
+                selected={endDate}
+                onSelect={setEndDate}
+                initialFocus
+              />
+            </PopoverContent>
+          </Popover>
+
+          {hasFilters && (
+            <Button 
+              variant="ghost" 
+              size="sm" 
+              onClick={clearFilters} 
+              className="h-8 text-xs"
+              data-testid="button-clear-filters"
+            >
+              <X className="h-3 w-3 mr-1" />
+              Clear
             </Button>
           )}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4 animate-fade-in">
-        <Card className="stat-card stat-card-primary">
-          <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Entries</CardTitle>
-            <div className="icon-gradient-primary p-2 rounded-md">
-              <Clock className="h-4 w-4" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="kpi-value" data-testid="text-total-entries">
-              {isLoading ? <Skeleton className="h-8 w-12" /> : completedWorkEntries.length}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">Completed entries</p>
-          </CardContent>
-        </Card>
-
-        <Card className="stat-card stat-card-success">
-          <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Work Hours</CardTitle>
-            <div className="icon-gradient-success p-2 rounded-md">
-              <Timer className="h-4 w-4" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="kpi-value" data-testid="text-total-hours">
-              {isLoading ? <Skeleton className="h-8 w-16" /> : totalWorkHours.toFixed(1)}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">Total hours logged</p>
-          </CardContent>
-        </Card>
-
-        <Card className="stat-card stat-card-warning">
-          <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Pending Approval</CardTitle>
-            <div className="icon-gradient-warning p-2 rounded-md">
-              <Users className="h-4 w-4" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="kpi-value" data-testid="text-pending-count">
-              {isLoading ? <Skeleton className="h-8 w-12" /> : (pendingWorkCount + pendingTravelCount)}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">Awaiting review</p>
-          </CardContent>
-        </Card>
-
-        <Card className="stat-card stat-card-warning" data-testid="card-travel-hours">
-          <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Travel Hours</CardTitle>
-            <div className="icon-gradient-warning p-2 rounded-md">
-              <Car className="h-4 w-4" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="kpi-value" data-testid="text-travel-hours">
-              {isLoading ? <Skeleton className="h-8 w-16" /> : totalTravelHours.toFixed(1)}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">Time in transit</p>
-          </CardContent>
-        </Card>
-
-        <Card className="stat-card stat-card-warning" data-testid="card-travel-km">
-          <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Travel KM</CardTitle>
-            <div className="icon-gradient-warning p-2 rounded-md">
-              <MapPin className="h-4 w-4" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="kpi-value" data-testid="text-travel-km">
-              {isLoading ? <Skeleton className="h-8 w-16" /> : `${totalTravelKm.toFixed(1)}`}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">Distance traveled</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card className="animate-fade-in">
-        <CardHeader>
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div>
-              <CardTitle className="flex items-center gap-2">
-                <Filter className="h-5 w-5" />
-                Filters
-              </CardTitle>
-              <CardDescription>Filter entries by employee, job, status, type, or date</CardDescription>
-            </div>
-            {hasFilters && (
-              <Button variant="ghost" size="sm" onClick={clearFilters} data-testid="button-clear-filters">
-                Clear Filters
-              </Button>
-            )}
+      <div className="jt-page-content">
+        {isLoading ? (
+          <div className="p-4 space-y-2">
+            {[1, 2, 3, 4, 5].map((i) => (
+              <Skeleton key={i} className="h-10 w-full" />
+            ))}
           </div>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
-            <div className="space-y-2">
-              <Label className="flex items-center gap-2">
-                <Users className="h-4 w-4" />
-                Employee
-              </Label>
-              {isLoadingEmployees ? (
-                <Skeleton className="h-9 w-full" />
-              ) : (
-                <Select value={selectedEmployeeId} onValueChange={setSelectedEmployeeId}>
-                  <SelectTrigger data-testid="select-filter-employee">
-                    <SelectValue placeholder="All Employees" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__all__">All Employees</SelectItem>
-                    {employees?.map((emp) => (
-                      <SelectItem key={emp.id} value={emp.id.toString()}>
-                        {emp.firstName} {emp.lastName}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <Label className="flex items-center gap-2">
-                <Briefcase className="h-4 w-4" />
-                Job
-              </Label>
-              {isLoadingJobs ? (
-                <Skeleton className="h-9 w-full" />
-              ) : (
-                <Select value={selectedJobId} onValueChange={setSelectedJobId}>
-                  <SelectTrigger data-testid="select-filter-job">
-                    <SelectValue placeholder="All Jobs" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__all__">All Jobs</SelectItem>
-                    {jobs?.map((job) => (
-                      <SelectItem key={job.jobtreadId} value={job.jobtreadId}>
-                        {job.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <Label>Status</Label>
-              <Select value={selectedStatus} onValueChange={setSelectedStatus}>
-                <SelectTrigger data-testid="select-filter-status">
-                  <SelectValue placeholder="All Statuses" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__all__">All Statuses</SelectItem>
-                  <SelectItem value="pending">Pending</SelectItem>
-                  <SelectItem value="approved">Approved</SelectItem>
-                  <SelectItem value="rejected">Rejected</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label>Type</Label>
-              <Select value={selectedType} onValueChange={setSelectedType}>
-                <SelectTrigger data-testid="select-filter-type">
-                  <SelectValue placeholder="All Types" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__all__">All</SelectItem>
-                  <SelectItem value="work">Work Only</SelectItem>
-                  <SelectItem value="travel">Travel Only</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label>Start Date</Label>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    className={cn(
-                      "w-full justify-start text-left font-normal",
-                      !startDate && "text-muted-foreground"
-                    )}
-                    data-testid="button-start-date"
-                  >
-                    <CalendarIcon className="mr-2 h-4 w-4" />
-                    {startDate ? format(startDate, "dd/MM/yyyy") : "Pick a date"}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="start">
-                  <Calendar
-                    mode="single"
-                    selected={startDate}
-                    onSelect={setStartDate}
-                    initialFocus
-                  />
-                </PopoverContent>
-              </Popover>
-            </div>
-
-            <div className="space-y-2">
-              <Label>End Date</Label>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    className={cn(
-                      "w-full justify-start text-left font-normal",
-                      !endDate && "text-muted-foreground"
-                    )}
-                    data-testid="button-end-date"
-                  >
-                    <CalendarIcon className="mr-2 h-4 w-4" />
-                    {endDate ? format(endDate, "dd/MM/yyyy") : "Pick a date"}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="start">
-                  <Calendar
-                    mode="single"
-                    selected={endDate}
-                    onSelect={setEndDate}
-                    initialFocus
-                  />
-                </PopoverContent>
-              </Popover>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="animate-fade-in">
-        <CardHeader>
-          <CardTitle className="jt-page-title">Time Entries & Travel</CardTitle>
-          <CardDescription>
-            {unifiedEntries.length} {unifiedEntries.length === 1 ? "entry" : "entries"} found
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <div className="space-y-4">
-              {[1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-16 w-full" />
-              ))}
-            </div>
-          ) : unifiedEntries.length > 0 ? (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow className="jt-table-header border-b">
-                    <TableHead className="w-12">
-                      <Checkbox
-                        checked={allSelectableSelected}
-                        onCheckedChange={handleSelectAllWork}
-                        disabled={selectableWorkEntries.length === 0}
-                        data-testid="checkbox-select-all"
-                      />
-                    </TableHead>
-                    <TableHead className="font-semibold">Type</TableHead>
-                    <TableHead className="font-semibold">Employee</TableHead>
-                    <TableHead className="font-semibold">Job</TableHead>
-                    <TableHead className="font-semibold">Date</TableHead>
-                    <TableHead className="font-semibold">Time/Duration</TableHead>
-                    <TableHead className="font-semibold">Distance</TableHead>
-                    <TableHead className="font-semibold">Status</TableHead>
-                    <TableHead className="w-24 font-semibold">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {unifiedEntries.map((entry) => {
-                    if (entry.type === "work" && entry.workData) {
-                      const workEntry = entry.workData;
-                      return (
-                        <TableRow key={`work-${workEntry.id}`} className="table-row-premium" data-testid={`row-time-entry-${workEntry.id}`}>
-                          <TableCell>
-                            <Checkbox
-                              checked={selectedWorkIds.has(workEntry.id)}
-                              onCheckedChange={(checked) => handleSelectOneWork(workEntry.id, checked as boolean)}
-                              disabled={workEntry.status !== "pending"}
-                              data-testid={`checkbox-entry-${workEntry.id}`}
-                            />
-                          </TableCell>
-                          <TableCell>
-                            <Badge 
-                              className="badge-gradient-success"
-                              data-testid="badge-type-work"
-                            >
-                              <Clock className="h-3 w-3 mr-1" />
-                              Work
-                            </Badge>
-                          </TableCell>
-                          <TableCell>
-                            <div className="font-medium" data-testid={`text-employee-${workEntry.id}`}>
-                              {getEmployeeName(workEntry.employeeId)}
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            <div 
-                              className={cn("text-sm", !workEntry.jobName && "text-muted-foreground")}
-                              data-testid={`text-job-${workEntry.id}`}
-                            >
-                              {workEntry.jobName || "No job assigned"}
-                            </div>
-                          </TableCell>
-                          <TableCell data-testid={`text-date-${workEntry.id}`}>
-                            {formatDateDisplay(workEntry.clockIn)}
-                          </TableCell>
-                          <TableCell data-testid={`text-hours-${workEntry.id}`}>
+        ) : unifiedEntries.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="jt-table jt-table-compact">
+              <thead>
+                <tr>
+                  <th className="w-10">
+                    <Checkbox
+                      checked={allSelectableSelected}
+                      onCheckedChange={handleSelectAllWork}
+                      disabled={selectableWorkEntries.length === 0}
+                      data-testid="checkbox-select-all"
+                    />
+                  </th>
+                  <th>Type</th>
+                  <th>Employee</th>
+                  <th>Job</th>
+                  <th>Date</th>
+                  <th>Time</th>
+                  <th>Distance</th>
+                  <th>Status</th>
+                  <th className="w-20">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {unifiedEntries.map((entry) => {
+                  if (entry.type === "work" && entry.workData) {
+                    const workEntry = entry.workData;
+                    return (
+                      <tr 
+                        key={`work-${workEntry.id}`} 
+                        className={cn(selectedWorkIds.has(workEntry.id) && "selected")}
+                        data-testid={`row-time-entry-${workEntry.id}`}
+                      >
+                        <td>
+                          <Checkbox
+                            checked={selectedWorkIds.has(workEntry.id)}
+                            onCheckedChange={(checked) => handleSelectOneWork(workEntry.id, checked as boolean)}
+                            disabled={workEntry.status !== "pending"}
+                            data-testid={`checkbox-entry-${workEntry.id}`}
+                          />
+                        </td>
+                        <td>
+                          <span className="jt-badge jt-badge-info" data-testid="badge-type-work">
+                            <Clock className="h-3 w-3 mr-1" />
+                            Work
+                          </span>
+                        </td>
+                        <td>
+                          <span className="font-medium" data-testid={`text-employee-${workEntry.id}`}>
+                            {getEmployeeName(workEntry.employeeId)}
+                          </span>
+                        </td>
+                        <td>
+                          <span 
+                            className={cn(!workEntry.jobName && "text-muted-foreground")}
+                            data-testid={`text-job-${workEntry.id}`}
+                          >
+                            {workEntry.jobName || "No job"}
+                          </span>
+                        </td>
+                        <td data-testid={`text-date-${workEntry.id}`}>
+                          {formatDateDisplay(workEntry.clockIn)}
+                        </td>
+                        <td data-testid={`text-hours-${workEntry.id}`}>
+                          <div className="tabular-nums">
                             <span className="font-medium">
-                              {workEntry.totalHours ? `${workEntry.totalHours.toFixed(2)} hrs` : "-"}
+                              {workEntry.totalHours ? `${workEntry.totalHours.toFixed(2)}h` : "-"}
                             </span>
-                            <div className="text-xs text-muted-foreground">
-                              {formatTimeDisplay(workEntry.clockIn)} - {formatTimeDisplay(workEntry.clockOut)}
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-muted-foreground">-</TableCell>
-                          <TableCell>
-                            <Badge
-                              className={getStatusBadgeClass(workEntry.status)}
-                              data-testid={`badge-status-${workEntry.id}`}
+                            <span className="text-muted-foreground text-xs ml-1">
+                              {formatTimeDisplay(workEntry.clockIn)}-{formatTimeDisplay(workEntry.clockOut)}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="text-muted-foreground">-</td>
+                        <td>
+                          <span
+                            className={getStatusBadgeClass(workEntry.status)}
+                            data-testid={`badge-status-${workEntry.id}`}
+                          >
+                            {getStatusLabel(workEntry.status)}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="flex gap-0.5">
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-7 w-7"
+                              onClick={() => handleOpenEditDialog(workEntry)}
+                              data-testid={`button-edit-${workEntry.id}`}
                             >
-                              {getStatusLabel(workEntry.status)}
-                            </Badge>
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex gap-1">
+                              <Edit className="h-3.5 w-3.5" />
+                            </Button>
+                            {workEntry.status === "pending" && (
                               <Button
-                                size="sm"
+                                size="icon"
                                 variant="ghost"
-                                onClick={() => handleOpenEditDialog(workEntry)}
-                                data-testid={`button-edit-${workEntry.id}`}
+                                className="h-7 w-7"
+                                onClick={() => setRejectingEntry(workEntry)}
+                                data-testid={`button-reject-${workEntry.id}`}
                               >
-                                <Edit className="h-4 w-4" />
+                                <XCircle className="h-3.5 w-3.5 text-destructive" />
                               </Button>
-                              {workEntry.status === "pending" && (
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => setRejectingEntry(workEntry)}
-                                  data-testid={`button-reject-${workEntry.id}`}
-                                >
-                                  <XCircle className="h-4 w-4 text-destructive" />
-                                </Button>
-                              )}
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    } else if (entry.type === "travel" && entry.travelData) {
-                      const travelEntry = entry.travelData;
-                      const isPending = travelEntry.status === "completed";
-                      return (
-                        <TableRow key={`travel-${travelEntry.id}`} className="table-row-premium" data-testid={`row-travel-entry-${travelEntry.id}`}>
-                          <TableCell>
-                            <Checkbox
-                              disabled={true}
-                              data-testid={`checkbox-travel-${travelEntry.id}`}
-                            />
-                          </TableCell>
-                          <TableCell>
-                            <Badge 
-                              className="badge-gradient-warning"
-                              data-testid="badge-type-travel"
-                            >
-                              <Car className="h-3 w-3 mr-1" />
-                              Travel
-                            </Badge>
-                          </TableCell>
-                          <TableCell>
-                            <div className="font-medium" data-testid={`text-travel-employee-${travelEntry.id}`}>
-                              {getEmployeeName(travelEntry.employeeId)}
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            <div 
-                              className={cn("text-sm", !travelEntry.jobName && "text-muted-foreground")}
-                              data-testid={`text-travel-job-${travelEntry.id}`}
-                            >
-                              {travelEntry.jobName || "No destination"}
-                            </div>
-                          </TableCell>
-                          <TableCell data-testid={`text-travel-date-${travelEntry.id}`}>
-                            {formatDateDisplay(travelEntry.startTime)}
-                          </TableCell>
-                          <TableCell data-testid={`text-travel-time-${travelEntry.id}`}>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  } else if (entry.type === "travel" && entry.travelData) {
+                    const travelEntry = entry.travelData;
+                    const isPending = travelEntry.status === "completed";
+                    return (
+                      <tr key={`travel-${travelEntry.id}`} data-testid={`row-travel-entry-${travelEntry.id}`}>
+                        <td>
+                          <Checkbox
+                            disabled={true}
+                            data-testid={`checkbox-travel-${travelEntry.id}`}
+                          />
+                        </td>
+                        <td>
+                          <span className="jt-badge jt-badge-warning" data-testid="badge-type-travel">
+                            <Car className="h-3 w-3 mr-1" />
+                            Travel
+                          </span>
+                        </td>
+                        <td>
+                          <span className="font-medium" data-testid={`text-travel-employee-${travelEntry.id}`}>
+                            {getEmployeeName(travelEntry.employeeId)}
+                          </span>
+                        </td>
+                        <td>
+                          <span 
+                            className={cn(!travelEntry.jobName && "text-muted-foreground")}
+                            data-testid={`text-travel-job-${travelEntry.id}`}
+                          >
+                            {travelEntry.jobName || "No destination"}
+                          </span>
+                        </td>
+                        <td data-testid={`text-travel-date-${travelEntry.id}`}>
+                          {formatDateDisplay(travelEntry.startTime)}
+                        </td>
+                        <td data-testid={`text-travel-time-${travelEntry.id}`}>
+                          <div className="tabular-nums">
                             <span className="font-medium">
                               {formatTravelHours(travelEntry.travelHours)}
                             </span>
-                            <div className="text-xs text-muted-foreground">
-                              {formatTimeDisplay(travelEntry.startTime)} - {formatTimeDisplay(travelEntry.endTime)}
+                            <span className="text-muted-foreground text-xs ml-1">
+                              {formatTimeDisplay(travelEntry.startTime)}-{formatTimeDisplay(travelEntry.endTime)}
+                            </span>
+                          </div>
+                        </td>
+                        <td data-testid={`text-travel-distance-${travelEntry.id}`}>
+                          <span className="font-medium tabular-nums">{formatDistance(travelEntry.distanceKm)}</span>
+                        </td>
+                        <td>
+                          <span
+                            className={getStatusBadgeClass(isPending ? "pending" : travelEntry.status)}
+                            data-testid={`badge-travel-status-${travelEntry.id}`}
+                          >
+                            {getStatusLabel(isPending ? "pending" : travelEntry.status)}
+                          </span>
+                        </td>
+                        <td>
+                          {isPending && (
+                            <div className="flex gap-0.5">
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7"
+                                onClick={() => approveTravelMutation.mutate(travelEntry.id)}
+                                disabled={approveTravelMutation.isPending}
+                                data-testid={`button-approve-travel-${travelEntry.id}`}
+                              >
+                                <CheckCircle className="h-3.5 w-3.5 text-green-600" />
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7"
+                                onClick={() => setRejectingTravel(travelEntry)}
+                                data-testid={`button-reject-travel-${travelEntry.id}`}
+                              >
+                                <XCircle className="h-3.5 w-3.5 text-destructive" />
+                              </Button>
                             </div>
-                          </TableCell>
-                          <TableCell data-testid={`text-travel-distance-${travelEntry.id}`}>
-                            <span className="font-medium">{formatDistance(travelEntry.distanceKm)}</span>
-                          </TableCell>
-                          <TableCell>
-                            <Badge
-                              className={getStatusBadgeClass(isPending ? "pending" : travelEntry.status)}
-                              data-testid={`badge-travel-status-${travelEntry.id}`}
-                            >
-                              {getStatusLabel(isPending ? "pending" : travelEntry.status)}
-                            </Badge>
-                          </TableCell>
-                          <TableCell>
-                            {isPending && (
-                              <div className="flex gap-1">
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => approveTravelMutation.mutate(travelEntry.id)}
-                                  disabled={approveTravelMutation.isPending}
-                                  data-testid={`button-approve-travel-${travelEntry.id}`}
-                                >
-                                  <CheckCircle className="h-4 w-4 text-green-600" />
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => setRejectingTravel(travelEntry)}
-                                  data-testid={`button-reject-travel-${travelEntry.id}`}
-                                >
-                                  <XCircle className="h-4 w-4 text-destructive" />
-                                </Button>
-                              </div>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    }
-                    return null;
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-          ) : (
-            <div className="text-center py-8 text-muted-foreground">
-              <Clock className="h-12 w-12 mx-auto mb-4 opacity-50" />
-              <p>No entries found</p>
-              {hasFilters && (
-                <Button variant="ghost" onClick={clearFilters} className="mt-2" data-testid="button-clear-filters-empty">
-                  Clear filters
-                </Button>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  }
+                  return null;
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="jt-empty">
+            <Clock className="jt-empty-icon" />
+            <p className="jt-empty-title">No entries found</p>
+            {hasFilters && (
+              <Button 
+                variant="ghost" 
+                size="sm" 
+                onClick={clearFilters} 
+                className="mt-2"
+                data-testid="button-clear-filters-empty"
+              >
+                Clear filters
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
 
       <Dialog open={!!rejectingEntry} onOpenChange={() => setRejectingEntry(null)}>
         <DialogContent className="max-w-md">
@@ -1079,9 +1018,9 @@ export default function TimesheetsPage() {
                 <div className="space-y-1">
                   <Label className="text-muted-foreground text-xs">Status</Label>
                   <div>
-                    <Badge className={getStatusBadgeClass(editingEntry.status)} data-testid="badge-dialog-status">
+                    <span className={getStatusBadgeClass(editingEntry.status)} data-testid="badge-dialog-status">
                       {getStatusLabel(editingEntry.status)}
-                    </Badge>
+                    </span>
                   </div>
                 </div>
               </div>

@@ -3,11 +3,8 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -23,14 +20,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -141,9 +130,9 @@ function TreeItem({
         <FolderTree className="h-4 w-4 text-muted-foreground" />
         <span className="text-sm truncate flex-1" data-testid={`text-group-name-${node.id}`}>{node.name}</span>
         {node.itemCount > 0 && (
-          <Badge variant="secondary" className="text-[10px] px-1.5">
+          <span className="jt-badge jt-badge-neutral text-[10px]">
             {node.itemCount}
-          </Badge>
+          </span>
         )}
       </div>
       {hasChildren && isExpanded && (
@@ -363,52 +352,53 @@ export default function QuoteCatalogPage() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-64" data-testid="loading-catalog">
+      <div className="jt-loading h-64" data-testid="loading-catalog">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
       </div>
     );
   }
 
   return (
-    <div className="p-6 h-full flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="jt-page">
+      <div className="jt-page-header">
         <div>
-          <h1 className="text-2xl font-semibold" data-testid="text-page-title">Quote Catalog</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="jt-page-title" data-testid="text-page-title">Quote Catalog</h1>
+          <p className="text-xs text-muted-foreground">
             Manage catalog items organized by cost groups
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button 
             variant="outline" 
+            size="sm"
             onClick={() => seedMutation.mutate()} 
             disabled={seedMutation.isPending}
             data-testid="button-seed-catalog"
           >
-            <Upload className="h-4 w-4 mr-2" />
+            <Upload className="h-4 w-4 mr-1.5" />
             {seedMutation.isPending ? "Seeding..." : "Seed from Files"}
           </Button>
-          <Button variant="outline" onClick={() => setImportDialogOpen(true)} data-testid="button-import-catalog">
-            <Upload className="h-4 w-4 mr-2" />
+          <Button variant="outline" size="sm" onClick={() => setImportDialogOpen(true)} data-testid="button-import-catalog">
+            <Upload className="h-4 w-4 mr-1.5" />
             Import CSV
           </Button>
-          <Button onClick={openAddDialog} data-testid="button-add-catalog-item">
-            <Plus className="h-4 w-4 mr-2" />
+          <Button size="sm" onClick={openAddDialog} data-testid="button-add-catalog-item">
+            <Plus className="h-4 w-4 mr-1.5" />
             Add Item
           </Button>
         </div>
       </div>
 
-      <div className="flex-1 flex gap-6 min-h-0">
-        <Card className="w-72 shrink-0 flex flex-col">
-          <CardHeader className="py-3">
-            <CardTitle className="text-sm font-semibold uppercase tracking-wide text-primary flex items-center gap-2">
+      <div className="flex-1 flex min-h-0">
+        <div className="w-64 shrink-0 border-r bg-muted/20 flex flex-col">
+          <div className="px-3 py-2 border-b">
+            <span className="jt-section-header flex items-center gap-2">
               <FolderTree className="h-4 w-4" />
               Cost Groups
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex-1 p-2 min-h-0">
-            <ScrollArea className="h-full">
+            </span>
+          </div>
+          <ScrollArea className="flex-1">
+            <div className="p-2">
               <div
                 className={cn(
                   "flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer hover-elevate mb-1",
@@ -419,9 +409,9 @@ export default function QuoteCatalogPage() {
               >
                 <Package className="h-4 w-4 text-muted-foreground" />
                 <span className="text-sm">All Items</span>
-                <Badge variant="secondary" className="text-[10px] px-1.5 ml-auto">
+                <span className="jt-badge jt-badge-neutral text-[10px] ml-auto">
                   {catalogItems.length}
-                </Badge>
+                </span>
               </div>
               {tree.map((node) => (
                 <TreeItem
@@ -433,99 +423,104 @@ export default function QuoteCatalogPage() {
                   onToggleExpand={toggleExpand}
                 />
               ))}
-            </ScrollArea>
-          </CardContent>
-        </Card>
+            </div>
+          </ScrollArea>
+        </div>
 
-        <Card className="flex-1 flex flex-col min-h-0">
-          <CardHeader className="py-3 flex flex-row items-center justify-between gap-4">
-            <CardTitle className="text-sm font-semibold uppercase tracking-wide text-primary" data-testid="text-selected-group">
+        <div className="flex-1 flex flex-col min-h-0">
+          <div className="jt-toolbar justify-between">
+            <span className="jt-breadcrumb" data-testid="text-selected-group">
               {selectedGroup ? selectedGroup.path : "All Catalog Items"}
-            </CardTitle>
+            </span>
             <div className="relative w-64">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Search className="absolute left-2.5 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 placeholder="Search items..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-10"
+                className="h-8 pl-9 text-sm"
                 data-testid="input-search-catalog"
               />
             </div>
-          </CardHeader>
-          <CardContent className="flex-1 p-0 min-h-0">
-            <ScrollArea className="h-full">
-              {filteredItems.length === 0 ? (
-                <div className="p-8 text-center text-muted-foreground" data-testid="text-no-items">
-                  No catalog items found.
-                </div>
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Name</TableHead>
-                      <TableHead>Description</TableHead>
-                      <TableHead>Quantity Formula</TableHead>
-                      <TableHead>Unit</TableHead>
-                      <TableHead className="text-right">Unit Cost</TableHead>
-                      <TableHead className="text-right">Unit Price</TableHead>
-                      <TableHead>Cost Code</TableHead>
-                      <TableHead className="w-10"></TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredItems.map((item) => (
-                      <TableRow key={item.id} data-testid={`row-catalog-item-${item.id}`}>
-                        <TableCell className="font-medium" data-testid={`text-item-name-${item.id}`}>
-                          {item.name}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground max-w-[200px] truncate" data-testid={`text-item-desc-${item.id}`}>
-                          {item.description || "-"}
-                        </TableCell>
-                        <TableCell className="font-mono text-xs" data-testid={`text-item-formula-${item.id}`}>
-                          {item.quantityFormula || "-"}
-                        </TableCell>
-                        <TableCell data-testid={`text-item-unit-${item.id}`}>{item.unit || "-"}</TableCell>
-                        <TableCell className="text-right" data-testid={`text-item-cost-${item.id}`}>
-                          {item.unitCost ? `$${item.unitCost.toFixed(2)}` : "-"}
-                        </TableCell>
-                        <TableCell className="text-right" data-testid={`text-item-price-${item.id}`}>
-                          {item.unitPrice ? `$${item.unitPrice.toFixed(2)}` : "-"}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground" data-testid={`text-item-code-${item.id}`}>
-                          {item.costCode || "-"}
-                        </TableCell>
-                        <TableCell>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" data-testid={`button-item-actions-${item.id}`}>
-                                <MoreVertical className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem onClick={() => openEditDialog(item)} data-testid={`button-edit-item-${item.id}`}>
-                                <Pencil className="h-4 w-4 mr-2" />
-                                Edit
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() => deleteMutation.mutate(item.id)}
-                                className="text-destructive"
-                                data-testid={`button-delete-item-${item.id}`}
-                              >
-                                <Trash2 className="h-4 w-4 mr-2" />
-                                Delete
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </ScrollArea>
-          </CardContent>
-        </Card>
+          </div>
+
+          <div className="jt-page-content">
+            {filteredItems.length === 0 ? (
+              <div className="jt-empty" data-testid="text-no-items">
+                <Package className="jt-empty-icon" />
+                <p className="jt-empty-title">No catalog items found</p>
+                <p className="jt-empty-description">Try adjusting your search or add a new item</p>
+              </div>
+            ) : (
+              <table className="jt-table jt-table-compact">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Description</th>
+                    <th>Quantity Formula</th>
+                    <th>Unit</th>
+                    <th className="text-right">Unit Cost</th>
+                    <th className="text-right">Unit Price</th>
+                    <th>Cost Code</th>
+                    <th className="w-10"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredItems.map((item) => (
+                    <tr key={item.id} data-testid={`row-catalog-item-${item.id}`}>
+                      <td className="font-medium" data-testid={`text-item-name-${item.id}`}>
+                        {item.name}
+                      </td>
+                      <td className="text-muted-foreground max-w-[200px] truncate" data-testid={`text-item-desc-${item.id}`}>
+                        {item.description || "-"}
+                      </td>
+                      <td className="font-mono text-xs" data-testid={`text-item-formula-${item.id}`}>
+                        {item.quantityFormula || "-"}
+                      </td>
+                      <td data-testid={`text-item-unit-${item.id}`}>{item.unit || "-"}</td>
+                      <td className="text-right tabular-nums" data-testid={`text-item-cost-${item.id}`}>
+                        {item.unitCost ? `$${item.unitCost.toFixed(2)}` : "-"}
+                      </td>
+                      <td className="text-right tabular-nums" data-testid={`text-item-price-${item.id}`}>
+                        {item.unitPrice ? `$${item.unitPrice.toFixed(2)}` : "-"}
+                      </td>
+                      <td data-testid={`text-item-code-${item.id}`}>
+                        {item.costCode ? (
+                          <span className="jt-badge jt-badge-info">{item.costCode}</span>
+                        ) : (
+                          "-"
+                        )}
+                      </td>
+                      <td>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-7 w-7" data-testid={`button-item-actions-${item.id}`}>
+                              <MoreVertical className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => openEditDialog(item)} data-testid={`button-edit-item-${item.id}`}>
+                              <Pencil className="h-4 w-4 mr-2" />
+                              Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => deleteMutation.mutate(item.id)}
+                              className="text-destructive"
+                              data-testid={`button-delete-item-${item.id}`}
+                            >
+                              <Trash2 className="h-4 w-4 mr-2" />
+                              Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -601,7 +596,7 @@ export default function QuoteCatalogPage() {
                   id="unit"
                   value={formData.unit || ""}
                   onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
-                  placeholder="e.g., m²"
+                  placeholder="e.g., m2"
                   data-testid="input-item-unit"
                 />
               </div>
@@ -654,8 +649,8 @@ export default function QuoteCatalogPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="Labor">Labor</SelectItem>
-                    <SelectItem value="Materials">Materials</SelectItem>
-                    <SelectItem value="CSR Materials">CSR Materials</SelectItem>
+                    <SelectItem value="Material">Material</SelectItem>
+                    <SelectItem value="Equipment">Equipment</SelectItem>
                     <SelectItem value="Subcontractor">Subcontractor</SelectItem>
                     <SelectItem value="Other">Other</SelectItem>
                   </SelectContent>
@@ -667,8 +662,8 @@ export default function QuoteCatalogPage() {
             <Button variant="outline" onClick={closeDialog} data-testid="button-cancel-item">
               Cancel
             </Button>
-            <Button
-              onClick={handleSubmit}
+            <Button 
+              onClick={handleSubmit} 
               disabled={createMutation.isPending || updateMutation.isPending}
               data-testid="button-save-item"
             >
@@ -681,9 +676,9 @@ export default function QuoteCatalogPage() {
       <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle data-testid="text-import-catalog-title">Import Catalog Items from CSV</DialogTitle>
+            <DialogTitle data-testid="text-import-dialog-title">Import Catalog from CSV</DialogTitle>
             <DialogDescription>
-              Upload a CSV file or paste CSV data. Expected format: Cost Group Template ID, Cost Group Template Name, Cost Group Name, Cost Item ID, Cost Item Name, etc.
+              Upload a CSV file or paste CSV data to import catalog items.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
@@ -698,27 +693,26 @@ export default function QuoteCatalogPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="csvText">Or paste CSV data</Label>
-              <Textarea
+              <Label htmlFor="csvText">Or Paste CSV Data</Label>
+              <textarea
                 id="csvText"
+                className="flex min-h-[150px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                placeholder="Paste CSV data here..."
                 value={csvData}
                 onChange={(e) => setCsvData(e.target.value)}
-                placeholder="Paste CSV content here..."
-                className="min-h-[150px] font-mono text-xs"
-                data-testid="textarea-csv-catalog"
+                data-testid="textarea-csv-data"
               />
             </div>
-            {csvData && (
-              <div className="text-sm text-muted-foreground">
-                CSV loaded: {csvData.split("\n").length} lines
-              </div>
-            )}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => { setImportDialogOpen(false); setCsvData(""); }} data-testid="button-cancel-catalog-import">
+            <Button variant="outline" onClick={() => setImportDialogOpen(false)} data-testid="button-cancel-import">
               Cancel
             </Button>
-            <Button onClick={handleImport} disabled={importMutation.isPending || !csvData} data-testid="button-submit-catalog-import">
+            <Button 
+              onClick={handleImport} 
+              disabled={importMutation.isPending}
+              data-testid="button-confirm-import"
+            >
               {importMutation.isPending ? "Importing..." : "Import"}
             </Button>
           </DialogFooter>
