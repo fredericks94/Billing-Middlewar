@@ -356,7 +356,7 @@ export function TakeoffDrawer({
                               asChild
                               data-testid={`button-view-takeoff-${takeoff.id}`}
                             >
-                              <Link href={`/takeoff-viewer/${takeoff.id}`}>
+                              <Link href={`/takeoffs/${takeoff.id}`}>
                                 <Eye className="h-4 w-4 mr-1" />
                                 Open
                               </Link>
@@ -394,12 +394,12 @@ export function TakeoffDrawer({
 
               {jobTakeoffs.length > 0 && (
                 <div className="pt-4 border-t">
-                  <Link href="/takeoffs">
-                    <Button variant="outline" className="w-full" data-testid="button-view-all-takeoffs">
+                  <Button variant="outline" className="w-full" asChild data-testid="button-view-all-takeoffs">
+                    <Link href="/takeoffs">
                       View All Takeoffs
                       <ArrowRight className="h-4 w-4 ml-2" />
-                    </Button>
-                  </Link>
+                    </Link>
+                  </Button>
                 </div>
               )}
             </>
