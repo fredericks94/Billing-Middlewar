@@ -63,6 +63,7 @@ import type { JobtreadJob, FavoriteJob, TimeEntry, Employee, ProcessedEmail, Job
 import { useAuth } from "@/hooks/use-auth";
 import { DailyLogDrawer } from "@/components/job-workflows/daily-log-drawer";
 import { JobWorkflowDrawer } from "@/components/job-workflows/job-workflow-drawer";
+import { QuoteDrawer } from "@/components/job-workflows/quote-drawer";
 import { BudgetDrawer } from "@/components/job-workflows/budget-drawer";
 import { DocumentsDrawer } from "@/components/job-workflows/documents-drawer";
 import { TakeoffDrawer } from "@/components/job-workflows/takeoff-drawer";
@@ -1494,12 +1495,12 @@ export default function JobDetailsPage() {
             jobName={job.name || "Job"}
             jobtreadId={job.jobtreadId || undefined}
           />
-          <JobWorkflowDrawer
+          <QuoteDrawer
             open={quoteDrawerOpen}
             onOpenChange={setQuoteDrawerOpen}
             jobId={job.id}
             jobName={job.name || "Job"}
-            workflowType="quote"
+            customerName={job.customerName || undefined}
           />
           <BudgetDrawer
             open={budgetDrawerOpen}
