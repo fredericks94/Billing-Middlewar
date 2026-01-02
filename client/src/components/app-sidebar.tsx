@@ -1,29 +1,18 @@
 import { 
   LayoutDashboard, 
-  ScrollText, 
   Settings, 
   MessageSquare, 
   Mail,
   Briefcase,
-  Shield,
   Receipt,
   FileText,
-  Users,
   Upload,
   BarChart3,
   CalendarClock,
-  ShieldCheck,
-  Bell,
-  ArrowLeftRight,
-  HelpCircle,
-  ChevronLeft,
   Truck,
   Clock,
-  Trash2,
   Rocket,
   LogOut,
-  GitCompare,
-  Database,
   UserCheck,
   ClipboardList,
   Calculator,
@@ -38,10 +27,10 @@ import {
   Package,
   SlidersHorizontal,
   List,
-  ListTodo
+  HelpCircle,
+  ChevronLeft
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
-import { SiXero } from "react-icons/si";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery } from "@tanstack/react-query";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -129,17 +118,7 @@ const operationsNavItems: NavItem[] = [
   { title: "Costing", url: "/costing", icon: DollarSign },
 ];
 
-// Admin section - hidden from field workers
-const adminNavItems: NavItem[] = [
-  { title: "User Management", url: "/user-management", icon: Users },
-  { title: "SWMS Templates", url: "/swms-templates", icon: Shield },
-  { title: "Task Templates", url: "/task-templates", icon: ListTodo },
-  { title: "Approval Settings", url: "/approval-settings", icon: ShieldCheck },
-  { title: "Notifications", url: "/notification-settings", icon: Bell },
-  { title: "Payment Sync", url: "/payment-sync", icon: ArrowLeftRight },
-  { title: "Vendor Rules", url: "/vendor-rules", icon: Shield },
-  { title: "Audit Log", url: "/audit", icon: ScrollText },
-];
+// Admin and Financial Data sections are now in Settings page
 
 
 interface RoleData {

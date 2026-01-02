@@ -26,8 +26,8 @@ import {
   Database,
   GitCompare,
   Trash2,
-  Clock,
-  ChevronRight
+  ChevronRight,
+  Clock
 } from "lucide-react";
 
 interface JobTreadStatus {
@@ -282,6 +282,12 @@ export default function Settings() {
                 icon={GitCompare}
                 title="Compare Systems"
                 description="Compare data between JobTread and Xero"
+              />
+              <SettingsLink
+                href="/jobtread"
+                icon={Clock}
+                title="JobTread Sync"
+                description="Configure and run JobTread synchronization"
               />
               <SettingsLink
                 href="/payment-sync"
