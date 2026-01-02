@@ -219,14 +219,22 @@ export default function TakeoffDetailsPage() {
     enabled: takeoffId !== null && !isNaN(takeoffId),
   });
 
+  // Fetch signed URL for PDF plan
+  const { data: planUrlData, isLoading: planUrlLoading } = useQuery<{ url: string }>({
+    queryKey: ["/api/takeoffs", takeoffId, "plan-url"],
+    enabled: takeoffId !== null && !isNaN(takeoffId) && !!takeoff?.planFilePath,
+    staleTime: 1000 * 60 * 30, // Cache for 30 minutes (URL expires in 1 hour)
+    refetchOnWindowFocus: false,
+  });
+
   // Current page data
   const currentPageData = useMemo(() => {
     if (!takeoffPages || takeoffPages.length === 0) return null;
     return takeoffPages.find(p => p.pageNumber === currentPage) || null;
   }, [takeoffPages, currentPage]);
 
-  // Get PDF URL from takeoff
-  const pdfUrl = takeoff?.planFilePath || null;
+  // Get PDF URL from signed URL response
+  const pdfUrl = planUrlData?.url || null;
 
   // Keyboard shortcuts for tool selection
   useEffect(() => {
@@ -419,6 +427,7 @@ export default function TakeoffDetailsPage() {
       unit: string;
       coordinates: any;
       pageId?: number;
+      color?: string;
     }) => {
       const response = await apiRequest("POST", `/api/takeoffs/${takeoffId}/measurements`, data);
       return response.json();

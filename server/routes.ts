@@ -7359,6 +7359,32 @@ Keep the tone professional but clear.`;
     }
   });
 
+  // GET /api/takeoffs/:id/plan-url - Get signed URL for takeoff plan PDF
+  app.get("/api/takeoffs/:id/plan-url", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+      
+      const takeoff = await storage.getTakeoffById(id);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+      
+      if (!takeoff.planFilePath) {
+        return res.status(404).json({ error: "No plan uploaded for this takeoff" });
+      }
+      
+      // Get signed URL for the PDF
+      const signedUrl = await getAttachmentDownloadUrl(takeoff.planFilePath, 3600);
+      res.json({ url: signedUrl });
+    } catch (error) {
+      console.error("Error getting takeoff plan URL:", error);
+      res.status(500).json({ error: "Failed to get takeoff plan URL" });
+    }
+  });
+
   // ============================================
   // TAKEOFF MEASUREMENTS API ROUTES
   // ============================================
