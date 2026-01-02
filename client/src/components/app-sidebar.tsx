@@ -8,6 +8,7 @@ import {
   Truck,
   FolderOpen,
   BarChart3,
+  Calculator,
   Settings,
   LogOut,
   Eye,
@@ -60,6 +61,7 @@ const navItems: NavItem[] = [
   { title: "Vendors", url: "/vendors", icon: Truck, roles: ["project_manager", "admin", "director"] },
   { title: "Files", url: "/files", icon: FolderOpen },
   { title: "Reports", url: "/reports", icon: BarChart3, roles: ["project_manager", "admin", "director"] },
+  { title: "Costing", url: "/costing", icon: Calculator, roles: ["admin", "director"] },
   { title: "Settings", url: "/settings", icon: Settings },
 ];
 
