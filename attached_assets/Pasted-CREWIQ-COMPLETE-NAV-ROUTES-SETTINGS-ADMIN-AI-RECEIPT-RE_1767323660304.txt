@@ -1,0 +1,82 @@
+CREWIQ — COMPLETE NAV + ROUTES + SETTINGS (ADMIN) + AI RECEIPT READER SPEC
+Copy/paste this entire message into Replit AI chat. Implement exactly.
+
+OBJECTIVE
+Rebuild the left sidebar navigation into 10 top-level modules with consistent routes, sub-tabs, and nested sections. Enforce RBAC server-side for Internal Ops, Client Portal, and Vendor Portal. No Stripe payments anywhere. Include AI Receipt Reader.
+
+TOP-LEVEL LEFT SIDEBAR (10 MODULES)
+1) Home (Dashboard)
+2) Messages
+3) Schedule
+4) Financial
+5) Jobs
+6) Documents
+7) Vendors
+8) Files
+9) Reports
+10) Settings
+
+GLOBAL ROUTES
+/login
+/logout
+/health
+/ (Dashboard)
+
+============================================================
+1) HOME (Dashboard)
+============================================================
+/                          -> Dashboard Overview
+/home/overview             -> Alias of /
+/home/action-required      -> Approvals + overdue items + missing docs + alerts
+/home/my-work              -> My tasks + assigned jobs + mentions/messages
+
+Dashboard sections (on /):
+- Financial snapshot (WIP, margin, costs)
+- Job pipeline snapshot (job counts by status)
+- Today/This week schedule snapshot
+- Alerts/compliance/approvals
+
+============================================================
+2) MESSAGES (Internal + External)
+============================================================
+/messages                          -> Inbox (all threads, filter internal/client/vendor)
+/messages/job                       -> Job Threads list (filterable)
+/messages/job/[jobId]               -> Job thread hub (default channel depends on role)
+/messages/job/[jobId]/internal      -> Internal-only channel
+/messages/job/[jobId]/client        -> Client-visible channel
+/messages/job/[jobId]/vendor        -> Vendor-visible channel
+/messages/announcements             -> Company announcements (read receipts)
+/messages/ai                        -> AI assistant (job-scoped drafting/summaries)
+
+Rules:
+- Client portal users can only see /client channel for their job.
+- Vendor portal users can only see /vendor channel for assigned jobs.
+- Internal users can see all channels per permissions.
+
+============================================================
+3) SCHEDULE (Company + Job schedules)
+============================================================
+/schedule                          -> Company schedule master view
+/schedule/company                  -> Explicit master view
+/schedule/jobs                     -> All job schedules list/calendar grouped by job
+/schedule/job                      -> Job schedule selector page (dropdown)
+/schedule/job/[jobId]              -> Selected job schedule view
+/schedule/crew                     -> Schedule by employee/subcontractor
+/schedule/crew/[userId]            -> Individual schedule (optional)
+
+Key requirement:
+- /schedule/job must have a job dropdown selector that loads /schedule/job/[jobId].
+
+============================================================
+4) FINANCIAL (Everything finance)
+============================================================
+/financial                         -> Financial dashboard
+/financial/budget-vs-actual         -> Job costing (cost codes)
+/financial/vendor-bills             -> Vendor bills/invoices (approvals + allocations)
+/financial/vendor-bills/[billId]    -> Vendor bill detail
+/financial/vendor-payments          -> Payments + allocations + remittances
+/financial/vendor-payments/new      -> Create vendor payment
+/financial/vendor-payments/[paymentId] -> Payment detail
+/financial/vendor-payments/[paymentId]/allocations -> Allocate to bills (supports partial)
+/financial/vendor-payments/[paymentId]/remittance  -> Generate/view remittance PDF
+/financi
