@@ -1,5 +1,5 @@
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLocation } from "wouter";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { 
   FileText,
   Receipt,
@@ -8,91 +8,91 @@ import {
   FileCog,
   FileSearch
 } from "lucide-react";
-import ReviewQueue from "./review-queue";
-import QuotesPage from "./quotes";
-import PurchaseOrdersPage from "./purchase-orders";
-import WorkOrdersPage from "./work-orders";
 
-const documentsTabs = [
-  { id: "all", label: "All Documents", icon: FileText, path: "/documents" },
-  { id: "invoices", label: "Invoices", icon: Receipt, path: "/documents/invoices" },
-  { id: "quotes", label: "Quotes", icon: FileSpreadsheet, path: "/documents/quotes" },
-  { id: "purchase-orders", label: "Purchase Orders", icon: ClipboardCheck, path: "/documents/purchase-orders" },
-  { id: "work-orders", label: "Work Orders", icon: FileCog, path: "/documents/work-orders" },
-  { id: "variations", label: "Variations", icon: FileSearch, path: "/documents/variations" },
+const documentsSections = [
+  { 
+    id: "invoices", 
+    label: "Invoices", 
+    description: "Manage vendor and client invoices",
+    icon: Receipt, 
+    path: "/documents/invoices" 
+  },
+  { 
+    id: "quotes", 
+    label: "Quotes", 
+    description: "Create and manage project quotes",
+    icon: FileSpreadsheet, 
+    path: "/documents/quotes" 
+  },
+  { 
+    id: "purchase-orders", 
+    label: "Purchase Orders", 
+    description: "Create and track purchase orders",
+    icon: ClipboardCheck, 
+    path: "/documents/purchase-orders" 
+  },
+  { 
+    id: "work-orders", 
+    label: "Work Orders", 
+    description: "Manage work orders for jobs",
+    icon: FileCog, 
+    path: "/documents/work-orders" 
+  },
+  { 
+    id: "variations", 
+    label: "Variations", 
+    description: "Track change orders and variations",
+    icon: FileSearch, 
+    path: "/documents/variations" 
+  },
+  { 
+    id: "all", 
+    label: "All Documents", 
+    description: "View all documents across the system",
+    icon: FileText, 
+    path: "/documents/invoices" 
+  },
 ];
 
 export default function DocumentsHub() {
-  const [location, setLocation] = useLocation();
-  
-  const getTabFromLocation = () => {
-    if (location.includes("/documents/invoices")) return "invoices";
-    if (location.includes("/documents/quotes")) return "quotes";
-    if (location.includes("/documents/purchase-orders")) return "purchase-orders";
-    if (location.includes("/documents/work-orders")) return "work-orders";
-    if (location.includes("/documents/variations")) return "variations";
-    return "all";
-  };
-
-  const currentTab = getTabFromLocation();
-
-  const handleTabChange = (tab: string) => {
-    const tabConfig = documentsTabs.find(t => t.id === tab);
-    if (tabConfig) {
-      setLocation(tabConfig.path);
-    }
-  };
+  const [, setLocation] = useLocation();
 
   return (
     <div className="h-full flex flex-col overflow-hidden animate-fade-in">
-      <div className="border-b bg-background px-4 py-3">
-        <h1 className="text-xl font-semibold">Documents</h1>
-        <p className="text-muted-foreground text-sm">
+      <div className="border-b bg-background px-6 py-4">
+        <h1 className="text-2xl font-semibold">Documents</h1>
+        <p className="text-muted-foreground">
           Manage invoices, quotes, and work orders
         </p>
       </div>
 
-      <Tabs value={currentTab} onValueChange={handleTabChange} className="flex-1 flex flex-col overflow-hidden">
-        <div className="border-b bg-background px-4 overflow-x-auto">
-          <TabsList className="h-auto p-0 bg-transparent gap-0 flex-nowrap">
-            {documentsTabs.map((tab) => {
-              const Icon = tab.icon;
-              return (
-                <TabsTrigger
-                  key={tab.id}
-                  value={tab.id}
-                  className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-4 py-3 gap-2 whitespace-nowrap"
-                  data-testid={`tab-documents-${tab.id}`}
-                >
-                  <Icon className="h-4 w-4" />
-                  <span className="hidden md:inline">{tab.label}</span>
-                </TabsTrigger>
-              );
-            })}
-          </TabsList>
+      <div className="flex-1 overflow-auto p-6">
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {documentsSections.map((section) => {
+            const Icon = section.icon;
+            return (
+              <Card 
+                key={section.id}
+                className="hover-elevate cursor-pointer transition-colors"
+                onClick={() => setLocation(section.path)}
+                data-testid={`card-documents-${section.id}`}
+              >
+                <CardHeader className="pb-3">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-md bg-primary/10">
+                      <Icon className="h-5 w-5 text-primary" />
+                    </div>
+                    <CardTitle className="text-base">{section.label}</CardTitle>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <CardDescription>{section.description}</CardDescription>
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
-
-        <div className="flex-1 overflow-auto">
-          <TabsContent value="all" className="mt-0 h-full">
-            <ReviewQueue />
-          </TabsContent>
-          <TabsContent value="invoices" className="mt-0 h-full">
-            <ReviewQueue />
-          </TabsContent>
-          <TabsContent value="quotes" className="mt-0 h-full">
-            <QuotesPage />
-          </TabsContent>
-          <TabsContent value="purchase-orders" className="mt-0 h-full">
-            <PurchaseOrdersPage />
-          </TabsContent>
-          <TabsContent value="work-orders" className="mt-0 h-full">
-            <WorkOrdersPage />
-          </TabsContent>
-          <TabsContent value="variations" className="mt-0 h-full">
-            <ReviewQueue />
-          </TabsContent>
-        </div>
-      </Tabs>
+      </div>
     </div>
   );
 }
