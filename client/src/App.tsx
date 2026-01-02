@@ -221,36 +221,39 @@ function AuthenticatedApp() {
               </div>
             </div>
             <div className="flex items-center gap-0.5 md:gap-1">
-              <Link href="/jobs">
-                <Button 
-                  variant="ghost" 
-                  size="icon" 
-                  className="md:hidden h-10 w-10 text-muted-foreground"
-                  data-testid="mobile-quick-jobs"
-                >
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                className="md:hidden text-muted-foreground"
+                asChild
+                data-testid="mobile-quick-jobs"
+              >
+                <Link href="/jobs">
                   <Search className="h-5 w-5" />
-                </Button>
-              </Link>
-              <Link href="/upload-invoice">
-                <Button 
-                  variant="ghost" 
-                  size="icon" 
-                  className="md:hidden h-10 w-10 text-muted-foreground"
-                  data-testid="mobile-quick-upload"
-                >
+                </Link>
+              </Button>
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                className="md:hidden text-muted-foreground"
+                asChild
+                data-testid="mobile-quick-upload"
+              >
+                <Link href="/upload-invoice">
                   <Camera className="h-5 w-5" />
-                </Button>
-              </Link>
-              <Link href="/review">
-                <Button 
-                  variant="ghost" 
-                  size="icon" 
-                  className="md:hidden h-10 w-10 text-muted-foreground"
-                  data-testid="mobile-quick-documents"
-                >
+                </Link>
+              </Button>
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                className="md:hidden text-muted-foreground"
+                asChild
+                data-testid="mobile-quick-documents"
+              >
+                <Link href="/review">
                   <Bell className="h-5 w-5" />
-                </Button>
-              </Link>
+                </Link>
+              </Button>
               <Sheet>
                 <SheetTrigger asChild>
                   <Button 

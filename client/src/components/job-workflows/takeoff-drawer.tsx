@@ -350,16 +350,17 @@ export function TakeoffDrawer({
                                 </Button>
                               </div>
                             )}
-                            <Link href={`/takeoff-viewer/${takeoff.id}`}>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                data-testid={`button-view-takeoff-${takeoff.id}`}
-                              >
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              asChild
+                              data-testid={`button-view-takeoff-${takeoff.id}`}
+                            >
+                              <Link href={`/takeoff-viewer/${takeoff.id}`}>
                                 <Eye className="h-4 w-4 mr-1" />
                                 Open
-                              </Button>
-                            </Link>
+                              </Link>
+                            </Button>
                           </div>
                         </div>
                         {takeoff.planFilePath && (
