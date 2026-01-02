@@ -183,9 +183,15 @@ export default function JobTreadDataPage() {
       });
       return res.json();
     },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/jobtread"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/financials"] });
+    onSuccess: async (data) => {
+      await Promise.all([
+        refetchEmployees(),
+        refetchTimeEntries(),
+        refetchBudgets(),
+        refetchQuotes(),
+        refetchBills(),
+        refetchInvoices(),
+      ]);
       toast({
         title: "Data Synced",
         description: `Successfully synced data from JobTread.`,
