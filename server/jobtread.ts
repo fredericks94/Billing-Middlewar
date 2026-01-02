@@ -126,6 +126,78 @@ export interface JobTreadVendorBillFull {
   }>;
 }
 
+export interface JobTreadEmployee {
+  id: string;
+  name: string;
+  email?: string;
+  phone?: string;
+  role?: string;
+  hourlyRate?: number;
+  isActive?: boolean;
+}
+
+export interface JobTreadTimeEntry {
+  id: string;
+  userId: string;
+  userName?: string;
+  jobId?: string;
+  jobName?: string;
+  jobNumber?: string;
+  date: string;
+  hours: number;
+  description?: string;
+  costCodeId?: string;
+  costCodeName?: string;
+  hourlyRate?: number;
+  totalCost?: number;
+}
+
+export interface JobTreadBudget {
+  id: string;
+  jobId: string;
+  jobName?: string;
+  jobNumber?: string;
+  name: string;
+  estimatedCost?: number;
+  actualCost?: number;
+  estimatedLabor?: number;
+  actualLabor?: number;
+  estimatedMaterials?: number;
+  actualMaterials?: number;
+  status?: string;
+  items?: Array<{
+    id: string;
+    name: string;
+    category?: string;
+    estimatedAmount?: number;
+    actualAmount?: number;
+  }>;
+}
+
+export interface JobTreadQuote {
+  id: string;
+  name: string;
+  number?: string;
+  type: string;
+  status: string;
+  date?: string;
+  expirationDate?: string;
+  total?: number;
+  jobId?: string;
+  jobName?: string;
+  jobNumber?: string;
+  customerId?: string;
+  customerName?: string;
+  lineItems: Array<{
+    id: string;
+    name?: string;
+    description?: string;
+    quantity?: number;
+    unitPrice?: number;
+    total?: number;
+  }>;
+}
+
 export class JobTreadService {
   private grantKey: string;
   private organizationId: string | null = null;
@@ -1040,6 +1112,277 @@ export class JobTreadService {
     }
 
     return results;
+  }
+
+  // Fetch employees/team members from JobTread
+  async getEmployees(limit = 100): Promise<JobTreadEmployee[]> {
+    const orgId = await this.getOrganizationId();
+    if (!orgId) throw new Error("Organization ID not available");
+
+    console.log(`[JobTread] Fetching employees...`);
+
+    const response = await this.executeQuery({
+      organization: {
+        $: { id: orgId },
+        id: {},
+        users: {
+          $: {
+            size: limit,
+          },
+          nodes: {
+            id: {},
+            name: {},
+            email: {},
+            phone: {},
+          },
+        },
+      },
+    });
+
+    const users = ((response as any)?.organization?.users?.nodes || []) as Array<{
+      id: string;
+      name: string;
+      email?: string;
+      phone?: string;
+    }>;
+
+    console.log(`[JobTread] Fetched ${users.length} employees`);
+
+    return users.map(user => ({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      isActive: true,
+    }));
+  }
+
+  // Fetch time entries from JobTread
+  async getTimeEntries(startDate?: Date, endDate?: Date, limit = 500): Promise<JobTreadTimeEntry[]> {
+    const orgId = await this.getOrganizationId();
+    if (!orgId) throw new Error("Organization ID not available");
+
+    console.log(`[JobTread] Fetching time entries...`);
+
+    const whereConditions: unknown[] = [];
+    
+    if (startDate) {
+      whereConditions.push(["date", ">=", startDate.toISOString().split('T')[0]]);
+    }
+    if (endDate) {
+      whereConditions.push(["date", "<=", endDate.toISOString().split('T')[0]]);
+    }
+
+    const queryParams: Record<string, unknown> = {
+      size: limit,
+      sortBy: [{ field: "date", order: "desc" }],
+    };
+    
+    if (whereConditions.length > 0) {
+      queryParams.where = { and: whereConditions };
+    }
+
+    const response = await this.executeQuery({
+      organization: {
+        $: { id: orgId },
+        id: {},
+        timeEntries: {
+          $: queryParams,
+          nodes: {
+            id: {},
+            date: {},
+            hours: {},
+            description: {},
+            user: {
+              id: {},
+              name: {},
+            },
+            job: {
+              id: {},
+              name: {},
+              number: {},
+            },
+            costCode: {
+              id: {},
+              name: {},
+            },
+          },
+        },
+      },
+    });
+
+    const entries = ((response as any)?.organization?.timeEntries?.nodes || []) as Array<{
+      id: string;
+      date: string;
+      hours: number;
+      description?: string;
+      user?: { id: string; name: string };
+      job?: { id: string; name: string; number?: string };
+      costCode?: { id: string; name: string };
+    }>;
+
+    console.log(`[JobTread] Fetched ${entries.length} time entries`);
+
+    return entries.map(entry => ({
+      id: entry.id,
+      userId: entry.user?.id || '',
+      userName: entry.user?.name,
+      jobId: entry.job?.id,
+      jobName: entry.job?.name,
+      jobNumber: entry.job?.number,
+      date: entry.date,
+      hours: entry.hours || 0,
+      description: entry.description,
+      costCodeId: entry.costCode?.id,
+      costCodeName: entry.costCode?.name,
+    }));
+  }
+
+  // Fetch budgets for jobs
+  async getJobBudgets(limit = 100): Promise<JobTreadBudget[]> {
+    const orgId = await this.getOrganizationId();
+    if (!orgId) throw new Error("Organization ID not available");
+
+    console.log(`[JobTread] Fetching job budgets...`);
+
+    const response = await this.executeQuery({
+      organization: {
+        $: { id: orgId },
+        id: {},
+        jobs: {
+          $: {
+            size: limit,
+            sortBy: [{ field: "createdAt", order: "desc" }],
+          },
+          nodes: {
+            id: {},
+            name: {},
+            number: {},
+            estimatedCost: {},
+            actualCost: {},
+            estimatedLabor: {},
+            actualLabor: {},
+            estimatedMaterials: {},
+            actualMaterials: {},
+            status: {},
+          },
+        },
+      },
+    });
+
+    const jobs = ((response as any)?.organization?.jobs?.nodes || []) as Array<{
+      id: string;
+      name: string;
+      number?: string;
+      estimatedCost?: number;
+      actualCost?: number;
+      estimatedLabor?: number;
+      actualLabor?: number;
+      estimatedMaterials?: number;
+      actualMaterials?: number;
+      status?: string;
+    }>;
+
+    console.log(`[JobTread] Fetched budgets for ${jobs.length} jobs`);
+
+    return jobs.map(job => ({
+      id: job.id,
+      jobId: job.id,
+      jobName: job.name,
+      jobNumber: job.number,
+      name: `${job.name} Budget`,
+      estimatedCost: job.estimatedCost,
+      actualCost: job.actualCost,
+      estimatedLabor: job.estimatedLabor,
+      actualLabor: job.actualLabor,
+      estimatedMaterials: job.estimatedMaterials,
+      actualMaterials: job.actualMaterials,
+      status: job.status,
+    }));
+  }
+
+  // Fetch quotes (estimates) from JobTread
+  async getQuotes(limit = 100): Promise<JobTreadQuote[]> {
+    const orgId = await this.getOrganizationId();
+    if (!orgId) throw new Error("Organization ID not available");
+
+    console.log(`[JobTread] Fetching quotes...`);
+
+    const response = await this.executeQuery({
+      organization: {
+        $: { id: orgId },
+        id: {},
+        documents: {
+          $: {
+            size: limit,
+            where: { 
+              or: [
+                ["type", "=", "quote"],
+                ["type", "=", "estimate"],
+              ]
+            },
+            sortBy: [{ field: "createdAt", order: "desc" }],
+          },
+          nodes: {
+            id: {},
+            name: {},
+            number: {},
+            type: {},
+            status: {},
+            date: {},
+            dueDate: {},
+            total: {},
+            job: {
+              id: {},
+              name: {},
+              number: {},
+            },
+            account: {
+              id: {},
+              name: {},
+            },
+            lineItems: {
+              nodes: {
+                id: {},
+                name: {},
+                description: {},
+                quantity: {},
+                unitPrice: {},
+                total: {},
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const docs = (response as any)?.organization?.documents?.nodes || [];
+    
+    console.log(`[JobTread] Fetched ${docs.length} quotes`);
+
+    return docs.map((doc: any) => ({
+      id: doc.id,
+      name: doc.name,
+      number: doc.number,
+      type: doc.type,
+      status: doc.status,
+      date: doc.date,
+      expirationDate: doc.dueDate,
+      total: doc.total,
+      jobId: doc.job?.id,
+      jobName: doc.job?.name,
+      jobNumber: doc.job?.number,
+      customerId: doc.account?.id,
+      customerName: doc.account?.name,
+      lineItems: (doc.lineItems?.nodes || []).map((item: any) => ({
+        id: item.id,
+        name: item.name,
+        description: item.description,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        total: item.total,
+      })),
+    }));
   }
 }
 
