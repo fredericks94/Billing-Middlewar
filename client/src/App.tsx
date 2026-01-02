@@ -520,67 +520,64 @@ function AuthenticatedApp() {
           <AppSidebar />
         </div>
         <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-          <header className="flex h-12 items-center justify-between gap-2 border-b px-3 md:px-4 bg-background">
+          <header className="flex h-14 items-center justify-between gap-2 border-b border-sidebar-border/50 px-3 md:px-4 gradient-sidebar sticky top-0 z-[100] md:hidden">
             <div className="flex items-center gap-2 md:gap-3">
-              <SidebarTrigger data-testid="button-sidebar-toggle" className="hidden md:flex h-8 w-8 text-muted-foreground hover:text-foreground" />
-              <div className="md:hidden">
-                <img src={crewIqLogo} alt="CrewIQ" className="h-7 w-auto" />
-              </div>
-              <div className="hidden md:block">
-                <Breadcrumb />
+              <div className="relative group">
+                <div className="absolute -inset-1 bg-primary/20 rounded-lg blur opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
+                <img src={crewIqLogo} alt="CrewIQ" className="h-8 w-auto relative neon-glow-sm rounded-sm" />
               </div>
             </div>
             <div className="flex items-center gap-1 md:gap-1">
               {/* Mobile Quick Action Toolbar - JobTread Style */}
-              <div className="flex items-center gap-1 md:hidden">
+              <div className="flex items-center gap-1.5 md:hidden">
                 <Button 
                   size="icon" 
-                  className="h-8 w-8 rounded-full bg-primary text-primary-foreground"
+                  className="h-9 w-9 rounded-full bg-primary text-primary-foreground neon-glow-sm hover:scale-105 transition-transform active:scale-95"
                   asChild
                   data-testid="mobile-quick-clock"
                 >
                   <Link href="/time-clock">
-                    <Clock className="h-4 w-4" />
+                    <Clock className="h-5 w-5" />
                   </Link>
                 </Button>
                 <Button 
                   size="icon" 
-                  className="h-8 w-8 rounded-full bg-primary text-primary-foreground"
+                  className="h-9 w-9 rounded-full bg-primary text-primary-foreground neon-glow-sm hover:scale-105 transition-transform active:scale-95"
                   asChild
                   data-testid="mobile-quick-upload"
                 >
                   <Link href="/upload-invoice">
-                    <Camera className="h-4 w-4" />
+                    <Camera className="h-5 w-5" />
                   </Link>
                 </Button>
                 <Button 
                   size="icon" 
-                  className="h-8 w-8 rounded-full bg-primary text-primary-foreground"
+                  className="h-9 w-9 rounded-full bg-primary text-primary-foreground neon-glow-sm hover:scale-105 transition-transform active:scale-95"
                   asChild
                   data-testid="mobile-quick-dailylog"
                 >
                   <Link href="/daily-logs">
-                    <ClipboardList className="h-4 w-4" />
+                    <ClipboardList className="h-5 w-5" />
                   </Link>
                 </Button>
                 <Button 
                   size="icon" 
-                  className="h-8 w-8 rounded-full bg-primary text-primary-foreground"
+                  className="h-9 w-9 rounded-full bg-primary text-primary-foreground neon-glow-sm hover:scale-105 transition-transform active:scale-95"
                   asChild
                   data-testid="mobile-quick-notifications"
                 >
                   <Link href="/review">
-                    <Bell className="h-4 w-4" />
+                    <Bell className="h-5 w-5" />
                   </Link>
                 </Button>
                 <Button 
                   size="icon" 
-                  className="h-8 w-8 rounded-full bg-primary text-primary-foreground"
+                  className="h-9 w-9 rounded-full bg-primary text-primary-foreground neon-glow-sm hover:scale-105 transition-transform active:scale-95"
                   asChild
                   data-testid="mobile-quick-help"
                 >
                   <Link href="/chat">
-                    <HelpCircle className="h-4 w-4" />
+                    <HelpCircle className="h-5 w-5" />
                   </Link>
                 </Button>
               </div>
@@ -589,20 +586,27 @@ function AuthenticatedApp() {
                   <Button 
                     variant="ghost" 
                     size="icon" 
-                    className="md:hidden h-10 w-10 text-muted-foreground"
+                    className="md:hidden h-10 w-10 text-primary hover:text-primary/80 hover:bg-primary/10 transition-colors"
                     data-testid="mobile-quick-menu"
                   >
-                    <Menu className="h-5 w-5" />
+                    <Menu className="h-6 w-6" />
                   </Button>
                 </SheetTrigger>
-                <SheetContent side="right" className="w-72 p-0">
+                <SheetContent side="right" className="w-72 p-0 border-l-0 glass-panel">
                   <MobileSidebarMenu onClose={() => setMobileMenuOpen(false)} />
                 </SheetContent>
               </Sheet>
-              <div className="hidden md:flex items-center gap-1">
-                <InstallAppButton />
-                <ThemeToggle />
-              </div>
+            </div>
+          </header>
+          {/* Desktop Header (MD and up) */}
+          <header className="hidden md:flex h-12 items-center justify-between gap-2 border-b px-4 bg-background">
+            <div className="flex items-center gap-3">
+              <SidebarTrigger data-testid="button-sidebar-toggle" className="h-8 w-8 text-muted-foreground hover:text-foreground" />
+              <Breadcrumb />
+            </div>
+            <div className="flex items-center gap-1">
+              <InstallAppButton />
+              <ThemeToggle />
             </div>
           </header>
           <main className="flex-1 overflow-y-auto bg-background pb-16 md:pb-0">

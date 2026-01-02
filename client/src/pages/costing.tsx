@@ -304,7 +304,7 @@ export default function CostingPage() {
   const isLoading = settingsLoading || overheadsLoading;
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6 animate-fade-in">
+    <div className="p-6 max-w-7xl mx-auto space-y-6 animate-fade-in gradient-mesh min-h-full">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold" data-testid="text-page-title">Business Costing</h1>
@@ -313,60 +313,60 @@ export default function CostingPage() {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="card-lift stat-card stat-card-warning">
+        <Card className="premium-card-elevated dark:glass-card">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Employee Cost/Hr</CardTitle>
-            <div className="icon-gradient-warning rounded-md p-2">
+            <div className="icon-gradient-warning rounded-md p-2 neon-glow-sm">
               <Users className="h-4 w-4" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold kpi-value" data-testid="text-employee-cost">
+            <div className="text-3xl font-bold neon-text" data-testid="text-employee-cost">
               {isLoading ? <Skeleton className="h-9 w-24" /> : formatCurrency(calculations?.employeeCostPerHour || 0)}
             </div>
             <p className="text-xs text-muted-foreground mt-1">Inc. {formatPercent(calculations?.totalOnCostsPct || 0)} on-costs</p>
           </CardContent>
         </Card>
 
-        <Card className="card-lift stat-card stat-card-accent">
+        <Card className="premium-card-elevated dark:glass-card">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Overhead Cost/Hr</CardTitle>
-            <div className="icon-gradient-accent rounded-md p-2">
+            <div className="icon-gradient-accent rounded-md p-2 neon-glow-sm">
               <Building2 className="h-4 w-4" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold kpi-value" data-testid="text-overhead-cost">
+            <div className="text-3xl font-bold neon-text" data-testid="text-overhead-cost">
               {isLoading ? <Skeleton className="h-9 w-24" /> : formatCurrency(calculations?.overheadCostPerHour || 0)}
             </div>
             <p className="text-xs text-muted-foreground mt-1">{formatCurrency(calculations?.totalAnnualOverheads || 0)}/year</p>
           </CardContent>
         </Card>
 
-        <Card className="card-lift stat-card stat-card-primary">
+        <Card className="premium-card-elevated dark:glass-card">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Charge-Out Rate</CardTitle>
-            <div className="icon-gradient-primary rounded-md p-2">
+            <div className="icon-gradient-primary rounded-md p-2 neon-glow-sm">
               <Target className="h-4 w-4" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold kpi-value" data-testid="text-charge-out-rate">
+            <div className="text-3xl font-bold neon-text" data-testid="text-charge-out-rate">
               {isLoading ? <Skeleton className="h-9 w-24" /> : formatCurrency(calculations?.chargeOutRate || 0)}
             </div>
             <p className="text-xs text-muted-foreground mt-1">At {settings?.targetProfitMarginPct || 20}% margin</p>
           </CardContent>
         </Card>
 
-        <Card className="card-lift stat-card stat-card-success">
+        <Card className="premium-card-elevated dark:glass-card">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Gross Profit/Hr</CardTitle>
-            <div className="icon-gradient-success rounded-md p-2">
+            <div className="icon-gradient-success rounded-md p-2 neon-glow-sm">
               <TrendingUp className="h-4 w-4" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold kpi-value" data-testid="text-gross-profit">
+            <div className="text-3xl font-bold neon-text" data-testid="text-gross-profit">
               {isLoading ? <Skeleton className="h-9 w-24" /> : formatCurrency(calculations?.grossProfit || 0)}
             </div>
             <p className="text-xs text-muted-foreground mt-1">Per billable hour</p>
@@ -396,10 +396,10 @@ export default function CostingPage() {
 
         <TabsContent value="calculator" className="space-y-4">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card>
+            <Card className="premium-card dark:glass-card">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <Users className="h-5 w-5 text-primary" />
+                  <Users className="h-5 w-5 text-primary neon-glow-sm" />
                   Employee Cost Breakdown
                 </CardTitle>
                 <CardDescription>Base wage plus employment on-costs</CardDescription>
@@ -453,10 +453,10 @@ export default function CostingPage() {
               </CardContent>
             </Card>
 
-            <Card>
+            <Card className="premium-card dark:glass-card">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <Target className="h-5 w-5 text-primary" />
+                  <Target className="h-5 w-5 text-primary neon-glow-sm" />
                   Charge-Out Rate Calculator
                 </CardTitle>
                 <CardDescription>What you need to charge for your target margin</CardDescription>
@@ -515,10 +515,10 @@ export default function CostingPage() {
             </Card>
           </div>
 
-          <Card>
+          <Card className="premium-card dark:glass-card">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <Clock className="h-5 w-5 text-primary" />
+                <Clock className="h-5 w-5 text-primary neon-glow-sm" />
                 Billable Hours Summary
               </CardTitle>
             </CardHeader>
@@ -544,10 +544,10 @@ export default function CostingPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="premium-card dark:glass-card">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <Users className="h-5 w-5 text-primary" />
+                <Users className="h-5 w-5 text-primary neon-glow-sm" />
                 Per-Employee Cost Breakdown
               </CardTitle>
               <CardDescription>True hourly cost for each employee including all on-costs</CardDescription>
@@ -606,14 +606,14 @@ export default function CostingPage() {
         </TabsContent>
 
         <TabsContent value="overheads" className="space-y-4">
-          <Card>
+          <Card className="premium-card dark:glass-card">
             <CardHeader className="border-b">
               <div className="flex flex-col sm:flex-row gap-4 sm:items-center justify-between">
                 <div>
                   <CardTitle>Business Overheads</CardTitle>
                   <CardDescription>Monthly, quarterly, and annual business running costs</CardDescription>
                 </div>
-                <Button onClick={() => handleOpenOverheadDialog()} data-testid="button-add-overhead">
+                <Button onClick={() => handleOpenOverheadDialog()} className="btn-primary-glow" data-testid="button-add-overhead">
                   <Plus className="h-4 w-4 mr-2" />
                   Add Overhead
                 </Button>
@@ -629,7 +629,7 @@ export default function CostingPage() {
                   <Building2 className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
                   <h3 className="text-lg font-semibold mb-2">No overheads yet</h3>
                   <p className="text-sm text-muted-foreground mb-4">Add your business running costs to calculate accurate charge-out rates.</p>
-                  <Button onClick={() => handleOpenOverheadDialog()} data-testid="button-create-first-overhead">
+                  <Button onClick={() => handleOpenOverheadDialog()} className="btn-primary-glow" data-testid="button-create-first-overhead">
                     <Plus className="h-4 w-4 mr-2" />
                     Add First Overhead
                   </Button>
@@ -712,13 +712,13 @@ export default function CostingPage() {
                 const items = overheadsByCategory[cat] || [];
                 const total = items.reduce((sum, i) => sum + (i.annualAmount || 0), 0);
                 return (
-                  <Card key={cat} className="card-lift">
+                  <Card key={cat} className="premium-card-elevated dark:glass-card">
                     <CardContent className="pt-4">
                       <div className="flex items-center gap-2 mb-2">
                         {getCategoryIcon(cat)}
                         <span className="text-sm font-medium">{getCategoryLabel(cat)}</span>
                       </div>
-                      <div className="text-xl font-bold" data-testid={`text-category-total-${cat}`}>
+                      <div className="text-xl font-bold neon-text" data-testid={`text-category-total-${cat}`}>
                         {formatCurrency(total)}
                       </div>
                       <div className="text-xs text-muted-foreground">{items.length} items</div>
@@ -731,7 +731,7 @@ export default function CostingPage() {
         </TabsContent>
 
         <TabsContent value="oncosts" className="space-y-4">
-          <Card>
+          <Card className="premium-card dark:glass-card">
             <CardHeader>
               <CardTitle>Employee On-Costs</CardTitle>
               <CardDescription>Configure the percentage on-costs applied to base wages</CardDescription>
@@ -907,7 +907,7 @@ export default function CostingPage() {
         </TabsContent>
 
         <TabsContent value="settings" className="space-y-4">
-          <Card>
+          <Card className="premium-card dark:glass-card">
             <CardHeader>
               <CardTitle>Billable Hours Configuration</CardTitle>
               <CardDescription>Configure how billable hours are calculated for overhead distribution</CardDescription>

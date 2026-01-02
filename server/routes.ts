@@ -9552,7 +9552,12 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
 
   app.post("/api/daily-logs", async (req, res) => {
     try {
-      const data = insertDailyLogSchema.parse(req.body);
+      // Transform date string to Date object if needed
+      const bodyWithDate = {
+        ...req.body,
+        date: req.body.date ? new Date(req.body.date) : undefined,
+      };
+      const data = insertDailyLogSchema.parse(bodyWithDate);
       const dailyLog = await storage.createDailyLog(data);
       res.status(201).json(dailyLog);
     } catch (error) {

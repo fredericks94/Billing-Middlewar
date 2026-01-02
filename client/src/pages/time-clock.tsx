@@ -842,7 +842,7 @@ export default function TimeClockPage() {
   }
 
   return (
-    <div className="min-h-[100dvh] px-4 py-4 pb-safe max-w-lg mx-auto space-y-4 overflow-y-auto">
+    <div className="min-h-[100dvh] px-4 py-4 pb-safe max-w-lg mx-auto space-y-4 overflow-y-auto gradient-mesh">
       <div className="text-center space-y-1 pt-safe animate-fade-in">
         <div className="flex items-center justify-center gap-2 text-muted-foreground">
           <User className="h-4 w-4" />
@@ -851,10 +851,10 @@ export default function TimeClockPage() {
         <h1 className="text-xl font-semibold" data-testid="text-page-title">Time Clock</h1>
       </div>
 
-      <Card className="card-lift animate-fade-in gradient-card-premium">
+      <Card className="premium-card-elevated animate-fade-in dark:glass-card">
         <CardContent className={cn("pt-6 pb-4", isMobile && "pt-8 pb-6")}>
           <div className="text-center space-y-1">
-            <div className={cn("text-4xl font-mono font-bold kpi-value text-shimmer", isMobile && "text-5xl")} data-testid="text-current-time">
+            <div className={cn("text-4xl font-mono font-bold neon-text", isMobile && "text-5xl")} data-testid="text-current-time">
               {formatTime(currentTime)}
             </div>
             <div className={cn("text-sm text-muted-foreground", isMobile && "text-base")} data-testid="text-current-date">
@@ -885,11 +885,11 @@ export default function TimeClockPage() {
           </CardContent>
         </Card>
       ) : isClockedIn && activeEntry ? (
-        <Card className="work-mode card-lift animate-fade-in neon-green-glow" data-testid="status-working">
+        <Card className="premium-card-elevated animate-fade-in dark:glass-card" data-testid="status-working">
           <CardContent className="pt-6 space-y-4">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-2">
-                <div className="w-10 h-10 rounded-md flex items-center justify-center icon-gradient-success">
+                <div className="w-10 h-10 rounded-md flex items-center justify-center icon-gradient-success neon-glow-sm">
                   <Clock className="h-5 w-5" />
                 </div>
                 <div>
@@ -919,7 +919,7 @@ export default function TimeClockPage() {
             )}
             
             <div className="text-center py-6">
-              <div className="text-5xl font-mono font-bold kpi-value text-green-600 dark:text-green-400" data-testid="text-elapsed-time">
+              <div className="text-5xl font-mono font-bold neon-text" data-testid="text-elapsed-time">
                 {formatDuration(new Date(activeEntry.clockIn))}
               </div>
               <div className="text-sm text-muted-foreground mt-2">
@@ -996,11 +996,11 @@ export default function TimeClockPage() {
           </CardContent>
         </Card>
       ) : isTraveling && activeTravel ? (
-        <Card className="travel-mode card-lift animate-fade-in" data-testid="status-traveling">
+        <Card className="premium-card-elevated animate-fade-in dark:glass-card" data-testid="status-traveling">
           <CardContent className="pt-6 space-y-4">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-2">
-                <div className="w-10 h-10 rounded-md flex items-center justify-center icon-gradient-warning">
+                <div className="w-10 h-10 rounded-md flex items-center justify-center icon-gradient-warning neon-glow-sm">
                   <Car className="h-5 w-5" />
                 </div>
                 <div>
@@ -1087,10 +1087,10 @@ export default function TimeClockPage() {
           </CardContent>
         </Card>
       ) : (
-        <Card className="card-lift animate-fade-in">
+        <Card className="premium-card-elevated animate-fade-in dark:glass-card">
           <CardContent className="pt-6 space-y-4">
             <div className="flex items-center gap-2">
-              <div className="w-10 h-10 rounded-md flex items-center justify-center icon-gradient-muted">
+              <div className="w-10 h-10 rounded-md flex items-center justify-center icon-gradient-muted neon-glow-sm">
                 <Clock className="h-5 w-5" />
               </div>
               <div>

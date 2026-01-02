@@ -57,7 +57,7 @@ export function MobileNav() {
   };
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-border/50 bg-background/95 backdrop-blur-md md:hidden pb-safe">
+    <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-primary/20 bg-sidebar/95 backdrop-blur-lg md:hidden pb-safe shadow-[0_-4px_20px_rgba(0,217,165,0.1)]">
       <div className="flex items-stretch justify-around">
         {primaryNavItems.map((item) => {
           const active = isActive(item.url);
@@ -68,10 +68,10 @@ export function MobileNav() {
               key={item.title}
               href={item.url}
               className={cn(
-                "flex flex-1 flex-col items-center justify-center gap-0.5 py-2 min-h-14 transition-colors",
+                "flex flex-1 flex-col items-center justify-center gap-0.5 py-2 min-h-14 transition-all duration-200",
                 active 
-                  ? "text-primary" 
-                  : "text-muted-foreground active:text-foreground"
+                  ? "text-primary [text-shadow:0_0_8px_rgba(0,217,165,0.6)]" 
+                  : "text-white/70 active:text-white"
               )}
               data-testid={`mobile-nav-${item.title.toLowerCase()}`}
             >
@@ -85,10 +85,10 @@ export function MobileNav() {
           <SheetTrigger asChild>
             <button
               className={cn(
-                "flex flex-1 flex-col items-center justify-center gap-0.5 py-2 min-h-14 transition-colors",
+                "flex flex-1 flex-col items-center justify-center gap-0.5 py-2 min-h-14 transition-all duration-200",
                 moreOpen 
-                  ? "text-primary" 
-                  : "text-muted-foreground active:text-foreground"
+                  ? "text-primary [text-shadow:0_0_8px_rgba(0,217,165,0.6)]" 
+                  : "text-white/70 active:text-white"
               )}
               data-testid="mobile-nav-more"
             >
@@ -96,9 +96,9 @@ export function MobileNav() {
               <span className="text-[10px] font-medium">More</span>
             </button>
           </SheetTrigger>
-          <SheetContent side="bottom" className="h-[70vh] rounded-t-2xl">
+          <SheetContent side="bottom" className="h-[70vh] rounded-t-2xl bg-sidebar border-t border-primary/20 shadow-[0_-8px_30px_rgba(0,217,165,0.15)]">
             <SheetHeader className="pb-4">
-              <SheetTitle className="text-left">More Options</SheetTitle>
+              <SheetTitle className="text-left text-white neon-text">More Options</SheetTitle>
             </SheetHeader>
             <ScrollArea className="h-full pb-8">
               <div className="grid grid-cols-4 gap-4 pb-8">
@@ -112,16 +112,16 @@ export function MobileNav() {
                       href={item.url}
                       onClick={() => setMoreOpen(false)}
                       className={cn(
-                        "flex flex-col items-center justify-center gap-2 p-3 rounded-xl min-h-20 transition-colors",
+                        "flex flex-col items-center justify-center gap-2 p-3 rounded-xl min-h-20 transition-all duration-200",
                         active 
-                          ? "bg-primary/10 text-primary" 
-                          : "text-muted-foreground hover-elevate active-elevate-2"
+                          ? "bg-primary/20 text-primary [text-shadow:0_0_8px_rgba(0,217,165,0.6)]" 
+                          : "text-white/70 hover:text-white hover:bg-white/5"
                       )}
                       data-testid={`mobile-more-${item.title.toLowerCase().replace(/\s+/g, '-')}`}
                     >
                       <div className={cn(
-                        "flex items-center justify-center w-12 h-12 rounded-xl",
-                        active ? "bg-primary/20" : "bg-muted/50"
+                        "flex items-center justify-center w-12 h-12 rounded-xl transition-all duration-200",
+                        active ? "bg-primary/20 shadow-[0_0_15px_rgba(0,217,165,0.3)]" : "bg-white/10"
                       )}>
                         <Icon className="h-6 w-6" />
                       </div>
