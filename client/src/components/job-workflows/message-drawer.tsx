@@ -81,8 +81,15 @@ export function MessageDrawer({
   const { toast } = useToast();
   const { user } = useAuth();
   const [activeChannel, setActiveChannel] = useState("internal");
-  const [newMessage, setNewMessage] = useState("");
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const [drafts, setDrafts] = useState<Record<string, string>>({ internal: "", client: "", vendor: "" });
+  const scrollRefInternal = useRef<HTMLDivElement>(null);
+  const scrollRefClient = useRef<HTMLDivElement>(null);
+  const scrollRefVendor = useRef<HTMLDivElement>(null);
+  const scrollRefs: Record<string, React.RefObject<HTMLDivElement>> = {
+    internal: scrollRefInternal,
+    client: scrollRefClient,
+    vendor: scrollRefVendor,
+  };
 
   const { data: messages = [], isLoading } = useQuery<JobMessage[]>({
     queryKey: ["/api/jobs", jobId, "messages"],
@@ -103,9 +110,9 @@ export function MessageDrawer({
         postedById: user?.id || "system",
       });
     },
-    onSuccess: () => {
+    onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "messages"] });
-      setNewMessage("");
+      setDrafts((prev) => ({ ...prev, [variables.channel]: "" }));
       toast({ title: "Message sent" });
     },
     onError: (error: Error) => {
@@ -117,9 +124,9 @@ export function MessageDrawer({
     },
   });
 
-  const channelMessages = useMemo(() => {
-    return messages.filter((m) => m.channel === activeChannel);
-  }, [messages, activeChannel]);
+  const getMessagesForChannel = (channelValue: string) => {
+    return messages.filter((m) => m.channel === channelValue);
+  };
 
   const getMessageCounts = useMemo(() => {
     const counts: Record<string, number> = { internal: 0, client: 0, vendor: 0 };
@@ -132,26 +139,33 @@ export function MessageDrawer({
   }, [messages]);
 
   useEffect(() => {
-    if (scrollRef.current && channelMessages.length) {
+    const scrollRef = scrollRefs[activeChannel];
+    const channelMessages = getMessagesForChannel(activeChannel);
+    if (scrollRef?.current && channelMessages.length) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [channelMessages]);
+  }, [messages, activeChannel]);
 
-  const handleSend = () => {
-    if (!newMessage.trim()) return;
-    sendMutation.mutate({ channel: activeChannel, body: newMessage.trim() });
+  const handleSend = (channelValue: string) => {
+    const draft = drafts[channelValue] || "";
+    if (!draft.trim()) return;
+    sendMutation.mutate({ channel: channelValue, body: draft.trim() });
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
+  const handleKeyDown = (e: React.KeyboardEvent, channelValue: string) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      handleSend();
+      handleSend(channelValue);
     }
   };
 
   const handleClose = () => {
-    setNewMessage("");
+    setDrafts({ internal: "", client: "", vendor: "" });
     onOpenChange(false);
+  };
+
+  const updateDraft = (channelValue: string, value: string) => {
+    setDrafts((prev) => ({ ...prev, [channelValue]: value }));
   };
 
   return (
@@ -211,16 +225,16 @@ export function MessageDrawer({
                 <p className="text-xs text-muted-foreground">{channel.description}</p>
               </div>
 
-              <ScrollArea className="flex-1 p-4" ref={channel.value === activeChannel ? scrollRef : undefined}>
+              <ScrollArea className="flex-1 p-4" ref={scrollRefs[channel.value] as React.RefObject<HTMLDivElement>}>
                 {isLoading ? (
                   <div className="space-y-4">
                     <Skeleton className="h-16 w-3/4" />
                     <Skeleton className="h-16 w-3/4 ml-auto" />
                     <Skeleton className="h-16 w-3/4" />
                   </div>
-                ) : channelMessages.length > 0 ? (
+                ) : getMessagesForChannel(channel.value).length > 0 ? (
                   <div className="space-y-4" data-testid={`message-list-${channel.value}`}>
-                    {channelMessages.map((message) => {
+                    {getMessagesForChannel(channel.value).map((message) => {
                       const isCurrentUser = message.postedById === user?.id || message.postedById === "system";
                       const senderName = message.postedByType === "user" 
                         ? (isCurrentUser ? "You" : `User`)
@@ -283,16 +297,16 @@ export function MessageDrawer({
                 <div className="flex gap-2">
                   <Textarea
                     placeholder={`Message ${channel.label.toLowerCase()} channel...`}
-                    value={newMessage}
-                    onChange={(e) => setNewMessage(e.target.value)}
-                    onKeyDown={handleKeyDown}
+                    value={drafts[channel.value] || ""}
+                    onChange={(e) => updateDraft(channel.value, e.target.value)}
+                    onKeyDown={(e) => handleKeyDown(e, channel.value)}
                     rows={2}
                     className="resize-none"
                     data-testid={`input-message-${channel.value}`}
                   />
                   <Button
-                    onClick={handleSend}
-                    disabled={!newMessage.trim() || sendMutation.isPending}
+                    onClick={() => handleSend(channel.value)}
+                    disabled={!(drafts[channel.value] || "").trim() || sendMutation.isPending}
                     data-testid={`button-send-message-${channel.value}`}
                   >
                     {sendMutation.isPending ? (
