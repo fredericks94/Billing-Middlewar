@@ -118,6 +118,79 @@ const routeTitles: Record<string, string> = {
   "/quote-catalog": "Quote Catalog",
   "/client-portal": "Client Portal",
   "/vendor-portal": "Vendor Portal",
+  "/home/overview": "Overview",
+  "/home/action-required": "Action Required",
+  "/home/my-work": "My Work",
+  "/messages": "Messages",
+  "/messages/job": "Job Messages",
+  "/messages/announcements": "Announcements",
+  "/messages/ai": "AI Assistant",
+  "/schedule/company": "Company Schedule",
+  "/schedule/jobs": "Job Schedule",
+  "/schedule/crew": "Crew Schedule",
+  "/schedule/time-clock": "Time Clock",
+  "/schedule/timesheets": "Timesheets",
+  "/schedule/payroll": "Payroll",
+  "/financial": "Financial",
+  "/financial/vendor-bills": "Vendor Bills",
+  "/financial/vendor-payments": "Vendor Payments",
+  "/financial/vendor-payments/new": "New Payment",
+  "/financial/client-invoicing": "Client Invoicing",
+  "/financial/receipts": "Receipts",
+  "/financial/profitability": "Profitability",
+  "/financial/integrations": "Integrations",
+  "/financial/receipt-reader": "Receipt Reader",
+  "/financial/invoice-aging": "Invoice Aging",
+  "/jobs/board": "Jobs Board",
+  "/jobs/list": "Jobs List",
+  "/jobs/new": "New Job",
+  "/documents": "Documents",
+  "/documents/invoices": "Invoices",
+  "/documents/invoices/vendor": "Vendor Invoices",
+  "/documents/invoices/client": "Client Invoices",
+  "/documents/invoices/upload": "Upload Invoice",
+  "/documents/invoices/review": "Review Invoices",
+  "/documents/quotes": "Quotes",
+  "/documents/purchase-orders": "Purchase Orders",
+  "/documents/work-orders": "Work Orders",
+  "/documents/variations": "Variations",
+  "/documents/approvals": "Approvals",
+  "/vendors": "Vendors",
+  "/vendors/board": "Vendors Board",
+  "/vendors/list": "Vendors List",
+  "/vendors/new": "New Vendor",
+  "/files": "Files",
+  "/files/plans": "Plans",
+  "/files/photos": "Photos",
+  "/files/uploads": "Uploads",
+  "/files/takeoffs": "Takeoffs",
+  "/reports/jobs": "Jobs Report",
+  "/reports/labour": "Labour Report",
+  "/reports/vendors": "Vendors Report",
+  "/reports/documents": "Documents Report",
+  "/reports/compliance": "Compliance Report",
+  "/reports/export": "Export Reports",
+  "/settings/users": "Users",
+  "/settings/roles": "Roles",
+  "/settings/swms-templates": "SWMS Templates",
+  "/settings/task-templates": "Task Templates",
+  "/settings/approval-settings": "Approval Settings",
+  "/settings/vendor-rules": "Vendor Rules",
+  "/settings/notifications": "Notifications",
+  "/settings/payment-sync": "Payment Sync",
+  "/settings/jobtread-sync": "JobTread Sync",
+  "/settings/jobtread-sync/logs": "Sync Logs",
+  "/settings/xero-financials": "Xero Financials",
+  "/settings/financial-data": "Financial Data",
+  "/settings/jobtread-data": "JobTread Data",
+  "/settings/compare-systems": "Compare Systems",
+  "/settings/bin": "Bin",
+  "/settings/audit": "Audit Log",
+  "/settings/employees": "Employees",
+  "/portal/vendor": "Vendor Portal",
+  "/portal/vendor/jobs": "Vendor Jobs",
+  "/portal/vendor/bills": "Vendor Bills",
+  "/portal/vendor/payments": "Vendor Payments",
 };
 
 function Breadcrumb() {
@@ -142,20 +215,131 @@ function Router() {
   return (
     <Switch>
       <Route path="/" component={Dashboard} />
+      <Route path="/home/overview" component={Dashboard} />
+      <Route path="/home/action-required" component={Dashboard} />
+      <Route path="/home/my-work" component={Dashboard} />
+      
       <Route path="/jobs" component={JobsPage} />
+      <Route path="/jobs/board" component={JobsPage} />
+      <Route path="/jobs/list" component={JobsPage} />
+      <Route path="/jobs/new" component={JobsPage} />
+      <Route path="/jobs/:jobId/overview" component={JobDetailsPage} />
+      <Route path="/jobs/:jobId/scope" component={JobDetailsPage} />
+      <Route path="/jobs/:jobId/tasks" component={JobDetailsPage} />
+      <Route path="/jobs/:jobId/schedule" component={JobDetailsPage} />
+      <Route path="/jobs/:jobId/budget" component={JobDetailsPage} />
+      <Route path="/jobs/:jobId/time" component={JobDetailsPage} />
+      <Route path="/jobs/:jobId/takeoffs" component={JobDetailsPage} />
+      <Route path="/jobs/:jobtreadId" component={JobDetailsPage} />
+      
       <Route path="/inbox" component={EmailInbox} />
+      
+      <Route path="/messages" component={ChatPage} />
+      <Route path="/messages/job" component={ChatPage} />
+      <Route path="/messages/announcements" component={ChatPage} />
+      <Route path="/messages/ai" component={ChatPage} />
+      <Route path="/chat" component={ChatPage} />
+      
+      <Route path="/schedule" component={SchedulePage} />
+      <Route path="/schedule/company" component={SchedulePage} />
+      <Route path="/schedule/jobs" component={SchedulePage} />
+      <Route path="/schedule/job/:jobId" component={SchedulePage} />
+      <Route path="/schedule/crew" component={SchedulePage} />
+      <Route path="/schedule/crew/:userId" component={SchedulePage} />
+      <Route path="/schedule/time-clock" component={TimeClockPage} />
+      <Route path="/schedule/timesheets" component={TimesheetsPage} />
+      <Route path="/schedule/payroll" component={PayrollPage} />
+      
+      <Route path="/financial" component={Dashboard} />
+      <Route path="/financial/vendor-bills/:billId" component={ReviewQueue} />
+      <Route path="/financial/vendor-bills" component={ReviewQueue} />
+      <Route path="/financial/vendor-payments/new" component={VendorPaymentsPage} />
+      <Route path="/financial/vendor-payments/:paymentId" component={VendorPaymentsPage} />
+      <Route path="/financial/vendor-payments" component={VendorPaymentsPage} />
+      <Route path="/financial/client-invoicing" component={CustomerInvoicesPage} />
+      <Route path="/financial/receipts" component={UploadInvoicePage} />
+      <Route path="/financial/profitability" component={CostingPage} />
+      <Route path="/financial/integrations" component={Settings} />
+      <Route path="/financial/receipt-reader" component={UploadInvoicePage} />
+      <Route path="/financial/invoice-aging" component={InvoiceAgingPage} />
+      
+      <Route path="/documents" component={ReviewQueue} />
+      <Route path="/documents/invoices" component={ReviewQueue} />
+      <Route path="/documents/invoices/vendor" component={ReviewQueue} />
+      <Route path="/documents/invoices/client" component={CustomerInvoicesPage} />
+      <Route path="/documents/invoices/upload" component={UploadInvoicePage} />
+      <Route path="/documents/invoices/review" component={ReviewQueue} />
+      <Route path="/documents/quotes/:quoteId" component={QuoteDetailsPage} />
+      <Route path="/documents/quotes" component={QuotesPage} />
+      <Route path="/documents/purchase-orders/:poId" component={PurchaseOrdersPage} />
+      <Route path="/documents/purchase-orders" component={PurchaseOrdersPage} />
+      <Route path="/documents/work-orders/:woId" component={WorkOrdersPage} />
+      <Route path="/documents/work-orders" component={WorkOrdersPage} />
+      <Route path="/documents/variations" component={DefectsPage} />
+      <Route path="/documents/approvals" component={ReviewQueue} />
+      
+      <Route path="/vendors" component={VendorAliasesPage} />
+      <Route path="/vendors/board" component={VendorAliasesPage} />
+      <Route path="/vendors/list" component={VendorAliasesPage} />
+      <Route path="/vendors/new" component={VendorAliasesPage} />
+      <Route path="/vendors/:vendorId/profile" component={VendorAliasesPage} />
+      <Route path="/vendors/:vendorId/compliance" component={VendorAliasesPage} />
+      <Route path="/vendors/:vendorId/bills" component={VendorAliasesPage} />
+      <Route path="/vendors/:vendorId/payments" component={VendorAliasesPage} />
+      <Route path="/vendors/:vendorId/jobs" component={VendorAliasesPage} />
+      <Route path="/vendors/:vendorId" component={VendorAliasesPage} />
+      
+      <Route path="/files" component={TakeoffsPage} />
+      <Route path="/files/plans" component={TakeoffsPage} />
+      <Route path="/files/photos" component={TakeoffsPage} />
+      <Route path="/files/uploads" component={TakeoffsPage} />
+      <Route path="/files/takeoffs" component={TakeoffsPage} />
+      <Route path="/files/job/:jobId" component={TakeoffsPage} />
+      
+      <Route path="/reports" component={ReportsPage} />
+      <Route path="/reports/jobs" component={ReportsPage} />
+      <Route path="/reports/labour" component={ReportsPage} />
+      <Route path="/reports/vendors" component={ReportsPage} />
+      <Route path="/reports/documents" component={ReportsPage} />
+      <Route path="/reports/compliance" component={ReportsPage} />
+      <Route path="/reports/export" component={ReportsPage} />
+      
+      <Route path="/settings" component={Settings} />
+      <Route path="/settings/users" component={UserManagementPage} />
+      <Route path="/settings/roles" component={UserManagementPage} />
+      <Route path="/settings/swms-templates" component={SwmsTemplatesPage} />
+      <Route path="/settings/task-templates" component={TaskTemplatesPage} />
+      <Route path="/settings/approval-settings" component={ApprovalSettingsPage} />
+      <Route path="/settings/vendor-rules" component={VendorRulesPage} />
+      <Route path="/settings/notifications" component={NotificationSettingsPage} />
+      <Route path="/settings/payment-sync" component={PaymentSyncPage} />
+      <Route path="/settings/jobtread-sync/logs" component={JobTreadPage} />
+      <Route path="/settings/jobtread-sync" component={JobTreadPage} />
+      <Route path="/settings/xero-financials" component={XeroFinancialsPage} />
+      <Route path="/settings/financial-data" component={FinancialComparisonPage} />
+      <Route path="/settings/jobtread-data" component={JobTreadDataPage} />
+      <Route path="/settings/compare-systems" component={FinancialComparisonPage} />
+      <Route path="/settings/bin" component={BinPage} />
+      <Route path="/settings/audit" component={AuditLogPage} />
+      <Route path="/settings/employees/:id" component={EmployeeDetailPage} />
+      <Route path="/settings/employees" component={EmployeesPage} />
+      
+      <Route path="/portal/client/:jobId" component={ClientPortalPage} />
+      <Route path="/portal/vendor/jobs/:jobId" component={VendorPortalPage} />
+      <Route path="/portal/vendor/jobs" component={VendorPortalPage} />
+      <Route path="/portal/vendor/bills" component={VendorPortalPage} />
+      <Route path="/portal/vendor/payments" component={VendorPortalPage} />
+      <Route path="/portal/vendor" component={VendorPortalPage} />
+      
       <Route path="/review" component={ReviewQueue} />
       <Route path="/xero" component={XeroPage} />
       <Route path="/jobtread" component={JobTreadPage} />
       <Route path="/customer-invoices" component={CustomerInvoicesPage} />
       <Route path="/safety" component={SafetyPage} />
-      <Route path="/chat" component={ChatPage} />
       <Route path="/audit" component={AuditLogPage} />
-      <Route path="/settings" component={Settings} />
       <Route path="/vendor-rules" component={VendorRulesPage} />
       <Route path="/vendor-aliases" component={VendorAliasesPage} />
       <Route path="/upload-invoice" component={UploadInvoicePage} />
-      <Route path="/reports" component={ReportsPage} />
       <Route path="/invoice-aging" component={InvoiceAgingPage} />
       <Route path="/user-management" component={UserManagementPage} />
       <Route path="/approval-settings" component={ApprovalSettingsPage} />
@@ -166,14 +350,14 @@ function Router() {
       <Route path="/xero-financials" component={XeroFinancialsPage} />
       <Route path="/jobtread-data" component={JobTreadDataPage} />
       <Route path="/financial-comparison" component={FinancialComparisonPage} />
-      <Route path="/employees" component={EmployeesPage} />
       <Route path="/employees/:id" component={EmployeeDetailPage} />
+      <Route path="/employees" component={EmployeesPage} />
       <Route path="/time-clock" component={TimeClockPage} />
       <Route path="/timesheets" component={TimesheetsPage} />
-      <Route path="/quotes" component={QuotesPage} />
       <Route path="/quotes/:id" component={QuoteDetailsPage} />
-      <Route path="/takeoffs" component={TakeoffsPage} />
+      <Route path="/quotes" component={QuotesPage} />
       <Route path="/takeoffs/:id" component={TakeoffDetailsPage} />
+      <Route path="/takeoffs" component={TakeoffsPage} />
       <Route path="/parameters" component={ParametersPage} />
       <Route path="/purchase-orders" component={PurchaseOrdersPage} />
       <Route path="/vendor-payments" component={VendorPaymentsPage} />
@@ -185,13 +369,12 @@ function Router() {
       <Route path="/swms-templates" component={SwmsTemplatesPage} />
       <Route path="/task-templates" component={TaskTemplatesPage} />
       <Route path="/scope-builder" component={ScopeBuilderPage} />
-      <Route path="/schedule" component={SchedulePage} />
       <Route path="/materials" component={MaterialsCatalogPage} />
       <Route path="/quoting-parameters" component={QuotingParametersPage} />
       <Route path="/quote-catalog" component={QuoteCatalogPage} />
       <Route path="/client-portal" component={ClientPortalPage} />
       <Route path="/vendor-portal" component={VendorPortalPage} />
-      <Route path="/jobs/:jobtreadId" component={JobDetailsPage} />
+      
       <Route component={NotFound} />
     </Switch>
   );

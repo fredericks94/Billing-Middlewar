@@ -1,0 +1,255 @@
+CREWIQ — COMPLETE NAV + ROUTES + SETTINGS (ADMIN) + AI RECEIPT READER SPEC
+Copy/paste this entire message into Replit AI chat. Implement exactly.
+
+OBJECTIVE
+Rebuild the left sidebar navigation into 10 top-level modules with consistent routes, sub-tabs, and nested sections. Enforce RBAC server-side for Internal Ops, Client Portal, and Vendor Portal. No Stripe payments anywhere. Include AI Receipt Reader.
+
+TOP-LEVEL LEFT SIDEBAR (10 MODULES)
+1) Home (Dashboard)
+2) Messages
+3) Schedule
+4) Financial
+5) Jobs
+6) Documents
+7) Vendors
+8) Files
+9) Reports
+10) Settings
+
+GLOBAL ROUTES
+/login
+/logout
+/health
+/ (Dashboard)
+
+============================================================
+1) HOME (Dashboard)
+============================================================
+/                          -> Dashboard Overview
+/home/overview             -> Alias of /
+/home/action-required      -> Approvals + overdue items + missing docs + alerts
+/home/my-work              -> My tasks + assigned jobs + mentions/messages
+
+Dashboard sections (on /):
+- Financial snapshot (WIP, margin, costs)
+- Job pipeline snapshot (job counts by status)
+- Today/This week schedule snapshot
+- Alerts/compliance/approvals
+
+============================================================
+2) MESSAGES (Internal + External)
+============================================================
+/messages                          -> Inbox (all threads, filter internal/client/vendor)
+/messages/job                       -> Job Threads list (filterable)
+/messages/job/[jobId]               -> Job thread hub (default channel depends on role)
+/messages/job/[jobId]/internal      -> Internal-only channel
+/messages/job/[jobId]/client        -> Client-visible channel
+/messages/job/[jobId]/vendor        -> Vendor-visible channel
+/messages/announcements             -> Company announcements (read receipts)
+/messages/ai                        -> AI assistant (job-scoped drafting/summaries)
+
+Rules:
+- Client portal users can only see /client channel for their job.
+- Vendor portal users can only see /vendor channel for assigned jobs.
+- Internal users can see all channels per permissions.
+
+============================================================
+3) SCHEDULE (Company + Job schedules)
+============================================================
+/schedule                          -> Company schedule master view
+/schedule/company                  -> Explicit master view
+/schedule/jobs                     -> All job schedules list/calendar grouped by job
+/schedule/job                      -> Job schedule selector page (dropdown)
+/schedule/job/[jobId]              -> Selected job schedule view
+/schedule/crew                     -> Schedule by employee/subcontractor
+/schedule/crew/[userId]            -> Individual schedule (optional)
+
+Key requirement:
+- /schedule/job must have a job dropdown selector that loads /schedule/job/[jobId].
+
+============================================================
+4) FINANCIAL (Everything finance)
+============================================================
+/financial                         -> Financial dashboard
+/financial/budget-vs-actual         -> Job costing (cost codes)
+/financial/vendor-bills             -> Vendor bills/invoices (approvals + allocations)
+/financial/vendor-bills/[billId]    -> Vendor bill detail
+/financial/vendor-payments          -> Payments + allocations + remittances
+/financial/vendor-payments/new      -> Create vendor payment
+/financial/vendor-payments/[paymentId] -> Payment detail
+/financial/vendor-payments/[paymentId]/allocations -> Allocate to bills (supports partial)
+/financial/vendor-payments/[paymentId]/remittance  -> Generate/view remittance PDF
+/financial/vendor-payments/[paymentId]/send        -> Send remittance (email/portal) + log sentAt
+/financial/client-invoicing         -> Client invoices/progress claims (NO Stripe)
+/financial/client-invoicing/[invoiceId] -> Client invoice detail
+/financial/receipts                 -> Manual receipt recording (bank transfer/cash/etc)
+/financial/profitability            -> Margin, variance, labour vs budget
+/financial/integrations             -> Sync status overview (Xero/JobTread)
+
+/financial/receipt-reader           -> AI Receipt Reader (upload + extract + approve)
+Workflow for AI Receipt Reader:
+1) Upload receipt/invoice (PDF/image/email attachment)
+2) AI extracts fields + confidence scores (vendor, invoice#, date, GST, total, line items)
+3) Human review/edit
+4) Assign Job + Cost Code + Vendor
+5) Approve -> create Vendor Bill record + store original file + write Audit Log event
+
+Non-negotiable:
+- NO Stripe payments anywhere. Only manual payment recording and remittances.
+
+============================================================
+5) JOBS (Kanban board by job status)
+============================================================
+/jobs                              -> Jobs Kanban board (default landing)
+/jobs/board                        -> Explicit Kanban
+/jobs/list                         -> Jobs table view
+/jobs/new                          -> Create job (internal only)
+/jobs/[jobId]                      -> Job detail hub
+/jobs/[jobId]/overview
+/jobs/[jobId]/scope                -> Scope + inclusions/exclusions
+/jobs/[jobId]/variations            -> Change orders/variations
+/jobs/[jobId]/tasks                -> Tasks
+/jobs/[jobId]/schedule             -> Job schedule
+/jobs/[jobId]/budget               -> Budget/cost codes
+/jobs/[jobId]/daily-logs            -> Daily logs
+/jobs/[jobId]/time                 -> Time entries
+/jobs/[jobId]/messages             -> Link/redirect to /messages/job/[jobId]
+/jobs/[jobId]/documents            -> Link/redirect to Documents filtered by job
+/jobs/[jobId]/files                -> Link/redirect to Files filtered by job
+/jobs/[jobId]/takeoffs             -> Takeoffs for this job
+
+============================================================
+6) DOCUMENTS (Invoices, Quotes, POs, WOs, etc.)
+============================================================
+/documents                         -> Documents dashboard
+/documents/invoices                -> All invoices (filter vendor/client)
+/documents/invoices/vendor         -> Vendor invoices/bills list
+/documents/invoices/client         -> Client invoices list
+/documents/invoices/upload         -> Upload invoice/receipt (uses AI pipeline)
+/documents/invoices/review         -> Review queue (pending extractions)
+/documents/quotes                  -> Quotes/estimates
+/documents/quotes/[quoteId]        -> Quote detail
+/documents/purchase-orders         -> POs list
+/documents/purchase-orders/[poId]  -> PO detail
+/documents/work-orders             -> WOs list
+/documents/work-orders/[woId]      -> WO detail
+/documents/variations              -> Variations list
+/documents/variations/[varId]      -> Variation detail
+/documents/approvals               -> Approvals queue (all doc types)
+
+============================================================
+7) VENDORS (Kanban by vendor type)
+============================================================
+/vendors                           -> Vendors Kanban by vendor type (default landing)
+/vendors/board                     -> Explicit Kanban
+/vendors/list                      -> Vendor table view
+/vendors/new                       -> Create vendor (internal only)
+/vendors/[vendorId]                -> Vendor detail hub
+/vendors/[vendorId]/profile
+/vendors/[vendorId]/compliance
+/vendors/[vendorId]/bills
+/vendors/[vendorId]/payments        -> Payments + Remittances history (paid invoices)
+/vendors/[vendorId]/jobs           -> Assigned jobs
+/vendors/[vendorId]/portal          -> Portal settings/invite (admin/internal)
+
+Vendor type Kanban columns:
+- Supplier
+- Subcontractor
+- Other
+
+Vendor “Paid invoices” requirement:
+- Vendors must be able to receive and/or view a remittance showing: payment details + which invoices/bills were paid + allocation amounts + remaining balances if partial.
+
+============================================================
+8) FILES (PDFs + Photos)
+============================================================
+/files                             -> Files dashboard
+/files/plans                        -> Plans/drawings (PDFs used for takeoffs)
+/files/photos                       -> Photos
+/files/uploads                      -> Recent uploads
+/files/takeoffs                     -> Takeoff files/exports
+/files/job/[jobId]                  -> Files filtered by job
+/files/job/[jobId]/plans
+/files/job/[jobId]/photos
+/files/job/[jobId]/uploads
+
+============================================================
+9) REPORTS
+============================================================
+/reports                            -> Reports dashboard
+/reports/jobs                        -> Job reports (WIP, margin, variance)
+/reports/labour                      -> Labour/productivity
+/reports/vendors                     -> Vendor spend + outstanding
+/reports/documents                   -> Aging, approvals, missing docs
+/reports/compliance                  -> Expiries, SWMS acknowledgements, etc.
+/reports/export                       -> Export center (PDF/CSV)
+/reports/scheduled                    -> Scheduled reports (optional)
+
+============================================================
+10) SETTINGS (Everything settings related)
+============================================================
+/settings                            -> Settings home (admin summary + quick links)
+
+ADMIN-ONLY SUBSECTIONS (must be under Settings)
+Access & Users:
+ /settings/users                      -> User Management
+ /settings/roles                      -> Role matrix editor (permissions)
+
+Templates:
+ /settings/swms-templates             -> SWMS Templates
+ /settings/task-templates             -> Task Templates
+
+Approvals & Rules:
+ /settings/approval-settings          -> Approval Settings
+ /settings/vendor-rules               -> Vendor Rules
+
+Notifications:
+ /settings/notifications              -> Notifications
+
+Integrations & Sync:
+ /settings/payment-sync               -> Payment Sync (config + mapping)
+ /settings/jobtread-sync              -> JobTread Sync (connection, mappings, sync status)
+ /settings/jobtread-sync/logs         -> JobTread Sync logs (optional)
+ /settings/xero-financials            -> Xero Financials (connection + mappings)
+
+Data & Reconciliation:
+ /settings/financial-data             -> Financial Data
+ /settings/jobtread-data              -> JobTread Data
+ /settings/compare-systems            -> Compare Systems (CrewIQ vs JobTread vs Xero)
+ /settings/bin                        -> Bin (soft-deleted items + restore)
+
+Audit:
+ /settings/audit                      -> Audit Log
+
+RBAC RULES (SERVER-SIDE ENFORCEMENT)
+Internal:
+- Access per role matrix.
+Client portal:
+- Exactly ONE client per job.
+- Client sees only their job, client-visible messages/documents/files/approvals.
+Vendor portal:
+- Vendor sees only assigned jobs, vendor-visible messages/docs, bills submitted by that vendor, and remittance history.
+
+PORTAL ROUTES (namespaces for clean RBAC)
+Client portal:
+ /portal/client/[jobId]
+ /portal/client/[jobId]/messages
+ /portal/client/[jobId]/documents
+ /portal/client/[jobId]/files
+ /portal/client/[jobId]/approvals
+
+Vendor portal:
+ /portal/vendor
+ /portal/vendor/jobs
+ /portal/vendor/jobs/[jobId]
+ /portal/vendor/jobs/[jobId]/messages
+ /portal/vendor/jobs/[jobId]/work-orders
+ /portal/vendor/bills
+ /portal/vendor/payments
+
+UI REQUIREMENTS
+- Sidebar highlights active module based on route prefix (e.g., /financial/*).
+- Each module has a second-level tab nav matching the routes above.
+- Deep links must work (page refresh must render correct view).
+- Remove/disable Stripe payment UI. No card checkout. Manual payments + recording only.
+- Remittance workflow must support: “paid confirmation” + exactly which invoices were paid.

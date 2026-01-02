@@ -1,34 +1,51 @@
 import { 
-  LayoutDashboard, 
-  Settings, 
+  Home,
   MessageSquare, 
-  Mail,
-  Briefcase,
-  Receipt,
-  FileText,
-  Upload,
-  BarChart3,
-  CalendarClock,
-  Truck,
-  Clock,
-  Rocket,
-  LogOut,
-  UserCheck,
-  ClipboardList,
-  Calculator,
-  Ruler,
-  ShoppingCart,
-  ClipboardCheck,
-  Variable,
+  Calendar,
   DollarSign,
-  Banknote,
-  AlertTriangle,
+  Briefcase,
+  FileText,
+  Truck,
+  FolderOpen,
+  BarChart3,
+  Settings,
+  ChevronDown,
+  ChevronRight,
+  LogOut,
   Eye,
-  Package,
-  SlidersHorizontal,
-  List,
   HelpCircle,
-  ChevronLeft
+  ChevronLeft,
+  LayoutDashboard,
+  AlertCircle,
+  ClipboardList,
+  Mail,
+  MessageCircle,
+  Megaphone,
+  Bot,
+  Users,
+  UserCheck,
+  Receipt,
+  CreditCard,
+  FileCheck,
+  PiggyBank,
+  ScanLine,
+  Kanban,
+  List,
+  Plus,
+  FileSpreadsheet,
+  ClipboardCheck,
+  FileCog,
+  Image,
+  Upload,
+  Ruler,
+  Clock,
+  FileBarChart,
+  Shield,
+  UserCog,
+  Lock,
+  Layers,
+  CheckSquare,
+  Plug
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
@@ -55,71 +72,160 @@ import {
   SidebarFooter,
   useSidebar,
 } from "@/components/ui/sidebar";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 import crewIqLogo from "@assets/e95ed742-c511-482f-bd02-8218fd103ecc_1767152987539.png";
 import type { ComponentType } from "react";
+import { useState, useEffect } from "react";
 
-interface NavItem {
+interface SubNavItem {
   title: string;
   url: string;
   icon: ComponentType<{ className?: string }>;
-  roles?: string[]; // If specified, only these roles can see this item
+  roles?: string[];
 }
 
-// Main navigation - filtered by role
-const mainNavItems: NavItem[] = [
-  { title: "Getting Started", url: "/getting-started", icon: Rocket, roles: ["project_manager", "admin", "director"] },
-  { title: "My Dashboard", url: "/", icon: LayoutDashboard },
-  { title: "Messages", url: "/chat", icon: MessageSquare },
-  { title: "Jobs", url: "/jobs", icon: Briefcase },
-  { title: "Bill Review", url: "/review", icon: FileText, roles: ["project_manager", "admin", "director"] },
-  { title: "Vendors", url: "/vendor-aliases", icon: Truck, roles: ["project_manager", "admin", "director"] },
-  { title: "Reports", url: "/reports", icon: BarChart3, roles: ["project_manager", "admin", "director"] },
-  { title: "Settings", url: "/settings", icon: Settings },
+interface NavModule {
+  title: string;
+  icon: ComponentType<{ className?: string }>;
+  baseUrl: string;
+  roles?: string[];
+  subItems: SubNavItem[];
+}
+
+const navModules: NavModule[] = [
+  {
+    title: "Home",
+    icon: Home,
+    baseUrl: "/",
+    subItems: [
+      { title: "Dashboard", url: "/", icon: LayoutDashboard },
+      { title: "Action Required", url: "/home/action-required", icon: AlertCircle },
+      { title: "My Work", url: "/home/my-work", icon: ClipboardList },
+    ],
+  },
+  {
+    title: "Messages",
+    icon: MessageSquare,
+    baseUrl: "/messages",
+    subItems: [
+      { title: "Inbox", url: "/messages", icon: Mail },
+      { title: "Job Threads", url: "/messages/job", icon: MessageCircle },
+      { title: "Announcements", url: "/messages/announcements", icon: Megaphone },
+      { title: "AI Assistant", url: "/messages/ai", icon: Bot },
+    ],
+  },
+  {
+    title: "Schedule",
+    icon: Calendar,
+    baseUrl: "/schedule",
+    subItems: [
+      { title: "Company Schedule", url: "/schedule", icon: Calendar },
+      { title: "Jobs Schedule", url: "/schedule/jobs", icon: Briefcase },
+      { title: "Crew Schedule", url: "/schedule/crew", icon: Users },
+      { title: "Time Clock", url: "/time-clock", icon: Clock },
+      { title: "Timesheets", url: "/timesheets", icon: ClipboardList, roles: ["project_manager", "admin", "director"] },
+      { title: "Payroll", url: "/payroll", icon: DollarSign, roles: ["project_manager", "admin", "director"] },
+    ],
+  },
+  {
+    title: "Financial",
+    icon: DollarSign,
+    baseUrl: "/financial",
+    roles: ["project_manager", "admin", "director"],
+    subItems: [
+      { title: "Dashboard", url: "/financial", icon: LayoutDashboard },
+      { title: "Vendor Bills", url: "/financial/vendor-bills", icon: Receipt },
+      { title: "Vendor Payments", url: "/vendor-payments", icon: CreditCard },
+      { title: "Client Invoicing", url: "/customer-invoices", icon: FileCheck },
+      { title: "Receipts", url: "/financial/receipts", icon: FileText },
+      { title: "Profitability", url: "/costing", icon: PiggyBank },
+      { title: "Receipt Reader", url: "/upload-invoice", icon: ScanLine },
+      { title: "Invoice Aging", url: "/invoice-aging", icon: Clock },
+    ],
+  },
+  {
+    title: "Jobs",
+    icon: Briefcase,
+    baseUrl: "/jobs",
+    subItems: [
+      { title: "All Jobs", url: "/jobs", icon: List },
+      { title: "Board View", url: "/jobs/board", icon: Kanban },
+      { title: "List View", url: "/jobs/list", icon: List },
+      { title: "New Job", url: "/jobs/new", icon: Plus, roles: ["project_manager", "admin", "director"] },
+    ],
+  },
+  {
+    title: "Documents",
+    icon: FileText,
+    baseUrl: "/documents",
+    roles: ["project_manager", "admin", "director"],
+    subItems: [
+      { title: "All Documents", url: "/documents", icon: FileText },
+      { title: "Invoices", url: "/documents/invoices", icon: Receipt },
+      { title: "Quotes", url: "/quotes", icon: FileSpreadsheet },
+      { title: "Purchase Orders", url: "/purchase-orders", icon: ClipboardCheck },
+      { title: "Work Orders", url: "/work-orders", icon: FileCog },
+      { title: "Variations", url: "/documents/variations", icon: FileText },
+    ],
+  },
+  {
+    title: "Vendors",
+    icon: Truck,
+    baseUrl: "/vendors",
+    roles: ["project_manager", "admin", "director"],
+    subItems: [
+      { title: "All Vendors", url: "/vendor-aliases", icon: Truck },
+      { title: "Board View", url: "/vendors/board", icon: Kanban },
+      { title: "List View", url: "/vendors/list", icon: List },
+      { title: "New Vendor", url: "/vendors/new", icon: Plus },
+    ],
+  },
+  {
+    title: "Files",
+    icon: FolderOpen,
+    baseUrl: "/files",
+    subItems: [
+      { title: "All Files", url: "/files", icon: FolderOpen },
+      { title: "Plans", url: "/files/plans", icon: FileText },
+      { title: "Photos", url: "/files/photos", icon: Image },
+      { title: "Uploads", url: "/files/uploads", icon: Upload },
+      { title: "Takeoffs", url: "/takeoffs", icon: Ruler },
+    ],
+  },
+  {
+    title: "Reports",
+    icon: BarChart3,
+    baseUrl: "/reports",
+    roles: ["project_manager", "admin", "director"],
+    subItems: [
+      { title: "Overview", url: "/reports", icon: BarChart3 },
+      { title: "Jobs Report", url: "/reports/jobs", icon: Briefcase },
+      { title: "Labour Report", url: "/reports/labour", icon: Users },
+      { title: "Vendors Report", url: "/reports/vendors", icon: Truck },
+      { title: "Documents Report", url: "/reports/documents", icon: FileBarChart },
+      { title: "Compliance", url: "/reports/compliance", icon: Shield },
+    ],
+  },
+  {
+    title: "Settings",
+    icon: Settings,
+    baseUrl: "/settings",
+    subItems: [
+      { title: "General", url: "/settings", icon: Settings },
+      { title: "Users", url: "/user-management", icon: UserCog, roles: ["admin", "director"] },
+      { title: "Employees", url: "/employees", icon: UserCheck, roles: ["project_manager", "admin", "director"] },
+      { title: "Roles & Permissions", url: "/settings/roles", icon: Lock, roles: ["admin", "director"] },
+      { title: "Templates", url: "/settings/templates", icon: Layers, roles: ["project_manager", "admin", "director"] },
+      { title: "Approvals", url: "/approval-settings", icon: CheckSquare, roles: ["project_manager", "admin", "director"] },
+      { title: "Integrations", url: "/settings/integrations", icon: Plug, roles: ["admin", "director"] },
+    ],
+  },
 ];
-
-// Finance section - hidden from field workers
-const financeNavItems: NavItem[] = [
-  { title: "Email Inbox", url: "/inbox", icon: Mail },
-  { title: "Upload Invoice", url: "/upload-invoice", icon: Upload },
-  { title: "Invoice Aging", url: "/invoice-aging", icon: CalendarClock },
-  { title: "Customer Invoices", url: "/customer-invoices", icon: Receipt },
-  { title: "Business Costing", url: "/costing", icon: DollarSign },
-];
-
-// Time tracking - field workers only see Time Clock
-const timeTrackingNavItems: NavItem[] = [
-  { title: "Employees", url: "/employees", icon: UserCheck, roles: ["project_manager", "admin", "director"] },
-  { title: "Time Clock", url: "/time-clock", icon: Clock },
-  { title: "Timesheets", url: "/timesheets", icon: ClipboardList, roles: ["project_manager", "admin", "director"] },
-  { title: "Payroll", url: "/payroll", icon: Banknote, roles: ["project_manager", "admin", "director"] },
-  { title: "Schedule", url: "/schedule", icon: CalendarClock, roles: ["project_manager", "admin", "director"] },
-];
-
-// Estimating - NOT RENDERED IN SIDEBAR (accessed via Job detail page tabs)
-// Kept for reference in case we need to restore sidebar navigation later
-const estimatingNavItems: NavItem[] = [
-  { title: "Quotes", url: "/quotes", icon: Calculator },
-  { title: "Digital Takeoffs", url: "/takeoffs", icon: Ruler },
-  { title: "Parameters", url: "/parameters", icon: Variable },
-  { title: "Quote Parameters", url: "/quoting-parameters", icon: SlidersHorizontal },
-  { title: "Quote Catalog", url: "/quote-catalog", icon: List },
-  { title: "Scope Builder", url: "/scope-builder", icon: FileText },
-  { title: "Materials", url: "/materials", icon: Package },
-];
-
-// Operations - NOT RENDERED IN SIDEBAR (accessed via Job detail page tabs)
-// Kept for reference in case we need to restore sidebar navigation later
-const operationsNavItems: NavItem[] = [
-  { title: "Purchase Orders", url: "/purchase-orders", icon: ShoppingCart },
-  { title: "Work Orders", url: "/work-orders", icon: ClipboardCheck },
-  { title: "Defect Tracking", url: "/defects", icon: AlertTriangle },
-  { title: "Daily Logs", url: "/daily-logs", icon: FileText },
-  { title: "Costing", url: "/costing", icon: DollarSign },
-];
-
-// Admin and Financial Data sections are now in Settings page
-
 
 interface RoleData {
   role: string;
@@ -127,33 +233,52 @@ interface RoleData {
   employeeId?: number;
 }
 
-const ROLE_LABELS: Record<UserRole, string> = {
-  director: "Director",
-  admin: "Admin",
-  project_manager: "Project Manager",
-  field_worker: "Field Worker",
-};
-
 export function AppSidebar() {
   const [location] = useLocation();
   const { toggleSidebar } = useSidebar();
   const { user } = useAuth();
-  const { viewAsRole, setViewAsRole, isViewingAsOther, canUseViewAs, actualRole } = useViewAsRole();
+  const { viewAsRole, setViewAsRole, isViewingAsOther, actualRole } = useViewAsRole();
   
-  // Get user role from API (only needed to check if director for showing switcher)
   const { data: roleData } = useQuery<RoleData>({
     queryKey: ["/api/dashboard/role"],
   });
   
-  // Use viewAsRole from context for navigation filtering
   const userRole = viewAsRole;
-  const isFieldWorker = viewAsRole === "field_worker";
   const isActualDirector = actualRole === "director";
   
-  // Filter nav items based on role
-  const filterByRole = (items: NavItem[]) => {
+  const [expandedModules, setExpandedModules] = useState<Set<string>>(new Set());
+  
+  useEffect(() => {
+    const activeModule = navModules.find(module => {
+      if (module.baseUrl === "/" && location === "/") return true;
+      if (module.baseUrl !== "/" && location.startsWith(module.baseUrl)) return true;
+      return module.subItems.some(sub => {
+        if (sub.url === "/" && location === "/") return true;
+        if (sub.url !== "/" && location.startsWith(sub.url)) return true;
+        return false;
+      });
+    });
+    
+    if (activeModule) {
+      setExpandedModules(prev => new Set([...prev, activeModule.title]));
+    }
+  }, [location]);
+  
+  const toggleModule = (title: string) => {
+    setExpandedModules(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(title)) {
+        newSet.delete(title);
+      } else {
+        newSet.add(title);
+      }
+      return newSet;
+    });
+  };
+  
+  const filterByRole = <T extends { roles?: string[] }>(items: T[]): T[] => {
     return items.filter(item => {
-      if (!item.roles) return true; // No role restriction
+      if (!item.roles) return true;
       return item.roles.includes(userRole);
     });
   };
@@ -173,44 +298,101 @@ export function AppSidebar() {
     return user.email?.split("@")[0] || "User";
   };
 
-  const isActive = (url: string) => {
+  const isSubItemActive = (url: string) => {
     if (url === "/") return location === "/";
-    return location.startsWith(url);
+    return location === url || location.startsWith(url + "/");
   };
 
-  const renderNavItem = (item: NavItem, index: number = 0) => {
-    const active = isActive(item.url);
-    const IconComponent = item.icon;
+  const isModuleActive = (module: NavModule) => {
+    if (module.baseUrl === "/" && location === "/") return true;
+    if (module.baseUrl !== "/" && location.startsWith(module.baseUrl)) return true;
+    return module.subItems.some(sub => isSubItemActive(sub.url));
+  };
+
+  const renderModule = (module: NavModule, index: number) => {
+    const filteredSubItems = filterByRole(module.subItems);
+    if (filteredSubItems.length === 0) return null;
+    
+    const isExpanded = expandedModules.has(module.title);
+    const isActive = isModuleActive(module);
+    const IconComponent = module.icon;
     const staggerClass = `stagger-${Math.min(index + 1, 6)}`;
     
     return (
-      <SidebarMenuItem key={item.title} className={cn("relative group animate-fade-in-up opacity-0", staggerClass)}>
-        {/* Active indicator bar with smooth animation */}
-        <div 
-          className={cn(
-            "absolute left-0 top-1 bottom-1 w-0.5 bg-primary rounded-r transition-premium",
-            active ? "opacity-100 scale-y-100" : "opacity-0 scale-y-0"
-          )} 
-        />
-        <SidebarMenuButton
-          asChild
-          isActive={active}
-          className={cn(
-            "w-full justify-start gap-3 pl-5 pr-4 py-2.5 rounded-none transition-premium",
-            "text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent/70",
-            active && "text-sidebar-foreground bg-sidebar-accent font-medium"
-          )}
-          data-testid={`nav-${item.title.toLowerCase().replace(/\s+/g, "-")}`}
-        >
-          <Link href={item.url}>
-            <IconComponent className={cn(
-              "h-4 w-4 shrink-0 transition-premium",
-              active ? "text-primary" : "text-sidebar-foreground/50 group-hover:text-sidebar-foreground/80"
-            )} />
-            <span className="text-sm">{item.title}</span>
-          </Link>
-        </SidebarMenuButton>
-      </SidebarMenuItem>
+      <Collapsible
+        key={module.title}
+        open={isExpanded}
+        onOpenChange={() => toggleModule(module.title)}
+        className={cn("animate-fade-in-up opacity-0", staggerClass)}
+      >
+        <SidebarMenuItem className="relative group">
+          <div 
+            className={cn(
+              "absolute left-0 top-1 bottom-1 w-0.5 bg-primary rounded-r transition-premium",
+              isActive ? "opacity-100 scale-y-100" : "opacity-0 scale-y-0"
+            )} 
+          />
+          <CollapsibleTrigger asChild>
+            <SidebarMenuButton
+              className={cn(
+                "w-full justify-start gap-3 pl-5 pr-4 py-2.5 rounded-none transition-premium",
+                "text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent/70",
+                isActive && "text-sidebar-foreground bg-sidebar-accent/50 font-medium"
+              )}
+              data-testid={`nav-module-${module.title.toLowerCase()}`}
+            >
+              <IconComponent className={cn(
+                "h-4 w-4 shrink-0 transition-premium",
+                isActive ? "text-primary" : "text-sidebar-foreground/50 group-hover:text-sidebar-foreground/80"
+              )} />
+              <span className="text-sm flex-1">{module.title}</span>
+              {isExpanded ? (
+                <ChevronDown className="h-4 w-4 shrink-0 text-sidebar-foreground/40 transition-transform" />
+              ) : (
+                <ChevronRight className="h-4 w-4 shrink-0 text-sidebar-foreground/40 transition-transform" />
+              )}
+            </SidebarMenuButton>
+          </CollapsibleTrigger>
+        </SidebarMenuItem>
+        
+        <CollapsibleContent className="overflow-hidden data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-up data-[state=open]:slide-down duration-200">
+          <SidebarMenu className="gap-0 pl-4">
+            {filteredSubItems.map((subItem) => {
+              const SubIcon = subItem.icon;
+              const subActive = isSubItemActive(subItem.url);
+              
+              return (
+                <SidebarMenuItem key={subItem.url} className="relative group">
+                  <div 
+                    className={cn(
+                      "absolute left-0 top-1 bottom-1 w-0.5 bg-primary/60 rounded-r transition-premium",
+                      subActive ? "opacity-100 scale-y-100" : "opacity-0 scale-y-0"
+                    )} 
+                  />
+                  <SidebarMenuButton
+                    asChild
+                    isActive={subActive}
+                    className={cn(
+                      "w-full justify-start gap-3 pl-5 pr-4 py-2 rounded-none transition-premium",
+                      "text-sidebar-foreground/50 hover:text-sidebar-foreground hover:bg-sidebar-accent/50",
+                      subActive && "text-sidebar-foreground bg-sidebar-accent font-medium"
+                    )}
+                    data-testid={`nav-${subItem.title.toLowerCase().replace(/\s+/g, "-")}`}
+                  >
+                    <Link href={subItem.url}>
+                      <SubIcon className={cn(
+                        "h-3.5 w-3.5 shrink-0 transition-premium",
+                        subActive ? "text-primary" : "text-sidebar-foreground/40 group-hover:text-sidebar-foreground/70"
+                      )} />
+                      <span className="text-xs">{subItem.title}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              );
+            })}
+          </SidebarMenu>
+        </CollapsibleContent>
+      </Collapsible>
     );
   };
 
@@ -226,50 +408,14 @@ export function AppSidebar() {
         </Link>
       </SidebarHeader>
       
-      <SidebarContent className="py-1">
-        {/* Main navigation - filtered by role */}
-        <SidebarGroup className="py-0 animate-fade-in-up opacity-0 stagger-1">
+      <SidebarContent className="py-2">
+        <SidebarGroup className="py-0">
           <SidebarGroupContent>
-            <SidebarMenu className="gap-0">
-              {filterByRole(mainNavItems).map((item, index) => renderNavItem(item, index))}
+            <SidebarMenu className="gap-0.5">
+              {filterByRole(navModules).map((module, index) => renderModule(module, index))}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-
-        {/* Finance section - hidden from field workers */}
-        {!isFieldWorker && (
-          <>
-            <div className="mx-4 my-3 border-t border-sidebar-border/50 transition-premium" />
-            <SidebarGroup className="py-0 animate-fade-in-up opacity-0 stagger-2">
-              <div className="px-5 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
-                Finance
-              </div>
-              <SidebarGroupContent>
-                <SidebarMenu className="gap-0">
-                  {financeNavItems.map((item, index) => renderNavItem(item, index))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          </>
-        )}
-
-        <div className="mx-4 my-3 border-t border-sidebar-border/50 transition-premium" />
-        
-        {/* Time Tracking - field workers only see Time Clock */}
-        <SidebarGroup className="py-0 animate-fade-in-up opacity-0 stagger-4">
-          <div className="px-5 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
-            Time Tracking
-          </div>
-          <SidebarGroupContent>
-            <SidebarMenu className="gap-0">
-              {filterByRole(timeTrackingNavItems).map((item, index) => renderNavItem(item, index))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-
-        {/* Estimating and Operations sections REMOVED from sidebar
-           These are now accessed via Job detail page tabs (Overview, Takeoffs, Estimating, Budget, Orders)
-           Admin and Financial Data sections moved to Settings page */}
       </SidebarContent>
       
       <SidebarFooter className="border-t border-sidebar-border py-2 mt-auto animate-fade-in">
