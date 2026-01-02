@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* JOBTREAD-STYLE LIGHT MODE - Primary */
+/* CREWIQ TEAL/GREEN THEME - Light Mode */
 :root {
   --button-outline: rgba(0,0,0, .08);
   --badge-outline: rgba(0,0,0, .05);
@@ -10,54 +10,54 @@
   --elevate-1: rgba(0,0,0, .03);
   --elevate-2: rgba(0,0,0, .06);
   
-  /* JobTread Light backgrounds */
+  /* Light backgrounds */
   --background: 0 0% 100%;
-  --foreground: 220 13% 18%;
-  --border: 220 13% 91%;
+  --foreground: 215 25% 20%;
+  --border: 210 20% 90%;
   --card: 0 0% 100%;
-  --card-foreground: 220 13% 18%;
-  --card-border: 220 13% 91%;
+  --card-foreground: 215 25% 20%;
+  --card-border: 210 20% 90%;
   
-  /* JobTread Sidebar - Dark Slate */
-  --sidebar: 220 18% 20%;
+  /* Sidebar - Dark Navy Blue */
+  --sidebar: 215 50% 18%;
   --sidebar-foreground: 0 0% 98%;
-  --sidebar-border: 220 15% 25%;
-  --sidebar-primary: 21 100% 50%;
+  --sidebar-border: 215 45% 24%;
+  --sidebar-primary: 160 100% 43%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 220 15% 25%;
+  --sidebar-accent: 215 45% 24%;
   --sidebar-accent-foreground: 0 0% 98%;
-  --sidebar-ring: 21 100% 50%;
+  --sidebar-ring: 160 100% 43%;
   
   --popover: 0 0% 100%;
-  --popover-foreground: 220 13% 18%;
-  --popover-border: 220 13% 91%;
+  --popover-foreground: 215 25% 20%;
+  --popover-border: 210 20% 90%;
   
-  /* JobTread Orange Primary - #ff5600 */
-  --primary: 21 100% 50%;
+  /* CrewIQ Teal/Green Primary - #00D9A5 */
+  --primary: 160 100% 43%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 220 14% 96%;
-  --secondary-foreground: 220 13% 18%;
-  --muted: 220 14% 96%;
-  --muted-foreground: 220 9% 46%;
+  --secondary: 210 20% 96%;
+  --secondary-foreground: 215 25% 20%;
+  --muted: 210 20% 96%;
+  --muted-foreground: 215 15% 46%;
   
-  /* Accent - Blue */
-  --accent: 210 100% 50%;
+  /* Accent - Teal */
+  --accent: 160 100% 43%;
   --accent-foreground: 0 0% 100%;
   --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 100%;
-  --input: 220 13% 91%;
-  --ring: 21 100% 50%;
+  --input: 210 20% 90%;
+  --ring: 160 100% 43%;
   
-  /* Status colors - JobTread style */
+  /* Status colors */
   --success: 142 71% 45%;
   --success-foreground: 0 0% 100%;
   --warning: 38 92% 50%;
   --warning-foreground: 0 0% 100%;
   
   /* Chart colors */
-  --chart-1: 21 100% 50%;
+  --chart-1: 160 100% 43%;
   --chart-2: 142 71% 45%;
-  --chart-3: 210 100% 50%;
+  --chart-3: 200 100% 50%;
   --chart-4: 38 92% 50%;
   --chart-5: 280 100% 60%;
   
@@ -85,14 +85,14 @@
   --destructive-border: hsl(var(--destructive));
 
   /* Measurement Colors */
-  --measurement-primary: 210 100% 50%;
+  --measurement-primary: 200 100% 50%;
   --measurement-secondary: 142 71% 45%;
   --measurement-accent: 38 92% 50%;
   --measurement-calibration: 280 100% 60%;
-  --measurement-selected: 21 100% 50%;
+  --measurement-selected: 160 100% 43%;
 }
 
-/* JOBTREAD-STYLE DARK MODE */
+/* CREWIQ TEAL/GREEN THEME - Dark Mode */
 .dark {
   --button-outline: rgba(255,255,255, .08);
   --badge-outline: rgba(255,255,255, .04);
@@ -101,42 +101,42 @@
   --elevate-2: rgba(255,255,255, .06);
   
   /* Dark backgrounds */
-  --background: 220 18% 13%;
+  --background: 215 30% 12%;
   --foreground: 0 0% 98%;
-  --border: 220 15% 22%;
-  --card: 220 18% 16%;
+  --border: 215 25% 20%;
+  --card: 215 30% 15%;
   --card-foreground: 0 0% 98%;
-  --card-border: 220 15% 22%;
+  --card-border: 215 25% 20%;
   
   /* Dark Sidebar */
-  --sidebar: 220 20% 10%;
+  --sidebar: 215 40% 8%;
   --sidebar-foreground: 0 0% 98%;
-  --sidebar-border: 220 15% 18%;
-  --sidebar-primary: 21 100% 50%;
+  --sidebar-border: 215 35% 15%;
+  --sidebar-primary: 160 100% 48%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 220 15% 18%;
+  --sidebar-accent: 215 35% 15%;
   --sidebar-accent-foreground: 0 0% 98%;
-  --sidebar-ring: 21 100% 50%;
+  --sidebar-ring: 160 100% 48%;
   
-  --popover: 220 18% 16%;
+  --popover: 215 30% 15%;
   --popover-foreground: 0 0% 98%;
-  --popover-border: 220 15% 22%;
+  --popover-border: 215 25% 20%;
   
-  /* JobTread Orange Primary */
-  --primary: 21 100% 50%;
+  /* CrewIQ Teal/Green Primary */
+  --primary: 160 100% 48%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 220 15% 20%;
+  --secondary: 215 25% 18%;
   --secondary-foreground: 0 0% 98%;
-  --muted: 220 15% 20%;
-  --muted-foreground: 220 10% 60%;
+  --muted: 215 25% 18%;
+  --muted-foreground: 215 15% 60%;
   
-  /* Accent */
-  --accent: 210 100% 55%;
+  /* Accent - Teal */
+  --accent: 160 100% 50%;
   --accent-foreground: 0 0% 100%;
   --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 100%;
-  --input: 220 15% 25%;
-  --ring: 21 100% 50%;
+  --input: 215 25% 22%;
+  --ring: 160 100% 48%;
   
   /* Status colors */
   --success: 142 71% 50%;
@@ -145,9 +145,9 @@
   --warning-foreground: 0 0% 100%;
   
   /* Chart colors */
-  --chart-1: 21 100% 55%;
+  --chart-1: 160 100% 50%;
   --chart-2: 142 71% 50%;
-  --chart-3: 210 100% 55%;
+  --chart-3: 200 100% 55%;
   --chart-4: 38 92% 55%;
   --chart-5: 280 100% 65%;
   
@@ -161,11 +161,11 @@
   --shadow-2xl: 0px 24px 48px -8px rgba(0,0,0,0.40);
 
   /* Measurement Colors (dark mode) */
-  --measurement-primary: 210 100% 60%;
+  --measurement-primary: 200 100% 60%;
   --measurement-secondary: 142 71% 55%;
   --measurement-accent: 38 92% 60%;
   --measurement-calibration: 280 100% 65%;
-  --measurement-selected: 21 100% 55%;
+  --measurement-selected: 160 100% 55%;
 }
 
 @layer base {
