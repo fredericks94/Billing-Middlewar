@@ -35,6 +35,21 @@ Preferred communication style: Simple, everyday language.
 - **Shared Types**: Zod schemas for database and API validation.
 - **Component Structure**: Feature-based organization for React components.
 
+### Navigation Structure (JobTread-Style)
+The sidebar is organized into 10 top-level collapsible modules with role-based access control:
+1. **Home** - Dashboard, Action Required, My Work (`/`, `/home/*`)
+2. **Messages** - Inbox, Job Threads, Announcements, AI Assistant (`/messages/*`)
+3. **Schedule** - Company/Jobs/Crew Schedule, Time Clock, Timesheets, Payroll (`/schedule/*`)
+4. **Financial** - Dashboard, Vendor Bills, Vendor Payments, Client Invoicing, Receipts, Profitability (`/financial/*`) - Admin/PM/Director only
+5. **Jobs** - All Jobs, Board View, List View, New Job (`/jobs/*`)
+6. **Documents** - Invoices, Quotes, Purchase Orders, Work Orders, Variations (`/documents/*`) - Admin/PM/Director only
+7. **Vendors** - All Vendors, Board View, List View (`/vendors/*`) - Admin/PM/Director only
+8. **Files** - Plans, Photos, Uploads, Takeoffs (`/files/*`)
+9. **Reports** - Jobs, Labour, Vendors, Documents, Compliance reports (`/reports/*`) - Admin/PM/Director only
+10. **Settings** - Users, Employees, Templates, Approvals, Integrations (`/settings/*`)
+
+Portal routes are namespaced: `/portal/client/:jobId`, `/portal/vendor/*`
+
 ### Feature Specifications
 - **Invoice Processing**: AI-powered data extraction, human review queue, audit logging, dashboard, approve/reject workflow, duplicate detection, split invoice functionality.
 - **GPS Time Tracking**: Employee management, mobile-optimized time clock with GPS, timesheets, approval workflow, payroll export, separate travel time/mileage tracking with GPS distance calculation.
