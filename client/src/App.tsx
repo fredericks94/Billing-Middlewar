@@ -8,7 +8,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { MobileNav } from "@/components/mobile-nav";
-import { ChevronRight, Loader2, Search, Camera, Bell, Menu, Home, MessageSquare, Calendar, DollarSign, Briefcase, FileText, Truck, FolderOpen, BarChart3, Settings as SettingsIcon, LogOut, HelpCircle } from "lucide-react";
+import { ChevronRight, Loader2, Clock, Camera, ClipboardList, Bell, HelpCircle, Menu, Home, MessageSquare, Calendar, DollarSign, Briefcase, FileText, Truck, FolderOpen, BarChart3, Settings as SettingsIcon, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import crewIqLogo from "@assets/e95ed742-c511-482f-bd02-8218fd103ecc_1767152987539.png";
@@ -516,40 +516,60 @@ function AuthenticatedApp() {
                 <Breadcrumb />
               </div>
             </div>
-            <div className="flex items-center gap-0.5 md:gap-1">
-              <Button 
-                variant="ghost" 
-                size="icon" 
-                className="md:hidden text-muted-foreground"
-                asChild
-                data-testid="mobile-quick-jobs"
-              >
-                <Link href="/jobs">
-                  <Search className="h-5 w-5" />
-                </Link>
-              </Button>
-              <Button 
-                variant="ghost" 
-                size="icon" 
-                className="md:hidden text-muted-foreground"
-                asChild
-                data-testid="mobile-quick-upload"
-              >
-                <Link href="/upload-invoice">
-                  <Camera className="h-5 w-5" />
-                </Link>
-              </Button>
-              <Button 
-                variant="ghost" 
-                size="icon" 
-                className="md:hidden text-muted-foreground"
-                asChild
-                data-testid="mobile-quick-documents"
-              >
-                <Link href="/review">
-                  <Bell className="h-5 w-5" />
-                </Link>
-              </Button>
+            <div className="flex items-center gap-1 md:gap-1">
+              {/* Mobile Quick Action Toolbar - JobTread Style */}
+              <div className="flex items-center gap-1 md:hidden">
+                <Button 
+                  size="icon" 
+                  className="h-8 w-8 rounded-full bg-primary text-primary-foreground"
+                  asChild
+                  data-testid="mobile-quick-clock"
+                >
+                  <Link href="/time-clock">
+                    <Clock className="h-4 w-4" />
+                  </Link>
+                </Button>
+                <Button 
+                  size="icon" 
+                  className="h-8 w-8 rounded-full bg-primary text-primary-foreground"
+                  asChild
+                  data-testid="mobile-quick-upload"
+                >
+                  <Link href="/upload-invoice">
+                    <Camera className="h-4 w-4" />
+                  </Link>
+                </Button>
+                <Button 
+                  size="icon" 
+                  className="h-8 w-8 rounded-full bg-primary text-primary-foreground"
+                  asChild
+                  data-testid="mobile-quick-dailylog"
+                >
+                  <Link href="/daily-logs">
+                    <ClipboardList className="h-4 w-4" />
+                  </Link>
+                </Button>
+                <Button 
+                  size="icon" 
+                  className="h-8 w-8 rounded-full bg-primary text-primary-foreground"
+                  asChild
+                  data-testid="mobile-quick-notifications"
+                >
+                  <Link href="/review">
+                    <Bell className="h-4 w-4" />
+                  </Link>
+                </Button>
+                <Button 
+                  size="icon" 
+                  className="h-8 w-8 rounded-full bg-primary text-primary-foreground"
+                  asChild
+                  data-testid="mobile-quick-help"
+                >
+                  <Link href="/chat">
+                    <HelpCircle className="h-4 w-4" />
+                  </Link>
+                </Button>
+              </div>
               <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
                 <SheetTrigger asChild>
                   <Button 
