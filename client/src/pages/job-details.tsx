@@ -70,6 +70,7 @@ import { PurchaseOrderDrawer } from "@/components/job-workflows/purchase-order-d
 import { WorkOrderDrawer } from "@/components/job-workflows/work-order-drawer";
 import { TaskDrawer } from "@/components/job-workflows/task-drawer";
 import { MessageDrawer } from "@/components/job-workflows/message-drawer";
+import { JobDashboardDrawer } from "@/components/job-workflows/job-dashboard-drawer";
 
 function getStatusBadgeVariant(status: string | null): "default" | "secondary" | "outline" {
   if (!status) return "outline";
@@ -298,6 +299,7 @@ export default function JobDetailsPage() {
   const [taskDrawerOpen, setTaskDrawerOpen] = useState(false);
   const [messageDrawerOpen, setMessageDrawerOpen] = useState(false);
   const [documentsDrawerOpen, setDocumentsDrawerOpen] = useState(false);
+  const [dashboardDrawerOpen, setDashboardDrawerOpen] = useState(false);
 
   const { data: jobs, isLoading: jobsLoading } = useQuery<JobtreadJob[]>({
     queryKey: ["/api/jobtread/cached-jobs"],
@@ -763,7 +765,18 @@ export default function JobDetailsPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-6 px-4 py-3 border-t bg-muted/30 overflow-x-auto">
+        <div className="flex items-center gap-4 px-4 py-3 border-t bg-muted/30 overflow-x-auto">
+          <Button 
+            variant="outline" 
+            size="sm" 
+            onClick={() => setDashboardDrawerOpen(true)}
+            data-testid="button-open-dashboard"
+            className="flex-shrink-0"
+          >
+            <TrendingUp className="h-4 w-4 mr-1" />
+            Dashboard
+          </Button>
+          <Separator orientation="vertical" className="h-8" />
           <FinancialMetricCard 
             label="Approved Price" 
             value={formatCurrencyCompact(financialMetrics.approvedPrice)} 
@@ -1521,6 +1534,12 @@ export default function JobDetailsPage() {
           <DocumentsDrawer
             open={documentsDrawerOpen}
             onOpenChange={setDocumentsDrawerOpen}
+            jobId={job.jobtreadId || String(job.id)}
+            jobName={job.name || "Job"}
+          />
+          <JobDashboardDrawer
+            open={dashboardDrawerOpen}
+            onOpenChange={setDashboardDrawerOpen}
             jobId={job.jobtreadId || String(job.id)}
             jobName={job.name || "Job"}
           />
