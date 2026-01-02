@@ -95,6 +95,7 @@ const financeNavItems: NavItem[] = [
   { title: "Upload Invoice", url: "/upload-invoice", icon: Upload },
   { title: "Invoice Aging", url: "/invoice-aging", icon: CalendarClock },
   { title: "Customer Invoices", url: "/customer-invoices", icon: Receipt },
+  { title: "Business Costing", url: "/costing", icon: DollarSign },
   { title: "JobTread Sync", url: "/jobtread", icon: Clock },
   { title: "Bin", url: "/bin", icon: Trash2 },
 ];
