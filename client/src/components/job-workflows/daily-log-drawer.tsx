@@ -117,20 +117,21 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, existingLog
   });
 
   const handleSave = () => {
+    // Map client fields to server schema fields
     const logData = {
-      jobId,
-      logDate,
-      notes,
-      workCompleted,
-      issuesEncountered,
-      materialsUsed,
-      visitorsOnSite,
-      weather: JSON.stringify(weather),
-      safetyAcknowledged,
-      siteTidy,
-      hazardsIdentified,
-      hazardNotes,
-      crewOnSite: JSON.stringify(crewOnSite),
+      jobId: String(jobId), // Server expects text
+      jobName: jobName,
+      date: logDate, // Server transforms to Date
+      supervisorId: 1, // Default supervisor - TODO: get from logged-in user
+      createdById: 1, // Default creator - TODO: get from logged-in user
+      workPerformed: workCompleted || "Work in progress", // Required field
+      materialsUsed: materialsUsed || null,
+      issuesEncountered: issuesEncountered || null,
+      nextDayPlan: notes || null,
+      safetyIncidents: hazardsIdentified,
+      safetyNotes: hazardNotes || null,
+      weatherConditions: `${weather.condition}, High: ${weather.tempHigh}°C, Low: ${weather.tempLow}°C${weather.notes ? ` - ${weather.notes}` : ''}`,
+      totalWorkersOnSite: crewOnSite.filter(c => c.present).length || 1,
     };
     saveMutation.mutate(logData);
   };
