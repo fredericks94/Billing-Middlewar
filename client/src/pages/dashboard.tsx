@@ -364,60 +364,60 @@ export default function Dashboard() {
             ) : (
               <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid md:grid-cols-2 lg:grid-cols-4", gapSize)}>
                 <motion.div variants={cardVariant}>
-                  <Card className="border stat-card stat-card-primary card-lift card-premium shadow-premium gradient-card-primary dark:glass-card">
+                  <Card className="border stat-card stat-card-primary card-lift premium-card-elevated shadow-premium gradient-card-primary dark:glass-card">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
                         <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Pending Review</span>
-                        <div className={cn("rounded-lg icon-gradient-primary flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                        <div className={cn("rounded-lg icon-gradient-primary flex items-center justify-center neon-glow-sm", isCompact ? "h-8 w-8" : "h-10 w-10")}>
                           <Clock className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                         </div>
                       </div>
-                      <div className={cn("font-bold tracking-tight kpi-value", isCompact ? "text-xl" : "stat-value-premium")} data-testid="kpi-pending-count"><AnimatedCounter value={stats?.pendingReview || 0} /></div>
-                      {!isCompact && <p className="text-sm text-muted-foreground font-medium kpi-value" data-testid="kpi-pending-value"><AnimatedCurrency value={totalPendingValue} /></p>}
+                      <div className={cn("font-bold tracking-tight kpi-value neon-text", isCompact ? "text-xl" : "stat-value-premium")} data-testid="kpi-pending-count"><AnimatedCounter value={stats?.pendingReview || 0} /></div>
+                      {!isCompact && <p className="text-sm text-primary/80 font-medium kpi-value" data-testid="kpi-pending-value"><AnimatedCurrency value={totalPendingValue} /></p>}
                     </CardContent>
                   </Card>
                 </motion.div>
 
                 <motion.div variants={cardVariant}>
-                  <Card className="border stat-card stat-card-success card-lift card-premium shadow-premium gradient-success-subtle dark:glass-card">
+                  <Card className="border stat-card stat-card-success card-lift premium-card-elevated shadow-premium gradient-success-subtle dark:glass-card">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
                         <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Approved</span>
-                        <div className={cn("rounded-lg icon-gradient-success flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                        <div className={cn("rounded-lg icon-gradient-success flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")} style={{boxShadow: '0 0 12px rgba(34, 197, 94, 0.4)'}}>
                           <CheckCircle2 className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                         </div>
                       </div>
-                      <div className={cn("font-bold tracking-tight text-green-600 dark:text-green-400 kpi-value", isCompact ? "text-xl" : "stat-value-premium")} data-testid="kpi-approved-count"><AnimatedCounter value={approvedEmails?.length || 0} /></div>
-                      {!isCompact && <p className="text-sm text-green-600 dark:text-green-400 font-medium kpi-value" data-testid="kpi-approved-value"><AnimatedCurrency value={totalApprovedValue} /></p>}
+                      <div className={cn("font-bold tracking-tight text-green-500 dark:text-green-400 kpi-value", isCompact ? "text-xl" : "stat-value-premium")} style={{textShadow: '0 0 10px rgba(34, 197, 94, 0.4)'}} data-testid="kpi-approved-count"><AnimatedCounter value={approvedEmails?.length || 0} /></div>
+                      {!isCompact && <p className="text-sm text-green-500/80 dark:text-green-400/80 font-medium kpi-value" data-testid="kpi-approved-value"><AnimatedCurrency value={totalApprovedValue} /></p>}
                     </CardContent>
                   </Card>
                 </motion.div>
 
                 <motion.div variants={cardVariant}>
-                  <Card className="border stat-card stat-card-warning card-lift card-premium shadow-premium gradient-warning-subtle dark:glass-card">
+                  <Card className="border stat-card stat-card-warning card-lift premium-card-elevated shadow-premium gradient-warning-subtle dark:glass-card">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
                         <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Flagged</span>
-                        <div className={cn("rounded-lg icon-gradient-warning flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                        <div className={cn("rounded-lg icon-gradient-warning flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")} style={{boxShadow: '0 0 12px rgba(245, 158, 11, 0.4)'}}>
                           <AlertTriangle className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                         </div>
                       </div>
-                      <div className={cn("font-bold tracking-tight text-yellow-600 dark:text-yellow-400 kpi-value", isCompact ? "text-xl" : "stat-value-premium")} data-testid="kpi-flagged-count"><AnimatedCounter value={stats?.flagged || 0} /></div>
+                      <div className={cn("font-bold tracking-tight text-amber-500 dark:text-amber-400 kpi-value", isCompact ? "text-xl" : "stat-value-premium")} style={{textShadow: '0 0 10px rgba(245, 158, 11, 0.4)'}} data-testid="kpi-flagged-count"><AnimatedCounter value={stats?.flagged || 0} /></div>
                       {!isCompact && <p className="text-sm text-muted-foreground font-medium">Need attention</p>}
                     </CardContent>
                   </Card>
                 </motion.div>
 
                 <motion.div variants={cardVariant}>
-                  <Card className="border stat-card stat-card-accent card-lift card-premium shadow-premium gradient-card-accent dark:glass-card">
+                  <Card className="border stat-card stat-card-accent card-lift premium-card-elevated shadow-premium gradient-card-accent dark:glass-card">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
                         <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Total Processed</span>
-                        <div className={cn("rounded-lg icon-gradient-accent flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                        <div className={cn("rounded-lg icon-gradient-accent flex items-center justify-center neon-glow-sm", isCompact ? "h-8 w-8" : "h-10 w-10")}>
                           <Receipt className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                         </div>
                       </div>
-                      <div className={cn("font-bold tracking-tight kpi-value", isCompact ? "text-xl" : "stat-value-premium")} data-testid="kpi-total-count"><AnimatedCounter value={stats?.totalProcessed || 0} /></div>
+                      <div className={cn("font-bold tracking-tight kpi-value neon-text", isCompact ? "text-xl" : "stat-value-premium")} data-testid="kpi-total-count"><AnimatedCounter value={stats?.totalProcessed || 0} /></div>
                       {!isCompact && <p className="text-sm text-muted-foreground font-medium">All time</p>}
                     </CardContent>
                   </Card>
@@ -435,12 +435,12 @@ export default function Dashboard() {
             <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid grid-cols-2 md:grid-cols-4", gapSize)}>
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer quick-action-card card-lift shadow-premium dark:glass-card"
+                  className="border cursor-pointer quick-action-card card-lift premium-card shadow-premium dark:glass-card"
                   onClick={() => syncEmailsMutation.mutate()}
                   data-testid="button-sync-emails"
                 >
                   <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-2" : "gap-3")}>
-                    <div className={cn("rounded-lg icon-gradient-primary flex items-center justify-center transition-transform duration-200", isCompact ? "h-10 w-10" : "h-12 w-12")}>
+                    <div className={cn("rounded-lg icon-gradient-primary flex items-center justify-center transition-transform duration-200 neon-glow-sm", isCompact ? "h-10 w-10" : "h-12 w-12")}>
                       {syncEmailsMutation.isPending ? (
                         <Loader2 className={cn("text-white animate-spin", isCompact ? "h-5 w-5" : "h-6 w-6")} />
                       ) : (
@@ -454,12 +454,12 @@ export default function Dashboard() {
 
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer quick-action-card card-lift shadow-premium dark:glass-card"
+                  className="border cursor-pointer quick-action-card card-lift premium-card shadow-premium dark:glass-card"
                   onClick={() => setLocation("/upload-invoice")}
                   data-testid="button-upload-invoice"
                 >
                   <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-2" : "gap-3")}>
-                    <div className={cn("rounded-lg icon-gradient-accent flex items-center justify-center transition-transform duration-200", isCompact ? "h-10 w-10" : "h-12 w-12")}>
+                    <div className={cn("rounded-lg icon-gradient-accent flex items-center justify-center transition-transform duration-200 neon-glow-sm", isCompact ? "h-10 w-10" : "h-12 w-12")}>
                       <Upload className={cn("text-white", isCompact ? "h-5 w-5" : "h-6 w-6")} />
                     </div>
                     <span className={cn("font-semibold", isCompact ? "text-xs" : "text-sm")}>Upload Invoice</span>
@@ -469,12 +469,12 @@ export default function Dashboard() {
 
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer quick-action-card card-lift shadow-premium dark:glass-card"
+                  className="border cursor-pointer quick-action-card card-lift premium-card shadow-premium dark:glass-card"
                   onClick={() => setLocation("/review?status=pending")}
                   data-testid="button-view-pending"
                 >
                   <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-2" : "gap-3")}>
-                    <div className={cn("rounded-lg icon-gradient-success flex items-center justify-center transition-transform duration-200", isCompact ? "h-10 w-10" : "h-12 w-12")}>
+                    <div className={cn("rounded-lg icon-gradient-success flex items-center justify-center transition-transform duration-200", isCompact ? "h-10 w-10" : "h-12 w-12")} style={{boxShadow: '0 0 10px rgba(34, 197, 94, 0.3)'}}>
                       <Eye className={cn("text-white", isCompact ? "h-5 w-5" : "h-6 w-6")} />
                     </div>
                     <span className={cn("font-semibold", isCompact ? "text-xs" : "text-sm")}>View Pending</span>
@@ -484,12 +484,12 @@ export default function Dashboard() {
 
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer quick-action-card card-lift shadow-premium dark:glass-card"
+                  className="border cursor-pointer quick-action-card card-lift premium-card shadow-premium dark:glass-card"
                   onClick={() => syncJobtreadMutation.mutate()}
                   data-testid="button-sync-jobtread"
                 >
                   <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-2" : "gap-3")}>
-                    <div className={cn("rounded-lg icon-gradient-warning flex items-center justify-center transition-transform duration-200", isCompact ? "h-10 w-10" : "h-12 w-12")}>
+                    <div className={cn("rounded-lg icon-gradient-warning flex items-center justify-center transition-transform duration-200", isCompact ? "h-10 w-10" : "h-12 w-12")} style={{boxShadow: '0 0 10px rgba(245, 158, 11, 0.3)'}}>
                       {syncJobtreadMutation.isPending ? (
                         <Loader2 className={cn("text-white animate-spin", isCompact ? "h-5 w-5" : "h-6 w-6")} />
                       ) : (
@@ -820,7 +820,7 @@ export default function Dashboard() {
             
             <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid md:grid-cols-3", gapSize)}>
               <motion.div variants={cardVariant}>
-                <Card className="border card-lift card-premium shadow-premium glass">
+                <Card className="border card-lift premium-card shadow-premium dark:glass-panel">
                   <CardContent className={cardPadding}>
                     <div className={cn("flex items-center gap-3", isCompact ? "mb-2" : "mb-3")}>
                       <div className={cn("rounded-lg flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")} style={{ background: 'linear-gradient(135deg, #0078D4 0%, #0078D4aa 100%)', boxShadow: '0 4px 12px -2px rgba(0, 120, 212, 0.3)' }}>
@@ -831,7 +831,7 @@ export default function Dashboard() {
                         {!isCompact && <p className="text-xs text-muted-foreground">Email sync</p>}
                       </div>
                     </div>
-                    <Badge className="badge-gradient-success text-xs">
+                    <Badge className="badge-gradient-success text-xs neon-glow-sm">
                       Connected
                     </Badge>
                   </CardContent>
@@ -839,7 +839,7 @@ export default function Dashboard() {
               </motion.div>
 
               <motion.div variants={cardVariant}>
-                <Card className="border card-lift card-premium shadow-premium glass">
+                <Card className="border card-lift premium-card shadow-premium dark:glass-panel">
                   <CardContent className={cardPadding}>
                     <div className={cn("flex items-center gap-3", isCompact ? "mb-2" : "mb-3")}>
                       <div className={cn("rounded-lg flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")} style={{ background: 'linear-gradient(135deg, #13B5EA 0%, #13B5EAaa 100%)', boxShadow: '0 4px 12px -2px rgba(19, 181, 234, 0.3)' }}>
@@ -856,7 +856,7 @@ export default function Dashboard() {
                       className={cn(
                         "text-xs",
                         xeroStatus?.connected 
-                          ? "badge-gradient-success"
+                          ? "badge-gradient-success neon-glow-sm"
                           : "badge-gradient-warning"
                       )}
                     >
@@ -867,7 +867,7 @@ export default function Dashboard() {
               </motion.div>
 
               <motion.div variants={cardVariant}>
-                <Card className="border card-lift card-premium shadow-premium glass">
+                <Card className="border card-lift premium-card shadow-premium dark:glass-panel">
                   <CardContent className={cardPadding}>
                     <div className={cn("flex items-center gap-3", isCompact ? "mb-2" : "mb-3")}>
                       <div className={cn("rounded-lg flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")} style={{ background: 'linear-gradient(135deg, #8B5CF6 0%, #8B5CF6aa 100%)', boxShadow: '0 4px 12px -2px rgba(139, 92, 246, 0.3)' }}>
@@ -884,7 +884,7 @@ export default function Dashboard() {
                       className={cn(
                         "text-xs",
                         jobtreadStatus?.connected 
-                          ? "badge-gradient-success"
+                          ? "badge-gradient-success neon-glow-sm"
                           : "badge-gradient-warning"
                       )}
                     >
@@ -903,19 +903,43 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="p-4 md:p-6 space-y-0 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between gap-2 flex-wrap pb-4">
-        <h1 className="text-xl font-bold tracking-tight text-gradient-primary" data-testid="text-page-title">DPS Plastering PTY LTD</h1>
-        <Button 
-          variant="ghost" 
-          size="icon" 
-          onClick={openCustomizeDialog}
-          data-testid="button-customize-dashboard"
-          className="transition-all duration-200"
-        >
-          <Settings className="h-4 w-4" />
-        </Button>
+    <div className="min-h-full gradient-mesh relative">
+      {/* Subtle branded background pattern */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute top-20 right-10 w-96 h-96 opacity-[0.02] dark:opacity-[0.04]">
+          <svg viewBox="0 0 200 200" className="w-full h-full text-primary">
+            <circle cx="100" cy="100" r="80" fill="none" stroke="currentColor" strokeWidth="1"/>
+            <circle cx="100" cy="100" r="60" fill="none" stroke="currentColor" strokeWidth="0.5"/>
+            <path d="M100 20 L100 180 M20 100 L180 100" stroke="currentColor" strokeWidth="0.5"/>
+            <text x="100" y="105" textAnchor="middle" fontSize="24" fontWeight="bold" fill="currentColor">CIQ</text>
+          </svg>
+        </div>
+        <div className="absolute bottom-10 left-10 w-64 h-64 opacity-[0.015] dark:opacity-[0.03]">
+          <svg viewBox="0 0 100 100" className="w-full h-full text-primary">
+            <rect x="10" y="10" width="80" height="80" fill="none" stroke="currentColor" strokeWidth="0.5"/>
+            <line x1="10" y1="50" x2="90" y2="50" stroke="currentColor" strokeWidth="0.3"/>
+            <line x1="50" y1="10" x2="50" y2="90" stroke="currentColor" strokeWidth="0.3"/>
+          </svg>
+        </div>
       </div>
+      
+      <div className="p-4 md:p-6 space-y-0 max-w-7xl mx-auto relative z-10">
+        {/* Premium Hero Header */}
+        <div className="flex items-center justify-between gap-2 flex-wrap pb-6">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight neon-text" data-testid="text-page-title">DPS Plastering PTY LTD</h1>
+            <p className="text-sm text-muted-foreground mt-1">Command Center</p>
+          </div>
+          <Button 
+            variant="ghost" 
+            size="icon" 
+            onClick={openCustomizeDialog}
+            data-testid="button-customize-dashboard"
+            className="hover-glow transition-all duration-200"
+          >
+            <Settings className="h-4 w-4" />
+          </Button>
+        </div>
 
       {settingsLoading ? (
         <div className="space-y-4">
@@ -1085,6 +1109,7 @@ export default function Dashboard() {
               onClick={handleSaveSettings} 
               disabled={saveSettingsMutation.isPending}
               data-testid="button-save-customize"
+              className="btn-primary-glow"
             >
               {saveSettingsMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Save Changes
@@ -1092,6 +1117,7 @@ export default function Dashboard() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      </div>
     </div>
   );
 }
