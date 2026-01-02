@@ -141,6 +141,7 @@ const routeTitles: Record<string, string> = {
   "/financial/integrations": "Integrations",
   "/financial/receipt-reader": "Receipt Reader",
   "/financial/invoice-aging": "Invoice Aging",
+  "/financial/inbox": "Email Inbox",
   "/jobs/board": "Jobs Board",
   "/jobs/list": "Jobs List",
   "/jobs/new": "New Job",
@@ -262,6 +263,7 @@ function Router() {
       <Route path="/financial/integrations" component={Settings} />
       <Route path="/financial/receipt-reader" component={UploadInvoicePage} />
       <Route path="/financial/invoice-aging" component={InvoiceAgingPage} />
+      <Route path="/financial/inbox" component={EmailInbox} />
       
       <Route path="/documents" component={ReviewQueue} />
       <Route path="/documents/invoices" component={ReviewQueue} />
@@ -325,6 +327,7 @@ function Router() {
       <Route path="/settings/employees" component={EmployeesPage} />
       
       <Route path="/portal/client/:jobId" component={ClientPortalPage} />
+      <Route path="/portal/client" component={ClientPortalPage} />
       <Route path="/portal/vendor/jobs/:jobId" component={VendorPortalPage} />
       <Route path="/portal/vendor/jobs" component={VendorPortalPage} />
       <Route path="/portal/vendor/bills" component={VendorPortalPage} />
