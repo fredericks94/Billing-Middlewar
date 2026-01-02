@@ -41,7 +41,7 @@ import {
   ClipboardList,
   X
 } from "lucide-react";
-import type { DailyLog, DailyLogPhoto, JobtreadJob, Employee } from "@shared/schema";
+import type { DailyLog, DailyLogPhoto, Employee } from "@shared/schema";
 
 const STATUS_CONFIG = {
   draft: { label: "Draft", badgeClass: "", icon: ClipboardList },
@@ -502,7 +502,7 @@ export default function DailyLogsPage() {
     queryKey: ["/api/daily-logs"],
   });
   
-  const { data: jobs } = useQuery<JobtreadJob[]>({
+  const { data: jobs, isLoading: isLoadingJobs } = useQuery<{ id: string; name: string; number?: string; address?: string; status?: string }[]>({
     queryKey: ["/api/jobtread/jobs"],
   });
   
@@ -512,7 +512,7 @@ export default function DailyLogsPage() {
   
   const createMutation = useMutation({
     mutationFn: async (data: CreateDailyLogFormValues) => {
-      const selectedJob = jobs?.find(j => j.jobtreadId === data.jobId);
+      const selectedJob = jobs?.find(j => j.id === data.jobId);
       const payload = {
         jobId: data.jobId,
         jobName: selectedJob?.name || "",
@@ -782,11 +782,17 @@ export default function DailyLogsPage() {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {jobs?.map(job => (
-                          <SelectItem key={job.jobtreadId} value={job.jobtreadId}>
-                            {job.name}
-                          </SelectItem>
-                        ))}
+                        {isLoadingJobs ? (
+                          <div className="p-2 text-sm text-muted-foreground text-center">Loading jobs...</div>
+                        ) : !jobs || jobs.length === 0 ? (
+                          <div className="p-2 text-sm text-muted-foreground text-center">No jobs available</div>
+                        ) : (
+                          jobs.map(job => (
+                            <SelectItem key={job.id} value={job.id} data-testid={`select-job-option-${job.id}`}>
+                              {job.name}
+                            </SelectItem>
+                          ))
+                        )}
                       </SelectContent>
                     </Select>
                     <FormMessage />

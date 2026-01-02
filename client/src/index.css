@@ -2,7 +2,10 @@
 @tailwind components;
 @tailwind utilities;
 
-/* CREWIQ TEAL/GREEN THEME - Light Mode */
+/* ===== CREWIQ PREMIUM DESIGN SYSTEM ===== */
+/* Brand Colors: Primary Teal #00D9A5, Dark Navy #172554 */
+
+/* ===== LIGHT MODE ===== */
 :root {
   --button-outline: rgba(0,0,0, .08);
   --badge-outline: rgba(0,0,0, .05);
@@ -12,41 +15,41 @@
   
   /* Light backgrounds */
   --background: 0 0% 100%;
-  --foreground: 215 25% 20%;
-  --border: 210 20% 90%;
+  --foreground: 222 47% 11%;
+  --border: 214 32% 91%;
   --card: 0 0% 100%;
-  --card-foreground: 215 25% 20%;
-  --card-border: 210 20% 90%;
+  --card-foreground: 222 47% 11%;
+  --card-border: 214 32% 91%;
   
-  /* Sidebar - Dark Navy Blue */
-  --sidebar: 215 50% 18%;
-  --sidebar-foreground: 0 0% 98%;
-  --sidebar-border: 215 45% 24%;
-  --sidebar-primary: 160 100% 43%;
+  /* Sidebar - Dark Navy Blue #172554 */
+  --sidebar: 226 57% 21%;
+  --sidebar-foreground: 210 40% 98%;
+  --sidebar-border: 226 50% 28%;
+  --sidebar-primary: 166 100% 43%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 215 45% 24%;
-  --sidebar-accent-foreground: 0 0% 98%;
-  --sidebar-ring: 160 100% 43%;
+  --sidebar-accent: 226 50% 28%;
+  --sidebar-accent-foreground: 210 40% 98%;
+  --sidebar-ring: 166 100% 43%;
   
   --popover: 0 0% 100%;
-  --popover-foreground: 215 25% 20%;
-  --popover-border: 210 20% 90%;
+  --popover-foreground: 222 47% 11%;
+  --popover-border: 214 32% 91%;
   
-  /* CrewIQ Teal/Green Primary - #00D9A5 */
-  --primary: 160 100% 43%;
+  /* CrewIQ Primary Teal - #00D9A5 (166 100% 43%) */
+  --primary: 166 100% 43%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 210 20% 96%;
-  --secondary-foreground: 215 25% 20%;
-  --muted: 210 20% 96%;
-  --muted-foreground: 215 15% 46%;
+  --secondary: 210 40% 96%;
+  --secondary-foreground: 222 47% 11%;
+  --muted: 210 40% 96%;
+  --muted-foreground: 215 16% 47%;
   
   /* Accent - Teal */
-  --accent: 160 100% 43%;
+  --accent: 166 100% 43%;
   --accent-foreground: 0 0% 100%;
   --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 100%;
-  --input: 210 20% 90%;
-  --ring: 160 100% 43%;
+  --input: 214 32% 91%;
+  --ring: 166 100% 43%;
   
   /* Status colors */
   --success: 142 71% 45%;
@@ -54,17 +57,23 @@
   --warning: 38 92% 50%;
   --warning-foreground: 0 0% 100%;
   
-  /* Chart colors */
-  --chart-1: 160 100% 43%;
+  /* Chart colors - Teal palette */
+  --chart-1: 166 100% 43%;
   --chart-2: 142 71% 45%;
   --chart-3: 200 100% 50%;
   --chart-4: 38 92% 50%;
   --chart-5: 280 100% 60%;
   
+  /* Neon glow colors */
+  --neon-teal: 0 217 165;
+  --neon-glow-sm: 0 0 10px rgba(0, 217, 165, 0.3);
+  --neon-glow-md: 0 0 20px rgba(0, 217, 165, 0.4), 0 0 40px rgba(0, 217, 165, 0.2);
+  --neon-glow-lg: 0 0 30px rgba(0, 217, 165, 0.5), 0 0 60px rgba(0, 217, 165, 0.3), 0 0 90px rgba(0, 217, 165, 0.1);
+  
   --font-sans: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-serif: Georgia, serif;
   --font-mono: JetBrains Mono, Menlo, monospace;
-  --radius: .25rem;
+  --radius: .375rem;
   --shadow-2xs: 0px 1px 2px 0px rgba(0,0,0,0.03);
   --shadow-xs: 0px 1px 3px 0px rgba(0,0,0,0.05);
   --shadow-sm: 0px 2px 4px 0px rgba(0,0,0,0.05);
@@ -89,10 +98,10 @@
   --measurement-secondary: 142 71% 45%;
   --measurement-accent: 38 92% 50%;
   --measurement-calibration: 280 100% 60%;
-  --measurement-selected: 160 100% 43%;
+  --measurement-selected: 166 100% 43%;
 }
 
-/* CREWIQ TEAL/GREEN THEME - Dark Mode */
+/* ===== DARK MODE - PREMIUM ===== */
 .dark {
   --button-outline: rgba(255,255,255, .08);
   --badge-outline: rgba(255,255,255, .04);
@@ -100,43 +109,43 @@
   --elevate-1: rgba(255,255,255, .03);
   --elevate-2: rgba(255,255,255, .06);
   
-  /* Dark backgrounds */
-  --background: 215 30% 12%;
-  --foreground: 0 0% 98%;
-  --border: 215 25% 20%;
-  --card: 215 30% 15%;
-  --card-foreground: 0 0% 98%;
-  --card-border: 215 25% 20%;
+  /* Deep space backgrounds */
+  --background: 222 47% 7%;
+  --foreground: 210 40% 98%;
+  --border: 217 33% 17%;
+  --card: 222 47% 11%;
+  --card-foreground: 210 40% 98%;
+  --card-border: 217 33% 17%;
   
-  /* Dark Sidebar */
-  --sidebar: 215 40% 8%;
-  --sidebar-foreground: 0 0% 98%;
-  --sidebar-border: 215 35% 15%;
-  --sidebar-primary: 160 100% 48%;
+  /* Dark Navy Sidebar - #172554 */
+  --sidebar: 226 57% 21%;
+  --sidebar-foreground: 210 40% 98%;
+  --sidebar-border: 226 50% 28%;
+  --sidebar-primary: 166 100% 48%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 215 35% 15%;
-  --sidebar-accent-foreground: 0 0% 98%;
-  --sidebar-ring: 160 100% 48%;
+  --sidebar-accent: 226 50% 28%;
+  --sidebar-accent-foreground: 210 40% 98%;
+  --sidebar-ring: 166 100% 48%;
   
-  --popover: 215 30% 15%;
-  --popover-foreground: 0 0% 98%;
-  --popover-border: 215 25% 20%;
+  --popover: 222 47% 11%;
+  --popover-foreground: 210 40% 98%;
+  --popover-border: 217 33% 17%;
   
-  /* CrewIQ Teal/Green Primary */
-  --primary: 160 100% 48%;
-  --primary-foreground: 0 0% 100%;
-  --secondary: 215 25% 18%;
-  --secondary-foreground: 0 0% 98%;
-  --muted: 215 25% 18%;
-  --muted-foreground: 215 15% 60%;
+  /* CrewIQ Primary Teal - brighter in dark mode */
+  --primary: 166 100% 48%;
+  --primary-foreground: 222 47% 7%;
+  --secondary: 217 33% 17%;
+  --secondary-foreground: 210 40% 98%;
+  --muted: 217 33% 17%;
+  --muted-foreground: 215 20% 55%;
   
   /* Accent - Teal */
-  --accent: 160 100% 50%;
-  --accent-foreground: 0 0% 100%;
+  --accent: 166 100% 48%;
+  --accent-foreground: 222 47% 7%;
   --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 100%;
-  --input: 215 25% 22%;
-  --ring: 160 100% 48%;
+  --input: 217 33% 20%;
+  --ring: 166 100% 48%;
   
   /* Status colors */
   --success: 142 71% 50%;
@@ -144,12 +153,17 @@
   --warning: 38 92% 55%;
   --warning-foreground: 0 0% 100%;
   
-  /* Chart colors */
-  --chart-1: 160 100% 50%;
+  /* Chart colors - brighter for dark mode */
+  --chart-1: 166 100% 50%;
   --chart-2: 142 71% 50%;
   --chart-3: 200 100% 55%;
   --chart-4: 38 92% 55%;
   --chart-5: 280 100% 65%;
+  
+  /* Enhanced neon glow for dark mode */
+  --neon-glow-sm: 0 0 12px rgba(0, 217, 165, 0.4);
+  --neon-glow-md: 0 0 24px rgba(0, 217, 165, 0.5), 0 0 48px rgba(0, 217, 165, 0.25);
+  --neon-glow-lg: 0 0 36px rgba(0, 217, 165, 0.6), 0 0 72px rgba(0, 217, 165, 0.35), 0 0 108px rgba(0, 217, 165, 0.15);
   
   --shadow-2xs: 0px 1px 2px 0px rgba(0,0,0,0.15);
   --shadow-xs: 0px 1px 3px 0px rgba(0,0,0,0.20);
@@ -165,7 +179,7 @@
   --measurement-secondary: 142 71% 55%;
   --measurement-accent: 38 92% 60%;
   --measurement-calibration: 280 100% 65%;
-  --measurement-selected: 160 100% 55%;
+  --measurement-selected: 166 100% 55%;
 }
 
 @layer base {
@@ -178,6 +192,233 @@
   }
 }
 
+/* ===== NEON GLOW UTILITIES ===== */
+.neon-glow {
+  box-shadow: var(--neon-glow-md);
+  transition: box-shadow 200ms ease-out;
+}
+
+.neon-glow:hover {
+  box-shadow: var(--neon-glow-lg);
+}
+
+.neon-glow-sm {
+  box-shadow: var(--neon-glow-sm);
+}
+
+.neon-glow-lg {
+  box-shadow: var(--neon-glow-lg);
+}
+
+.neon-border {
+  border: 1px solid hsl(var(--primary));
+  box-shadow: 
+    inset 0 0 8px rgba(0, 217, 165, 0.15),
+    0 0 12px rgba(0, 217, 165, 0.3);
+  transition: box-shadow 200ms ease-out, border-color 200ms ease-out;
+}
+
+.neon-border:hover {
+  box-shadow: 
+    inset 0 0 12px rgba(0, 217, 165, 0.2),
+    0 0 20px rgba(0, 217, 165, 0.4);
+}
+
+.neon-text {
+  color: hsl(var(--primary));
+  text-shadow: 0 0 10px rgba(0, 217, 165, 0.5);
+}
+
+.dark .neon-text {
+  text-shadow: 0 0 15px rgba(0, 217, 165, 0.6);
+}
+
+.neon-pulse {
+  animation: neon-pulse 2s ease-in-out infinite;
+}
+
+@keyframes neon-pulse {
+  0%, 100% {
+    box-shadow: var(--neon-glow-sm);
+  }
+  50% {
+    box-shadow: var(--neon-glow-lg);
+  }
+}
+
+.hover-glow {
+  transition: box-shadow 200ms ease-out;
+}
+
+.hover-glow:hover {
+  box-shadow: var(--neon-glow-sm);
+}
+
+/* ===== GLASSMORPHISM UTILITIES ===== */
+.glass-panel {
+  background: rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.dark .glass-panel {
+  background: rgba(30, 41, 59, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.glass-panel-dark {
+  background: rgba(15, 23, 42, 0.85);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.dark .glass-panel-dark {
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.glass-card {
+  background: rgba(255, 255, 255, 0.6);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+}
+
+.dark .glass-card {
+  background: rgba(30, 41, 59, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* ===== GRADIENT BACKGROUNDS ===== */
+.gradient-teal-navy {
+  background: linear-gradient(135deg, 
+    hsl(166 100% 43% / 0.1) 0%, 
+    hsl(226 57% 21% / 0.2) 100%
+  );
+}
+
+.dark .gradient-teal-navy {
+  background: linear-gradient(135deg, 
+    hsl(166 100% 48% / 0.15) 0%, 
+    hsl(226 57% 21% / 0.4) 100%
+  );
+}
+
+.gradient-premium {
+  background: linear-gradient(135deg, 
+    hsl(222 47% 7%) 0%,
+    hsl(226 57% 21%) 50%,
+    hsl(222 47% 11%) 100%
+  );
+}
+
+.gradient-radial {
+  background: radial-gradient(
+    ellipse at center,
+    hsl(166 100% 43% / 0.1) 0%,
+    transparent 70%
+  );
+}
+
+.dark .gradient-radial {
+  background: radial-gradient(
+    ellipse at center,
+    hsl(166 100% 48% / 0.15) 0%,
+    transparent 70%
+  );
+}
+
+.gradient-hero {
+  background: linear-gradient(180deg,
+    hsl(222 47% 7%) 0%,
+    hsl(226 57% 21%) 50%,
+    hsl(222 47% 11%) 100%
+  );
+}
+
+.gradient-sidebar {
+  background: linear-gradient(180deg,
+    hsl(226 57% 21%) 0%,
+    hsl(226 57% 18%) 100%
+  );
+}
+
+/* Subtle mesh gradient for backgrounds */
+.gradient-mesh {
+  background-color: hsl(var(--background));
+  background-image: 
+    radial-gradient(at 40% 20%, hsl(166 100% 43% / 0.05) 0px, transparent 50%),
+    radial-gradient(at 80% 0%, hsl(226 57% 21% / 0.1) 0px, transparent 50%),
+    radial-gradient(at 0% 50%, hsl(166 100% 43% / 0.03) 0px, transparent 50%);
+}
+
+.dark .gradient-mesh {
+  background-image: 
+    radial-gradient(at 40% 20%, hsl(166 100% 48% / 0.1) 0px, transparent 50%),
+    radial-gradient(at 80% 0%, hsl(226 57% 21% / 0.2) 0px, transparent 50%),
+    radial-gradient(at 0% 50%, hsl(166 100% 48% / 0.05) 0px, transparent 50%);
+}
+
+/* ===== PREMIUM CARD STYLES ===== */
+.premium-card {
+  @apply bg-card border border-border rounded-md transition-all duration-200;
+}
+
+.premium-card:hover {
+  box-shadow: 0 0 20px rgba(0, 217, 165, 0.1);
+  border-color: hsl(166 100% 43% / 0.3);
+}
+
+.dark .premium-card:hover {
+  box-shadow: 0 0 24px rgba(0, 217, 165, 0.15);
+  border-color: hsl(166 100% 48% / 0.4);
+}
+
+.premium-card-elevated {
+  @apply bg-card border border-border rounded-md;
+  box-shadow: 
+    0 4px 6px -1px rgba(0, 0, 0, 0.1),
+    0 2px 4px -1px rgba(0, 0, 0, 0.06);
+}
+
+.dark .premium-card-elevated {
+  box-shadow: 
+    0 4px 6px -1px rgba(0, 0, 0, 0.3),
+    0 2px 4px -1px rgba(0, 0, 0, 0.2),
+    0 0 20px rgba(0, 217, 165, 0.05);
+}
+
+/* ===== PREMIUM BUTTON STYLES ===== */
+.btn-premium {
+  @apply transition-all duration-200;
+}
+
+.btn-premium:hover {
+  transform: translateY(-1px);
+}
+
+.btn-premium:active {
+  transform: translateY(0px);
+}
+
+/* Primary button with glow */
+.btn-primary-glow {
+  @apply bg-primary text-primary-foreground;
+  box-shadow: var(--neon-glow-sm);
+  transition: all 200ms ease-out;
+}
+
+.btn-primary-glow:hover {
+  box-shadow: var(--neon-glow-md);
+  transform: translateY(-1px);
+}
+
+.btn-primary-glow:active {
+  transform: translateY(0px);
+}
+
 /* ===== JOBTREAD PAGE LAYOUT ===== */
 .jt-page {
   @apply flex flex-col h-full;
@@ -188,7 +429,7 @@
 }
 
 .jt-page-title {
-  @apply text-lg font-semibold text-foreground;
+  @apply text-xl font-bold text-foreground;
 }
 
 .jt-page-content {
@@ -234,7 +475,8 @@
 }
 
 .jt-table tbody tr.selected {
-  @apply bg-primary/5;
+  @apply bg-primary/10;
+  box-shadow: inset 0 0 0 1px hsl(var(--primary) / 0.3);
 }
 
 /* Compact row variant - 36px height */
@@ -261,7 +503,7 @@
 
 /* ===== JOBTREAD FILTER PILLS ===== */
 .jt-filter-pill {
-  @apply inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-full border bg-background transition-colors;
+  @apply inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-full border bg-background transition-all duration-200;
 }
 
 .jt-filter-pill:hover {
@@ -270,6 +512,7 @@
 
 .jt-filter-pill.active {
   @apply bg-primary text-primary-foreground border-primary;
+  box-shadow: var(--neon-glow-sm);
 }
 
 /* ===== JOBTREAD STATUS BADGES ===== */
@@ -297,8 +540,18 @@
   @apply bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300;
 }
 
+.jt-badge-teal {
+  @apply bg-teal-100 text-teal-800 dark:bg-teal-900/30 dark:text-teal-400;
+}
+
 .jt-badge-primary {
-  @apply bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400;
+  background: hsl(166 100% 43% / 0.15);
+  color: hsl(166 100% 35%);
+}
+
+.dark .jt-badge-primary {
+  background: hsl(166 100% 48% / 0.2);
+  color: hsl(166 100% 60%);
 }
 
 /* ===== JOBTREAD CARDS ===== */
@@ -424,9 +677,10 @@
 .jt-tab.active::after {
   content: '';
   @apply absolute bottom-0 left-0 right-0 h-0.5 bg-primary;
+  box-shadow: 0 0 8px hsl(var(--primary) / 0.5);
 }
 
-/* ===== PREMIUM GRADIENT BADGES (keeping for compatibility) ===== */
+/* ===== PREMIUM GRADIENT BADGES ===== */
 .badge-gradient-success {
   @apply bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400 border border-green-200 dark:border-green-800;
 }
@@ -440,7 +694,15 @@
 }
 
 .badge-gradient-primary {
-  @apply bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400 border border-orange-200 dark:border-orange-800;
+  background: hsl(166 100% 43% / 0.15);
+  color: hsl(166 100% 35%);
+  border: 1px solid hsl(166 100% 43% / 0.3);
+}
+
+.dark .badge-gradient-primary {
+  background: hsl(166 100% 48% / 0.2);
+  color: hsl(166 100% 65%);
+  border: 1px solid hsl(166 100% 48% / 0.4);
 }
 
 .badge-gradient-accent {
@@ -497,6 +759,35 @@
 
 .animate-fade-in-up {
   animation: fade-in-up 300ms ease-out forwards;
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.shimmer {
+  background: linear-gradient(
+    90deg,
+    hsl(var(--muted)) 0%,
+    hsl(var(--muted-foreground) / 0.1) 50%,
+    hsl(var(--muted)) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+
+@keyframes glow-pulse {
+  0%, 100% { 
+    box-shadow: 0 0 5px rgba(0, 217, 165, 0.3);
+  }
+  50% { 
+    box-shadow: 0 0 20px rgba(0, 217, 165, 0.6), 0 0 40px rgba(0, 217, 165, 0.3);
+  }
+}
+
+.animate-glow-pulse {
+  animation: glow-pulse 2s ease-in-out infinite;
 }
 
 /* Staggered animations */
@@ -557,6 +848,13 @@
   .jt-page-content {
     overflow: visible;
   }
+  
+  .neon-glow,
+  .neon-border,
+  .glass-panel {
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
 }
 
 /* ===== UTILITY CLASSES ===== */
@@ -602,5 +900,19 @@
   box-shadow: 
     0 1px 2px 0 rgba(0,0,0,0.1),
     0 4px 8px -2px rgba(0,0,0,0.2),
-    0 12px 24px -6px rgba(0,0,0,0.3);
+    0 12px 24px -6px rgba(0,0,0,0.3),
+    0 0 30px rgba(0, 217, 165, 0.05);
+}
+
+/* Teal shadow variant */
+.shadow-teal {
+  box-shadow: 
+    0 4px 14px 0 rgba(0, 217, 165, 0.15),
+    0 8px 30px -4px rgba(0, 217, 165, 0.1);
+}
+
+.dark .shadow-teal {
+  box-shadow: 
+    0 4px 14px 0 rgba(0, 217, 165, 0.25),
+    0 8px 30px -4px rgba(0, 217, 165, 0.15);
 }
