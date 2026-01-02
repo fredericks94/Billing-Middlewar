@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema } from "@shared/schema";
+import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema } from "@shared/schema";
 import { eq, and, sql } from "drizzle-orm";
 import OpenAI from "openai";
 import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTaskTemplate, type JobTask } from "@shared/schema";
@@ -12258,6 +12258,140 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
+  // ----- JOB FILES CRUD -----
+  app.get("/api/jobs/:jobId/files", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const { category } = req.query;
+      
+      let query = db.select().from(jobFiles).where(eq(jobFiles.jobId, jobId));
+      
+      if (category && typeof category === 'string') {
+        const files = await db.select().from(jobFiles).where(
+          and(eq(jobFiles.jobId, jobId), eq(jobFiles.category, category))
+        );
+        return res.json(files);
+      }
+      
+      const files = await query;
+      res.json(files);
+    } catch (error) {
+      console.error("Error fetching job files:", error);
+      res.status(500).json({ error: "Failed to fetch job files" });
+    }
+  });
+
+  app.post("/api/jobs/:jobId/files", upload.single('file'), async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      
+      if (!req.file) {
+        return res.status(400).json({ error: "No file uploaded" });
+      }
+      
+      const file = req.file;
+      const { category, visibility, uploadedByUserId, uploadedByVendorUserId } = req.body;
+      
+      const objectStorageService = new ObjectStorageService();
+      const privateDir = objectStorageService.getPrivateObjectDir();
+      const timestamp = Date.now();
+      const sanitizedName = file.originalname.replace(/[^a-zA-Z0-9.-]/g, '_');
+      const objectName = `job-files/${jobId}/${timestamp}_${sanitizedName}`;
+      const fullPath = `${privateDir}/${objectName}`;
+      
+      const pathParts = fullPath.split('/').filter(Boolean);
+      const bucketName = pathParts[0];
+      const objectPath = pathParts.slice(1).join('/');
+      
+      const bucket = objectStorageClient.bucket(bucketName);
+      const storageFile = bucket.file(objectPath);
+      await storageFile.save(file.buffer, {
+        contentType: file.mimetype,
+        metadata: {
+          originalName: file.originalname,
+          uploadedAt: new Date().toISOString(),
+          jobId: jobId,
+          category: category || 'documents',
+        },
+      });
+      
+      const storagePath = `/objects/${objectName}`;
+      console.log(`Uploaded job file to: ${storagePath}`);
+      
+      const parsed = insertJobFileSchema.parse({
+        jobId,
+        category: category || 'documents',
+        storageKey: storagePath,
+        filename: file.originalname,
+        mimeType: file.mimetype,
+        visibility: visibility || 'internal',
+        uploadedByUserId: uploadedByUserId || null,
+        uploadedByVendorUserId: uploadedByVendorUserId ? parseInt(uploadedByVendorUserId) : null,
+      });
+      
+      const [jobFile] = await db.insert(jobFiles).values(parsed).returning();
+      
+      await storage.createAuditLog({
+        eventType: "job_file_uploaded",
+        payload: { jobFileId: jobFile.id, jobId, fileName: file.originalname, storagePath },
+      });
+      
+      res.status(201).json(jobFile);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error uploading job file:", error);
+      res.status(500).json({ error: "Failed to upload job file" });
+    }
+  });
+
+  app.delete("/api/job-files/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid file ID" });
+      }
+      
+      const [existing] = await db.select().from(jobFiles).where(eq(jobFiles.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Job file not found" });
+      }
+      
+      if (existing.storageKey) {
+        try {
+          const objectStorageService = new ObjectStorageService();
+          const privateDir = objectStorageService.getPrivateObjectDir();
+          const objectName = existing.storageKey.replace('/objects/', '');
+          const fullPath = `${privateDir}/${objectName}`;
+          
+          const pathParts = fullPath.split('/').filter(Boolean);
+          const bucketName = pathParts[0];
+          const objectPath = pathParts.slice(1).join('/');
+          
+          const bucket = objectStorageClient.bucket(bucketName);
+          const storageFile = bucket.file(objectPath);
+          await storageFile.delete();
+          console.log(`Deleted job file from storage: ${existing.storageKey}`);
+        } catch (storageError) {
+          console.error("Error deleting file from object storage:", storageError);
+        }
+      }
+      
+      await db.delete(jobFiles).where(eq(jobFiles.id, id));
+      
+      await storage.createAuditLog({
+        eventType: "job_file_deleted",
+        payload: { jobFileId: id, jobId: existing.jobId, fileName: existing.filename },
+      });
+      
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting job file:", error);
+      res.status(500).json({ error: "Failed to delete job file" });
+    }
+  });
+
   // ----- MILESTONES CRUD -----
   app.get("/api/jobs/:jobId/milestones", async (req, res) => {
     try {
@@ -13498,7 +13632,7 @@ Generate the scope text only, without any additional commentary.`;
 
       // Build email content
       const billList = bills.map(b => `  - ${b.billNumber}: $${(b.total || 0).toFixed(2)}`).join('\n');
-      const totalAmount = payment.amount || 0;
+      const totalAmount = payment.amountTotal || 0;
       const paymentRef = payment.paymentReference || `PAY-${payment.id}`;
       const paymentDate = payment.paymentDate ? new Date(payment.paymentDate).toLocaleDateString() : 'N/A';
 
@@ -13511,7 +13645,7 @@ Payment Details:
 - Reference: ${paymentRef}
 - Amount: $${totalAmount.toFixed(2)}
 - Date: ${paymentDate}
-- Method: ${payment.paymentMethod || 'Bank Transfer'}
+- Method: ${payment.method || 'Bank Transfer'}
 
 Bills Included in This Payment:
 ${billList || '  (No bills listed)'}
