@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, memo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { Card, CardContent } from "@/components/ui/card";
@@ -119,18 +119,34 @@ export default function Dashboard() {
 
   const { data: stats, isLoading: statsLoading } = useQuery<DashboardStats>({
     queryKey: ["/api/stats"],
+    staleTime: 30000, // 30 seconds
   });
 
   const { data: pendingEmails, isLoading: emailsLoading } = useQuery<ProcessedEmail[]>({
-    queryKey: ["/api/emails?status=pending"],
+    queryKey: ["/api/emails", "pending"],
+    queryFn: async () => {
+      const res = await fetch("/api/emails?status=pending");
+      return res.json();
+    },
+    staleTime: 30000,
   });
 
   const { data: approvedEmails, isLoading: approvedLoading } = useQuery<ProcessedEmail[]>({
-    queryKey: ["/api/emails?status=approved"],
+    queryKey: ["/api/emails", "approved"],
+    queryFn: async () => {
+      const res = await fetch("/api/emails?status=approved");
+      return res.json();
+    },
+    staleTime: 60000,
   });
 
   const { data: rejectedEmails } = useQuery<ProcessedEmail[]>({
-    queryKey: ["/api/emails?status=rejected"],
+    queryKey: ["/api/emails", "rejected"],
+    queryFn: async () => {
+      const res = await fetch("/api/emails?status=rejected");
+      return res.json();
+    },
+    staleTime: 60000,
   });
 
   const { data: jobtreadStatus } = useQuery<JobTreadStatus>({

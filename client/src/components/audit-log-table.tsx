@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, memo } from "react";
 import {
   Table,
   TableBody,
@@ -48,7 +48,7 @@ const eventTypeConfig: Record<string, { color: string; label: string }> = {
   },
 };
 
-function ExpandableRow({ log }: { log: AuditLog }) {
+const ExpandableRow = memo(function ExpandableRow({ log }: { log: AuditLog }) {
   const [isExpanded, setIsExpanded] = useState(false);
   
   const config = eventTypeConfig[log.eventType] || {
@@ -120,7 +120,7 @@ function ExpandableRow({ log }: { log: AuditLog }) {
   );
 }
 
-export function AuditLogTable({ logs, isLoading, onRefresh }: AuditLogTableProps) {
+export const AuditLogTable = memo(function AuditLogTable({ logs, isLoading, onRefresh }: AuditLogTableProps) {
   return (
     <Card className="shadow-premium">
       <CardHeader className="flex flex-row items-center justify-between gap-4 pb-4">

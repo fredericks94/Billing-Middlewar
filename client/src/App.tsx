@@ -19,14 +19,14 @@ import { useViewAsRole } from "@/contexts/view-as-role-context";
 import { ViewAsRoleProvider } from "@/contexts/view-as-role-context";
 
 import LandingPage from "@/pages/landing";
-import Dashboard from "@/pages/dashboard";
-import ReviewQueue from "@/pages/review-queue";
-import Settings from "@/pages/settings";
-import MessagesPage from "@/pages/messages";
-import JobsPage from "@/pages/jobs";
-import JobDetailsPage from "@/pages/job-details";
+const Dashboard = lazy(() => import("@/pages/dashboard"));
+const JobsPage = lazy(() => import("@/pages/jobs"));
+const ReviewQueue = lazy(() => import("@/pages/review-queue"));
+const Settings = lazy(() => import("@/pages/settings"));
+const MessagesPage = lazy(() => import("@/pages/messages"));
+const LoginPage = lazy(() => import("@/pages/login"));
+
 import NotFound from "@/pages/not-found";
-import LoginPage from "@/pages/login";
 
 const AuditLogPage = lazy(() => import("@/pages/audit-log"));
 const EmailInbox = lazy(() => import("@/pages/email-inbox"));
@@ -73,7 +73,6 @@ const SchedulePage = lazy(() => import("@/pages/schedule"));
 const ScheduleHub = lazy(() => import("@/pages/schedule-hub"));
 const Financial = lazy(() => import("@/pages/financial"));
 const DocumentsHub = lazy(() => import("@/pages/documents-hub"));
-const ApprovedInvoicesPage = lazy(() => import("@/pages/approved-invoices"));
 const TaskTemplatesPage = lazy(() => import("@/pages/task-templates"));
 const MaterialsCatalogPage = lazy(() => import("@/pages/materials-catalog"));
 const QuotingParametersPage = lazy(() => import("@/pages/quoting-parameters"));

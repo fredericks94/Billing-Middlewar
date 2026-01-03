@@ -43,17 +43,17 @@ function MetricCard({
   testId: string;
 }) {
   return (
-    <Card data-testid={testId}>
+    <Card data-testid={testId} className="premium-card">
       <CardContent className="p-4">
-        <div className="flex items-start justify-between">
-          <div>
-            <p className="text-sm text-muted-foreground">{title}</p>
-            <p className="text-2xl font-bold mt-1">{value}</p>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{title}</p>
+            <p className="text-2xl font-bold mt-1 tabular-nums">{value}</p>
             {subtitle && (
-              <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>
+              <p className="text-xs text-muted-foreground mt-1 truncate">{subtitle}</p>
             )}
           </div>
-          <div className="p-2 bg-primary/10 rounded-lg">
+          <div className="p-2.5 bg-primary/10 dark:bg-primary/20 rounded-lg shrink-0">
             <Icon className="h-5 w-5 text-primary" />
           </div>
         </div>
@@ -120,38 +120,39 @@ export default function JobOverviewTab({ jobId, job }: JobOverviewTabProps) {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Job Details</CardTitle>
+        <Card className="premium-card">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Job Details</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="flex justify-between">
+            <div className="flex justify-between items-center gap-4">
               <span className="text-sm text-muted-foreground">Status</span>
               <Badge variant="outline">{job.status || "No Status"}</Badge>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between items-center gap-4">
               <span className="text-sm text-muted-foreground">Customer</span>
-              <span className="text-sm font-medium">{job.customerName || "-"}</span>
+              <span className="text-sm font-medium truncate">{job.customerName || "-"}</span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between items-center gap-4">
               <span className="text-sm text-muted-foreground">Address</span>
               <span className="text-sm font-medium text-right max-w-[200px] truncate">
                 {job.address || "-"}
               </span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between items-center gap-4">
               <span className="text-sm text-muted-foreground">Job Number</span>
-              <span className="text-sm font-medium">{job.number || "-"}</span>
+              <span className="text-sm font-medium font-mono">{job.number || "-"}</span>
             </div>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Recent Activity</CardTitle>
+        <Card className="premium-card">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Recent Activity</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-sm text-muted-foreground text-center py-8">
+              <Calendar className="h-8 w-8 mx-auto mb-2 opacity-50" />
               No recent activity
             </div>
           </CardContent>

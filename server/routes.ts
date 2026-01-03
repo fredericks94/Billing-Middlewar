@@ -13045,7 +13045,8 @@ Generate the scope text only, without any additional commentary.`;
 
       // Delete from object storage using existing pattern (skip if deletion fails)
       try {
-        const objectFile = await objectStorageService.getObjectEntityFile(existing.storageKey);
+        const storageService = new ObjectStorageService();
+        const objectFile = await storageService.getObjectEntityFile(existing.storageKey);
         await objectFile.delete();
       } catch (storageError) {
         console.error("Error deleting from storage:", storageError);

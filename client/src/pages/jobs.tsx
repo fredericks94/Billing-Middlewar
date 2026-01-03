@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, memo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -110,7 +110,7 @@ interface JobCardProps {
   onDragStart: (e: React.DragEvent, job: JobtreadJob) => void;
 }
 
-function JobCard({ job, isFavorite, onToggleFavorite, isTogglingFavorite, onNavigate, onDragStart }: JobCardProps) {
+const JobCard = memo(function JobCard({ job, isFavorite, onToggleFavorite, isTogglingFavorite, onNavigate, onDragStart }: JobCardProps) {
   const { user } = useAuth();
   
   return (
@@ -164,7 +164,7 @@ function JobCard({ job, isFavorite, onToggleFavorite, isTogglingFavorite, onNavi
       )}
     </div>
   );
-}
+});
 
 interface KanbanColumnProps {
   status: typeof CONSTRUCTION_STATUSES[number];
@@ -179,7 +179,7 @@ interface KanbanColumnProps {
   isDragOver: boolean;
 }
 
-function KanbanColumn({ 
+const KanbanColumn = memo(function KanbanColumn({ 
   status, 
   jobs, 
   favoriteJobIds, 
@@ -231,7 +231,7 @@ function KanbanColumn({
       </ScrollArea>
     </div>
   );
-}
+});
 
 export default function JobsPage() {
   const { toast } = useToast();

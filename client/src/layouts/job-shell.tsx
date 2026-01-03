@@ -73,12 +73,13 @@ function getTabFromPath(pathname: string): JobTab {
 }
 
 function getStatusBadgeClass(status: string | null): string {
-  if (!status) return "";
+  if (!status) return "jt-badge";
   const s = status.toLowerCase();
-  if (s === "active" || s === "in progress") return "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400";
-  if (s === "completed" || s === "closed") return "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400";
-  if (s === "estimating" || s === "quoted") return "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400";
-  return "";
+  if (s === "active" || s === "in progress" || s === "approved") return "jt-badge jt-badge-success";
+  if (s === "completed" || s === "closed") return "jt-badge jt-badge-info";
+  if (s === "pending" || s === "created") return "jt-badge jt-badge-warning";
+  if (s === "estimating" || s === "quoted") return "jt-badge jt-badge-teal";
+  return "jt-badge";
 }
 
 interface JobShellProps {
@@ -90,12 +91,13 @@ export default function JobShell({ jobId }: JobShellProps) {
   const [activeTab, setActiveTab] = useState<JobTab>(() => getTabFromPath(location));
 
   const { data: job, isLoading: jobLoading } = useQuery<JobtreadJob>({
-    queryKey: ["/api/jobtread/cached-jobs", jobId],
+    queryKey: ["/api/jobtread/jobs", jobId],
     queryFn: async () => {
-      const res = await fetch(`/api/jobtread/cached-jobs`);
-      const jobs = await res.json();
-      return jobs.find((j: JobtreadJob) => j.jobtreadId === jobId) || null;
+      const res = await fetch(`/api/jobtread/jobs/${jobId}`);
+      if (!res.ok) throw new Error("Failed to fetch job");
+      return res.json();
     },
+    staleTime: 60000, // 1 minute
   });
 
   useEffect(() => {
@@ -145,42 +147,42 @@ export default function JobShell({ jobId }: JobShellProps) {
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
-      <div className="border-b bg-background px-4 py-3">
+      <div className="border-b bg-card/50 dark:bg-card/30 backdrop-blur-sm px-4 py-3 sticky top-0 z-10">
         <div className="flex items-center gap-3 mb-3">
           <Button 
             variant="ghost" 
             size="icon" 
             onClick={() => setLocation("/jobs")}
             data-testid="button-back-to-jobs"
+            className="hover-glow"
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-lg font-semibold truncate" data-testid="job-shell-title">
                 {job.name}
               </h1>
               {job.number && (
-                <span className="text-sm text-muted-foreground">#{job.number}</span>
+                <span className="text-sm text-muted-foreground font-mono">#{job.number}</span>
               )}
-              <Badge 
-                variant="outline" 
+              <span 
                 className={getStatusBadgeClass(job.status)}
                 data-testid="job-shell-status"
               >
                 {job.status || "No Status"}
-              </Badge>
+              </span>
             </div>
-            <div className="flex items-center gap-4 text-sm text-muted-foreground mt-0.5">
+            <div className="flex items-center gap-4 text-sm text-muted-foreground mt-1">
               {job.customerName && (
-                <span className="flex items-center gap-1">
-                  <Building2 className="h-3 w-3" />
+                <span className="flex items-center gap-1.5">
+                  <Building2 className="h-3.5 w-3.5 text-primary" />
                   {job.customerName}
                 </span>
               )}
               {job.address && (
-                <span className="flex items-center gap-1 truncate">
-                  <MapPin className="h-3 w-3" />
+                <span className="flex items-center gap-1.5 truncate">
+                  <MapPin className="h-3.5 w-3.5 text-primary" />
                   {job.address}
                 </span>
               )}
@@ -189,7 +191,7 @@ export default function JobShell({ jobId }: JobShellProps) {
         </div>
 
         <Tabs value={activeTab} onValueChange={handleTabChange}>
-          <TabsList className="h-auto flex-wrap gap-1 bg-transparent p-0">
+          <TabsList className="h-auto flex-wrap gap-1 bg-muted/50 dark:bg-muted/30 p-1 rounded-lg">
             {tabConfig.map((tab) => {
               const Icon = tab.icon;
               return (
@@ -197,7 +199,7 @@ export default function JobShell({ jobId }: JobShellProps) {
                   key={tab.id}
                   value={tab.id}
                   data-testid={`tab-job-${tab.id}`}
-                  className="data-[state=active]:bg-primary/10 data-[state=active]:text-primary gap-1.5 px-3 py-1.5 text-sm"
+                  className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm gap-1.5 px-3 py-1.5 text-sm rounded-md transition-all"
                 >
                   <Icon className="h-4 w-4" />
                   <span className="hidden sm:inline">{tab.label}</span>
