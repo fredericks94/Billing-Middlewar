@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { 
@@ -31,9 +32,10 @@ import {
   ExternalLink,
   Clock,
   DollarSign,
-  FileText
+  FileText,
+  UserPlus
 } from "lucide-react";
-import type { JobtreadJob, FavoriteJob } from "@shared/schema";
+import type { JobtreadJob, FavoriteJob, Contact } from "@shared/schema";
 import { useAuth } from "@/hooks/use-auth";
 
 const CONSTRUCTION_STATUSES = [
@@ -247,6 +249,8 @@ export default function JobsPage() {
   const [showAddJobDialog, setShowAddJobDialog] = useState(false);
   const [newJobName, setNewJobName] = useState("");
   const [newJobCustomer, setNewJobCustomer] = useState("");
+  const [newJobCustomerId, setNewJobCustomerId] = useState<string>("");
+  const [showNewCustomerInput, setShowNewCustomerInput] = useState(false);
   const [newJobAddress, setNewJobAddress] = useState("");
   const [previewJobId, setPreviewJobId] = useState<string | null>(null);
 
@@ -257,6 +261,10 @@ export default function JobsPage() {
   const { data: favorites, isLoading: favoritesLoading } = useQuery<FavoriteJob[]>({
     queryKey: ["/api/jobs/favorites"],
     enabled: !!user,
+  });
+
+  const { data: contacts = [] } = useQuery<Contact[]>({
+    queryKey: ["/api/contacts"],
   });
 
   const syncMutation = useMutation({
@@ -366,6 +374,8 @@ export default function JobsPage() {
       setShowAddJobDialog(false);
       setNewJobName("");
       setNewJobCustomer("");
+      setNewJobCustomerId("");
+      setShowNewCustomerInput(false);
       setNewJobAddress("");
       toast({
         title: "Job Created",
@@ -391,11 +401,31 @@ export default function JobsPage() {
       });
       return;
     }
+    
+    let customerName = "";
+    if (showNewCustomerInput) {
+      customerName = newJobCustomer.trim();
+    } else if (newJobCustomerId) {
+      const selectedContact = contacts.find(c => String(c.id) === newJobCustomerId);
+      customerName = selectedContact?.name || "";
+    }
+    
     createJobMutation.mutate({
       name: newJobName.trim(),
-      customerName: newJobCustomer.trim(),
+      customerName,
       address: newJobAddress.trim(),
     });
+  };
+  
+  const handleCustomerSelect = (value: string) => {
+    if (value === "__new__") {
+      setShowNewCustomerInput(true);
+      setNewJobCustomerId("");
+    } else {
+      setShowNewCustomerInput(false);
+      setNewJobCustomerId(value);
+      setNewJobCustomer("");
+    }
   };
 
   const favoriteJobIds = useMemo(() => {
@@ -829,14 +859,53 @@ export default function JobsPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="customer-name">Customer Name</Label>
-              <Input
-                id="customer-name"
-                placeholder="e.g., John Smith"
-                value={newJobCustomer}
-                onChange={(e) => setNewJobCustomer(e.target.value)}
-                data-testid="input-new-job-customer"
-              />
+              <Label htmlFor="customer-name">Customer</Label>
+              {showNewCustomerInput ? (
+                <div className="flex gap-2">
+                  <Input
+                    id="customer-name"
+                    placeholder="Enter new customer name"
+                    value={newJobCustomer}
+                    onChange={(e) => setNewJobCustomer(e.target.value)}
+                    data-testid="input-new-job-customer"
+                    className="flex-1"
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => {
+                      setShowNewCustomerInput(false);
+                      setNewJobCustomer("");
+                    }}
+                    data-testid="button-cancel-new-customer"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              ) : (
+                <Select value={newJobCustomerId} onValueChange={handleCustomerSelect}>
+                  <SelectTrigger data-testid="select-job-customer">
+                    <SelectValue placeholder="Select a customer" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {contacts.map((contact) => (
+                      <SelectItem key={contact.id} value={String(contact.id)}>
+                        <div className="flex items-center gap-2">
+                          <Building2 className="h-3.5 w-3.5 text-muted-foreground" />
+                          <span>{contact.name}</span>
+                        </div>
+                      </SelectItem>
+                    ))}
+                    <SelectItem value="__new__">
+                      <div className="flex items-center gap-2 text-primary">
+                        <UserPlus className="h-3.5 w-3.5" />
+                        <span>Add New Customer</span>
+                      </div>
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="job-address">Address</Label>

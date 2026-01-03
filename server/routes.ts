@@ -3898,6 +3898,21 @@ export async function registerRoutes(
     }
   });
 
+  // Get single job by jobtreadId
+  app.get("/api/jobtread/jobs/:jobId", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const [job] = await db.select().from(jobtreadJobs).where(eq(jobtreadJobs.jobtreadId, jobId));
+      if (!job) {
+        return res.status(404).json({ error: "Job not found" });
+      }
+      res.json(job);
+    } catch (error) {
+      console.error("Error fetching job:", error);
+      res.status(500).json({ error: "Failed to fetch job" });
+    }
+  });
+
   // Get cached JobTread vendors
   app.get("/api/jobtread/cached-vendors", async (_req, res) => {
     try {
