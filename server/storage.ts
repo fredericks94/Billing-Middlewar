@@ -107,6 +107,12 @@ import {
   type InsertJobDefect,
   type DefectPhoto,
   type InsertDefectPhoto,
+  type JobVariation,
+  type InsertJobVariation,
+  type JobVariationLineItem,
+  type InsertJobVariationLineItem,
+  type JobVariationPhoto,
+  type InsertJobVariationPhoto,
   type DailyLog,
   type InsertDailyLog,
   type DailyLogPhoto,
@@ -198,6 +204,9 @@ import {
   employeeStrikes,
   jobDefects,
   defectPhotos,
+  jobVariations,
+  jobVariationLineItems,
+  jobVariationPhotos,
   dailyLogs,
   dailyLogPhotos,
   swmsTemplates,
@@ -683,6 +692,23 @@ export interface IStorage {
   getDefectPhotos(defectId: number): Promise<DefectPhoto[]>;
   createDefectPhoto(data: InsertDefectPhoto): Promise<DefectPhoto>;
   deleteDefectPhoto(id: number): Promise<void>;
+  
+  // Job Variations
+  getJobVariations(filters?: { jobId?: string; status?: string }): Promise<JobVariation[]>;
+  getJobVariation(id: number): Promise<JobVariation | undefined>;
+  createJobVariation(data: InsertJobVariation): Promise<JobVariation>;
+  updateJobVariation(id: number, data: Partial<InsertJobVariation>): Promise<JobVariation | undefined>;
+  deleteJobVariation(id: number): Promise<void>;
+  
+  // Job Variation Line Items
+  getJobVariationLineItems(variationId: number): Promise<JobVariationLineItem[]>;
+  createJobVariationLineItem(data: InsertJobVariationLineItem): Promise<JobVariationLineItem>;
+  deleteJobVariationLineItems(variationId: number): Promise<void>;
+  
+  // Job Variation Photos
+  getJobVariationPhotos(variationId: number): Promise<JobVariationPhoto[]>;
+  createJobVariationPhoto(data: InsertJobVariationPhoto): Promise<JobVariationPhoto>;
+  deleteJobVariationPhoto(id: number): Promise<void>;
   
   // Weekly Payroll Summary
   getWeeklyPayrollSummary(weekStart: Date, weekEnd: Date): Promise<Array<{ employeeId: number; employeeName: string; hoursWorked: number; travelHours: number; allowances: Record<string, number>; fuelTotal: number; reimbursementsTotal: number }>>;
@@ -5029,6 +5055,90 @@ export class DatabaseStorage implements IStorage {
 
   async deleteDefectPhoto(id: number): Promise<void> {
     await db.delete(defectPhotos).where(eq(defectPhotos.id, id));
+  }
+
+  // ============================================
+  // JOB VARIATIONS MODULE
+  // ============================================
+
+  async getJobVariations(filters?: { jobId?: string; status?: string }): Promise<JobVariation[]> {
+    let query = db.select().from(jobVariations);
+    const conditions = [];
+    
+    if (filters?.jobId) {
+      conditions.push(eq(jobVariations.jobId, filters.jobId));
+    }
+    if (filters?.status) {
+      conditions.push(eq(jobVariations.status, filters.status));
+    }
+    
+    if (conditions.length > 0) {
+      query = query.where(and(...conditions)) as any;
+    }
+    
+    return query.orderBy(desc(jobVariations.createdAt));
+  }
+
+  async getJobVariation(id: number): Promise<JobVariation | undefined> {
+    const [result] = await db.select().from(jobVariations).where(eq(jobVariations.id, id)).limit(1);
+    return result;
+  }
+
+  async createJobVariation(data: InsertJobVariation): Promise<JobVariation> {
+    const [result] = await db.insert(jobVariations).values(data).returning();
+    return result;
+  }
+
+  async updateJobVariation(id: number, data: Partial<InsertJobVariation>): Promise<JobVariation | undefined> {
+    const [result] = await db.update(jobVariations)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(jobVariations.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteJobVariation(id: number): Promise<void> {
+    await db.delete(jobVariationLineItems).where(eq(jobVariationLineItems.variationId, id));
+    await db.delete(jobVariationPhotos).where(eq(jobVariationPhotos.variationId, id));
+    await db.delete(jobVariations).where(eq(jobVariations.id, id));
+  }
+
+  // ============================================
+  // JOB VARIATION LINE ITEMS MODULE
+  // ============================================
+
+  async getJobVariationLineItems(variationId: number): Promise<JobVariationLineItem[]> {
+    return db.select().from(jobVariationLineItems)
+      .where(eq(jobVariationLineItems.variationId, variationId))
+      .orderBy(jobVariationLineItems.sortOrder);
+  }
+
+  async createJobVariationLineItem(data: InsertJobVariationLineItem): Promise<JobVariationLineItem> {
+    const [result] = await db.insert(jobVariationLineItems).values(data).returning();
+    return result;
+  }
+
+  async deleteJobVariationLineItems(variationId: number): Promise<void> {
+    await db.delete(jobVariationLineItems).where(eq(jobVariationLineItems.variationId, variationId));
+  }
+
+  // ============================================
+  // JOB VARIATION PHOTOS MODULE
+  // ============================================
+
+  async getJobVariationPhotos(variationId: number): Promise<JobVariationPhoto[]> {
+    return db.select().from(jobVariationPhotos)
+      .where(eq(jobVariationPhotos.variationId, variationId))
+      .orderBy(jobVariationPhotos.sortOrder);
+  }
+
+  async createJobVariationPhoto(data: InsertJobVariationPhoto): Promise<JobVariationPhoto> {
+    const [result] = await db.insert(jobVariationPhotos).values(data).returning();
+    return result;
+  }
+
+  async deleteJobVariationPhoto(id: number): Promise<void> {
+    await db.delete(jobVariationPhotos).where(eq(jobVariationPhotos.id, id));
   }
 
   // ============================================

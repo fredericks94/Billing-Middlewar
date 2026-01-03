@@ -5,7 +5,7 @@ import { db } from "./db";
 import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema } from "@shared/schema";
 import { eq, and, sql } from "drizzle-orm";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTaskTemplate, type JobTask } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariationTemplate, type JobTask } from "@shared/schema";
 import { z } from "zod";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
@@ -9776,6 +9776,197 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
     } catch (error) {
       console.error("Error deleting defect photo:", error);
       res.status(500).json({ error: "Failed to delete defect photo" });
+    }
+  });
+
+  // ============================================
+  // JOB VARIATIONS API ROUTES
+  // ============================================
+
+  app.get("/api/variations", async (req, res) => {
+    try {
+      const filters: { jobId?: string; status?: string } = {};
+      if (req.query.jobId) {
+        filters.jobId = req.query.jobId as string;
+      }
+      if (req.query.status) {
+        filters.status = req.query.status as string;
+      }
+      const variations = await storage.getJobVariations(filters);
+      // Include line items for each variation
+      const variationsWithLineItems = await Promise.all(
+        variations.map(async (variation) => {
+          const lineItems = await storage.getJobVariationLineItems(variation.id);
+          return { ...variation, lineItems };
+        })
+      );
+      res.json(variationsWithLineItems);
+    } catch (error) {
+      console.error("Error fetching variations:", error);
+      res.status(500).json({ error: "Failed to fetch variations" });
+    }
+  });
+
+  app.get("/api/variations/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid variation ID" });
+      }
+      const variation = await storage.getJobVariation(id);
+      if (!variation) {
+        return res.status(404).json({ error: "Variation not found" });
+      }
+      const lineItems = await storage.getJobVariationLineItems(id);
+      const photos = await storage.getJobVariationPhotos(id);
+      res.json({ ...variation, lineItems, photos });
+    } catch (error) {
+      console.error("Error fetching variation:", error);
+      res.status(500).json({ error: "Failed to fetch variation" });
+    }
+  });
+
+  app.post("/api/variations", async (req, res) => {
+    try {
+      const { variation: variationData, lineItems: lineItemsData } = req.body;
+      
+      // Get job name if jobId provided
+      let jobName = "";
+      if (variationData.jobId) {
+        const jobs = await storage.getJobtreadJobs();
+        const job = jobs.find(j => j.jobtreadId === variationData.jobId);
+        jobName = job?.name || "";
+      }
+      
+      // Generate variation number
+      const existingVariations = await storage.getJobVariations({ jobId: variationData.jobId });
+      const variationNumber = `VAR-${String(existingVariations.length + 1).padStart(3, '0')}`;
+      
+      // Calculate totals from line items
+      let subtotal = 0;
+      const processedLineItems = (lineItemsData || []).map((item: { quantity: number; unitCost: number; description: string; unit?: string; category?: string }, index: number) => {
+        const totalCost = item.quantity * item.unitCost;
+        subtotal += totalCost;
+        return { ...item, totalCost, sortOrder: index };
+      });
+      
+      const taxPercent = 10; // 10% GST
+      const taxAmount = subtotal * (taxPercent / 100);
+      const totalAmount = subtotal + taxAmount;
+      
+      const data = insertJobVariationSchema.parse({
+        ...variationData,
+        jobName,
+        variationNumber,
+        subtotal,
+        taxPercent,
+        taxAmount,
+        totalAmount,
+      });
+      
+      const variation = await storage.createJobVariation(data);
+      
+      // Create line items
+      for (const item of processedLineItems) {
+        await storage.createJobVariationLineItem({
+          variationId: variation.id,
+          description: item.description,
+          quantity: item.quantity,
+          unit: item.unit || "ea",
+          unitCost: item.unitCost,
+          totalCost: item.totalCost,
+          category: item.category,
+          sortOrder: item.sortOrder,
+        });
+      }
+      
+      const createdLineItems = await storage.getJobVariationLineItems(variation.id);
+      res.status(201).json({ ...variation, lineItems: createdLineItems });
+    } catch (error) {
+      console.error("Error creating variation:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid variation data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create variation" });
+    }
+  });
+
+  app.patch("/api/variations/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid variation ID" });
+      }
+      const existing = await storage.getJobVariation(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Variation not found" });
+      }
+      const data = insertJobVariationSchema.partial().parse(req.body);
+      const updated = await storage.updateJobVariation(id, data);
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating variation:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid variation data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update variation" });
+    }
+  });
+
+  app.patch("/api/variations/:id/status", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid variation ID" });
+      }
+      const existing = await storage.getJobVariation(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Variation not found" });
+      }
+      
+      const { status } = req.body;
+      if (!["draft", "submitted", "approved", "rejected"].includes(status)) {
+        return res.status(400).json({ error: "Invalid status" });
+      }
+      
+      const updateData: Partial<InsertJobVariation> = { status };
+      const now = new Date();
+      
+      if (status === "submitted") {
+        updateData.submittedAt = now;
+      } else if (status === "approved") {
+        updateData.approvedAt = now;
+      } else if (status === "rejected") {
+        updateData.rejectedAt = now;
+        updateData.rejectionReason = req.body.reason;
+      }
+      
+      const updated = await storage.updateJobVariation(id, updateData);
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating variation status:", error);
+      res.status(500).json({ error: "Failed to update variation status" });
+    }
+  });
+
+  app.delete("/api/variations/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid variation ID" });
+      }
+      const existing = await storage.getJobVariation(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Variation not found" });
+      }
+      if (existing.status !== "draft") {
+        return res.status(400).json({ error: "Only draft variations can be deleted" });
+      }
+      await storage.deleteJobVariation(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting variation:", error);
+      res.status(500).json({ error: "Failed to delete variation" });
     }
   });
 
