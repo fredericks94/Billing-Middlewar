@@ -44,12 +44,11 @@ type QuoteFormData = z.infer<typeof quoteFormSchema>;
 
 function getStatusBadgeClass(status: string): string {
   switch (status) {
-    case "accepted":
+    case "approved":
       return "badge-gradient-success";
-    case "sent":
+    case "pending":
       return "badge-gradient-primary";
-    case "rejected":
-    case "expired":
+    case "declined":
       return "badge-gradient-destructive";
     case "draft":
     default:
@@ -61,14 +60,12 @@ function getStatusLabel(status: string): string {
   switch (status) {
     case "draft":
       return "Draft";
-    case "sent":
-      return "Sent";
-    case "accepted":
-      return "Accepted";
-    case "rejected":
-      return "Rejected";
-    case "expired":
-      return "Expired";
+    case "pending":
+      return "Pending";
+    case "approved":
+      return "Approved";
+    case "declined":
+      return "Declined";
     default:
       return status;
   }
@@ -274,20 +271,16 @@ export default function QuotesPage() {
 
   const totalQuotes = quotes?.length || 0;
   const draftCount = quotes?.filter(q => q.status === "draft").length || 0;
-  const sentCount = quotes?.filter(q => q.status === "sent").length || 0;
-  const acceptedCount = quotes?.filter(q => q.status === "accepted").length || 0;
+  const pendingCount = quotes?.filter(q => q.status === "pending").length || 0;
+  const approvedCount = quotes?.filter(q => q.status === "approved").length || 0;
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold" data-testid="text-page-title">Quotes</h1>
-          <p className="text-sm text-muted-foreground">Create and manage customer quotes</p>
+          <p className="text-sm text-muted-foreground">View and manage customer quotes. Quotes can only be created from a job.</p>
         </div>
-        <Button onClick={() => handleOpenDialog()} data-testid="button-new-quote">
-          <Plus className="h-4 w-4 mr-2" />
-          New Quote
-        </Button>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -323,14 +316,14 @@ export default function QuotesPage() {
 
         <Card className="card-lift stat-card stat-card-primary">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Sent</CardTitle>
+            <CardTitle className="text-sm font-medium">Pending</CardTitle>
             <div className="icon-gradient-primary rounded-md p-2">
-              <Send className="h-4 w-4" />
+              <Clock className="h-4 w-4" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold kpi-value" data-testid="text-sent-count">
-              {isLoading ? <Skeleton className="h-9 w-16" /> : sentCount}
+            <div className="text-3xl font-bold kpi-value" data-testid="text-pending-count">
+              {isLoading ? <Skeleton className="h-9 w-16" /> : pendingCount}
             </div>
             <p className="text-xs text-muted-foreground mt-1">Awaiting response</p>
           </CardContent>
@@ -338,14 +331,14 @@ export default function QuotesPage() {
 
         <Card className="card-lift stat-card stat-card-success">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Accepted</CardTitle>
+            <CardTitle className="text-sm font-medium">Approved</CardTitle>
             <div className="icon-gradient-success rounded-md p-2">
               <Check className="h-4 w-4" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold kpi-value" data-testid="text-accepted-count">
-              {isLoading ? <Skeleton className="h-9 w-16" /> : acceptedCount}
+            <div className="text-3xl font-bold kpi-value" data-testid="text-approved-count">
+              {isLoading ? <Skeleton className="h-9 w-16" /> : approvedCount}
             </div>
             <p className="text-xs text-muted-foreground mt-1">Won quotes</p>
           </CardContent>
@@ -377,10 +370,9 @@ export default function QuotesPage() {
                 <SelectContent>
                   <SelectItem value="__all__">All Statuses</SelectItem>
                   <SelectItem value="draft">Draft</SelectItem>
-                  <SelectItem value="sent">Sent</SelectItem>
-                  <SelectItem value="accepted">Accepted</SelectItem>
-                  <SelectItem value="rejected">Rejected</SelectItem>
-                  <SelectItem value="expired">Expired</SelectItem>
+                  <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="approved">Approved</SelectItem>
+                  <SelectItem value="declined">Declined</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -400,7 +392,7 @@ export default function QuotesPage() {
                 <FileText className="h-8 w-8" />
               </div>
               <p className="font-medium text-foreground">No quotes found</p>
-              <p className="text-sm text-muted-foreground mt-1">Create your first quote to get started</p>
+              <p className="text-sm text-muted-foreground mt-1">Quotes can be created from within a job</p>
             </div>
           ) : (
             <div className="overflow-x-auto">

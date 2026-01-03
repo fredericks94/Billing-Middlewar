@@ -12,45 +12,38 @@ import {
 const documentsSections = [
   { 
     id: "invoices", 
-    label: "Invoices", 
-    description: "Manage vendor and client invoices",
+    label: "Approved Invoices", 
+    description: "View approved vendor invoices (read-only)",
     icon: Receipt, 
     path: "/documents/invoices" 
   },
   { 
     id: "quotes", 
     label: "Quotes", 
-    description: "Create and manage project quotes",
+    description: "View project quotes (create from jobs)",
     icon: FileSpreadsheet, 
     path: "/documents/quotes" 
   },
   { 
     id: "purchase-orders", 
     label: "Purchase Orders", 
-    description: "Create and track purchase orders",
+    description: "View purchase orders (create from jobs)",
     icon: ClipboardCheck, 
     path: "/documents/purchase-orders" 
   },
   { 
     id: "work-orders", 
     label: "Work Orders", 
-    description: "Manage work orders for jobs",
+    description: "View work orders (create from jobs)",
     icon: FileCog, 
     path: "/documents/work-orders" 
   },
   { 
     id: "variations", 
     label: "Variations", 
-    description: "Track change orders and variations",
+    description: "View change orders and variations",
     icon: FileSearch, 
     path: "/documents/variations" 
-  },
-  { 
-    id: "all", 
-    label: "All Documents", 
-    description: "View all documents across the system",
-    icon: FileText, 
-    path: "/documents/invoices" 
   },
 ];
 

@@ -50,13 +50,11 @@ type PurchaseOrderFormData = z.infer<typeof purchaseOrderFormSchema>;
 
 function getStatusBadgeClass(status: string): string {
   switch (status) {
-    case "delivered":
+    case "approved":
       return "badge-gradient-success";
-    case "sent":
+    case "pending":
       return "badge-gradient-primary";
-    case "confirmed":
-      return "badge-gradient-warning";
-    case "cancelled":
+    case "declined":
       return "badge-gradient-destructive";
     case "draft":
     default:
@@ -68,14 +66,12 @@ function getStatusLabel(status: string): string {
   switch (status) {
     case "draft":
       return "Draft";
-    case "sent":
-      return "Sent";
-    case "confirmed":
-      return "Confirmed";
-    case "delivered":
-      return "Delivered";
-    case "cancelled":
-      return "Cancelled";
+    case "pending":
+      return "Pending";
+    case "approved":
+      return "Approved";
+    case "declined":
+      return "Declined";
     default:
       return status;
   }
@@ -83,13 +79,11 @@ function getStatusLabel(status: string): string {
 
 function getStatusIcon(status: string) {
   switch (status) {
-    case "delivered":
+    case "approved":
       return <Check className="h-3 w-3" />;
-    case "sent":
-      return <Send className="h-3 w-3" />;
-    case "confirmed":
+    case "pending":
       return <Clock className="h-3 w-3" />;
-    case "cancelled":
+    case "declined":
       return <X className="h-3 w-3" />;
     case "draft":
     default:
@@ -302,20 +296,16 @@ export default function PurchaseOrdersPage() {
 
   const totalPOs = purchaseOrders?.length || 0;
   const draftCount = purchaseOrders?.filter(po => po.status === "draft").length || 0;
-  const pendingDeliveryCount = purchaseOrders?.filter(po => po.status === "sent" || po.status === "confirmed").length || 0;
-  const deliveredCount = purchaseOrders?.filter(po => po.status === "delivered").length || 0;
+  const pendingCount = purchaseOrders?.filter(po => po.status === "pending").length || 0;
+  const approvedCount = purchaseOrders?.filter(po => po.status === "approved").length || 0;
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold" data-testid="text-page-title">Purchase Orders</h1>
-          <p className="text-sm text-muted-foreground">Manage vendor purchase orders and deliveries</p>
+          <p className="text-sm text-muted-foreground">View and manage vendor purchase orders. POs can only be created from a job.</p>
         </div>
-        <Button onClick={() => handleOpenDialog()} data-testid="button-new-po">
-          <Plus className="h-4 w-4 mr-2" />
-          New Purchase Order
-        </Button>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -349,33 +339,33 @@ export default function PurchaseOrdersPage() {
           </CardContent>
         </Card>
 
-        <Card className="card-lift stat-card stat-card-warning">
+        <Card className="card-lift stat-card stat-card-primary">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Pending Delivery</CardTitle>
-            <div className="icon-gradient-warning rounded-md p-2">
-              <Truck className="h-4 w-4" />
+            <CardTitle className="text-sm font-medium">Pending</CardTitle>
+            <div className="icon-gradient-primary rounded-md p-2">
+              <Clock className="h-4 w-4" />
             </div>
           </CardHeader>
           <CardContent>
             <div className="text-3xl font-bold kpi-value" data-testid="text-pending-count">
-              {isLoading ? <Skeleton className="h-9 w-16" /> : pendingDeliveryCount}
+              {isLoading ? <Skeleton className="h-9 w-16" /> : pendingCount}
             </div>
-            <p className="text-xs text-muted-foreground mt-1">Awaiting delivery</p>
+            <p className="text-xs text-muted-foreground mt-1">Awaiting response</p>
           </CardContent>
         </Card>
 
         <Card className="card-lift stat-card stat-card-success">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Delivered</CardTitle>
+            <CardTitle className="text-sm font-medium">Approved</CardTitle>
             <div className="icon-gradient-success rounded-md p-2">
               <Check className="h-4 w-4" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold kpi-value" data-testid="text-delivered-count">
-              {isLoading ? <Skeleton className="h-9 w-16" /> : deliveredCount}
+            <div className="text-3xl font-bold kpi-value" data-testid="text-approved-count">
+              {isLoading ? <Skeleton className="h-9 w-16" /> : approvedCount}
             </div>
-            <p className="text-xs text-muted-foreground mt-1">Completed orders</p>
+            <p className="text-xs text-muted-foreground mt-1">Approved orders</p>
           </CardContent>
         </Card>
       </div>
@@ -402,10 +392,9 @@ export default function PurchaseOrdersPage() {
                 <SelectContent>
                   <SelectItem value="__all__">All Status</SelectItem>
                   <SelectItem value="draft">Draft</SelectItem>
-                  <SelectItem value="sent">Sent</SelectItem>
-                  <SelectItem value="confirmed">Confirmed</SelectItem>
-                  <SelectItem value="delivered">Delivered</SelectItem>
-                  <SelectItem value="cancelled">Cancelled</SelectItem>
+                  <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="approved">Approved</SelectItem>
+                  <SelectItem value="declined">Declined</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -427,14 +416,8 @@ export default function PurchaseOrdersPage() {
               <p className="text-sm text-muted-foreground mb-4">
                 {searchQuery || statusFilter !== "__all__" 
                   ? "No purchase orders match your filters" 
-                  : "Get started by creating your first purchase order"}
+                  : "Purchase orders can be created from within a job"}
               </p>
-              {!searchQuery && statusFilter === "__all__" && (
-                <Button onClick={() => handleOpenDialog()} data-testid="button-empty-new-po">
-                  <Plus className="h-4 w-4 mr-2" />
-                  Create Purchase Order
-                </Button>
-              )}
             </div>
           ) : (
             <div className="rounded-md border overflow-hidden">

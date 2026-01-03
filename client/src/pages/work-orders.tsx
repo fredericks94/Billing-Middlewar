@@ -57,13 +57,11 @@ function getStatusBadgeVariant(status: string): "outline" | "default" | "seconda
   switch (status) {
     case "draft":
       return "outline";
-    case "scheduled":
+    case "pending":
       return "default";
-    case "in_progress":
-      return "secondary";
-    case "completed":
+    case "approved":
       return "default";
-    case "cancelled":
+    case "declined":
       return "destructive";
     default:
       return "outline";
@@ -74,13 +72,11 @@ function getStatusBadgeClass(status: string): string {
   switch (status) {
     case "draft":
       return "";
-    case "scheduled":
+    case "pending":
       return "badge-gradient-primary";
-    case "in_progress":
-      return "badge-gradient-warning";
-    case "completed":
+    case "approved":
       return "badge-gradient-success";
-    case "cancelled":
+    case "declined":
       return "badge-gradient-destructive";
     default:
       return "";
@@ -91,14 +87,12 @@ function getStatusLabel(status: string): string {
   switch (status) {
     case "draft":
       return "Draft";
-    case "scheduled":
-      return "Scheduled";
-    case "in_progress":
-      return "In Progress";
-    case "completed":
-      return "Completed";
-    case "cancelled":
-      return "Cancelled";
+    case "pending":
+      return "Pending";
+    case "approved":
+      return "Approved";
+    case "declined":
+      return "Declined";
     default:
       return status;
   }
@@ -108,13 +102,11 @@ function getStatusIcon(status: string) {
   switch (status) {
     case "draft":
       return <Pencil className="h-3 w-3" />;
-    case "scheduled":
-      return <CalendarIcon className="h-3 w-3" />;
-    case "in_progress":
-      return <Play className="h-3 w-3" />;
-    case "completed":
+    case "pending":
+      return <Clock className="h-3 w-3" />;
+    case "approved":
       return <Check className="h-3 w-3" />;
-    case "cancelled":
+    case "declined":
       return <X className="h-3 w-3" />;
     default:
       return <Clock className="h-3 w-3" />;
@@ -409,21 +401,17 @@ export default function WorkOrdersPage() {
   }, [workOrders, searchQuery, statusFilter, employeeFilter]);
 
   const totalOrders = workOrders?.length || 0;
-  const scheduledCount = workOrders?.filter(o => o.status === "scheduled").length || 0;
-  const inProgressCount = workOrders?.filter(o => o.status === "in_progress").length || 0;
-  const completedCount = workOrders?.filter(o => o.status === "completed").length || 0;
+  const draftCount = workOrders?.filter(o => o.status === "draft").length || 0;
+  const pendingCount = workOrders?.filter(o => o.status === "pending").length || 0;
+  const approvedCount = workOrders?.filter(o => o.status === "approved").length || 0;
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold" data-testid="text-page-title">Work Orders</h1>
-          <p className="text-sm text-muted-foreground">Manage job orders and work assignments for field workers</p>
+          <p className="text-sm text-muted-foreground">View and manage work assignments. Work orders can only be created from a job.</p>
         </div>
-        <Button onClick={() => handleOpenDialog()} data-testid="button-new-work-order">
-          <Plus className="h-4 w-4 mr-2" />
-          New Work Order
-        </Button>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -442,48 +430,48 @@ export default function WorkOrdersPage() {
           </CardContent>
         </Card>
 
-        <Card className="card-lift stat-card stat-card-primary">
+        <Card className="card-lift stat-card">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Scheduled</CardTitle>
-            <div className="icon-gradient-primary rounded-md p-2">
-              <CalendarIcon className="h-4 w-4" />
+            <CardTitle className="text-sm font-medium">Draft</CardTitle>
+            <div className="icon-gradient-muted rounded-md p-2">
+              <Pencil className="h-4 w-4" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold kpi-value" data-testid="text-scheduled-count">
-              {isLoading ? <Skeleton className="h-9 w-16" /> : scheduledCount}
+            <div className="text-3xl font-bold kpi-value" data-testid="text-draft-count">
+              {isLoading ? <Skeleton className="h-9 w-16" /> : draftCount}
             </div>
-            <p className="text-xs text-muted-foreground mt-1">Ready to start</p>
+            <p className="text-xs text-muted-foreground mt-1">Not yet sent</p>
           </CardContent>
         </Card>
 
-        <Card className="card-lift stat-card stat-card-warning">
+        <Card className="card-lift stat-card stat-card-primary">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">In Progress</CardTitle>
-            <div className="icon-gradient-warning rounded-md p-2">
-              <Play className="h-4 w-4" />
+            <CardTitle className="text-sm font-medium">Pending</CardTitle>
+            <div className="icon-gradient-primary rounded-md p-2">
+              <Clock className="h-4 w-4" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold kpi-value" data-testid="text-in-progress-count">
-              {isLoading ? <Skeleton className="h-9 w-16" /> : inProgressCount}
+            <div className="text-3xl font-bold kpi-value" data-testid="text-pending-count">
+              {isLoading ? <Skeleton className="h-9 w-16" /> : pendingCount}
             </div>
-            <p className="text-xs text-muted-foreground mt-1">Currently active</p>
+            <p className="text-xs text-muted-foreground mt-1">Awaiting response</p>
           </CardContent>
         </Card>
 
         <Card className="card-lift stat-card stat-card-success">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Completed</CardTitle>
+            <CardTitle className="text-sm font-medium">Approved</CardTitle>
             <div className="icon-gradient-success rounded-md p-2">
               <Check className="h-4 w-4" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold kpi-value" data-testid="text-completed-count">
-              {isLoading ? <Skeleton className="h-9 w-16" /> : completedCount}
+            <div className="text-3xl font-bold kpi-value" data-testid="text-approved-count">
+              {isLoading ? <Skeleton className="h-9 w-16" /> : approvedCount}
             </div>
-            <p className="text-xs text-muted-foreground mt-1">Finished orders</p>
+            <p className="text-xs text-muted-foreground mt-1">Approved orders</p>
           </CardContent>
         </Card>
       </div>
@@ -510,10 +498,9 @@ export default function WorkOrdersPage() {
                 <SelectContent>
                   <SelectItem value="__all__">All Status</SelectItem>
                   <SelectItem value="draft">Draft</SelectItem>
-                  <SelectItem value="scheduled">Scheduled</SelectItem>
-                  <SelectItem value="in_progress">In Progress</SelectItem>
-                  <SelectItem value="completed">Completed</SelectItem>
-                  <SelectItem value="cancelled">Cancelled</SelectItem>
+                  <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="approved">Approved</SelectItem>
+                  <SelectItem value="declined">Declined</SelectItem>
                 </SelectContent>
               </Select>
               <Select value={employeeFilter} onValueChange={setEmployeeFilter}>
@@ -548,14 +535,8 @@ export default function WorkOrdersPage() {
               <p className="text-sm text-muted-foreground mb-4">
                 {searchQuery || statusFilter !== "__all__" || employeeFilter !== "__all__"
                   ? "No work orders match your filters" 
-                  : "Get started by creating your first work order"}
+                  : "Work orders can be created from within a job"}
               </p>
-              {!searchQuery && statusFilter === "__all__" && employeeFilter === "__all__" && (
-                <Button onClick={() => handleOpenDialog()} data-testid="button-empty-new-order">
-                  <Plus className="h-4 w-4 mr-2" />
-                  Create Work Order
-                </Button>
-              )}
             </div>
           ) : (
             <div className="rounded-md border overflow-hidden">

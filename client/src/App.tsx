@@ -70,6 +70,7 @@ const SchedulePage = lazy(() => import("@/pages/schedule"));
 const ScheduleHub = lazy(() => import("@/pages/schedule-hub"));
 const Financial = lazy(() => import("@/pages/financial"));
 const DocumentsHub = lazy(() => import("@/pages/documents-hub"));
+const ApprovedInvoicesPage = lazy(() => import("@/pages/approved-invoices"));
 const TaskTemplatesPage = lazy(() => import("@/pages/task-templates"));
 const MaterialsCatalogPage = lazy(() => import("@/pages/materials-catalog"));
 const QuotingParametersPage = lazy(() => import("@/pages/quoting-parameters"));
@@ -277,7 +278,7 @@ function Router() {
       <Route path="/financial/inbox" component={EmailInbox} />
       
       <Route path="/documents" component={DocumentsHub} />
-      <Route path="/documents/invoices" component={ReviewQueue} />
+      <Route path="/documents/invoices" component={ApprovedInvoicesPage} />
       <Route path="/documents/invoices/vendor" component={ReviewQueue} />
       <Route path="/documents/invoices/client" component={CustomerInvoicesPage} />
       <Route path="/documents/invoices/upload" component={UploadInvoicePage} />
