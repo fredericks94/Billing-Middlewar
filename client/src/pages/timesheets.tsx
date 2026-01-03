@@ -101,7 +101,6 @@ export default function TimesheetsPage() {
   const [startDate, setStartDate] = useState<Date | undefined>();
   const [endDate, setEndDate] = useState<Date | undefined>();
   const [selectedWorkIds, setSelectedWorkIds] = useState<Set<number>>(new Set());
-  const [selectedTravelIds, setSelectedTravelIds] = useState<Set<number>>(new Set());
   const [rejectingEntry, setRejectingEntry] = useState<TimeEntry | null>(null);
   const [rejectingTravel, setRejectingTravel] = useState<TravelSegment | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
@@ -131,7 +130,7 @@ export default function TimesheetsPage() {
   });
 
   const { data: travelSegments, isLoading: isLoadingTravel } = useQuery<TravelSegment[]>({
-    queryKey: ["/api/travel-segments"],
+    queryKey: ["/api/travel-segments", queryParams ? `?${queryParams}` : ""],
   });
 
   const approveMutation = useMutation({
@@ -186,7 +185,6 @@ export default function TimesheetsPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/travel-segments"] });
-      setSelectedTravelIds(new Set());
       toast({
         title: "Travel Approved",
         description: "Travel segment has been approved.",

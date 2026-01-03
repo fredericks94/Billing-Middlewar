@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -109,6 +109,9 @@ function useGPS() {
     error: null,
   });
 
+  const lastReverseRef = useRef<{ key: string; address: string; ts: number } | null>(null);
+  const inFlightRef = useRef<AbortController | null>(null);
+
   const getPosition = useCallback((): Promise<GPSPosition> => {
     return new Promise((resolve, reject) => {
       setState({ loading: true, position: null, error: null });
@@ -125,16 +128,35 @@ function useGPS() {
             lat: pos.coords.latitude,
             lng: pos.coords.longitude,
           };
-          
+
+          // Reverse geocode server-side to avoid browser CORS / User-Agent limitations
           try {
-            const response = await fetch(
-              `https://nominatim.openstreetmap.org/reverse?format=json&lat=${position.lat}&lon=${position.lng}`
-            );
-            if (response.ok) {
-              const data = await response.json();
-              position.address = data.display_name;
+            const key = `${position.lat.toFixed(5)},${position.lng.toFixed(5)}`;
+            const now = Date.now();
+            const cached = lastReverseRef.current;
+
+            if (cached && cached.key === key && now - cached.ts < 5 * 60 * 1000) {
+              position.address = cached.address;
+            } else {
+              // Cancel any previous in-flight lookup
+              if (inFlightRef.current) inFlightRef.current.abort();
+              const controller = new AbortController();
+              inFlightRef.current = controller;
+
+              const response = await fetch(
+                `/api/geocode/reverse?lat=${encodeURIComponent(position.lat)}&lng=${encodeURIComponent(position.lng)}`,
+                { signal: controller.signal }
+              );
+              if (response.ok) {
+                const data = await response.json();
+                if (typeof data.address === "string" && data.address.trim()) {
+                  position.address = data.address;
+                  lastReverseRef.current = { key, address: data.address, ts: now };
+                }
+              }
             }
           } catch {
+            // Non-blocking enhancement only
           }
           
           setState({ loading: false, position, error: null });
@@ -174,8 +196,9 @@ function GPSStatusIndicator({ loading, hasPosition, error }: { loading: boolean;
       <div className="flex items-center gap-2 text-sm text-muted-foreground animate-fade-in">
         <Loader2 className="h-4 w-4 animate-spin" />
         <span>Getting location...</span>
-      </div>
-    );
+	    </div>
+	  </div>
+	  );
   }
   
   if (error) {
@@ -201,6 +224,7 @@ function GPSStatusIndicator({ loading, hasPosition, error }: { loading: boolean;
       <MapPin className="h-4 w-4" />
       <span>Location ready</span>
     </div>
+  </div>
   );
 }
 
@@ -236,8 +260,6 @@ export default function TimeClockPage() {
     weather: '',
     photoCount: 0,
   });
-
-  const [selectedSupervisorId, setSelectedSupervisorId] = useState<string>('');
 
   const [clientNotifyDialog, setClientNotifyDialog] = useState<{
     open: boolean;
@@ -343,7 +365,7 @@ export default function TimeClockPage() {
   });
 
   const clockOutMutation = useMutation({
-    mutationFn: async ({ id, position, geofence, supervisorId }: { id: number; position: GPSPosition | null; geofence?: GeofenceStatus; supervisorId?: number }) => {
+    mutationFn: async ({ id, position, geofence }: { id: number; position: GPSPosition | null; geofence?: GeofenceStatus }) => {
       const body: Record<string, unknown> = {};
       
       if (position) {
@@ -707,23 +729,16 @@ export default function TimeClockPage() {
         photosUploaded: dailyLogForm.photoCount,
         status: 'submitted',
       });
-    } else {
-      if (!selectedSupervisorId) {
-        toast({ title: "Required", description: "Please select a supervisor", variant: "destructive" });
-        return;
-      }
     }
     
-    clockOutMutation.mutate({ 
-      id: activeEntry.id, 
-      position: clockOutDialog.position, 
+    clockOutMutation.mutate({
+      id: activeEntry.id,
+      position: clockOutDialog.position,
       geofence: clockOutDialog.geofence || undefined,
-      supervisorId: isSupervisor ? undefined : parseInt(selectedSupervisorId)
     });
     
     setClockOutDialog({ open: false, position: null, geofence: null });
     setDailyLogForm({ workPerformed: '', materialsUsed: '', issues: '', safetyIncidents: '', weather: '', photoCount: 0 });
-    setSelectedSupervisorId('');
   };
 
   const handleStartTravel = async () => {
@@ -842,14 +857,22 @@ export default function TimeClockPage() {
   }
 
   return (
-    <div className="min-h-[100dvh] px-4 py-4 pb-safe max-w-lg mx-auto space-y-4 overflow-y-auto gradient-mesh">
-      <div className="text-center space-y-1 pt-safe animate-fade-in">
-        <div className="flex items-center justify-center gap-2 text-muted-foreground">
-          <User className="h-4 w-4" />
-          <span className="text-sm">Field Worker</span>
+    <div className="jt-page">
+      <div className="jt-page-header">
+        <div className="flex items-center gap-4">
+          <h1 className="jt-page-title" data-testid="text-page-title">Time Clock</h1>
+          <span className="text-sm text-muted-foreground">
+            {currentEmployee.firstName} {currentEmployee.lastName}
+          </span>
         </div>
-        <h1 className="text-xl font-semibold" data-testid="text-page-title">Time Clock</h1>
+        <div className="flex items-center gap-2">
+          <Badge variant="outline" className="text-xs">
+            {isSupervisor ? "Supervisor" : "Field Worker"}
+          </Badge>
+        </div>
       </div>
+
+      <div className="jt-page-content px-4 pb-safe max-w-lg mx-auto space-y-4 overflow-y-auto">
 
       <Card className="premium-card-elevated animate-fade-in dark:glass-card">
         <CardContent className={cn("pt-6 pb-4", isMobile && "pt-8 pb-6")}>
@@ -1488,23 +1511,10 @@ export default function TimeClockPage() {
               </div>
             </div>
           ) : (
-            <div className="space-y-4 py-4">
-              <div className="space-y-2">
-                <Label className="flex items-center gap-2">
-                  <User className="h-4 w-4" />
-                  Select Supervisor *
-                </Label>
-                <Select value={selectedSupervisorId} onValueChange={setSelectedSupervisorId}>
-                  <SelectTrigger data-testid="select-supervisor">
-                    <SelectValue placeholder="Choose your supervisor" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {employees?.filter(e => ['project_manager', 'admin', 'director'].includes(e.role)).map(emp => (
-                      <SelectItem key={emp.id} value={String(emp.id)}>{emp.firstName} {emp.lastName}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+            <div className="py-4">
+              <p className="text-sm text-muted-foreground">
+                Your hours will be submitted for approval in Timesheets.
+              </p>
             </div>
           )}
 
@@ -1519,7 +1529,7 @@ export default function TimeClockPage() {
                 clockOutMutation.isPending || createDailyLogMutation.isPending ||
                 (currentEmployee && ['project_manager', 'admin', 'director'].includes(currentEmployee.role)
                   ? !dailyLogForm.workPerformed.trim() || dailyLogForm.photoCount < 1
-                  : !selectedSupervisorId
+                  : false
                 )
               }
               data-testid="button-confirm-clockout"
@@ -1555,6 +1565,7 @@ export default function TimeClockPage() {
         onComplete={handleSwmsComplete}
         onCancel={handleSwmsCancel}
       />
-    </div>
-  );
+	    </div>
+	  </div>
+	  );
 }

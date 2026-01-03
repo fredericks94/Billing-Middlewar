@@ -8,7 +8,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { MobileNav } from "@/components/mobile-nav";
-import { ChevronRight, Loader2, Clock, Camera, ClipboardList, Bell, HelpCircle, Menu, Home, MessageSquare, Calendar, DollarSign, Briefcase, FileText, Truck, FolderOpen, BarChart3, Calculator, Settings as SettingsIcon, LogOut, Receipt } from "lucide-react";
+import { Bell, Camera, ChevronRight, ClipboardList, Clock, HelpCircle, Loader2, LogOut, Menu, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import crewIqLogo from "@assets/e95ed742-c511-482f-bd02-8218fd103ecc_1767152987539.png";
