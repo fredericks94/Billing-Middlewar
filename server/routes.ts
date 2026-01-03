@@ -4160,23 +4160,33 @@ export async function registerRoutes(
         console.log(`[JobTread] Quotes query failed:`, e);
       }
 
-      // Sync members and classify using cross-references
+      // Sync members and classify using role data
       if (dataTypes.includes("employees") || dataTypes.includes("members")) {
         try {
           const allMembers = await service.getEmployees(100);
           
-          // Classify members based on cross-references
-          const employees = allMembers.filter(m => timeEntryUserIds.has(m.id));
-          const vendors = allMembers.filter(m => !timeEntryUserIds.has(m.id) && vendorAccountIds.has(m.id));
-          const customers = allMembers.filter(m => !timeEntryUserIds.has(m.id) && !vendorAccountIds.has(m.id) && customerAccountIds.has(m.id));
+          // Internal employee roles
+          const internalRoles = ["Director", "Field worker", "Admin", "Project Coordinator", "Estimator", "Supervisor", "Manager", "Office", "Foreman"];
+          
+          // Classify members based on role (primary) and time entries (secondary)
+          const employees = allMembers.filter(m => 
+            internalRoles.some(role => m.role?.toLowerCase() === role.toLowerCase()) || 
+            timeEntryUserIds.has(m.id)
+          );
+          const vendors = allMembers.filter(m => 
+            !employees.some(e => e.id === m.id) && m.role?.toLowerCase() === "vendor"
+          );
+          const customers = allMembers.filter(m => 
+            !employees.some(e => e.id === m.id) && !vendors.some(v => v.id === m.id) && m.role?.toLowerCase() === "customer"
+          );
           const unclassified = allMembers.filter(m => 
-            !timeEntryUserIds.has(m.id) && !vendorAccountIds.has(m.id) && !customerAccountIds.has(m.id)
+            !employees.some(e => e.id === m.id) && !vendors.some(v => v.id === m.id) && !customers.some(c => c.id === m.id)
           );
           
-          results.employees = { count: employees.length, note: "Classified via time entries" };
-          results.vendors = { count: vendors.length, note: `Classified via ${vendorBillCount} vendor bills` };
-          results.customers = { count: customers.length, note: `Classified via ${invoiceCount} invoices, ${quoteCount} quotes` };
-          results.unclassified = { count: unclassified.length, note: "No matching records found" };
+          results.employees = { count: employees.length, note: `Classified via roles + time entries` };
+          results.vendors = { count: vendors.length, note: `Classified via role` };
+          results.customers = { count: customers.length, note: `Classified via role` };
+          results.unclassified = { count: unclassified.length, note: "No role classification" };
         } catch (e) {
           results.employees = { count: 0, error: e instanceof Error ? e.message : "Unknown error" };
         }

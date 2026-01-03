@@ -982,6 +982,10 @@ export class JobTreadService {
           },
           nodes: {
             id: {},
+            role: {
+              id: {},
+              name: {},
+            },
             user: {
               id: {},
               name: {},
@@ -993,8 +997,16 @@ export class JobTreadService {
 
     const memberships = ((response as any)?.organization?.memberships?.nodes || []) as Array<{
       id: string;
+      role?: { id: string; name: string } | null;
       user?: { id: string; name: string };
     }>;
+    
+    // Log sample with role names for debugging
+    const samplesWithRoles = memberships.slice(0, 10).map(m => ({
+      name: m.user?.name,
+      role: m.role?.name || 'no role'
+    }));
+    console.log(`[JobTread] Sample membership roles:`, JSON.stringify(samplesWithRoles, null, 2));
 
     // Return all members with user data
     // Note: This includes customers, vendors, AND employees - JobTread API doesn't differentiate
@@ -1005,6 +1017,7 @@ export class JobTreadService {
     return members.map(m => ({
       id: m.user!.id,
       name: m.user!.name,
+      role: m.role?.name,
       isActive: true,
     }));
   }
