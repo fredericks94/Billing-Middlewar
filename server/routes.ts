@@ -4090,23 +4090,34 @@ export async function registerRoutes(
       const results: Record<string, { count: number; error?: string; note?: string }> = {};
       const service = await getJobTreadService(grantKey);
 
-      // Sync members (employees, customers, vendors - JobTread API doesn't differentiate)
-      if (dataTypes.includes("employees") || dataTypes.includes("members")) {
-        try {
-          const members = await service.getEmployees(100);
-          results.members = { count: members.length, note: "Includes employees, customers, and vendors" };
-        } catch (e) {
-          results.members = { count: 0, error: e instanceof Error ? e.message : "Unknown error" };
-        }
-      }
-
-      // Sync time entries for current year (JobTread API max is 100)
-      if (dataTypes.includes("timeEntries")) {
+      // Sync time entries first (needed for employee classification)
+      let timeEntryUserIds = new Set<string>();
+      if (dataTypes.includes("timeEntries") || dataTypes.includes("employees") || dataTypes.includes("members")) {
         try {
           const timeEntries = await service.getTimeEntries(startOfYear, new Date(), 100);
           results.timeEntries = { count: timeEntries.length };
+          // Collect user IDs from time entries - these are definitely employees
+          timeEntries.forEach(entry => {
+            if (entry.userId) timeEntryUserIds.add(entry.userId);
+          });
         } catch (e) {
           results.timeEntries = { count: 0, error: e instanceof Error ? e.message : "Unknown error" };
+        }
+      }
+
+      // Sync members and classify using time entry cross-reference
+      if (dataTypes.includes("employees") || dataTypes.includes("members")) {
+        try {
+          const allMembers = await service.getEmployees(100);
+          
+          // Classify: members who have logged time are employees
+          const employees = allMembers.filter(m => timeEntryUserIds.has(m.id));
+          const otherMembers = allMembers.filter(m => !timeEntryUserIds.has(m.id));
+          
+          results.employees = { count: employees.length, note: "Classified via time entry records" };
+          results.otherMembers = { count: otherMembers.length, note: "Customers/vendors (no time entries)" };
+        } catch (e) {
+          results.employees = { count: 0, error: e instanceof Error ? e.message : "Unknown error" };
         }
       }
 
