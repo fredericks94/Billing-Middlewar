@@ -258,7 +258,7 @@ export default function CustomerInvoicesPage() {
                   </div>
                 )}
 
-                {invoice.lineItems.length > 0 && (
+                {invoice.lineItems && invoice.lineItems.length > 0 && (
                   <div className="text-xs text-muted-foreground">
                     {invoice.lineItems.length} line item{invoice.lineItems.length !== 1 ? "s" : ""}
                   </div>

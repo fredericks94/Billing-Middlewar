@@ -13,13 +13,6 @@ import {
 
 const financialSections = [
   { 
-    id: "dashboard", 
-    label: "Dashboard", 
-    description: "Overview of financial metrics and pending items",
-    icon: LayoutDashboard, 
-    path: "/" 
-  },
-  { 
     id: "vendor-bills", 
     label: "Vendor Bills", 
     description: "Review and approve vendor invoices",
