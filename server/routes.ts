@@ -13559,7 +13559,12 @@ Generate the scope text only, without any additional commentary.`;
 
   app.post("/api/vendor-payments", async (req, res) => {
     try {
-      const parsed = insertVendorPaymentSchema.parse(req.body);
+      // Convert paymentDate string to Date if needed
+      const body = {
+        ...req.body,
+        paymentDate: req.body.paymentDate ? new Date(req.body.paymentDate) : undefined,
+      };
+      const parsed = insertVendorPaymentSchema.parse(body);
       const [payment] = await db.insert(vendorPayments).values(parsed).returning();
       res.status(201).json(payment);
     } catch (error) {
