@@ -318,6 +318,10 @@ function Router() {
       <Route path="/reports/export" component={ReportsPage} />
       
       <Route path="/settings" component={Settings} />
+      <Route path="/settings/general" component={Settings} />
+      <Route path="/settings/templates" component={Settings} />
+      <Route path="/settings/approvals" component={Settings} />
+      <Route path="/settings/integrations" component={Settings} />
       <Route path="/settings/users" component={UserManagementPage} />
       <Route path="/settings/roles" component={UserManagementPage} />
       <Route path="/settings/swms-templates" component={SwmsTemplatesPage} />
