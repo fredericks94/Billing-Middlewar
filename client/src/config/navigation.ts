@@ -16,7 +16,6 @@ import {
   Settings,
   Users,
   Shield,
-  Receipt,
   Upload,
   HelpCircle,
 } from "lucide-react";
@@ -57,7 +56,6 @@ export const NAV_ITEMS: NavItem[] = [
   // Mobile-only extras (kept here so roles are consistent)
   { title: "Employees", url: "/employees", icon: Users, roles: ["project_manager", "admin", "director"], mobileMore: true },
   { title: "Safety", url: "/safety", icon: Shield, mobileMore: true },
-  { title: "Quotes", url: "/quotes", icon: Receipt, roles: ["project_manager", "admin", "director"], mobileMore: true },
   { title: "Vendor Payments", url: "/vendor-payments", icon: DollarSign, roles: ["admin", "director"], mobileMore: true },
   { title: "Upload Invoice", url: "/upload-invoice", icon: Upload, roles: ["admin", "director"], mobileMore: true },
 
