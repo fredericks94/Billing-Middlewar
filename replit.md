@@ -33,12 +33,13 @@ Preferred communication style: Simple, everyday language.
 
 ### JobTread API Field Limitations
 - **Maximum Query Size**: 100 records per request (API enforced)
-- **Memberships**: Use `memberships` to fetch team members (not `users`); user `email` field not available
+- **Memberships**: Use `memberships` to fetch organization members (not `users`); returns ALL members including customers, vendors, AND employees - API provides no way to distinguish member types; user `email` field not available
 - **Time Entries**: No `hours` or `description` fields; calculate hours from `startedAt`/`endedAt` timestamps
 - **Documents**: Valid types are `bidRequest`, `customerInvoice`, `customerOrder`, `vendorBill`, `vendorOrder` (not `quote`, `estimate`, or `invoice`)
 - **No Pagination**: `pageInfo` doesn't exist on documents; use single queries with size limit
 - **No Financial Fields**: `total`, `price`, `cost`, `margin` fields don't exist on jobs or documents directly
 - **Dates**: Use `createdAt` for document dates (not `date`)
+- **Line Items**: Not included in bulk document queries; fetch separately when viewing individual documents
 
 ### Key Design Patterns
 - **Shared Types**: Zod schemas for database and API validation.

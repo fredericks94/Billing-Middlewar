@@ -4087,16 +4087,16 @@ export async function registerRoutes(
       const currentYear = new Date().getFullYear();
       const startOfYear = new Date(currentYear, 0, 1);
       
-      const results: Record<string, { count: number; error?: string }> = {};
+      const results: Record<string, { count: number; error?: string; note?: string }> = {};
       const service = await getJobTreadService(grantKey);
 
-      // Sync employees
-      if (dataTypes.includes("employees")) {
+      // Sync members (employees, customers, vendors - JobTread API doesn't differentiate)
+      if (dataTypes.includes("employees") || dataTypes.includes("members")) {
         try {
-          const employees = await service.getEmployees(100);
-          results.employees = { count: employees.length };
+          const members = await service.getEmployees(100);
+          results.members = { count: members.length, note: "Includes employees, customers, and vendors" };
         } catch (e) {
-          results.employees = { count: 0, error: e instanceof Error ? e.message : "Unknown error" };
+          results.members = { count: 0, error: e instanceof Error ? e.message : "Unknown error" };
         }
       }
 

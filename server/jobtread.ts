@@ -966,12 +966,14 @@ export class JobTreadService {
     }));
   }
 
-  // Fetch employees/team members from JobTread via memberships
+  // Fetch organization members from JobTread via memberships
+  // IMPORTANT: This returns ALL organization members including customers, vendors, and employees
+  // The JobTread API does not provide a way to distinguish member types in bulk queries
   async getEmployees(limit = 100): Promise<JobTreadEmployee[]> {
     const orgId = await this.getOrganizationId();
     if (!orgId) throw new Error("Organization ID not available");
 
-    console.log(`[JobTread] Fetching employees via memberships...`);
+    console.log(`[JobTread] Fetching organization members via memberships...`);
 
     const response = await this.executeQuery({
       organization: {
@@ -997,15 +999,17 @@ export class JobTreadService {
       user?: { id: string; name: string };
     }>;
 
-    console.log(`[JobTread] Fetched ${memberships.length} team members`);
+    // Return all members with user data
+    // Note: This includes customers, vendors, AND employees - JobTread API doesn't differentiate
+    const members = memberships.filter(m => m.user);
 
-    return memberships
-      .filter(m => m.user)
-      .map(m => ({
-        id: m.user!.id,
-        name: m.user!.name,
-        isActive: true,
-      }));
+    console.log(`[JobTread] Fetched ${members.length} organization members (includes customers, vendors, employees)`);
+
+    return members.map(m => ({
+      id: m.user!.id,
+      name: m.user!.name,
+      isActive: true,
+    }));
   }
 
   // Fetch time entries from JobTread (API max size is 100)
