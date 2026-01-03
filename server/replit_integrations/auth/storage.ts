@@ -37,12 +37,14 @@ class AuthStorage implements IAuthStorage {
       return user;
     }
     
-    // If user exists by email (but different ID), update their ID to match the new one
+    // If user exists by email (but different ID), update fields but keep their original ID
+    // to preserve foreign key relationships (e.g., user_profiles)
     if (existingByEmail && userData.email) {
+      const { id: _, ...updateData } = userData;
       const [user] = await db
         .update(users)
         .set({
-          ...userData,
+          ...updateData,
           updatedAt: new Date(),
         })
         .where(eq(users.email, userData.email))
