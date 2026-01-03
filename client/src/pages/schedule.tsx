@@ -94,7 +94,11 @@ const TASK_COLORS: Record<string, { bg: string; border: string; text: string; do
   },
 };
 
-export default function Schedule() {
+interface ScheduleProps {
+  initialView?: "company" | "jobs" | "crew";
+}
+
+export default function Schedule({ initialView = "company" }: ScheduleProps) {
   const { toast } = useToast();
   const [viewMode, setViewMode] = useState<ViewMode>("week");
   const [currentDate, setCurrentDate] = useState(new Date());

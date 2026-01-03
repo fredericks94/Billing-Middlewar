@@ -1,90 +1,92 @@
+import { useState, useEffect, lazy, Suspense, ComponentType } from "react";
 import { useLocation } from "wouter";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { 
-  FileText,
-  Receipt,
-  FileSpreadsheet,
-  ClipboardCheck,
-  FileCog,
-  FileSearch
-} from "lucide-react";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Loader2, Receipt, FileSpreadsheet, ClipboardCheck, FileCog, FileSearch } from "lucide-react";
 
-const documentsSections = [
-  { 
-    id: "invoices", 
-    label: "Approved Invoices", 
-    description: "View approved vendor invoices (read-only)",
-    icon: Receipt, 
-    path: "/documents/invoices" 
-  },
-  { 
-    id: "quotes", 
-    label: "Quotes", 
-    description: "View project quotes (create from jobs)",
-    icon: FileSpreadsheet, 
-    path: "/documents/quotes" 
-  },
-  { 
-    id: "purchase-orders", 
-    label: "Purchase Orders", 
-    description: "View purchase orders (create from jobs)",
-    icon: ClipboardCheck, 
-    path: "/documents/purchase-orders" 
-  },
-  { 
-    id: "work-orders", 
-    label: "Work Orders", 
-    description: "View work orders (create from jobs)",
-    icon: FileCog, 
-    path: "/documents/work-orders" 
-  },
-  { 
-    id: "variations", 
-    label: "Variations", 
-    description: "View change orders and variations",
-    icon: FileSearch, 
-    path: "/documents/variations" 
-  },
+const ApprovedInvoicesPage = lazy(() => import("@/pages/approved-invoices"));
+const QuotesPage = lazy(() => import("@/pages/quotes"));
+const PurchaseOrdersPage = lazy(() => import("@/pages/purchase-orders"));
+const WorkOrdersPage = lazy(() => import("@/pages/work-orders"));
+const DefectsPage = lazy(() => import("@/pages/defects"));
+
+function TabLoadingFallback() {
+  return (
+    <div className="flex items-center justify-center h-full min-h-[300px]">
+      <Loader2 className="h-6 w-6 animate-spin text-primary" />
+    </div>
+  );
+}
+
+type DocumentsTab = "invoices" | "quotes" | "purchase-orders" | "work-orders" | "variations";
+
+const tabConfig: { id: DocumentsTab; label: string; icon: ComponentType<{ className?: string }> }[] = [
+  { id: "invoices", label: "Invoices", icon: Receipt },
+  { id: "quotes", label: "Quotes", icon: FileSpreadsheet },
+  { id: "purchase-orders", label: "POs", icon: ClipboardCheck },
+  { id: "work-orders", label: "Work Orders", icon: FileCog },
+  { id: "variations", label: "Variations", icon: FileSearch },
 ];
 
+function getTabFromPath(pathname: string): DocumentsTab {
+  if (pathname.includes("/documents/invoices")) return "invoices";
+  if (pathname.includes("/documents/quotes")) return "quotes";
+  if (pathname.includes("/documents/purchase-orders")) return "purchase-orders";
+  if (pathname.includes("/documents/work-orders")) return "work-orders";
+  if (pathname.includes("/documents/variations")) return "variations";
+  return "invoices";
+}
+
 export default function DocumentsHub() {
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
+  const [activeTab, setActiveTab] = useState<DocumentsTab>(() => getTabFromPath(location));
+
+  useEffect(() => {
+    const newTab = getTabFromPath(location);
+    if (newTab !== activeTab) {
+      setActiveTab(newTab);
+    }
+  }, [location, activeTab]);
+
+  const handleTabChange = (value: string) => {
+    const tab = value as DocumentsTab;
+    setActiveTab(tab);
+    setLocation(`/documents/${tab}`);
+  };
 
   return (
-    <div className="h-full flex flex-col overflow-hidden animate-fade-in">
-      <div className="border-b bg-background px-6 py-4">
-        <h1 className="text-2xl font-semibold">Documents</h1>
-        <p className="text-muted-foreground">
-          Manage invoices, quotes, and work orders
-        </p>
+    <div className="h-full flex flex-col overflow-hidden">
+      <div className="border-b bg-background px-4 py-3">
+        <div className="flex items-center justify-between gap-4">
+          <h1 className="text-xl font-semibold">Documents</h1>
+        </div>
+        <Tabs value={activeTab} onValueChange={handleTabChange} className="mt-3">
+          <TabsList className="h-auto flex-wrap gap-1 bg-transparent p-0">
+            {tabConfig.map((tab) => {
+              const Icon = tab.icon;
+              return (
+                <TabsTrigger
+                  key={tab.id}
+                  value={tab.id}
+                  data-testid={`tab-documents-${tab.id}`}
+                  className="data-[state=active]:bg-primary/10 data-[state=active]:text-primary gap-1.5 px-3 py-1.5 text-sm"
+                >
+                  <Icon className="h-4 w-4" />
+                  <span className="hidden sm:inline">{tab.label}</span>
+                </TabsTrigger>
+              );
+            })}
+          </TabsList>
+        </Tabs>
       </div>
 
-      <div className="flex-1 overflow-auto p-6">
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {documentsSections.map((section) => {
-            const Icon = section.icon;
-            return (
-              <Card 
-                key={section.id}
-                className="hover-elevate cursor-pointer transition-colors"
-                onClick={() => setLocation(section.path)}
-                data-testid={`card-documents-${section.id}`}
-              >
-                <CardHeader className="pb-3">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-md bg-primary/10">
-                      <Icon className="h-5 w-5 text-primary" />
-                    </div>
-                    <CardTitle className="text-base">{section.label}</CardTitle>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <CardDescription>{section.description}</CardDescription>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+      <div className="flex-1 overflow-auto">
+        <Suspense fallback={<TabLoadingFallback />}>
+          {activeTab === "invoices" && <ApprovedInvoicesPage />}
+          {activeTab === "quotes" && <QuotesPage />}
+          {activeTab === "purchase-orders" && <PurchaseOrdersPage />}
+          {activeTab === "work-orders" && <WorkOrdersPage />}
+          {activeTab === "variations" && <DefectsPage />}
+        </Suspense>
       </div>
     </div>
   );

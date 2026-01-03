@@ -1,97 +1,98 @@
+import { useState, useEffect, lazy, Suspense, ComponentType } from "react";
 import { useLocation } from "wouter";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { 
-  Calendar,
-  Briefcase,
-  Users,
-  Clock,
-  ClipboardList,
-  DollarSign
-} from "lucide-react";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Loader2, Calendar, Briefcase, Users, Clock, ClipboardList, DollarSign } from "lucide-react";
 
-const scheduleSections = [
-  { 
-    id: "company", 
-    label: "Company Schedule", 
-    description: "View and manage company-wide schedule",
-    icon: Calendar, 
-    path: "/schedule/company" 
-  },
-  { 
-    id: "jobs", 
-    label: "Jobs Schedule", 
-    description: "View schedules by job and project",
-    icon: Briefcase, 
-    path: "/schedule/jobs" 
-  },
-  { 
-    id: "crew", 
-    label: "Crew Schedule", 
-    description: "Manage crew assignments and availability",
-    icon: Users, 
-    path: "/schedule/crew" 
-  },
-  { 
-    id: "time-clock", 
-    label: "Time Clock", 
-    description: "Clock in/out and track work hours",
-    icon: Clock, 
-    path: "/schedule/time-clock" 
-  },
-  { 
-    id: "timesheets", 
-    label: "Timesheets", 
-    description: "Review and approve employee timesheets",
-    icon: ClipboardList, 
-    path: "/schedule/timesheets" 
-  },
-  { 
-    id: "payroll", 
-    label: "Payroll", 
-    description: "Process payroll and export reports",
-    icon: DollarSign, 
-    path: "/schedule/payroll" 
-  },
+const SchedulePage = lazy(() => import("@/pages/schedule"));
+const TimeClockPage = lazy(() => import("@/pages/time-clock"));
+const TimesheetsPage = lazy(() => import("@/pages/timesheets"));
+const PayrollPage = lazy(() => import("@/pages/payroll"));
+
+function TabLoadingFallback() {
+  return (
+    <div className="flex items-center justify-center h-full min-h-[300px]">
+      <Loader2 className="h-6 w-6 animate-spin text-primary" />
+    </div>
+  );
+}
+
+type ScheduleTab = "company" | "jobs" | "crew" | "time-clock" | "timesheets" | "payroll";
+
+const tabConfig: { id: ScheduleTab; label: string; icon: ComponentType<{ className?: string }> }[] = [
+  { id: "company", label: "Company", icon: Calendar },
+  { id: "jobs", label: "Jobs", icon: Briefcase },
+  { id: "crew", label: "Crew", icon: Users },
+  { id: "time-clock", label: "Time Clock", icon: Clock },
+  { id: "timesheets", label: "Timesheets", icon: ClipboardList },
+  { id: "payroll", label: "Payroll", icon: DollarSign },
 ];
 
+function getTabFromPath(pathname: string): ScheduleTab {
+  if (pathname.includes("/schedule/company")) return "company";
+  if (pathname.includes("/schedule/job/") || pathname.includes("/schedule/jobs")) return "jobs";
+  if (pathname.includes("/schedule/crew")) return "crew";
+  if (pathname.includes("/schedule/time-clock")) return "time-clock";
+  if (pathname.includes("/schedule/timesheets")) return "timesheets";
+  if (pathname.includes("/schedule/payroll")) return "payroll";
+  return "company";
+}
+
+function ScheduleContent({ view }: { view: "company" | "jobs" | "crew" }) {
+  return <SchedulePage initialView={view} />;
+}
+
 export default function ScheduleHub() {
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
+  const [activeTab, setActiveTab] = useState<ScheduleTab>(() => getTabFromPath(location));
+
+  useEffect(() => {
+    const newTab = getTabFromPath(location);
+    if (newTab !== activeTab) {
+      setActiveTab(newTab);
+    }
+  }, [location, activeTab]);
+
+  const handleTabChange = (value: string) => {
+    const tab = value as ScheduleTab;
+    setActiveTab(tab);
+    setLocation(`/schedule/${tab}`);
+  };
 
   return (
-    <div className="h-full flex flex-col overflow-hidden animate-fade-in">
-      <div className="border-b bg-background px-6 py-4">
-        <h1 className="text-2xl font-semibold">Schedule</h1>
-        <p className="text-muted-foreground">
-          Manage company schedule, time tracking, and payroll
-        </p>
+    <div className="h-full flex flex-col overflow-hidden">
+      <div className="border-b bg-background px-4 py-3">
+        <div className="flex items-center justify-between gap-4">
+          <h1 className="text-xl font-semibold">Schedule</h1>
+        </div>
+        <Tabs value={activeTab} onValueChange={handleTabChange} className="mt-3">
+          <TabsList className="h-auto flex-wrap gap-1 bg-transparent p-0">
+            {tabConfig.map((tab) => {
+              const Icon = tab.icon;
+              return (
+                <TabsTrigger
+                  key={tab.id}
+                  value={tab.id}
+                  data-testid={`tab-schedule-${tab.id}`}
+                  className="data-[state=active]:bg-primary/10 data-[state=active]:text-primary gap-1.5 px-3 py-1.5 text-sm"
+                >
+                  <Icon className="h-4 w-4" />
+                  <span className="hidden sm:inline">{tab.label}</span>
+                </TabsTrigger>
+              );
+            })}
+          </TabsList>
+        </Tabs>
       </div>
 
-      <div className="flex-1 overflow-auto p-6">
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {scheduleSections.map((section) => {
-            const Icon = section.icon;
-            return (
-              <Card 
-                key={section.id}
-                className="hover-elevate cursor-pointer transition-colors"
-                onClick={() => setLocation(section.path)}
-                data-testid={`card-schedule-${section.id}`}
-              >
-                <CardHeader className="pb-3">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-md bg-primary/10">
-                      <Icon className="h-5 w-5 text-primary" />
-                    </div>
-                    <CardTitle className="text-base">{section.label}</CardTitle>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <CardDescription>{section.description}</CardDescription>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+      <div className="flex-1 overflow-auto">
+        <Suspense fallback={<TabLoadingFallback />}>
+          {activeTab === "company" && <ScheduleContent view="company" />}
+          {activeTab === "jobs" && <ScheduleContent view="jobs" />}
+          {activeTab === "crew" && <ScheduleContent view="crew" />}
+          {activeTab === "time-clock" && <TimeClockPage />}
+          {activeTab === "timesheets" && <TimesheetsPage />}
+          {activeTab === "payroll" && <PayrollPage />}
+        </Suspense>
       </div>
     </div>
   );

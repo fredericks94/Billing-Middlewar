@@ -11,6 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { 
@@ -25,7 +26,12 @@ import {
   ArrowRight,
   LayoutGrid,
   List,
-  GripVertical
+  GripVertical,
+  X,
+  ExternalLink,
+  Clock,
+  DollarSign,
+  FileText
 } from "lucide-react";
 import type { JobtreadJob, FavoriteJob } from "@shared/schema";
 import { useAuth } from "@/hooks/use-auth";
@@ -242,6 +248,7 @@ export default function JobsPage() {
   const [newJobName, setNewJobName] = useState("");
   const [newJobCustomer, setNewJobCustomer] = useState("");
   const [newJobAddress, setNewJobAddress] = useState("");
+  const [previewJobId, setPreviewJobId] = useState<string | null>(null);
 
   const { data: jobs, isLoading: jobsLoading } = useQuery<JobtreadJob[]>({
     queryKey: ["/api/jobtread/cached-jobs"],
@@ -450,9 +457,14 @@ export default function JobsPage() {
     }
   }, [favoriteJobIds, addFavoriteMutation, removeFavoriteMutation]);
 
+  const previewJob = useMemo(() => {
+    if (!previewJobId || !jobs) return null;
+    return jobs.find(j => j.jobtreadId === previewJobId) || null;
+  }, [previewJobId, jobs]);
+
   const handleNavigate = useCallback((jobId: string) => {
-    navigate(`/jobs/${jobId}`);
-  }, [navigate]);
+    setPreviewJobId(jobId);
+  }, []);
 
   const handleDragStart = useCallback((e: React.DragEvent, job: JobtreadJob) => {
     setDraggedJob(job);
@@ -855,6 +867,116 @@ export default function JobsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <Sheet open={!!previewJob} onOpenChange={(open) => !open && setPreviewJobId(null)}>
+        <SheetContent className="w-full sm:max-w-lg overflow-y-auto" data-testid="sheet-job-preview">
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-2">
+              <Briefcase className="h-5 w-5 text-primary" />
+              <span className="truncate">{previewJob?.name || "Job Details"}</span>
+            </SheetTitle>
+            <SheetDescription>
+              {previewJob?.number ? `#${previewJob.number}` : "Job Preview"}
+            </SheetDescription>
+          </SheetHeader>
+          
+          {previewJob && (
+            <div className="mt-6 space-y-6">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <Badge 
+                    variant="outline" 
+                    className={getStatusBadgeClass(previewJob.status)}
+                    data-testid="preview-job-status"
+                  >
+                    {previewJob.status || "No Status"}
+                  </Badge>
+                  {favoriteJobIds.has(previewJob.jobtreadId) && (
+                    <Star className="h-4 w-4 fill-yellow-500 text-yellow-500" />
+                  )}
+                </div>
+                
+                {previewJob.customerName && (
+                  <div className="flex items-start gap-3">
+                    <Building2 className="h-4 w-4 text-muted-foreground mt-0.5" />
+                    <div>
+                      <p className="text-sm font-medium">Customer</p>
+                      <p className="text-sm text-muted-foreground">{previewJob.customerName}</p>
+                    </div>
+                  </div>
+                )}
+                
+                {previewJob.address && (
+                  <div className="flex items-start gap-3">
+                    <MapPin className="h-4 w-4 text-muted-foreground mt-0.5" />
+                    <div>
+                      <p className="text-sm font-medium">Address</p>
+                      <p className="text-sm text-muted-foreground">{previewJob.address}</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="border-t pt-4">
+                <h4 className="text-sm font-semibold mb-3">Quick Actions</h4>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    className="justify-start gap-2"
+                    onClick={() => navigate(`/jobs/${previewJob.jobtreadId}`)}
+                    data-testid="button-full-details"
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                    Full Details
+                  </Button>
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    className="justify-start gap-2"
+                    onClick={() => navigate(`/jobs/${previewJob.jobtreadId}/time`)}
+                    data-testid="button-view-time"
+                  >
+                    <Clock className="h-4 w-4" />
+                    Time Entries
+                  </Button>
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    className="justify-start gap-2"
+                    onClick={() => navigate(`/jobs/${previewJob.jobtreadId}/budget`)}
+                    data-testid="button-view-budget"
+                  >
+                    <DollarSign className="h-4 w-4" />
+                    Budget
+                  </Button>
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    className="justify-start gap-2"
+                    onClick={() => navigate(`/jobs/${previewJob.jobtreadId}/takeoffs`)}
+                    data-testid="button-view-takeoffs"
+                  >
+                    <FileText className="h-4 w-4" />
+                    Takeoffs
+                  </Button>
+                </div>
+              </div>
+
+              <div className="border-t pt-4">
+                <Button 
+                  className="w-full"
+                  onClick={() => navigate(`/jobs/${previewJob.jobtreadId}`)}
+                  data-testid="button-open-job"
+                >
+                  Open Job
+                  <ArrowRight className="h-4 w-4 ml-2" />
+                </Button>
+              </div>
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

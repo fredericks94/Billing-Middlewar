@@ -29,8 +29,8 @@ import {
 } from "lucide-react";
 import type { TakeoffMeasurement } from "@shared/schema";
 
-// Configure PDF.js worker - use CDN with explicit https
-pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
+// Configure PDF.js worker - use unpkg CDN which is more reliable
+pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
 
 export type ToolMode = "select" | "calibrate" | "line" | "rectangle" | "polygon" | "count";
 

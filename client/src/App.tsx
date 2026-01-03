@@ -82,6 +82,7 @@ const ClientPortalPage = lazy(() => import("@/pages/client-portal"));
 const VendorPortalPage = lazy(() => import("@/pages/vendor-portal"));
 
 import { InstallAppButton } from "@/components/install-app-button";
+import { PageTransition } from "@/components/page-transition";
 
 const routeTitles: Record<string, string> = {
   "/": "Home",
@@ -257,14 +258,14 @@ function Router() {
       <Route path="/messages" component={MessagesPage} />
       
       <Route path="/schedule" component={ScheduleHub} />
-      <Route path="/schedule/company" component={SchedulePage} />
-      <Route path="/schedule/jobs" component={SchedulePage} />
-      <Route path="/schedule/job/:jobId" component={SchedulePage} />
-      <Route path="/schedule/crew" component={SchedulePage} />
-      <Route path="/schedule/crew/:userId" component={SchedulePage} />
-      <Route path="/schedule/time-clock" component={TimeClockPage} />
-      <Route path="/schedule/timesheets" component={TimesheetsPage} />
-      <Route path="/schedule/payroll" component={PayrollPage} />
+      <Route path="/schedule/company" component={ScheduleHub} />
+      <Route path="/schedule/jobs" component={ScheduleHub} />
+      <Route path="/schedule/job/:jobId" component={ScheduleHub} />
+      <Route path="/schedule/crew" component={ScheduleHub} />
+      <Route path="/schedule/crew/:userId" component={ScheduleHub} />
+      <Route path="/schedule/time-clock" component={ScheduleHub} />
+      <Route path="/schedule/timesheets" component={ScheduleHub} />
+      <Route path="/schedule/payroll" component={ScheduleHub} />
       
       <Route path="/financial" component={Financial} />
       <Route path="/financial/vendor-bills/:billId" component={ReviewQueue} />
@@ -281,19 +282,14 @@ function Router() {
       <Route path="/financial/inbox" component={EmailInbox} />
       
       <Route path="/documents" component={DocumentsHub} />
-      <Route path="/documents/invoices" component={ApprovedInvoicesPage} />
-      <Route path="/documents/invoices/vendor" component={ReviewQueue} />
-      <Route path="/documents/invoices/client" component={CustomerInvoicesPage} />
-      <Route path="/documents/invoices/upload" component={UploadInvoicePage} />
-      <Route path="/documents/invoices/review" component={ReviewQueue} />
+      <Route path="/documents/invoices" component={DocumentsHub} />
       <Route path="/documents/quotes/:quoteId" component={QuoteDetailsPage} />
-      <Route path="/documents/quotes" component={QuotesPage} />
+      <Route path="/documents/quotes" component={DocumentsHub} />
       <Route path="/documents/purchase-orders/:poId" component={PurchaseOrdersPage} />
-      <Route path="/documents/purchase-orders" component={PurchaseOrdersPage} />
+      <Route path="/documents/purchase-orders" component={DocumentsHub} />
       <Route path="/documents/work-orders/:woId" component={WorkOrdersPage} />
-      <Route path="/documents/work-orders" component={WorkOrdersPage} />
-      <Route path="/documents/variations" component={DefectsPage} />
-      <Route path="/documents/approvals" component={ReviewQueue} />
+      <Route path="/documents/work-orders" component={DocumentsHub} />
+      <Route path="/documents/variations" component={DocumentsHub} />
       
       <Route path="/vendors" component={VendorsPage} />
       <Route path="/vendors/board" component={VendorsPage} />
@@ -644,7 +640,9 @@ function AuthenticatedApp() {
             </div>
           </header>
           <main className="flex-1 overflow-y-auto bg-background pb-16 md:pb-0">
-            <Router />
+            <PageTransition>
+              <Router />
+            </PageTransition>
           </main>
         </div>
       </div>
