@@ -4083,9 +4083,9 @@ export async function registerRoutes(
         return res.status(400).json({ error: "JobTread not configured" });
       }
 
-      const { dataTypes = ["employees", "timeEntries", "budgets", "quotes", "jobs", "invoices"] } = req.body;
-      const currentYear = new Date().getFullYear();
-      const startOfYear = new Date(currentYear, 0, 1);
+      const { dataTypes = ["employees", "timeEntries", "budgets", "quotes", "jobs", "invoices"], startDate } = req.body;
+      // Use provided startDate or default to start of current year
+      const syncStartDate = startDate ? new Date(startDate) : new Date(new Date().getFullYear(), 0, 1);
       
       const results: Record<string, { count: number; error?: string; note?: string }> = {};
       const service = await getJobTreadService(grantKey);
@@ -4094,7 +4094,7 @@ export async function registerRoutes(
       let timeEntryUserIds = new Set<string>();
       if (dataTypes.includes("timeEntries") || dataTypes.includes("employees") || dataTypes.includes("members")) {
         try {
-          const timeEntries = await service.getTimeEntries(startOfYear, new Date(), 100);
+          const timeEntries = await service.getTimeEntries(syncStartDate, new Date(), 100);
           results.timeEntries = { count: timeEntries.length };
           // Collect user IDs from time entries - these are definitely employees
           timeEntries.forEach(entry => {
