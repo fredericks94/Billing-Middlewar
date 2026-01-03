@@ -31,12 +31,11 @@ import type { JobtreadJob, FavoriteJob } from "@shared/schema";
 import { useAuth } from "@/hooks/use-auth";
 
 const CONSTRUCTION_STATUSES = [
-  { key: "Estimating", label: "Estimating", color: "blue", description: "Jobs being quoted" },
-  { key: "Waiting to Order", label: "Waiting to Order", color: "amber", description: "Approved, waiting for materials" },
-  { key: "Hanging Plaster", label: "Hanging Plaster", color: "green", description: "On-site plasterboard installation" },
-  { key: "Trowelling", label: "Trowelling", color: "orange", description: "Finishing/sanding stage" },
-  { key: "Cornices", label: "Cornices", color: "purple", description: "Cornice installation" },
-  { key: "Completed", label: "Completed", color: "gray", description: "Job finished" },
+  { key: "Lead", label: "Lead", color: "red", description: "New lead/inquiry" },
+  { key: "Needs Estimate", label: "Needs Estimate", color: "amber", description: "Requires pricing" },
+  { key: "Quoted", label: "Quoted", color: "yellow", description: "Quote sent to customer" },
+  { key: "Sold", label: "Sold", color: "green", description: "Job won, ready to schedule" },
+  { key: "Complete", label: "Complete", color: "cyan", description: "Job finished" },
 ] as const;
 
 type StatusKey = typeof CONSTRUCTION_STATUSES[number]["key"];
@@ -49,11 +48,11 @@ function getStatusColor(status: string | null): string {
 function getStatusBorderClass(status: string | null): string {
   const color = getStatusColor(status);
   const colorMap: Record<string, string> = {
-    blue: "border-l-blue-500",
+    red: "border-l-red-500",
     amber: "border-l-amber-500",
+    yellow: "border-l-yellow-500",
     green: "border-l-green-500",
-    orange: "border-l-orange-500",
-    purple: "border-l-purple-500",
+    cyan: "border-l-cyan-500",
     gray: "border-l-gray-500",
   };
   return colorMap[color] || "border-l-gray-500";
@@ -62,11 +61,11 @@ function getStatusBorderClass(status: string | null): string {
 function getStatusBadgeClass(status: string | null): string {
   const color = getStatusColor(status);
   const colorMap: Record<string, string> = {
-    blue: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300",
+    red: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
     amber: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
+    yellow: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300",
     green: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
-    orange: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300",
-    purple: "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300",
+    cyan: "bg-cyan-100 text-cyan-800 dark:bg-cyan-900/30 dark:text-cyan-300",
     gray: "bg-gray-100 text-gray-800 dark:bg-gray-900/30 dark:text-gray-300",
   };
   return colorMap[color] || "bg-gray-100 text-gray-800 dark:bg-gray-900/30 dark:text-gray-300";
@@ -74,11 +73,11 @@ function getStatusBadgeClass(status: string | null): string {
 
 function getColumnHeaderClass(color: string): string {
   const colorMap: Record<string, string> = {
-    blue: "bg-blue-500/10 border-blue-500/30",
+    red: "bg-red-500/10 border-red-500/30",
     amber: "bg-amber-500/10 border-amber-500/30",
+    yellow: "bg-yellow-500/10 border-yellow-500/30",
     green: "bg-green-500/10 border-green-500/30",
-    orange: "bg-orange-500/10 border-orange-500/30",
-    purple: "bg-purple-500/10 border-purple-500/30",
+    cyan: "bg-cyan-500/10 border-cyan-500/30",
     gray: "bg-gray-500/10 border-gray-500/30",
   };
   return colorMap[color] || "bg-gray-500/10 border-gray-500/30";
@@ -86,11 +85,11 @@ function getColumnHeaderClass(color: string): string {
 
 function getColumnCountClass(color: string): string {
   const colorMap: Record<string, string> = {
-    blue: "bg-blue-500 text-white",
+    red: "bg-red-500 text-white",
     amber: "bg-amber-500 text-white",
+    yellow: "bg-yellow-500 text-black",
     green: "bg-green-500 text-white",
-    orange: "bg-orange-500 text-white",
-    purple: "bg-purple-500 text-white",
+    cyan: "bg-cyan-500 text-white",
     gray: "bg-gray-500 text-white",
   };
   return colorMap[color] || "bg-gray-500 text-white";
