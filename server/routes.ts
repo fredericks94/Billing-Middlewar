@@ -3938,6 +3938,38 @@ export async function registerRoutes(
     }
   });
 
+  // Update job status (for Kanban board)
+  app.patch("/api/jobtread/jobs/:jobtreadId/status", async (req, res) => {
+    try {
+      const { jobtreadId } = req.params;
+      const { status } = req.body;
+
+      if (!status || typeof status !== "string") {
+        return res.status(400).json({ error: "Status is required and must be a string" });
+      }
+
+      const [updatedJob] = await db
+        .update(jobtreadJobs)
+        .set({ status })
+        .where(eq(jobtreadJobs.jobtreadId, jobtreadId))
+        .returning();
+
+      if (!updatedJob) {
+        return res.status(404).json({ error: "Job not found" });
+      }
+
+      await storage.createAuditLog({
+        eventType: "job_status_updated",
+        payload: { jobtreadId, status },
+      });
+
+      res.json(updatedJob);
+    } catch (error) {
+      console.error("Error updating job status:", error);
+      res.status(500).json({ error: "Failed to update job status" });
+    }
+  });
+
   // Geocode job address to get geofence coordinates
   app.post("/api/jobtread/jobs/:jobtreadId/geocode", async (req, res) => {
     try {

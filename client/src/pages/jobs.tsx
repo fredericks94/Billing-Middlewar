@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useCallback } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -6,11 +6,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
+import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { 
@@ -22,19 +22,210 @@ import {
   RefreshCw,
   Eye,
   Plus,
-  ArrowRight
+  ArrowRight,
+  LayoutGrid,
+  List,
+  GripVertical
 } from "lucide-react";
 import type { JobtreadJob, FavoriteJob } from "@shared/schema";
 import { useAuth } from "@/hooks/use-auth";
 
+const CONSTRUCTION_STATUSES = [
+  { key: "Estimating", label: "Estimating", color: "blue", description: "Jobs being quoted" },
+  { key: "Waiting to Order", label: "Waiting to Order", color: "amber", description: "Approved, waiting for materials" },
+  { key: "Hanging Plaster", label: "Hanging Plaster", color: "green", description: "On-site plasterboard installation" },
+  { key: "Trowelling", label: "Trowelling", color: "orange", description: "Finishing/sanding stage" },
+  { key: "Cornices", label: "Cornices", color: "purple", description: "Cornice installation" },
+  { key: "Completed", label: "Completed", color: "gray", description: "Job finished" },
+] as const;
+
+type StatusKey = typeof CONSTRUCTION_STATUSES[number]["key"];
+
+function getStatusColor(status: string | null): string {
+  const statusConfig = CONSTRUCTION_STATUSES.find(s => s.key.toLowerCase() === status?.toLowerCase());
+  return statusConfig?.color || "gray";
+}
+
+function getStatusBorderClass(status: string | null): string {
+  const color = getStatusColor(status);
+  const colorMap: Record<string, string> = {
+    blue: "border-l-blue-500",
+    amber: "border-l-amber-500",
+    green: "border-l-green-500",
+    orange: "border-l-orange-500",
+    purple: "border-l-purple-500",
+    gray: "border-l-gray-500",
+  };
+  return colorMap[color] || "border-l-gray-500";
+}
+
 function getStatusBadgeClass(status: string | null): string {
-  if (!status) return "";
-  const s = status.toLowerCase();
-  if (s === "active" || s === "in progress") return "badge-gradient-success";
-  if (s === "completed" || s === "closed") return "badge-gradient-accent";
-  if (s === "pending" || s === "on hold") return "badge-gradient-warning";
-  if (s === "cancelled" || s === "lost") return "badge-gradient-destructive";
-  return "badge-gradient-primary";
+  const color = getStatusColor(status);
+  const colorMap: Record<string, string> = {
+    blue: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300",
+    amber: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
+    green: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
+    orange: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300",
+    purple: "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300",
+    gray: "bg-gray-100 text-gray-800 dark:bg-gray-900/30 dark:text-gray-300",
+  };
+  return colorMap[color] || "bg-gray-100 text-gray-800 dark:bg-gray-900/30 dark:text-gray-300";
+}
+
+function getColumnHeaderClass(color: string): string {
+  const colorMap: Record<string, string> = {
+    blue: "bg-blue-500/10 border-blue-500/30",
+    amber: "bg-amber-500/10 border-amber-500/30",
+    green: "bg-green-500/10 border-green-500/30",
+    orange: "bg-orange-500/10 border-orange-500/30",
+    purple: "bg-purple-500/10 border-purple-500/30",
+    gray: "bg-gray-500/10 border-gray-500/30",
+  };
+  return colorMap[color] || "bg-gray-500/10 border-gray-500/30";
+}
+
+function getColumnCountClass(color: string): string {
+  const colorMap: Record<string, string> = {
+    blue: "bg-blue-500 text-white",
+    amber: "bg-amber-500 text-white",
+    green: "bg-green-500 text-white",
+    orange: "bg-orange-500 text-white",
+    purple: "bg-purple-500 text-white",
+    gray: "bg-gray-500 text-white",
+  };
+  return colorMap[color] || "bg-gray-500 text-white";
+}
+
+interface JobCardProps {
+  job: JobtreadJob;
+  isFavorite: boolean;
+  onToggleFavorite: (jobId: string) => void;
+  isTogglingFavorite: boolean;
+  onNavigate: (jobId: string) => void;
+  onDragStart: (e: React.DragEvent, job: JobtreadJob) => void;
+}
+
+function JobCard({ job, isFavorite, onToggleFavorite, isTogglingFavorite, onNavigate, onDragStart }: JobCardProps) {
+  const { user } = useAuth();
+  
+  return (
+    <div
+      draggable
+      onDragStart={(e) => onDragStart(e, job)}
+      onClick={() => onNavigate(job.jobtreadId)}
+      className={`group cursor-pointer bg-card border rounded-md p-3 transition-all duration-200 hover:shadow-md hover:-translate-y-0.5 border-l-4 ${getStatusBorderClass(job.status)}`}
+      data-testid={`kanban-card-${job.jobtreadId}`}
+    >
+      <div className="flex items-start justify-between gap-2 mb-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <GripVertical className="h-4 w-4 text-muted-foreground/50 flex-shrink-0 cursor-grab" />
+          <span className="text-xs font-medium text-muted-foreground" data-testid={`kanban-job-number-${job.jobtreadId}`}>
+            {job.number || "No #"}
+          </span>
+        </div>
+        <Button
+          size="icon"
+          variant="ghost"
+          className="h-6 w-6 flex-shrink-0"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFavorite(job.jobtreadId);
+          }}
+          disabled={isTogglingFavorite || !user}
+          title={isFavorite ? "Remove from favorites" : "Add to favorites"}
+          data-testid={`kanban-favorite-${job.jobtreadId}`}
+        >
+          <Star className={`h-3 w-3 transition-all duration-200 ${isFavorite ? 'fill-yellow-500 text-yellow-500' : 'text-muted-foreground'}`} />
+        </Button>
+      </div>
+      
+      <h4 className="font-medium text-sm mb-1 line-clamp-2" data-testid={`kanban-job-name-${job.jobtreadId}`}>
+        {job.name}
+      </h4>
+      
+      {job.customerName && (
+        <p className="text-xs text-muted-foreground mb-1 truncate" data-testid={`kanban-customer-${job.jobtreadId}`}>
+          {job.customerName}
+        </p>
+      )}
+      
+      {job.address && (
+        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+          <MapPin className="h-3 w-3 flex-shrink-0" />
+          <span className="truncate" data-testid={`kanban-address-${job.jobtreadId}`}>
+            {job.address}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface KanbanColumnProps {
+  status: typeof CONSTRUCTION_STATUSES[number];
+  jobs: JobtreadJob[];
+  favoriteJobIds: Set<string>;
+  onToggleFavorite: (jobId: string) => void;
+  isTogglingFavorite: boolean;
+  onNavigate: (jobId: string) => void;
+  onDragStart: (e: React.DragEvent, job: JobtreadJob) => void;
+  onDragOver: (e: React.DragEvent) => void;
+  onDrop: (e: React.DragEvent, status: string) => void;
+  isDragOver: boolean;
+}
+
+function KanbanColumn({ 
+  status, 
+  jobs, 
+  favoriteJobIds, 
+  onToggleFavorite, 
+  isTogglingFavorite, 
+  onNavigate,
+  onDragStart,
+  onDragOver,
+  onDrop,
+  isDragOver
+}: KanbanColumnProps) {
+  return (
+    <div 
+      className={`flex-shrink-0 w-72 flex flex-col rounded-lg border bg-muted/30 transition-all duration-200 ${isDragOver ? 'ring-2 ring-primary bg-primary/5' : ''}`}
+      onDragOver={onDragOver}
+      onDrop={(e) => onDrop(e, status.key)}
+      data-testid={`kanban-column-${status.key.replace(/\s+/g, '-').toLowerCase()}`}
+    >
+      <div className={`p-3 rounded-t-lg border-b ${getColumnHeaderClass(status.color)}`}>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-semibold text-sm">{status.label}</h3>
+          <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${getColumnCountClass(status.color)}`} data-testid={`column-count-${status.key.replace(/\s+/g, '-').toLowerCase()}`}>
+            {jobs.length}
+          </span>
+        </div>
+        <p className="text-xs text-muted-foreground mt-0.5">{status.description}</p>
+      </div>
+      
+      <ScrollArea className="flex-1 p-2">
+        <div className="space-y-2 min-h-[200px]">
+          {jobs.length === 0 ? (
+            <div className="flex items-center justify-center h-32 text-xs text-muted-foreground">
+              No jobs in this stage
+            </div>
+          ) : (
+            jobs.map((job) => (
+              <JobCard
+                key={job.jobtreadId}
+                job={job}
+                isFavorite={favoriteJobIds.has(job.jobtreadId)}
+                onToggleFavorite={onToggleFavorite}
+                isTogglingFavorite={isTogglingFavorite}
+                onNavigate={onNavigate}
+                onDragStart={onDragStart}
+              />
+            ))
+          )}
+        </div>
+      </ScrollArea>
+    </div>
+  );
 }
 
 export default function JobsPage() {
@@ -42,9 +233,11 @@ export default function JobsPage() {
   const { user } = useAuth();
   const [, navigate] = useLocation();
   
+  const [viewMode, setViewMode] = useState<"board" | "list">("board");
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("__all__");
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
+  const [draggedJob, setDraggedJob] = useState<JobtreadJob | null>(null);
+  const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
   
   const [showAddJobDialog, setShowAddJobDialog] = useState(false);
   const [newJobName, setNewJobName] = useState("");
@@ -76,6 +269,32 @@ export default function JobsPage() {
       toast({
         title: "Sync Failed",
         description: error.message || "Failed to sync JobTread data.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const updateStatusMutation = useMutation({
+    mutationFn: async ({ jobId, status }: { jobId: string; status: string }) => {
+      const res = await apiRequest("PATCH", `/api/jobtread/jobs/${encodeURIComponent(jobId)}/status`, { status });
+      return res.json();
+    },
+    onSuccess: (updatedJob) => {
+      queryClient.setQueryData<JobtreadJob[]>(["/api/jobtread/cached-jobs"], (oldJobs) => {
+        if (!oldJobs) return oldJobs;
+        return oldJobs.map(job => 
+          job.jobtreadId === updatedJob.jobtreadId ? updatedJob : job
+        );
+      });
+      toast({
+        title: "Status Updated",
+        description: `Job moved to ${updatedJob.status}.`,
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Update Failed",
+        description: error.message || "Failed to update job status.",
         variant: "destructive",
       });
     },
@@ -161,15 +380,6 @@ export default function JobsPage() {
     return new Set(favorites?.map(f => f.jobId) || []);
   }, [favorites]);
 
-  const uniqueStatuses = useMemo(() => {
-    if (!jobs) return [];
-    const statuses = new Set<string>();
-    jobs.forEach(job => {
-      if (job.status) statuses.add(job.status);
-    });
-    return Array.from(statuses).sort();
-  }, [jobs]);
-
   const filteredJobs = useMemo(() => {
     if (!jobs) return [];
     
@@ -180,12 +390,9 @@ export default function JobsPage() {
       filtered = filtered.filter(job => 
         job.name.toLowerCase().includes(query) ||
         job.number?.toLowerCase().includes(query) ||
-        job.customerName?.toLowerCase().includes(query)
+        job.customerName?.toLowerCase().includes(query) ||
+        job.address?.toLowerCase().includes(query)
       );
-    }
-
-    if (statusFilter && statusFilter !== "__all__") {
-      filtered = filtered.filter(job => job.status === statusFilter);
     }
 
     if (showFavoritesOnly) {
@@ -199,45 +406,100 @@ export default function JobsPage() {
       if (!aIsFavorite && bIsFavorite) return 1;
       return a.name.localeCompare(b.name);
     });
-  }, [jobs, searchQuery, statusFilter, showFavoritesOnly, favoriteJobIds]);
+  }, [jobs, searchQuery, showFavoritesOnly, favoriteJobIds]);
 
-  const toggleFavorite = (jobId: string) => {
+  const jobsByStatus = useMemo(() => {
+    const statusMap: Record<string, JobtreadJob[]> = {};
+    CONSTRUCTION_STATUSES.forEach(status => {
+      statusMap[status.key] = [];
+    });
+    
+    filteredJobs.forEach(job => {
+      const matchedStatus = CONSTRUCTION_STATUSES.find(
+        s => s.key.toLowerCase() === job.status?.toLowerCase()
+      );
+      const statusKey = matchedStatus ? matchedStatus.key : "Estimating";
+      if (statusMap[statusKey]) {
+        statusMap[statusKey].push(job);
+      }
+    });
+    
+    return statusMap;
+  }, [filteredJobs]);
+
+  const toggleFavorite = useCallback((jobId: string) => {
     if (favoriteJobIds.has(jobId)) {
       removeFavoriteMutation.mutate(jobId);
     } else {
       addFavoriteMutation.mutate(jobId);
     }
-  };
+  }, [favoriteJobIds, addFavoriteMutation, removeFavoriteMutation]);
+
+  const handleNavigate = useCallback((jobId: string) => {
+    navigate(`/jobs/${jobId}`);
+  }, [navigate]);
+
+  const handleDragStart = useCallback((e: React.DragEvent, job: JobtreadJob) => {
+    setDraggedJob(job);
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", job.jobtreadId);
+  }, []);
+
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+  }, []);
+
+  const handleDragEnter = useCallback((status: string) => {
+    setDragOverColumn(status);
+  }, []);
+
+  const handleDragLeave = useCallback(() => {
+    setDragOverColumn(null);
+  }, []);
+
+  const handleDrop = useCallback((e: React.DragEvent, targetStatus: string) => {
+    e.preventDefault();
+    setDragOverColumn(null);
+    
+    if (draggedJob && draggedJob.status !== targetStatus) {
+      updateStatusMutation.mutate({ jobId: draggedJob.jobtreadId, status: targetStatus });
+    }
+    setDraggedJob(null);
+  }, [draggedJob, updateStatusMutation]);
 
   const isLoading = jobsLoading || favoritesLoading;
+  const isTogglingFavorite = addFavoriteMutation.isPending || removeFavoriteMutation.isPending;
 
   const totalJobs = jobs?.length || 0;
-  const activeJobs = jobs?.filter(j => j.status?.toLowerCase() === "active").length || 0;
+  const activeJobs = jobs?.filter(j => {
+    const status = j.status?.toLowerCase();
+    return status !== "completed" && status !== "closed";
+  }).length || 0;
   const favoritesCount = favoriteJobIds.size;
 
   const clearFilters = () => {
     setSearchQuery("");
-    setStatusFilter("__all__");
     setShowFavoritesOnly(false);
   };
 
-  const hasFilters = searchQuery || (statusFilter && statusFilter !== "__all__") || showFavoritesOnly;
+  const hasFilters = searchQuery || showFavoritesOnly;
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6 animate-fade-in gradient-mesh min-h-full">
+    <div className="p-6 max-w-full mx-auto space-y-6 animate-fade-in gradient-mesh min-h-full">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold" data-testid="text-page-title">Jobs</h1>
           <p className="text-sm text-muted-foreground">Manage your construction projects</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <Button 
             onClick={() => setShowAddJobDialog(true)}
             className="btn-primary-glow"
             data-testid="button-add-job"
           >
             <Plus className="h-4 w-4 mr-2" />
-            Add New
+            New Job
           </Button>
           <Button 
             variant="outline"
@@ -304,10 +566,33 @@ export default function JobsPage() {
       <Card className="premium-card dark:glass-card">
         <CardHeader className="pb-4">
           <div className="flex flex-col lg:flex-row lg:items-center gap-4">
+            <div className="flex items-center gap-2 p-1 bg-muted rounded-lg">
+              <Button
+                variant={viewMode === "board" ? "default" : "ghost"}
+                size="sm"
+                onClick={() => setViewMode("board")}
+                className="gap-2"
+                data-testid="button-view-board"
+              >
+                <LayoutGrid className="h-4 w-4" />
+                Board
+              </Button>
+              <Button
+                variant={viewMode === "list" ? "default" : "ghost"}
+                size="sm"
+                onClick={() => setViewMode("list")}
+                className="gap-2"
+                data-testid="button-view-list"
+              >
+                <List className="h-4 w-4" />
+                List
+              </Button>
+            </div>
+
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Search by name, number, or customer..."
+                placeholder="Search jobs..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-9"
@@ -316,18 +601,6 @@ export default function JobsPage() {
             </div>
             
             <div className="flex flex-wrap items-center gap-4">
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-[160px]" data-testid="select-status-filter">
-                  <SelectValue placeholder="All Statuses" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__all__">All Statuses</SelectItem>
-                  {uniqueStatuses.map((status) => (
-                    <SelectItem key={status} value={status}>{status}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
               <div className="flex items-center gap-2">
                 <Switch
                   id="favorites-toggle"
@@ -367,7 +640,7 @@ export default function JobsPage() {
               <p className="text-muted-foreground max-w-md mb-4" data-testid="text-empty-description">
                 {hasFilters 
                   ? "Try adjusting your search or filters." 
-                  : "Click Refresh to sync jobs from JobTread."
+                  : "Click Sync JobTread to sync jobs or create a new job."
                 }
               </p>
               {hasFilters && (
@@ -375,6 +648,36 @@ export default function JobsPage() {
                   Clear filters
                 </Button>
               )}
+            </div>
+          ) : viewMode === "board" ? (
+            <div className="p-4">
+              <ScrollArea className="w-full">
+                <div 
+                  className="flex gap-4 pb-4"
+                  onDragLeave={handleDragLeave}
+                >
+                  {CONSTRUCTION_STATUSES.map((status) => (
+                    <div
+                      key={status.key}
+                      onDragEnter={() => handleDragEnter(status.key)}
+                    >
+                      <KanbanColumn
+                        status={status}
+                        jobs={jobsByStatus[status.key] || []}
+                        favoriteJobIds={favoriteJobIds}
+                        onToggleFavorite={toggleFavorite}
+                        isTogglingFavorite={isTogglingFavorite}
+                        onNavigate={handleNavigate}
+                        onDragStart={handleDragStart}
+                        onDragOver={handleDragOver}
+                        onDrop={handleDrop}
+                        isDragOver={dragOverColumn === status.key}
+                      />
+                    </div>
+                  ))}
+                </div>
+                <ScrollBar orientation="horizontal" />
+              </ScrollArea>
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -393,7 +696,6 @@ export default function JobsPage() {
                 <TableBody>
                   {filteredJobs.map((job) => {
                     const isFavorite = favoriteJobIds.has(job.jobtreadId);
-                    const isToggling = addFavoriteMutation.isPending || removeFavoriteMutation.isPending;
 
                     return (
                       <TableRow 
@@ -407,7 +709,7 @@ export default function JobsPage() {
                             size="icon"
                             variant="ghost"
                             onClick={() => toggleFavorite(job.jobtreadId)}
-                            disabled={isToggling || !user}
+                            disabled={isTogglingFavorite || !user}
                             className="transition-all duration-200"
                             title={isFavorite ? "Remove from favorites" : "Add to favorites"}
                             data-testid={`button-favorite-${job.jobtreadId}`}
