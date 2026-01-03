@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -15,6 +15,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/textarea";
+import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
@@ -32,9 +35,17 @@ import {
   Send,
   FileText,
   Ban,
-  Trash2
+  Trash2,
+  Minus,
+  Receipt
 } from "lucide-react";
-import type { VendorPayment, InsertVendorPayment, VendorPaymentAllocation, VendorBill, VendorRemittance, JobtreadVendorCached } from "@shared/schema";
+import type { VendorPayment, InsertVendorPayment, VendorPaymentAllocation, VendorBill, VendorRemittance, JobtreadVendorCached, JobtreadVendorBill } from "@shared/schema";
+
+interface Deduction {
+  id: string;
+  reason: string;
+  amount: number;
+}
 
 const paymentFormSchema = z.object({
   vendorId: z.string().min(1, "Vendor is required"),
@@ -138,6 +149,12 @@ export default function VendorPaymentsPage() {
   const [allocationDialogOpen, setAllocationDialogOpen] = useState(false);
   const [deletingAllocationId, setDeletingAllocationId] = useState<number | null>(null);
   const [voidingPayment, setVoidingPayment] = useState<VendorPayment | null>(null);
+  
+  const [selectedVendorIdForCreate, setSelectedVendorIdForCreate] = useState<string>("");
+  const [selectedBillIds, setSelectedBillIds] = useState<Set<number>>(new Set());
+  const [deductions, setDeductions] = useState<Deduction[]>([]);
+  const [newDeductionReason, setNewDeductionReason] = useState("");
+  const [newDeductionAmount, setNewDeductionAmount] = useState("");
 
   const { data: payments, isLoading } = useQuery<VendorPayment[]>({
     queryKey: ["/api/vendor-payments"],
@@ -161,6 +178,41 @@ export default function VendorPaymentsPage() {
     queryKey: ["/api/vendors", viewingPayment?.vendorId, "vendor-bills"],
     enabled: !!viewingPayment?.vendorId,
   });
+  
+  const { data: vendorBillsForCreate = [], isLoading: loadingBillsForCreate } = useQuery<JobtreadVendorBill[]>({
+    queryKey: ["/api/jobtread/vendor-bills", selectedVendorIdForCreate],
+    queryFn: async () => {
+      if (!selectedVendorIdForCreate) return [];
+      const res = await fetch(`/api/jobtread/vendor-bills?vendorId=${selectedVendorIdForCreate}`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!selectedVendorIdForCreate && isDialogOpen && !editingPayment,
+  });
+
+  const unpaidBillsForCreate = useMemo(() => {
+    return vendorBillsForCreate.filter(bill => bill.status !== "paid" && bill.total > 0);
+  }, [vendorBillsForCreate]);
+
+  const selectedBillsTotal = useMemo(() => {
+    return unpaidBillsForCreate
+      .filter(bill => selectedBillIds.has(bill.id))
+      .reduce((sum, bill) => sum + (bill.total || 0), 0);
+  }, [unpaidBillsForCreate, selectedBillIds]);
+
+  const totalDeductions = useMemo(() => {
+    return deductions.reduce((sum, d) => sum + d.amount, 0);
+  }, [deductions]);
+
+  const finalPaymentAmount = useMemo(() => {
+    return Math.max(0, selectedBillsTotal - totalDeductions);
+  }, [selectedBillsTotal, totalDeductions]);
+
+  useEffect(() => {
+    if (isDialogOpen && !editingPayment) {
+      form.setValue("amountTotal", finalPaymentAmount);
+    }
+  }, [finalPaymentAmount, isDialogOpen, editingPayment]);
 
   const form = useForm<PaymentFormData>({
     resolver: zodResolver(paymentFormSchema),
@@ -181,8 +233,13 @@ export default function VendorPaymentsPage() {
     },
   });
 
+  interface CreatePaymentPayload extends Partial<InsertVendorPayment> {
+    selectedBillIds?: number[];
+    deductions?: { reason: string; amount: number }[];
+  }
+
   const createMutation = useMutation({
-    mutationFn: async (data: Partial<InsertVendorPayment>) => {
+    mutationFn: async (data: CreatePaymentPayload) => {
       const response = await apiRequest("POST", "/api/vendor-payments", data);
       return response.json();
     },
@@ -190,6 +247,9 @@ export default function VendorPaymentsPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/vendor-payments"] });
       setIsDialogOpen(false);
       form.reset();
+      setSelectedBillIds(new Set());
+      setDeductions([]);
+      setSelectedVendorIdForCreate("");
       toast({
         title: "Payment created",
         description: "New payment has been saved as draft.",
@@ -350,6 +410,9 @@ export default function VendorPaymentsPage() {
         method: payment.method as "bank_transfer" | "cash" | "cheque" | "other",
         paymentReference: payment.paymentReference || "",
       });
+      setSelectedVendorIdForCreate("");
+      setSelectedBillIds(new Set());
+      setDeductions([]);
     } else {
       setEditingPayment(null);
       form.reset({
@@ -359,23 +422,94 @@ export default function VendorPaymentsPage() {
         method: "bank_transfer",
         paymentReference: "",
       });
+      setSelectedVendorIdForCreate("");
+      setSelectedBillIds(new Set());
+      setDeductions([]);
+      setNewDeductionReason("");
+      setNewDeductionAmount("");
     }
     setIsDialogOpen(true);
   };
 
-  const handleSubmit = (data: PaymentFormData) => {
-    const payload: Partial<InsertVendorPayment> = {
-      vendorId: data.vendorId,
-      paymentDate: data.paymentDate,
-      amountTotal: data.amountTotal,
-      method: data.method,
-      paymentReference: data.paymentReference || null,
-      status: "draft",
-    };
+  const handleVendorChangeForCreate = (vendorId: string) => {
+    setSelectedVendorIdForCreate(vendorId);
+    form.setValue("vendorId", vendorId);
+    setSelectedBillIds(new Set());
+    setDeductions([]);
+  };
 
+  const toggleBillSelection = (billId: number) => {
+    const newSet = new Set(selectedBillIds);
+    if (newSet.has(billId)) {
+      newSet.delete(billId);
+    } else {
+      newSet.add(billId);
+    }
+    setSelectedBillIds(newSet);
+  };
+
+  const selectAllBills = () => {
+    if (selectedBillIds.size === unpaidBillsForCreate.length) {
+      setSelectedBillIds(new Set());
+    } else {
+      setSelectedBillIds(new Set(unpaidBillsForCreate.map(b => b.id)));
+    }
+  };
+
+  const addDeduction = () => {
+    const amount = parseFloat(newDeductionAmount);
+    if (!newDeductionReason.trim() || isNaN(amount) || amount <= 0) {
+      toast({
+        title: "Invalid deduction",
+        description: "Please enter a reason and a valid amount.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setDeductions([...deductions, {
+      id: crypto.randomUUID(),
+      reason: newDeductionReason.trim(),
+      amount,
+    }]);
+    setNewDeductionReason("");
+    setNewDeductionAmount("");
+  };
+
+  const removeDeduction = (id: string) => {
+    setDeductions(deductions.filter(d => d.id !== id));
+  };
+
+  const handleSubmit = (data: PaymentFormData) => {
     if (editingPayment) {
+      const payload: Partial<InsertVendorPayment> = {
+        vendorId: data.vendorId,
+        paymentDate: data.paymentDate,
+        amountTotal: data.amountTotal,
+        method: data.method,
+        paymentReference: data.paymentReference || null,
+        status: "draft",
+      };
       updateMutation.mutate({ id: editingPayment.id, data: payload });
     } else {
+      const payload: CreatePaymentPayload = {
+        vendorId: data.vendorId,
+        paymentDate: data.paymentDate,
+        amountTotal: data.amountTotal,
+        method: data.method,
+        paymentReference: data.paymentReference || null,
+        status: "draft",
+      };
+      
+      if (selectedBillIds.size > 0) {
+        payload.selectedBillIds = Array.from(selectedBillIds);
+      }
+      if (deductions.length > 0) {
+        payload.deductions = deductions.map(d => ({ reason: d.reason, amount: d.amount }));
+        const deductionNotes = deductions.map(d => `${d.reason}: -$${d.amount.toFixed(2)}`).join(", ");
+        payload.paymentReference = payload.paymentReference 
+          ? `${payload.paymentReference} | Deductions: ${deductionNotes}`
+          : `Deductions: ${deductionNotes}`;
+      }
       createMutation.mutate(payload);
     }
   };
@@ -643,13 +777,15 @@ export default function VendorPaymentsPage() {
       </Card>
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className={cn("max-h-[90vh] overflow-y-auto", !editingPayment && selectedVendorIdForCreate ? "max-w-2xl" : "max-w-md")}>
           <DialogHeader>
             <DialogTitle data-testid="dialog-title">
               {editingPayment ? "Edit Payment" : "New Vendor Payment"}
             </DialogTitle>
             <DialogDescription>
-              {editingPayment ? "Update payment details" : "Create a new payment to a vendor"}
+              {editingPayment 
+                ? "Update payment details" 
+                : "Select invoices to pay and apply any deductions"}
             </DialogDescription>
           </DialogHeader>
           <Form {...form}>
@@ -660,7 +796,10 @@ export default function VendorPaymentsPage() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Vendor</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
+                    <Select 
+                      onValueChange={editingPayment ? field.onChange : handleVendorChangeForCreate} 
+                      value={field.value}
+                    >
                       <FormControl>
                         <SelectTrigger data-testid="select-vendor">
                           <SelectValue placeholder="Select vendor" />
@@ -678,6 +817,173 @@ export default function VendorPaymentsPage() {
                   </FormItem>
                 )}
               />
+
+              {!editingPayment && selectedVendorIdForCreate && (
+                <div className="space-y-4">
+                  <Separator />
+                  
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <FormLabel className="flex items-center gap-2">
+                        <Receipt className="h-4 w-4" />
+                        Select Invoices to Pay
+                      </FormLabel>
+                      {unpaidBillsForCreate.length > 0 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={selectAllBills}
+                          data-testid="button-select-all-bills"
+                        >
+                          {selectedBillIds.size === unpaidBillsForCreate.length ? "Deselect All" : "Select All"}
+                        </Button>
+                      )}
+                    </div>
+                    
+                    {loadingBillsForCreate ? (
+                      <div className="space-y-2">
+                        <Skeleton className="h-12 w-full" />
+                        <Skeleton className="h-12 w-full" />
+                      </div>
+                    ) : unpaidBillsForCreate.length === 0 ? (
+                      <div className="text-center py-4 text-sm text-muted-foreground border rounded-md">
+                        No unpaid invoices found for this vendor
+                      </div>
+                    ) : (
+                      <div className="border rounded-md max-h-48 overflow-y-auto">
+                        {unpaidBillsForCreate.map((bill) => (
+                          <div 
+                            key={bill.id}
+                            className={cn(
+                              "flex items-center gap-3 p-3 border-b last:border-b-0 hover-elevate cursor-pointer",
+                              selectedBillIds.has(bill.id) && "bg-primary/5"
+                            )}
+                            onClick={() => toggleBillSelection(bill.id)}
+                            data-testid={`row-bill-${bill.id}`}
+                          >
+                            <Checkbox 
+                              checked={selectedBillIds.has(bill.id)}
+                              onCheckedChange={() => toggleBillSelection(bill.id)}
+                              data-testid={`checkbox-bill-${bill.id}`}
+                            />
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="font-medium text-sm">
+                                  {bill.billNumber || `Bill #${bill.id}`}
+                                </span>
+                                {bill.jobName && (
+                                  <Badge variant="secondary" className="text-xs truncate max-w-[150px]">
+                                    {bill.jobName}
+                                  </Badge>
+                                )}
+                              </div>
+                              <div className="text-xs text-muted-foreground">
+                                {bill.billDate && formatDate(bill.billDate)}
+                              </div>
+                            </div>
+                            <div className="font-medium text-sm">
+                              {formatCurrency(bill.total)}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    
+                    {selectedBillIds.size > 0 && (
+                      <div className="flex items-center justify-between px-3 py-2 bg-muted/50 rounded-md">
+                        <span className="text-sm text-muted-foreground">
+                          {selectedBillIds.size} invoice(s) selected
+                        </span>
+                        <span className="font-semibold">
+                          {formatCurrency(selectedBillsTotal)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  <Separator />
+
+                  <div className="space-y-2">
+                    <FormLabel className="flex items-center gap-2">
+                      <Minus className="h-4 w-4" />
+                      Deductions (Optional)
+                    </FormLabel>
+                    
+                    {deductions.length > 0 && (
+                      <div className="space-y-2 mb-2">
+                        {deductions.map((deduction) => (
+                          <div 
+                            key={deduction.id}
+                            className="flex items-center justify-between gap-2 px-3 py-2 bg-destructive/5 border border-destructive/20 rounded-md"
+                          >
+                            <span className="text-sm flex-1 truncate">{deduction.reason}</span>
+                            <span className="text-sm font-medium text-destructive">
+                              -{formatCurrency(deduction.amount)}
+                            </span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-6 w-6"
+                              onClick={() => removeDeduction(deduction.id)}
+                              data-testid={`button-remove-deduction-${deduction.id}`}
+                            >
+                              <X className="h-3 w-3" />
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    
+                    <div className="flex gap-2">
+                      <Input
+                        placeholder="Reason (e.g., Defect credit)"
+                        value={newDeductionReason}
+                        onChange={(e) => setNewDeductionReason(e.target.value)}
+                        className="flex-1"
+                        data-testid="input-deduction-reason"
+                      />
+                      <Input
+                        type="number"
+                        step="0.01"
+                        placeholder="Amount"
+                        value={newDeductionAmount}
+                        onChange={(e) => setNewDeductionAmount(e.target.value)}
+                        className="w-28"
+                        data-testid="input-deduction-amount"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        onClick={addDeduction}
+                        data-testid="button-add-deduction"
+                      >
+                        <Plus className="h-4 w-4" />
+                      </Button>
+                    </div>
+                    
+                    {totalDeductions > 0 && (
+                      <div className="flex items-center justify-between px-3 py-2 bg-destructive/5 rounded-md">
+                        <span className="text-sm text-muted-foreground">Total Deductions</span>
+                        <span className="font-semibold text-destructive">
+                          -{formatCurrency(totalDeductions)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  <Separator />
+
+                  <div className="flex items-center justify-between px-4 py-3 bg-primary/10 rounded-md">
+                    <span className="font-medium">Final Payment Amount</span>
+                    <span className="text-xl font-bold text-primary" data-testid="text-final-amount">
+                      {formatCurrency(finalPaymentAmount)}
+                    </span>
+                  </div>
+                </div>
+              )}
 
               <FormField
                 control={form.control}

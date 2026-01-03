@@ -6151,6 +6151,25 @@ export async function registerRoutes(
     }
   });
 
+  // Get JobTread vendor bills filtered by vendor ID (for payment dialog)
+  app.get("/api/jobtread/vendor-bills", async (req, res) => {
+    try {
+      const vendorId = req.query.vendorId as string;
+      
+      if (!vendorId) {
+        return res.status(400).json({ error: "vendorId is required" });
+      }
+      
+      const allBills = await storage.getJobtreadVendorBills();
+      const vendorBills = allBills.filter(bill => bill.vendorId === vendorId);
+      
+      res.json(vendorBills);
+    } catch (error) {
+      console.error("Error fetching vendor bills:", error);
+      res.status(500).json({ error: "Failed to fetch vendor bills" });
+    }
+  });
+
   // Get cached JobTread customer invoices
   app.get("/api/financials/jobtread-invoices", async (req, res) => {
     try {
@@ -14212,13 +14231,93 @@ Generate the scope text only, without any additional commentary.`;
 
   app.post("/api/vendor-payments", async (req, res) => {
     try {
+      const { selectedBillIds, deductions, ...paymentData } = req.body;
+      
       // Convert paymentDate string to Date if needed
       const body = {
-        ...req.body,
-        paymentDate: req.body.paymentDate ? new Date(req.body.paymentDate) : undefined,
+        ...paymentData,
+        paymentDate: paymentData.paymentDate ? new Date(paymentData.paymentDate) : undefined,
       };
+      
+      // Server-side validation and calculation if bills are selected
+      if (selectedBillIds && Array.isArray(selectedBillIds) && selectedBillIds.length > 0) {
+        const allBills = await storage.getJobtreadVendorBills();
+        const selectedBills = allBills.filter(bill => selectedBillIds.includes(bill.id));
+        
+        // Calculate total of selected bills
+        const billsTotal = selectedBills.reduce((sum, bill) => sum + (bill.total || 0), 0);
+        
+        // Calculate total deductions
+        let totalDeductions = deductions && Array.isArray(deductions) 
+          ? deductions.reduce((sum: number, d: { amount: number }) => sum + (d.amount || 0), 0)
+          : 0;
+        
+        // Cap deductions at invoice total to prevent negative amounts
+        if (totalDeductions > billsTotal) {
+          totalDeductions = billsTotal;
+        }
+        
+        // Recompute expected payment amount server-side
+        const expectedAmount = Math.max(0, billsTotal - totalDeductions);
+        
+        // Override the amountTotal with server-computed value for consistency
+        body.amountTotal = Math.round(expectedAmount * 100) / 100;
+      }
+      
       const parsed = insertVendorPaymentSchema.parse(body);
       const [payment] = await db.insert(vendorPayments).values(parsed).returning();
+      
+      // Auto-create allocations from selected bill IDs
+      if (selectedBillIds && Array.isArray(selectedBillIds) && selectedBillIds.length > 0) {
+        const allBills = await storage.getJobtreadVendorBills();
+        const selectedBills = allBills.filter(bill => selectedBillIds.includes(bill.id));
+        
+        // Calculate total of selected bills
+        const billsTotal = selectedBills.reduce((sum, bill) => sum + (bill.total || 0), 0);
+        
+        // Calculate total deductions (capped at billsTotal)
+        let totalDeductionsForAlloc = deductions && Array.isArray(deductions) 
+          ? deductions.reduce((sum: number, d: { amount: number }) => sum + (d.amount || 0), 0)
+          : 0;
+        if (totalDeductionsForAlloc > billsTotal) {
+          totalDeductionsForAlloc = billsTotal;
+        }
+        
+        // Skip allocations if payment amount would be zero
+        if (payment.amountTotal > 0) {
+          // Calculate pro-rata factor if deductions exist (allocations should sum to payment amount)
+          const proRataFactor = billsTotal > 0 && totalDeductionsForAlloc > 0 
+            ? Math.max(0, (billsTotal - totalDeductionsForAlloc) / billsTotal)
+            : 1;
+          
+          // Track allocation sum for rounding reconciliation
+          let allocationSum = 0;
+          const allocationsToCreate: { vendorPaymentId: number; vendorBillId: number; amountApplied: number }[] = [];
+          
+          for (const bill of selectedBills) {
+            const billAmount = bill.total || 0;
+            const allocatedAmount = Math.round(billAmount * proRataFactor * 100) / 100;
+            allocationSum += allocatedAmount;
+            allocationsToCreate.push({
+              vendorPaymentId: payment.id,
+              vendorBillId: bill.id,
+              amountApplied: allocatedAmount,
+            });
+          }
+          
+          // Reconcile rounding differences on the last allocation
+          const roundingDiff = Math.round((payment.amountTotal - allocationSum) * 100) / 100;
+          if (Math.abs(roundingDiff) > 0 && allocationsToCreate.length > 0) {
+            allocationsToCreate[allocationsToCreate.length - 1].amountApplied += roundingDiff;
+          }
+          
+          // Insert all allocations
+          for (const allocation of allocationsToCreate) {
+            await db.insert(vendorPaymentAllocations).values(allocation);
+          }
+        }
+      }
+      
       res.status(201).json(payment);
     } catch (error) {
       if (error instanceof z.ZodError) {
