@@ -1,0 +1,227 @@
+import { useState, useEffect, lazy, Suspense, ComponentType, useMemo } from "react";
+import { useLocation, useRoute, Link } from "wouter";
+import { useQuery } from "@tanstack/react-query";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { 
+  Loader2, 
+  ArrowLeft, 
+  Star, 
+  MapPin, 
+  Building2,
+  LayoutDashboard,
+  Ruler,
+  Calculator,
+  DollarSign,
+  ClipboardList,
+  FileText,
+  FolderOpen,
+  Clock,
+  MessageSquare,
+  Settings
+} from "lucide-react";
+import type { JobtreadJob } from "@shared/schema";
+
+const JobOverviewTab = lazy(() => import("@/components/job-tabs/job-overview-tab"));
+const JobTakeoffsTab = lazy(() => import("@/components/job-tabs/job-takeoffs-tab"));
+const JobEstimatingTab = lazy(() => import("@/components/job-tabs/job-estimating-tab"));
+const JobBudgetTab = lazy(() => import("@/components/job-tabs/job-budget-tab"));
+const JobOrdersTab = lazy(() => import("@/components/job-tabs/job-orders-tab"));
+const JobDocumentsTab = lazy(() => import("@/components/job-tabs/job-documents-tab"));
+const JobFilesTab = lazy(() => import("@/components/job-tabs/job-files-tab"));
+const JobTimeTab = lazy(() => import("@/components/job-tabs/job-time-tab"));
+const JobMessagesTab = lazy(() => import("@/components/job-tabs/job-messages-tab"));
+const JobSettingsTab = lazy(() => import("@/components/job-tabs/job-settings-tab"));
+
+function TabLoadingFallback() {
+  return (
+    <div className="flex items-center justify-center h-full min-h-[300px]">
+      <Loader2 className="h-6 w-6 animate-spin text-primary" />
+    </div>
+  );
+}
+
+type JobTab = "overview" | "takeoffs" | "estimating" | "budget" | "orders" | "documents" | "files" | "time" | "messages" | "settings";
+
+const tabConfig: { id: JobTab; label: string; icon: ComponentType<{ className?: string }> }[] = [
+  { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "takeoffs", label: "Takeoffs", icon: Ruler },
+  { id: "estimating", label: "Estimating", icon: Calculator },
+  { id: "budget", label: "Budget", icon: DollarSign },
+  { id: "orders", label: "Orders", icon: ClipboardList },
+  { id: "documents", label: "Documents", icon: FileText },
+  { id: "files", label: "Files", icon: FolderOpen },
+  { id: "time", label: "Time", icon: Clock },
+  { id: "messages", label: "Messages", icon: MessageSquare },
+  { id: "settings", label: "Settings", icon: Settings },
+];
+
+function getTabFromPath(pathname: string): JobTab {
+  if (pathname.includes("/takeoffs")) return "takeoffs";
+  if (pathname.includes("/estimating") || pathname.includes("/scope")) return "estimating";
+  if (pathname.includes("/budget")) return "budget";
+  if (pathname.includes("/orders")) return "orders";
+  if (pathname.includes("/documents")) return "documents";
+  if (pathname.includes("/files")) return "files";
+  if (pathname.includes("/time") || pathname.includes("/schedule")) return "time";
+  if (pathname.includes("/tasks")) return "overview";
+  if (pathname.includes("/messages")) return "messages";
+  if (pathname.includes("/settings")) return "settings";
+  return "overview";
+}
+
+function getStatusBadgeClass(status: string | null): string {
+  if (!status) return "";
+  const s = status.toLowerCase();
+  if (s === "active" || s === "in progress") return "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400";
+  if (s === "completed" || s === "closed") return "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400";
+  if (s === "estimating" || s === "quoted") return "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400";
+  return "";
+}
+
+interface JobShellProps {
+  jobId: string;
+}
+
+export default function JobShell({ jobId }: JobShellProps) {
+  const [location, setLocation] = useLocation();
+  const [activeTab, setActiveTab] = useState<JobTab>(() => getTabFromPath(location));
+
+  const { data: job, isLoading: jobLoading } = useQuery<JobtreadJob>({
+    queryKey: ["/api/jobtread/cached-jobs", jobId],
+    queryFn: async () => {
+      const res = await fetch(`/api/jobtread/cached-jobs`);
+      const jobs = await res.json();
+      return jobs.find((j: JobtreadJob) => j.jobtreadId === jobId) || null;
+    },
+  });
+
+  useEffect(() => {
+    const newTab = getTabFromPath(location);
+    if (newTab !== activeTab) {
+      setActiveTab(newTab);
+    }
+  }, [location, activeTab]);
+
+  const handleTabChange = (value: string) => {
+    const tab = value as JobTab;
+    setActiveTab(tab);
+    setLocation(`/jobs/${jobId}/${tab}`);
+  };
+
+  if (jobLoading) {
+    return (
+      <div className="h-full flex flex-col overflow-hidden">
+        <div className="border-b bg-background px-4 py-3">
+          <div className="flex items-center gap-3 mb-3">
+            <Skeleton className="h-9 w-9" />
+            <div className="space-y-2">
+              <Skeleton className="h-5 w-48" />
+              <Skeleton className="h-4 w-32" />
+            </div>
+          </div>
+          <Skeleton className="h-10 w-full" />
+        </div>
+        <div className="flex-1 flex items-center justify-center">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!job) {
+    return (
+      <div className="h-full flex flex-col items-center justify-center gap-4">
+        <p className="text-muted-foreground">Job not found</p>
+        <Button variant="outline" onClick={() => setLocation("/jobs")}>
+          <ArrowLeft className="h-4 w-4 mr-2" />
+          Back to Jobs
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-full flex flex-col overflow-hidden">
+      <div className="border-b bg-background px-4 py-3">
+        <div className="flex items-center gap-3 mb-3">
+          <Button 
+            variant="ghost" 
+            size="icon" 
+            onClick={() => setLocation("/jobs")}
+            data-testid="button-back-to-jobs"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg font-semibold truncate" data-testid="job-shell-title">
+                {job.name}
+              </h1>
+              {job.number && (
+                <span className="text-sm text-muted-foreground">#{job.number}</span>
+              )}
+              <Badge 
+                variant="outline" 
+                className={getStatusBadgeClass(job.status)}
+                data-testid="job-shell-status"
+              >
+                {job.status || "No Status"}
+              </Badge>
+            </div>
+            <div className="flex items-center gap-4 text-sm text-muted-foreground mt-0.5">
+              {job.customerName && (
+                <span className="flex items-center gap-1">
+                  <Building2 className="h-3 w-3" />
+                  {job.customerName}
+                </span>
+              )}
+              {job.address && (
+                <span className="flex items-center gap-1 truncate">
+                  <MapPin className="h-3 w-3" />
+                  {job.address}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <Tabs value={activeTab} onValueChange={handleTabChange}>
+          <TabsList className="h-auto flex-wrap gap-1 bg-transparent p-0">
+            {tabConfig.map((tab) => {
+              const Icon = tab.icon;
+              return (
+                <TabsTrigger
+                  key={tab.id}
+                  value={tab.id}
+                  data-testid={`tab-job-${tab.id}`}
+                  className="data-[state=active]:bg-primary/10 data-[state=active]:text-primary gap-1.5 px-3 py-1.5 text-sm"
+                >
+                  <Icon className="h-4 w-4" />
+                  <span className="hidden sm:inline">{tab.label}</span>
+                </TabsTrigger>
+              );
+            })}
+          </TabsList>
+        </Tabs>
+      </div>
+
+      <div className="flex-1 overflow-auto">
+        <Suspense fallback={<TabLoadingFallback />}>
+          {activeTab === "overview" && <JobOverviewTab jobId={jobId} job={job} />}
+          {activeTab === "takeoffs" && <JobTakeoffsTab jobId={jobId} job={job} />}
+          {activeTab === "estimating" && <JobEstimatingTab jobId={jobId} job={job} />}
+          {activeTab === "budget" && <JobBudgetTab jobId={jobId} job={job} />}
+          {activeTab === "orders" && <JobOrdersTab jobId={jobId} job={job} />}
+          {activeTab === "documents" && <JobDocumentsTab jobId={jobId} job={job} />}
+          {activeTab === "files" && <JobFilesTab jobId={jobId} job={job} />}
+          {activeTab === "time" && <JobTimeTab jobId={jobId} job={job} />}
+          {activeTab === "messages" && <JobMessagesTab jobId={jobId} job={job} />}
+          {activeTab === "settings" && <JobSettingsTab jobId={jobId} job={job} />}
+        </Suspense>
+      </div>
+    </div>
+  );
+}

@@ -80,6 +80,7 @@ const QuotingParametersPage = lazy(() => import("@/pages/quoting-parameters"));
 const QuoteCatalogPage = lazy(() => import("@/pages/quote-catalog"));
 const ClientPortalPage = lazy(() => import("@/pages/client-portal"));
 const VendorPortalPage = lazy(() => import("@/pages/vendor-portal"));
+const JobShell = lazy(() => import("@/layouts/job-shell"));
 
 import { InstallAppButton } from "@/components/install-app-button";
 import { PageTransition } from "@/components/page-transition";
@@ -231,6 +232,19 @@ function PageLoadingFallback() {
   );
 }
 
+function JobShellWrapper() {
+  const [location] = useLocation();
+  const pathParts = location.split("/");
+  const jobIdIndex = pathParts.indexOf("jobs") + 1;
+  const jobId = pathParts[jobIdIndex] || "";
+  
+  if (!jobId || jobId === "board" || jobId === "list" || jobId === "new") {
+    return <JobsPage />;
+  }
+  
+  return <JobShell jobId={jobId} />;
+}
+
 function Router() {
   return (
     <Suspense fallback={<PageLoadingFallback />}>
@@ -244,14 +258,20 @@ function Router() {
       <Route path="/jobs/board" component={JobsPage} />
       <Route path="/jobs/list" component={JobsPage} />
       <Route path="/jobs/new" component={JobsPage} />
-      <Route path="/jobs/:jobId/overview" component={JobDetailsPage} />
-      <Route path="/jobs/:jobId/scope" component={JobDetailsPage} />
-      <Route path="/jobs/:jobId/tasks" component={JobDetailsPage} />
-      <Route path="/jobs/:jobId/schedule" component={JobDetailsPage} />
-      <Route path="/jobs/:jobId/budget" component={JobDetailsPage} />
-      <Route path="/jobs/:jobId/time" component={JobDetailsPage} />
-      <Route path="/jobs/:jobId/takeoffs" component={JobDetailsPage} />
-      <Route path="/jobs/:jobtreadId" component={JobDetailsPage} />
+      <Route path="/jobs/:jobId/overview" component={JobShellWrapper} />
+      <Route path="/jobs/:jobId/takeoffs" component={JobShellWrapper} />
+      <Route path="/jobs/:jobId/estimating" component={JobShellWrapper} />
+      <Route path="/jobs/:jobId/scope" component={JobShellWrapper} />
+      <Route path="/jobs/:jobId/budget" component={JobShellWrapper} />
+      <Route path="/jobs/:jobId/orders" component={JobShellWrapper} />
+      <Route path="/jobs/:jobId/documents" component={JobShellWrapper} />
+      <Route path="/jobs/:jobId/files" component={JobShellWrapper} />
+      <Route path="/jobs/:jobId/time" component={JobShellWrapper} />
+      <Route path="/jobs/:jobId/schedule" component={JobShellWrapper} />
+      <Route path="/jobs/:jobId/tasks" component={JobShellWrapper} />
+      <Route path="/jobs/:jobId/messages" component={JobShellWrapper} />
+      <Route path="/jobs/:jobId/settings" component={JobShellWrapper} />
+      <Route path="/jobs/:jobId" component={JobShellWrapper} />
       
       <Route path="/inbox" component={EmailInbox} />
       
