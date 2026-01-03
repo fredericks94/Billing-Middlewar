@@ -196,9 +196,8 @@ function GPSStatusIndicator({ loading, hasPosition, error }: { loading: boolean;
       <div className="flex items-center gap-2 text-sm text-muted-foreground animate-fade-in">
         <Loader2 className="h-4 w-4 animate-spin" />
         <span>Getting location...</span>
-	    </div>
-	  </div>
-	  );
+      </div>
+    );
   }
   
   if (error) {
@@ -224,7 +223,6 @@ function GPSStatusIndicator({ loading, hasPosition, error }: { loading: boolean;
       <MapPin className="h-4 w-4" />
       <span>Location ready</span>
     </div>
-  </div>
   );
 }
 
@@ -292,6 +290,7 @@ export default function TimeClockPage() {
   });
 
   const employeeId = currentEmployee?.id;
+  const isSupervisor = currentEmployee && ['project_manager', 'admin', 'director'].includes(currentEmployee.role);
 
   const { data: activeEntry, isLoading: isLoadingActive } = useQuery<TimeEntry | null>({
     queryKey: ["/api/time-entries/active", employeeId],
@@ -1565,7 +1564,7 @@ export default function TimeClockPage() {
         onComplete={handleSwmsComplete}
         onCancel={handleSwmsCancel}
       />
-	    </div>
-	  </div>
-	  );
+            </div>
+          </div>
+          );
 }
