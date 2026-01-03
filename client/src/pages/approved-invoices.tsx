@@ -167,10 +167,11 @@ export default function ApprovedInvoicesPage() {
                 <TableHeader>
                   <TableRow className="bg-muted/30">
                     <TableHead className="font-semibold">Invoice #</TableHead>
-                    <TableHead className="font-semibold">Vendor</TableHead>
-                    <TableHead className="font-semibold hidden md:table-cell">Job</TableHead>
+                    <TableHead className="font-semibold">From (Sender)</TableHead>
+                    <TableHead className="font-semibold hidden lg:table-cell">Job</TableHead>
+                    <TableHead className="font-semibold hidden xl:table-cell">Job Address</TableHead>
                     <TableHead className="font-semibold text-right">Amount</TableHead>
-                    <TableHead className="font-semibold hidden sm:table-cell">Invoice Date</TableHead>
+                    <TableHead className="font-semibold hidden sm:table-cell">Received</TableHead>
                     <TableHead className="font-semibold">Status</TableHead>
                     <TableHead className="font-semibold text-right">Actions</TableHead>
                   </TableRow>
@@ -186,16 +187,29 @@ export default function ApprovedInvoicesPage() {
                         {invoice.invoiceNumber || "-"}
                       </TableCell>
                       <TableCell data-testid={`text-vendor-${invoice.id}`}>
-                        {invoice.vendorName || "-"}
+                        <div>
+                          <div className="font-medium">{invoice.vendorName || "-"}</div>
+                          {invoice.fromEmail && (
+                            <div className="text-xs text-muted-foreground">{invoice.fromEmail}</div>
+                          )}
+                        </div>
                       </TableCell>
-                      <TableCell className="hidden md:table-cell">
-                        {invoice.jobName || "-"}
+                      <TableCell className="hidden lg:table-cell">
+                        <div>
+                          <div>{invoice.jobName || "-"}</div>
+                          {invoice.extractedReferences?.jobNumber && (
+                            <div className="text-xs text-muted-foreground">#{invoice.extractedReferences.jobNumber}</div>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell className="hidden xl:table-cell text-sm text-muted-foreground max-w-[200px] truncate" title={invoice.extractedJobAddress || ""}>
+                        {invoice.extractedJobAddress || "-"}
                       </TableCell>
                       <TableCell className="text-right font-semibold kpi-value" data-testid={`text-total-${invoice.id}`}>
                         {formatCurrency(invoice.total)}
                       </TableCell>
                       <TableCell className="hidden sm:table-cell" data-testid={`text-date-${invoice.id}`}>
-                        {formatDate(invoice.invoiceDate)}
+                        {formatDate(invoice.receivedAt)}
                       </TableCell>
                       <TableCell>
                         <Badge className="badge-gradient-success">

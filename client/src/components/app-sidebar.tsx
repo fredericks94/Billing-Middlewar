@@ -13,7 +13,10 @@ import {
   LogOut,
   Eye,
   HelpCircle,
-  ChevronLeft
+  ChevronLeft,
+  Clock,
+  ClipboardList,
+  Banknote
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
@@ -55,6 +58,9 @@ const navItems: NavItem[] = [
   { title: "Home", url: "/", icon: Home },
   { title: "Messages", url: "/messages", icon: MessageSquare },
   { title: "Schedule", url: "/schedule", icon: Calendar },
+  { title: "Time Clock", url: "/time-clock", icon: Clock },
+  { title: "Timesheets", url: "/timesheets", icon: ClipboardList, roles: ["project_manager", "admin", "director"] },
+  { title: "Payroll", url: "/payroll", icon: Banknote, roles: ["admin", "director"] },
   { title: "Financial", url: "/financial", icon: DollarSign, roles: ["project_manager", "admin", "director"] },
   { title: "Jobs", url: "/jobs", icon: Briefcase },
   { title: "Documents", url: "/documents", icon: FileText, roles: ["project_manager", "admin", "director"] },

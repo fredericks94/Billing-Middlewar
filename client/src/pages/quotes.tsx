@@ -400,12 +400,12 @@ export default function QuotesPage() {
                 <TableHeader>
                   <TableRow className="bg-muted/30">
                     <TableHead className="font-semibold">Quote #</TableHead>
-                    <TableHead className="font-semibold">Customer</TableHead>
-                    <TableHead className="font-semibold">Title</TableHead>
+                    <TableHead className="font-semibold">To (Recipient)</TableHead>
+                    <TableHead className="font-semibold hidden lg:table-cell">Job Address</TableHead>
                     <TableHead className="font-semibold text-right">Amount</TableHead>
                     <TableHead className="font-semibold">Status</TableHead>
-                    <TableHead className="font-semibold">Issue Date</TableHead>
-                    <TableHead className="font-semibold">Expiry</TableHead>
+                    <TableHead className="font-semibold hidden md:table-cell">Issue Date</TableHead>
+                    <TableHead className="font-semibold hidden md:table-cell">Expiry</TableHead>
                     <TableHead className="font-semibold text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -420,12 +420,18 @@ export default function QuotesPage() {
                         >
                           {quote.quoteNumber}
                         </Link>
+                        <div className="text-xs text-muted-foreground">{quote.title}</div>
                       </TableCell>
                       <TableCell data-testid={`text-customer-${quote.id}`}>
-                        {quote.customerName}
+                        <div>
+                          <div className="font-medium">{quote.customerName}</div>
+                          {quote.customerEmail && (
+                            <div className="text-xs text-muted-foreground">{quote.customerEmail}</div>
+                          )}
+                        </div>
                       </TableCell>
-                      <TableCell data-testid={`text-title-${quote.id}`}>
-                        {quote.title}
+                      <TableCell className="hidden lg:table-cell text-sm text-muted-foreground max-w-[200px] truncate" title={quote.customerAddress || ""}>
+                        {quote.customerAddress || "-"}
                       </TableCell>
                       <TableCell className="text-right font-semibold kpi-value" data-testid={`text-total-${quote.id}`}>
                         {formatCurrency(quote.total)}
@@ -438,10 +444,10 @@ export default function QuotesPage() {
                           {getStatusLabel(quote.status)}
                         </span>
                       </TableCell>
-                      <TableCell data-testid={`text-issue-date-${quote.id}`}>
+                      <TableCell className="hidden md:table-cell" data-testid={`text-issue-date-${quote.id}`}>
                         {formatDate(quote.issueDate)}
                       </TableCell>
-                      <TableCell data-testid={`text-expiry-date-${quote.id}`}>
+                      <TableCell className="hidden md:table-cell" data-testid={`text-expiry-date-${quote.id}`}>
                         {formatDate(quote.expiryDate)}
                       </TableCell>
                       <TableCell className="text-right">

@@ -24,7 +24,12 @@ import {
   Loader2,
   Inbox,
   ArrowLeft,
+  Plus,
+  X,
 } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
 import type { JobMessage } from "@shared/schema";
 
 interface CachedJob {
@@ -117,6 +122,10 @@ export default function MessagesPage() {
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [newMessage, setNewMessage] = useState("");
   const [messageChannel, setMessageChannel] = useState("internal");
+  const [composeOpen, setComposeOpen] = useState(false);
+  const [composeJobId, setComposeJobId] = useState<string>("");
+  const [composeChannel, setComposeChannel] = useState("internal");
+  const [composeMessage, setComposeMessage] = useState("");
 
   const isDirector = user?.role === "director";
 
@@ -203,6 +212,59 @@ export default function MessagesPage() {
       jobId: selectedJobId,
       channel: messageChannel,
       body: newMessage.trim(),
+    });
+  };
+
+  const composeMutation = useMutation({
+    mutationFn: async (data: { jobId: string; channel: string; body: string }) => {
+      return apiRequest("POST", `/api/jobs/${encodeURIComponent(data.jobId)}/messages`, {
+        channel: data.channel,
+        body: data.body,
+        postedByType: "user",
+        postedById: user?.id || "system",
+        postedByName: user?.firstName && user?.lastName 
+          ? `${user.firstName} ${user.lastName}` 
+          : user?.email || "Staff",
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/messages/all"] });
+      setComposeOpen(false);
+      setComposeJobId("");
+      setComposeMessage("");
+      setComposeChannel("internal");
+      toast({ title: "Message sent", description: "Your conversation has been started." });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to send message.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleCompose = () => {
+    if (!composeJobId) {
+      toast({
+        title: "Select a job",
+        description: "Please select a job to start a conversation.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (!composeMessage.trim()) {
+      toast({
+        title: "Enter a message",
+        description: "Please type a message to send.",
+        variant: "destructive",
+      });
+      return;
+    }
+    composeMutation.mutate({
+      jobId: composeJobId,
+      channel: composeChannel,
+      body: composeMessage.trim(),
     });
   };
 
@@ -476,7 +538,101 @@ export default function MessagesPage() {
               : "Internal team communication"}
           </p>
         </div>
+        <Button 
+          onClick={() => setComposeOpen(true)}
+          className="neon-glow"
+          data-testid="button-compose-message"
+        >
+          <Plus className="h-4 w-4 mr-2" />
+          Compose
+        </Button>
       </div>
+
+      <Dialog open={composeOpen} onOpenChange={setComposeOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>New Message</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="compose-job">Select Job</Label>
+              <Select value={composeJobId} onValueChange={setComposeJobId}>
+                <SelectTrigger id="compose-job" data-testid="select-compose-job">
+                  <SelectValue placeholder="Choose a job..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {jobs.map(job => (
+                    <SelectItem key={job.id} value={job.jobtreadId}>
+                      <div className="flex items-center gap-2">
+                        <Briefcase className="h-4 w-4 text-muted-foreground" />
+                        <span>{job.name}</span>
+                        {job.number && <span className="text-muted-foreground">#{job.number}</span>}
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Channel</Label>
+              <div className="flex gap-2 flex-wrap">
+                {SEND_CHANNELS.map(ch => (
+                  <Button
+                    key={ch.value}
+                    type="button"
+                    variant={composeChannel === ch.value ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setComposeChannel(ch.value)}
+                    data-testid={`button-compose-channel-${ch.value}`}
+                  >
+                    <ch.icon className="h-4 w-4 mr-1" />
+                    {ch.label}
+                  </Button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {composeChannel === "internal" && "Only visible to team members"}
+                {composeChannel === "client" && "Visible to the job's client"}
+                {composeChannel === "vendor" && "Visible to assigned vendors"}
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="compose-message">Message</Label>
+              <Textarea
+                id="compose-message"
+                value={composeMessage}
+                onChange={(e) => setComposeMessage(e.target.value)}
+                placeholder="Type your message..."
+                rows={4}
+                data-testid="input-compose-message"
+              />
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button 
+              variant="outline" 
+              onClick={() => setComposeOpen(false)}
+              data-testid="button-cancel-compose"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleCompose}
+              disabled={composeMutation.isPending}
+              data-testid="button-send-compose"
+            >
+              {composeMutation.isPending ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <Send className="h-4 w-4 mr-2" />
+              )}
+              Send Message
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
         <div className="relative flex-1 max-w-md w-full">

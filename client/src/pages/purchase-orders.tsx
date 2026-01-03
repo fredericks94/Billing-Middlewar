@@ -425,8 +425,9 @@ export default function PurchaseOrdersPage() {
                 <TableHeader>
                   <TableRow className="jt-table-header">
                     <TableHead className="font-medium">PO Number</TableHead>
-                    <TableHead className="font-medium">Vendor</TableHead>
+                    <TableHead className="font-medium">To (Vendor)</TableHead>
                     <TableHead className="font-medium hidden md:table-cell">Job</TableHead>
+                    <TableHead className="font-medium hidden lg:table-cell">Delivery Address</TableHead>
                     <TableHead className="font-medium text-right">Total</TableHead>
                     <TableHead className="font-medium hidden sm:table-cell">Delivery Date</TableHead>
                     <TableHead className="font-medium">Status</TableHead>
@@ -461,6 +462,9 @@ export default function PurchaseOrdersPage() {
                         ) : (
                           <span className="text-muted-foreground text-sm">-</span>
                         )}
+                      </TableCell>
+                      <TableCell className="hidden lg:table-cell text-sm text-muted-foreground max-w-[180px] truncate" title={po.deliveryAddress || ""}>
+                        {po.deliveryAddress || "-"}
                       </TableCell>
                       <TableCell className="text-right font-medium">
                         {formatCurrency(po.total)}
