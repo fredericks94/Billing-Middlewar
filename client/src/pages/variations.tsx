@@ -102,8 +102,7 @@ export default function VariationsPage() {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
-      const res = await apiRequest("DELETE", `/api/variations/${id}`);
-      return res.json();
+      await apiRequest("DELETE", `/api/variations/${id}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/variations"] });

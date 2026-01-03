@@ -9971,6 +9971,64 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
   });
 
   // ============================================
+  // JOB VARIATION PHOTOS API ROUTES
+  // ============================================
+
+  app.get("/api/variations/:variationId/photos", async (req, res) => {
+    try {
+      const variationId = parseInt(req.params.variationId);
+      if (isNaN(variationId)) {
+        return res.status(400).json({ error: "Invalid variation ID" });
+      }
+      const variation = await storage.getJobVariation(variationId);
+      if (!variation) {
+        return res.status(404).json({ error: "Variation not found" });
+      }
+      const photos = await storage.getJobVariationPhotos(variationId);
+      res.json(photos);
+    } catch (error) {
+      console.error("Error fetching variation photos:", error);
+      res.status(500).json({ error: "Failed to fetch variation photos" });
+    }
+  });
+
+  app.post("/api/variations/:variationId/photos", async (req, res) => {
+    try {
+      const variationId = parseInt(req.params.variationId);
+      if (isNaN(variationId)) {
+        return res.status(400).json({ error: "Invalid variation ID" });
+      }
+      const variation = await storage.getJobVariation(variationId);
+      if (!variation) {
+        return res.status(404).json({ error: "Variation not found" });
+      }
+      const data = insertJobVariationPhotoSchema.parse({ ...req.body, variationId });
+      const photo = await storage.createJobVariationPhoto(data);
+      res.status(201).json(photo);
+    } catch (error) {
+      console.error("Error creating variation photo:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid photo data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create variation photo" });
+    }
+  });
+
+  app.delete("/api/variation-photos/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid photo ID" });
+      }
+      await storage.deleteJobVariationPhoto(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting variation photo:", error);
+      res.status(500).json({ error: "Failed to delete variation photo" });
+    }
+  });
+
+  // ============================================
   // WEEKLY PAYROLL SUMMARY API ROUTES
   // ============================================
 
