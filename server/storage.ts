@@ -4221,10 +4221,12 @@ export class DatabaseStorage implements IStorage {
   // TRAVEL SEGMENTS MODULE
   // ============================================
 
-  async getTravelSegments(filters?: { 
-    employeeId?: number; 
-    jobId?: string; 
-    status?: string 
+  async getTravelSegments(filters?: {
+    employeeId?: number;
+    jobId?: string;
+    status?: string;
+    startDate?: Date;
+    endDate?: Date;
   }): Promise<TravelSegment[]> {
     const conditions = [];
     
@@ -4236,6 +4238,14 @@ export class DatabaseStorage implements IStorage {
     }
     if (filters?.status) {
       conditions.push(eq(travelSegments.status, filters.status));
+    }
+
+    if (filters?.startDate) {
+      conditions.push(gte(travelSegments.startTime, filters.startDate));
+    }
+
+    if (filters?.endDate) {
+      conditions.push(lte(travelSegments.startTime, filters.endDate));
     }
     
     if (conditions.length > 0) {
