@@ -29,7 +29,8 @@ import {
 } from "lucide-react";
 import type { TakeoffMeasurement } from "@shared/schema";
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`;
+// Configure PDF.js worker - use CDN with explicit https
+pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
 
 export type ToolMode = "select" | "calibrate" | "line" | "rectangle" | "polygon" | "count";
 
@@ -167,8 +168,9 @@ export function PdfMeasurementViewer({
       if (onTotalPagesChange && pdf.numPages) {
         onTotalPagesChange(pdf.numPages);
       }
-    } catch (err) {
-      console.error("Error loading PDF:", err);
+    } catch (err: unknown) {
+      const errorMessage = err instanceof Error ? err.message : String(err);
+      console.error("Error loading PDF:", errorMessage);
       setError("Failed to load PDF document");
     } finally {
       setIsLoading(false);
@@ -203,8 +205,9 @@ export function PdfMeasurementViewer({
       };
       
       await page.render(renderContext as any).promise;
-    } catch (err) {
-      console.error("Error rendering page:", err);
+    } catch (err: unknown) {
+      const errorMessage = err instanceof Error ? err.message : String(err);
+      console.error("Error rendering page:", errorMessage);
       setError("Failed to render page");
     }
   }, [pdfDoc, currentPage, zoom, onPageDimensions]);

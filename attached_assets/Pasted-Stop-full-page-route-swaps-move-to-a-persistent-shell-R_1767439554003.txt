@@ -1,0 +1,110 @@
+Stop full-page route swaps — move to a “persistent shell”
+
+Right now, many routes mount totally different pages, and each page has its own header/layout/state. That guarantees the “new page” feeling.
+
+JobTread pattern:
+
+Sidebar + top bar stay the same
+
+Only the content pane changes
+
+Page transitions are subtle (fade/slide), not a hard swap
+
+Action:
+Create one persistent layout that never unmounts:
+
+AppShell (sidebar + header + breadcrumbs + tabs)
+
+<Router /> only replaces the inner <Outlet /> section
+
+Even with Wouter, you can simulate this by rendering a shell and switching only content inside a main panel.
+
+2) Reduce route fragmentation (too many routes = too many “screens”)
+
+You’ve got routes like:
+
+/schedule, /schedule/company, /schedule/jobs, /schedule/crew, etc
+
+/documents/invoices/vendor, /documents/invoices/client, /documents/invoices/upload…
+
+That’s fine technically, but UX-wise JobTread would usually keep those under one page with internal tabs.
+
+Action (high impact):
+Convert “hub sections” into one route + internal tabs/state, e.g.:
+
+/schedule stays as one route
+
+Tab: Company / Jobs / Crew / Time Clock / Timesheets
+
+/documents stays as one route
+
+Tab: Invoices / Quotes / POs / Work Orders / Variations
+
+This alone makes the app feel “continuous”.
+
+3) Use soft transitions instead of hard remounting
+
+Even if you keep routing, the “new page” feel is intensified by hard remount + scroll reset.
+
+Add a simple transition wrapper around your routed component:
+
+Fade/slide the content area
+
+Keep header/sidebar static
+
+If you want, I’ll give you a clean wrapper component that animates route changes without breaking state.
+
+4) Preserve scroll + page state (JobTread does this)
+
+The “new page” feeling is often just:
+
+scroll jumps back to top
+
+filters reset
+
+list selection disappears
+
+Action:
+
+Preserve scroll per route (store scrollTop keyed by location)
+
+Keep filters in URL query params (you already do this in Timesheets—do it everywhere)
+
+Cache list data in React Query (you already do) and avoid key props that force remount
+
+5) Collapse “detail pages” into a split view (this is VERY JobTread)
+
+JobTread usually doesn’t take you to a blank new screen for details. It keeps the list visible.
+
+Action:
+For Jobs / Vendors / Documents:
+
+Left: list
+
+Right: detail panel
+
+Clicking a job opens the right panel, not a new page
+
+You can still use routes (e.g. /jobs?selected=123) but keep the layout stable.
+
+6) Make routing feel like “internal navigation”
+
+A few practical rules:
+
+Avoid using window.location or <a href> for internal routes (use <Link>)
+
+Avoid re-creating components on route change (no key={location} on your shell)
+
+Avoid putting navigation inside page components that remount frequently
+
+What you should do next (best ROI)
+
+If you want the fastest “JobTread feel” upgrade:
+
+Convert ScheduleHub into one /schedule page with tabs (no sub-routes).
+
+Convert DocumentsHub into one /documents page with tabs.
+
+Convert Jobs into split view: list + detail pane.
+
+That will instantly stop the “opened a new page” sensation.
