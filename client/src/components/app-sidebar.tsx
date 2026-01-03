@@ -1,6 +1,26 @@
-import { LogOut, Eye, HelpCircle, ChevronLeft } from "lucide-react";
+import { 
+  Home,
+  MessageSquare, 
+  Calendar,
+  DollarSign,
+  Briefcase,
+  FileText,
+  Truck,
+  FolderOpen,
+  BarChart3,
+  Calculator,
+  Settings,
+  LogOut,
+  Eye,
+  HelpCircle,
+  ChevronLeft,
+  Clock,
+  ClipboardList,
+  Banknote
+} from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
+import { useQuery } from "@tanstack/react-query";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -25,18 +45,57 @@ import {
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
 import crewIqLogo from "@assets/e95ed742-c511-482f-bd02-8218fd103ecc_1767152987539.png";
-import { getDesktopNav, type AppRole } from "@/config/navigation";
+import type { ComponentType } from "react";
+
+interface NavItem {
+  title: string;
+  url: string;
+  icon: ComponentType<{ className?: string }>;
+  roles?: string[];
+}
+
+const navItems: NavItem[] = [
+  { title: "Home", url: "/", icon: Home },
+  { title: "Messages", url: "/messages", icon: MessageSquare },
+  { title: "Schedule", url: "/schedule", icon: Calendar },
+  { title: "Time Clock", url: "/time-clock", icon: Clock },
+  { title: "Timesheets", url: "/timesheets", icon: ClipboardList, roles: ["project_manager", "admin", "director"] },
+  { title: "Payroll", url: "/payroll", icon: Banknote, roles: ["admin", "director"] },
+  { title: "Financial", url: "/financial", icon: DollarSign, roles: ["project_manager", "admin", "director"] },
+  { title: "Jobs", url: "/jobs", icon: Briefcase },
+  { title: "Documents", url: "/documents", icon: FileText, roles: ["project_manager", "admin", "director"] },
+  { title: "Vendors", url: "/vendors", icon: Truck, roles: ["project_manager", "admin", "director"] },
+  { title: "Files", url: "/files", icon: FolderOpen },
+  { title: "Reports", url: "/reports", icon: BarChart3, roles: ["project_manager", "admin", "director"] },
+  { title: "Costing", url: "/costing", icon: Calculator, roles: ["admin", "director"] },
+  { title: "Settings", url: "/settings", icon: Settings },
+];
+
+interface RoleData {
+  role: string;
+  permissions: string[];
+  employeeId?: number;
+}
 
 export function AppSidebar() {
   const [location] = useLocation();
   const { toggleSidebar } = useSidebar();
   const { user } = useAuth();
   const { viewAsRole, setViewAsRole, isViewingAsOther, actualRole } = useViewAsRole();
-
-  const userRole = viewAsRole as AppRole;
+  
+  const { data: roleData } = useQuery<RoleData>({
+    queryKey: ["/api/dashboard/role"],
+  });
+  
+  const userRole = viewAsRole;
   const isActualDirector = actualRole === "director";
-
-  const navItems = getDesktopNav(userRole);
+  
+  const filterByRole = <T extends { roles?: string[] }>(items: T[]): T[] => {
+    return items.filter(item => {
+      if (!item.roles) return true;
+      return item.roles.includes(userRole);
+    });
+  };
 
   const getUserInitials = () => {
     if (!user) return "??";
@@ -77,7 +136,7 @@ export function AppSidebar() {
         <SidebarGroup className="py-0">
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
-              {navItems.map((item, index) => {
+              {filterByRole(navItems).map((item, index) => {
                 const isActive = isNavItemActive(item.url);
                 const IconComponent = item.icon;
                 const staggerClass = `stagger-${Math.min(index + 1, 6)}`;

@@ -1,19 +1,55 @@
-import { MoreHorizontal, Search, X } from "lucide-react";
+import { 
+  Home, 
+  Clock, 
+  Briefcase,
+  MessageSquare,
+  Calendar,
+  MoreHorizontal,
+  FileText,
+  Shield,
+  Users,
+  Settings,
+  Receipt,
+  ClipboardList,
+  DollarSign,
+  Upload,
+  Search,
+  X
+} from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { useAuth } from "@/hooks/use-auth";
-import { getMobileNav, type NavItem } from "@/config/navigation";
+
+interface NavItem {
+  title: string;
+  url: string;
+  icon: typeof Home;
+}
+
+const primaryNavItems: NavItem[] = [
+  { title: "Home", url: "/", icon: Home },
+  { title: "Messages", url: "/messages", icon: MessageSquare },
+  { title: "Schedule", url: "/schedule", icon: Calendar },
+  { title: "Jobs", url: "/jobs", icon: Briefcase },
+  { title: "Time", url: "/time-clock", icon: Clock },
+];
+
+const moreNavItems: NavItem[] = [
+  { title: "Documents", url: "/documents", icon: FileText },
+  { title: "Timesheets", url: "/timesheets", icon: ClipboardList },
+  { title: "Employees", url: "/employees", icon: Users },
+  { title: "Safety", url: "/safety", icon: Shield },
+  { title: "Quotes", url: "/quotes", icon: Receipt },
+  { title: "Vendor Payments", url: "/vendor-payments", icon: DollarSign },
+  { title: "Upload Invoice", url: "/upload-invoice", icon: Upload },
+  { title: "Settings", url: "/settings", icon: Settings },
+];
 
 export function MobileNav() {
   const [location] = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
-  const { user } = useAuth();
-
-  const role = (user?.role as any) || "field_worker";
-  const { primary, more } = getMobileNav(role);
 
   const isActive = (url: string) => {
     if (url === "/") return location === "/";
@@ -23,7 +59,7 @@ export function MobileNav() {
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-primary/20 bg-sidebar/95 backdrop-blur-lg md:hidden pb-safe shadow-[0_-4px_20px_rgba(0,217,165,0.1)]">
       <div className="flex items-stretch justify-around">
-        {primary.map((item: NavItem) => {
+        {primaryNavItems.map((item) => {
           const active = isActive(item.url);
           const Icon = item.icon;
           
@@ -66,7 +102,7 @@ export function MobileNav() {
             </SheetHeader>
             <ScrollArea className="h-full pb-8">
               <div className="grid grid-cols-4 gap-4 pb-8">
-                {more.map((item: NavItem) => {
+                {moreNavItems.map((item) => {
                   const Icon = item.icon;
                   const active = isActive(item.url);
                   

@@ -4174,66 +4174,6 @@ export async function registerRoutes(
     }
   });
 
-  // Reverse geocode coordinates into an address (server-side to avoid browser CORS / User-Agent constraints)
-  const reverseGeocodeCache = new Map<string, { address: string; ts: number }>();
-  const REVERSE_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
-  const REVERSE_CACHE_MAX = 500;
-
-  app.get("/api/geocode/reverse", async (req, res) => {
-    try {
-      const latRaw = req.query.lat as string | undefined;
-      const lngRaw = (req.query.lng as string | undefined) ?? (req.query.lon as string | undefined);
-
-      if (!latRaw || !lngRaw) {
-        return res.status(400).json({ error: "Missing lat/lng query params" });
-      }
-
-      const lat = Number(latRaw);
-      const lng = Number(lngRaw);
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-        return res.status(400).json({ error: "Invalid lat/lng values" });
-      }
-
-      // Cache key rounded to ~1m-ish precision to reduce external calls
-      const key = `${lat.toFixed(5)},${lng.toFixed(5)}`;
-      const now = Date.now();
-      const cached = reverseGeocodeCache.get(key);
-      if (cached && now - cached.ts < REVERSE_CACHE_TTL_MS) {
-        return res.json({ address: cached.address, cached: true });
-      }
-
-      const reverseResponse = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(String(lng))}`,
-        {
-          headers: {
-            "User-Agent": "DPS-Plastering-App/1.0",
-          },
-        }
-      );
-
-      if (!reverseResponse.ok) {
-        return res.status(502).json({ error: "Reverse geocoding service unavailable" });
-      }
-
-      const data = await reverseResponse.json();
-      const address = typeof data?.display_name === "string" ? data.display_name : "";
-
-      if (address) {
-        // Basic FIFO eviction
-        if (reverseGeocodeCache.size >= REVERSE_CACHE_MAX) {
-          const firstKey = reverseGeocodeCache.keys().next().value;
-          if (firstKey) reverseGeocodeCache.delete(firstKey);
-        }
-        reverseGeocodeCache.set(key, { address, ts: now });
-      }
-
-      return res.json({ address, cached: false });
-    } catch (error) {
-      console.error("Error reverse geocoding:", error);
-      res.status(500).json({ error: "Failed to reverse geocode" });
-    }
-  });
-
   // Fetch employees from JobTread
   app.get("/api/jobtread/employees", async (req, res) => {
     try {
@@ -6870,13 +6810,7 @@ Keep the tone professional but clear.`;
 
   app.get("/api/travel-segments", async (req, res) => {
     try {
-      const filters: {
-        employeeId?: number;
-        jobId?: string;
-        status?: string;
-        startDate?: Date;
-        endDate?: Date;
-      } = {};
+      const filters: { employeeId?: number; jobId?: string; status?: string } = {};
       
       if (req.query.employeeId) {
         filters.employeeId = parseInt(req.query.employeeId as string);
@@ -6886,15 +6820,6 @@ Keep the tone professional but clear.`;
       }
       if (req.query.status) {
         filters.status = req.query.status as string;
-      }
-
-      if (req.query.startDate) {
-        const d = new Date(req.query.startDate as string);
-        if (!Number.isNaN(d.getTime())) filters.startDate = d;
-      }
-      if (req.query.endDate) {
-        const d = new Date(req.query.endDate as string);
-        if (!Number.isNaN(d.getTime())) filters.endDate = d;
       }
       
       const segments = await storage.getTravelSegments(filters);
