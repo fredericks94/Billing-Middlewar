@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, Link, useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,6 +14,13 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { 
@@ -57,7 +64,8 @@ import {
   Ruler,
   Calculator,
   Plus,
-  FolderOpen
+  FolderOpen,
+  Pencil
 } from "lucide-react";
 import type { JobtreadJob, FavoriteJob, TimeEntry, Employee, ProcessedEmail, JobBudget, PurchaseOrder, JobOrder } from "@shared/schema";
 import { useAuth } from "@/hooks/use-auth";
@@ -301,6 +309,7 @@ export default function JobDetailsPage() {
   const [messageDrawerOpen, setMessageDrawerOpen] = useState(false);
   const [documentsDrawerOpen, setDocumentsDrawerOpen] = useState(false);
   const [dashboardDrawerOpen, setDashboardDrawerOpen] = useState(false);
+  const [editDrawerOpen, setEditDrawerOpen] = useState(false);
 
   const { data: jobs, isLoading: jobsLoading } = useQuery<JobtreadJob[]>({
     queryKey: ["/api/jobtread/cached-jobs"],
@@ -631,6 +640,77 @@ export default function JobDetailsPage() {
     geocodeMutation.mutate();
   };
 
+  const editJobSchema = z.object({
+    name: z.string().min(1, "Job name is required"),
+    number: z.string().optional(),
+    status: z.enum(["Lead", "Needs Estimate", "Quoted", "Sold", "Complete"]).optional().nullable(),
+    customerName: z.string().optional(),
+    customerEmail: z.string().email("Invalid email").optional().or(z.literal("")),
+    customerPhone: z.string().optional(),
+    address: z.string().optional(),
+    travelApplies: z.boolean(),
+    geofenceRadiusMeters: z.coerce.number().int().min(10).max(5000),
+  });
+
+  type EditJobFormData = z.infer<typeof editJobSchema>;
+
+  const editJobForm = useForm<EditJobFormData>({
+    resolver: zodResolver(editJobSchema),
+    defaultValues: {
+      name: "",
+      number: "",
+      status: null,
+      customerName: "",
+      customerEmail: "",
+      customerPhone: "",
+      address: "",
+      travelApplies: true,
+      geofenceRadiusMeters: 100,
+    },
+  });
+
+  useEffect(() => {
+    if (job && editDrawerOpen) {
+      editJobForm.reset({
+        name: job.name || "",
+        number: job.number || "",
+        status: (job.status as "Lead" | "Needs Estimate" | "Quoted" | "Sold" | "Complete" | null) || null,
+        customerName: job.customerName || "",
+        customerEmail: job.customerEmail || "",
+        customerPhone: job.customerPhone || "",
+        address: job.address || "",
+        travelApplies: job.travelApplies ?? true,
+        geofenceRadiusMeters: job.geofenceRadiusMeters || 100,
+      });
+    }
+  }, [job, editDrawerOpen]);
+
+  const updateJobMutation = useMutation({
+    mutationFn: async (data: EditJobFormData) => {
+      const res = await apiRequest("PATCH", `/api/jobtread/jobs/${encodeURIComponent(jobtreadId!)}`, data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobtread/cached-jobs"] });
+      setEditDrawerOpen(false);
+      toast({
+        title: "Job Updated",
+        description: "Job details have been saved successfully.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update job.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleEditJobSubmit = (data: EditJobFormData) => {
+    updateJobMutation.mutate(data);
+  };
+
   const toggleFavorite = () => {
     if (!jobtreadId) return;
     if (isFavorite) {
@@ -726,6 +806,14 @@ export default function JobDetailsPage() {
             </div>
           </div>
           <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setEditDrawerOpen(true)}
+              data-testid="button-edit-job"
+            >
+              <Pencil className="h-4 w-4" />
+            </Button>
             <Button
               variant={isFavorite ? "default" : "ghost"}
               size="icon"
@@ -1547,6 +1635,229 @@ export default function JobDetailsPage() {
           />
         </>
       )}
+
+      <Sheet open={editDrawerOpen} onOpenChange={setEditDrawerOpen}>
+        <SheetContent className="sm:max-w-md overflow-y-auto" data-testid="sheet-edit-job">
+          <SheetHeader>
+            <SheetTitle>Edit Job</SheetTitle>
+            <SheetDescription>
+              Update job details and settings
+            </SheetDescription>
+          </SheetHeader>
+          <Form {...editJobForm}>
+            <form onSubmit={editJobForm.handleSubmit(handleEditJobSubmit)} className="space-y-4 py-4">
+              <FormField
+                control={editJobForm.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Job Name *</FormLabel>
+                    <FormControl>
+                      <Input 
+                        placeholder="Enter job name" 
+                        {...field} 
+                        data-testid="input-job-name"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={editJobForm.control}
+                name="number"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Job Number</FormLabel>
+                    <FormControl>
+                      <Input 
+                        placeholder="Enter job number" 
+                        {...field} 
+                        value={field.value || ""}
+                        data-testid="input-job-number"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={editJobForm.control}
+                name="status"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Status</FormLabel>
+                    <Select 
+                      onValueChange={field.onChange} 
+                      value={field.value || ""}
+                    >
+                      <FormControl>
+                        <SelectTrigger data-testid="select-job-status">
+                          <SelectValue placeholder="Select status" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="Lead" data-testid="select-item-lead">Lead</SelectItem>
+                        <SelectItem value="Needs Estimate" data-testid="select-item-needs-estimate">Needs Estimate</SelectItem>
+                        <SelectItem value="Quoted" data-testid="select-item-quoted">Quoted</SelectItem>
+                        <SelectItem value="Sold" data-testid="select-item-sold">Sold</SelectItem>
+                        <SelectItem value="Complete" data-testid="select-item-complete">Complete</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={editJobForm.control}
+                name="customerName"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Customer Name</FormLabel>
+                    <FormControl>
+                      <Input 
+                        placeholder="Enter customer name" 
+                        {...field} 
+                        value={field.value || ""}
+                        data-testid="input-customer-name"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={editJobForm.control}
+                name="customerEmail"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Customer Email</FormLabel>
+                    <FormControl>
+                      <Input 
+                        type="email"
+                        placeholder="Enter customer email" 
+                        {...field} 
+                        value={field.value || ""}
+                        data-testid="input-customer-email"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={editJobForm.control}
+                name="customerPhone"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Customer Phone</FormLabel>
+                    <FormControl>
+                      <Input 
+                        type="tel"
+                        placeholder="Enter customer phone" 
+                        {...field} 
+                        value={field.value || ""}
+                        data-testid="input-customer-phone"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={editJobForm.control}
+                name="address"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Address</FormLabel>
+                    <FormControl>
+                      <Input 
+                        placeholder="Enter job address" 
+                        {...field} 
+                        value={field.value || ""}
+                        data-testid="input-job-address"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={editJobForm.control}
+                name="travelApplies"
+                render={({ field }) => (
+                  <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3">
+                    <div className="space-y-0.5">
+                      <FormLabel>Travel Applies</FormLabel>
+                      <p className="text-xs text-muted-foreground">
+                        Track travel time for this job
+                      </p>
+                    </div>
+                    <FormControl>
+                      <Switch
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                        data-testid="switch-travel-applies"
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={editJobForm.control}
+                name="geofenceRadiusMeters"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Geofence Radius (meters)</FormLabel>
+                    <FormControl>
+                      <Input 
+                        type="number"
+                        min={10}
+                        max={5000}
+                        placeholder="100" 
+                        {...field}
+                        data-testid="input-geofence-radius"
+                      />
+                    </FormControl>
+                    <p className="text-xs text-muted-foreground">
+                      Radius for on-site detection (10-5000m)
+                    </p>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <div className="flex gap-2 pt-4">
+                <Button 
+                  type="button" 
+                  variant="outline" 
+                  className="flex-1"
+                  onClick={() => setEditDrawerOpen(false)}
+                  data-testid="button-cancel-edit"
+                >
+                  Cancel
+                </Button>
+                <Button 
+                  type="submit" 
+                  className="flex-1"
+                  disabled={updateJobMutation.isPending}
+                  data-testid="button-save-job"
+                >
+                  {updateJobMutation.isPending ? "Saving..." : "Save"}
+                </Button>
+              </div>
+            </form>
+          </Form>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

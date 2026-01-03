@@ -3978,6 +3978,65 @@ export async function registerRoutes(
     }
   });
 
+  // Update job details (full edit)
+  const updateJobSchema = z.object({
+    name: z.string().min(1, "Job name is required"),
+    number: z.string().nullable().optional(),
+    status: z.enum(["Lead", "Needs Estimate", "Quoted", "Sold", "Complete"]).nullable().optional(),
+    customerName: z.string().nullable().optional(),
+    customerEmail: z.string().email().nullable().optional().or(z.literal("")),
+    customerPhone: z.string().nullable().optional(),
+    address: z.string().nullable().optional(),
+    travelApplies: z.boolean().optional(),
+    geofenceRadiusMeters: z.number().int().min(10).max(5000).optional(),
+  });
+
+  app.patch("/api/jobtread/jobs/:jobtreadId", async (req, res) => {
+    try {
+      const { jobtreadId } = req.params;
+      const parseResult = updateJobSchema.safeParse(req.body);
+
+      if (!parseResult.success) {
+        return res.status(400).json({ 
+          error: "Validation failed", 
+          details: parseResult.error.errors 
+        });
+      }
+
+      const { name, number, status, customerName, customerEmail, customerPhone, address, travelApplies, geofenceRadiusMeters } = parseResult.data;
+
+      const [updatedJob] = await db
+        .update(jobtreadJobs)
+        .set({
+          name,
+          ...(number !== undefined && { number: number || null }),
+          ...(status !== undefined && { status: status || null }),
+          ...(customerName !== undefined && { customerName: customerName || null }),
+          ...(customerEmail !== undefined && { customerEmail: customerEmail || null }),
+          ...(customerPhone !== undefined && { customerPhone: customerPhone || null }),
+          ...(address !== undefined && { address: address || null }),
+          ...(travelApplies !== undefined && { travelApplies }),
+          ...(geofenceRadiusMeters !== undefined && { geofenceRadiusMeters }),
+        })
+        .where(eq(jobtreadJobs.jobtreadId, jobtreadId))
+        .returning();
+
+      if (!updatedJob) {
+        return res.status(404).json({ error: "Job not found" });
+      }
+
+      await storage.createAuditLog({
+        eventType: "job_updated",
+        payload: { jobtreadId, ...parseResult.data },
+      });
+
+      res.json(updatedJob);
+    } catch (error) {
+      console.error("Error updating job:", error);
+      res.status(500).json({ error: "Failed to update job" });
+    }
+  });
+
   // Update job geofence and travel settings
   app.patch("/api/jobtread/jobs/:jobtreadId/settings", async (req, res) => {
     try {
