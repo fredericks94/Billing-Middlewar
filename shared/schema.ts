@@ -3703,3 +3703,45 @@ export const insertPaymentSchema = createInsertSchema(payments).omit({
 
 export type Payment = typeof payments.$inferSelect;
 export type InsertPayment = z.infer<typeof insertPaymentSchema>;
+
+// ============================================
+// GENERAL FILES & FOLDERS (Job-agnostic file storage)
+// ============================================
+
+// File Folders - Hierarchical folder structure for general files
+export const fileFolders = pgTable("file_folders", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  parentFolderId: integer("parent_folder_id"),
+  createdByUserId: text("created_by_user_id"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertFileFolderSchema = createInsertSchema(fileFolders).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type FileFolder = typeof fileFolders.$inferSelect;
+export type InsertFileFolder = z.infer<typeof insertFileFolderSchema>;
+
+// General Files - Files not tied to a specific job
+export const generalFiles = pgTable("general_files", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  storageKey: text("storage_key").notNull(),
+  mimeType: text("mime_type"),
+  size: integer("size"),
+  folderId: integer("folder_id").references(() => fileFolders.id),
+  tags: text("tags").array(),
+  uploadedByUserId: text("uploaded_by_user_id"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertGeneralFileSchema = createInsertSchema(generalFiles).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type GeneralFile = typeof generalFiles.$inferSelect;
+export type InsertGeneralFile = z.infer<typeof insertGeneralFileSchema>;

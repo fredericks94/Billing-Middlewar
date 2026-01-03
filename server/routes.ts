@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments } from "@shared/schema";
+import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema } from "@shared/schema";
 import { eq, and, sql } from "drizzle-orm";
 import OpenAI from "openai";
 import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTaskTemplate, type JobTask } from "@shared/schema";
@@ -12868,6 +12868,127 @@ Generate the scope text only, without any additional commentary.`;
     } catch (error) {
       console.error("Error fetching invoice attachments:", error);
       res.status(500).json({ error: "Failed to fetch invoice attachments" });
+    }
+  });
+
+  // ----- FILE FOLDERS (General file organization) -----
+  app.get("/api/folders", async (req, res) => {
+    try {
+      const folders = await db.select().from(fileFolders).orderBy(fileFolders.name);
+      res.json(folders);
+    } catch (error) {
+      console.error("Error fetching folders:", error);
+      res.status(500).json({ error: "Failed to fetch folders" });
+    }
+  });
+
+  app.post("/api/folders", async (req, res) => {
+    try {
+      const parsed = insertFileFolderSchema.parse(req.body);
+      const [folder] = await db.insert(fileFolders).values(parsed).returning();
+      res.status(201).json(folder);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating folder:", error);
+      res.status(500).json({ error: "Failed to create folder" });
+    }
+  });
+
+  app.delete("/api/folders/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      await db.delete(fileFolders).where(eq(fileFolders.id, id));
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting folder:", error);
+      res.status(500).json({ error: "Failed to delete folder" });
+    }
+  });
+
+  // ----- GENERAL FILES (Not tied to jobs) -----
+  app.get("/api/general-files", async (req, res) => {
+    try {
+      const files = await db.select().from(generalFiles).orderBy(generalFiles.createdAt);
+      res.json(files);
+    } catch (error) {
+      console.error("Error fetching general files:", error);
+      res.status(500).json({ error: "Failed to fetch general files" });
+    }
+  });
+
+  app.post("/api/general-files", upload.single('file'), async (req, res) => {
+    try {
+      const file = req.file;
+      if (!file) {
+        return res.status(400).json({ error: "No file provided" });
+      }
+
+      const folderId = req.body.folderId ? parseInt(req.body.folderId) : null;
+      const tags = req.body.tags ? JSON.parse(req.body.tags) : [];
+      const userId = req.body.userId || null;
+
+      // Upload to object storage
+      const storagePath = `general-files/${Date.now()}-${file.originalname}`;
+      const { Storage } = await import("@google-cloud/storage");
+      const gcs = new Storage();
+      const bucketName = process.env.BUCKET_ID || "replit-objstore-6f543c4c-2bbe-4444-a15c-16c4e8b27ccd";
+      const bucket = gcs.bucket(bucketName);
+      const blob = bucket.file(storagePath);
+      
+      await blob.save(file.buffer, {
+        contentType: file.mimetype,
+        metadata: { contentType: file.mimetype },
+      });
+
+      const parsed = insertGeneralFileSchema.parse({
+        name: file.originalname,
+        storageKey: storagePath,
+        mimeType: file.mimetype,
+        size: file.size,
+        folderId: folderId,
+        tags: tags,
+        uploadedByUserId: userId,
+      });
+
+      const [generalFile] = await db.insert(generalFiles).values(parsed).returning();
+
+      res.status(201).json(generalFile);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error uploading general file:", error);
+      res.status(500).json({ error: "Failed to upload file" });
+    }
+  });
+
+  app.delete("/api/general-files/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(generalFiles).where(eq(generalFiles.id, id));
+      
+      if (!existing) {
+        return res.status(404).json({ error: "File not found" });
+      }
+
+      // Delete from object storage
+      try {
+        const { Storage } = await import("@google-cloud/storage");
+        const gcs = new Storage();
+        const bucketName = process.env.BUCKET_ID || "replit-objstore-6f543c4c-2bbe-4444-a15c-16c4e8b27ccd";
+        const bucket = gcs.bucket(bucketName);
+        await bucket.file(existing.storageKey).delete();
+      } catch (storageError) {
+        console.error("Error deleting from storage:", storageError);
+      }
+
+      await db.delete(generalFiles).where(eq(generalFiles.id, id));
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting general file:", error);
+      res.status(500).json({ error: "Failed to delete file" });
     }
   });
 

@@ -1,5 +1,6 @@
-import { useState, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useState, useMemo, useRef } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Link } from "wouter";
 import { format } from "date-fns";
 import {
@@ -19,12 +20,22 @@ import {
   Check,
   Filter,
   MoreHorizontal,
+  Plus,
+  Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import {
   Table,
   TableBody,
@@ -44,7 +55,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { JobFile, InvoiceAttachment } from "@shared/schema";
+import { useToast } from "@/hooks/use-toast";
+import type { JobFile, InvoiceAttachment, GeneralFile, FileFolder } from "@shared/schema";
 
 type FileType = "image" | "pdf" | "excel" | "word" | "video" | "other";
 type FileTag = "daily_logs" | "tasks" | "changes" | "completion" | "credits" | "in_progress" | "issues" | "job_bills" | "job_bills_not_allocated" | "materials_left_over" | "plans" | "questions" | "vendor";
@@ -203,11 +215,16 @@ function FileSidebar({
 }
 
 export default function FilesPage() {
+  const { toast } = useToast();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [viewMode, setViewMode] = useState<"list" | "grid">("list");
   const [selectedTags, setSelectedTags] = useState<Set<string>>(new Set());
   const [selectedTypes, setSelectedTypes] = useState<Set<string>>(new Set());
   const [selectedFiles, setSelectedFiles] = useState<Set<number>>(new Set());
+  const [folderDialogOpen, setFolderDialogOpen] = useState(false);
+  const [newFolderName, setNewFolderName] = useState("");
+  const [isUploading, setIsUploading] = useState(false);
 
   const { data: jobFiles = [], isLoading: loadingJobFiles } = useQuery<JobFile[]>({
     queryKey: ["/api/files"],
@@ -216,6 +233,63 @@ export default function FilesPage() {
   const { data: invoiceAttachments = [], isLoading: loadingAttachments } = useQuery<InvoiceAttachment[]>({
     queryKey: ["/api/invoice-attachments"],
   });
+
+  const { data: generalFilesData = [], isLoading: loadingGeneralFiles } = useQuery<GeneralFile[]>({
+    queryKey: ["/api/general-files"],
+  });
+
+  const { data: folders = [] } = useQuery<FileFolder[]>({
+    queryKey: ["/api/folders"],
+  });
+
+  const createFolderMutation = useMutation({
+    mutationFn: (name: string) => apiRequest("POST", "/api/folders", { name }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/folders"] });
+      toast({ title: "Folder created successfully" });
+      setFolderDialogOpen(false);
+      setNewFolderName("");
+    },
+    onError: () => {
+      toast({ title: "Failed to create folder", variant: "destructive" });
+    },
+  });
+
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setIsUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("tags", JSON.stringify([]));
+
+      const response = await fetch("/api/general-files", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!response.ok) {
+        throw new Error("Upload failed");
+      }
+
+      queryClient.invalidateQueries({ queryKey: ["/api/general-files"] });
+      toast({ title: "File uploaded successfully" });
+    } catch (error) {
+      toast({ title: "Failed to upload file", variant: "destructive" });
+    } finally {
+      setIsUploading(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    }
+  };
+
+  const handleCreateFolder = () => {
+    if (!newFolderName.trim()) return;
+    createFolderMutation.mutate(newFolderName.trim());
+  };
 
   const files: FileItem[] = useMemo(() => {
     const allFiles: FileItem[] = [];
@@ -248,8 +322,21 @@ export default function FilesPage() {
       });
     });
 
+    generalFilesData.forEach((file) => {
+      allFiles.push({
+        id: file.id + 200000,
+        name: file.name,
+        tags: file.tags || [],
+        type: getFileType(file.mimeType || undefined, file.name),
+        uploadedBy: String(file.uploadedByUserId || "Unknown"),
+        uploadedAt: new Date(file.createdAt),
+        mimeType: file.mimeType || undefined,
+        storageKey: file.storageKey,
+      });
+    });
+
     return allFiles.sort((a, b) => b.uploadedAt.getTime() - a.uploadedAt.getTime());
-  }, [jobFiles, invoiceAttachments]);
+  }, [jobFiles, invoiceAttachments, generalFilesData]);
 
   const filteredFiles = useMemo(() => {
     return files.filter((file) => {
@@ -320,10 +407,51 @@ export default function FilesPage() {
     }
   };
 
-  const isLoading = loadingJobFiles || loadingAttachments;
+  const isLoading = loadingJobFiles || loadingAttachments || loadingGeneralFiles;
 
   return (
     <div className="flex h-full">
+      <input
+        ref={fileInputRef}
+        type="file"
+        className="hidden"
+        onChange={handleFileUpload}
+        data-testid="input-file-upload"
+      />
+
+      <Dialog open={folderDialogOpen} onOpenChange={setFolderDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Create New Folder</DialogTitle>
+          </DialogHeader>
+          <div className="py-4">
+            <Label htmlFor="folder-name">Folder Name</Label>
+            <Input
+              id="folder-name"
+              value={newFolderName}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              placeholder="Enter folder name"
+              className="mt-2"
+              data-testid="input-folder-name"
+              onKeyDown={(e) => e.key === "Enter" && handleCreateFolder()}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setFolderDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button 
+              onClick={handleCreateFolder} 
+              disabled={createFolderMutation.isPending || !newFolderName.trim()}
+              data-testid="button-create-folder-confirm"
+            >
+              {createFolderMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Create
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <FileSidebar
         selectedTags={selectedTags}
         onTagToggle={handleTagToggle}
@@ -334,8 +462,17 @@ export default function FilesPage() {
       <div className="flex-1 flex flex-col overflow-hidden">
         <div className="border-b p-4 flex items-center justify-between gap-4 flex-wrap">
           <div className="flex items-center gap-2">
-            <Button variant="default" data-testid="button-upload-file">
-              <Upload className="h-4 w-4 mr-2" />
+            <Button 
+              variant="default" 
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isUploading}
+              data-testid="button-upload-file"
+            >
+              {isUploading ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <Upload className="h-4 w-4 mr-2" />
+              )}
               Upload
             </Button>
             <Button
@@ -373,8 +510,14 @@ export default function FilesPage() {
             <span className="text-sm text-muted-foreground">
               {filteredFiles.length} files
             </span>
-            <Button variant="outline" size="sm" data-testid="button-add-folder">
-              + Folder
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={() => setFolderDialogOpen(true)}
+              data-testid="button-add-folder"
+            >
+              <Plus className="h-4 w-4 mr-1" />
+              Folder
             </Button>
           </div>
         </div>
