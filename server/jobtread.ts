@@ -96,6 +96,7 @@ export interface JobTreadPayment {
 export interface JobTreadPaidVendorBill {
   billId: string;
   billNumber?: string;
+  vendorId?: string;
   vendorName: string;
   total: number;
   amountPaid: number;
@@ -770,22 +771,18 @@ export class JobTreadService {
 
     const docs = (response as any)?.organization?.documents?.nodes || [];
     
-    // Filter for paid bills based on status
-    return docs
-      .filter((doc: any) => {
-        const status = doc.status?.toLowerCase();
-        return status === "paid" || status === "complete" || status === "completed";
-      })
-      .map((doc: any) => {
-        return {
-          billId: doc.id,
-          billNumber: doc.number || doc.name,
-          vendorName: doc.account?.name || "Unknown Vendor",
-          total: 0, // Total not available in basic document query
-          amountPaid: 0, // Payment amount not available without transactions
-          paidDate: undefined, // Date not available in API
-        };
-      });
+    // Return all vendor bills (not just paid ones for classification purposes)
+    return docs.map((doc: any) => {
+      return {
+        billId: doc.id,
+        billNumber: doc.number || doc.name,
+        vendorId: doc.account?.id,
+        vendorName: doc.account?.name || "Unknown Vendor",
+        total: 0, // Total not available in basic document query
+        amountPaid: 0, // Payment amount not available without transactions
+        paidDate: undefined, // Date not available in API
+      };
+    });
   }
 
   async recordVendorBillPayment(

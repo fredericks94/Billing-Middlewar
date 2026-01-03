@@ -4123,17 +4123,60 @@ export async function registerRoutes(
         }
       }
 
-      // Sync members and classify using time entry cross-reference
+      // Collect vendor IDs from vendor bills
+      let vendorAccountIds = new Set<string>();
+      let vendorBillCount = 0;
+      try {
+        const vendorBills = await service.getPaidVendorBills();
+        vendorBillCount = vendorBills.length;
+        vendorBills.forEach(bill => {
+          if (bill.vendorId) vendorAccountIds.add(bill.vendorId);
+        });
+      } catch (e) {
+        console.log(`[JobTread] Vendor bills query failed:`, e);
+      }
+
+      // Collect customer IDs from invoices and quotes
+      let customerAccountIds = new Set<string>();
+      let invoiceCount = 0;
+      let quoteCount = 0;
+      try {
+        const invoices = await service.getAllCustomerInvoices(100);
+        invoiceCount = invoices.length;
+        invoices.forEach(inv => {
+          if (inv.customerId) customerAccountIds.add(inv.customerId);
+        });
+      } catch (e) {
+        console.log(`[JobTread] Customer invoices query failed:`, e);
+      }
+      
+      try {
+        const quotes = await service.getQuotes(100);
+        quoteCount = quotes.length;
+        quotes.forEach(q => {
+          if (q.customerId) customerAccountIds.add(q.customerId);
+        });
+      } catch (e) {
+        console.log(`[JobTread] Quotes query failed:`, e);
+      }
+
+      // Sync members and classify using cross-references
       if (dataTypes.includes("employees") || dataTypes.includes("members")) {
         try {
           const allMembers = await service.getEmployees(100);
           
-          // Classify: members who have logged time are employees
+          // Classify members based on cross-references
           const employees = allMembers.filter(m => timeEntryUserIds.has(m.id));
-          const otherMembers = allMembers.filter(m => !timeEntryUserIds.has(m.id));
+          const vendors = allMembers.filter(m => !timeEntryUserIds.has(m.id) && vendorAccountIds.has(m.id));
+          const customers = allMembers.filter(m => !timeEntryUserIds.has(m.id) && !vendorAccountIds.has(m.id) && customerAccountIds.has(m.id));
+          const unclassified = allMembers.filter(m => 
+            !timeEntryUserIds.has(m.id) && !vendorAccountIds.has(m.id) && !customerAccountIds.has(m.id)
+          );
           
-          results.employees = { count: employees.length, note: "Classified via time entry records" };
-          results.otherMembers = { count: otherMembers.length, note: "Customers/vendors (no time entries)" };
+          results.employees = { count: employees.length, note: "Classified via time entries" };
+          results.vendors = { count: vendors.length, note: `Classified via ${vendorBillCount} vendor bills` };
+          results.customers = { count: customers.length, note: `Classified via ${invoiceCount} invoices, ${quoteCount} quotes` };
+          results.unclassified = { count: unclassified.length, note: "No matching records found" };
         } catch (e) {
           results.employees = { count: 0, error: e instanceof Error ? e.message : "Unknown error" };
         }
