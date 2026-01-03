@@ -1,13 +1,14 @@
 import { useState, useEffect, lazy, Suspense, ComponentType } from "react";
 import { useLocation } from "wouter";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, Receipt, FileSpreadsheet, ClipboardCheck, FileCog, FileSearch } from "lucide-react";
+import { Loader2, Receipt, FileSpreadsheet, ClipboardCheck, FileCog, FileSearch, AlertTriangle, FilePlus } from "lucide-react";
 
 const ApprovedInvoicesPage = lazy(() => import("@/pages/approved-invoices"));
 const QuotesPage = lazy(() => import("@/pages/quotes"));
 const PurchaseOrdersPage = lazy(() => import("@/pages/purchase-orders"));
 const WorkOrdersPage = lazy(() => import("@/pages/work-orders"));
 const DefectsPage = lazy(() => import("@/pages/defects"));
+const VariationsPage = lazy(() => import("@/pages/variations"));
 
 function TabLoadingFallback() {
   return (
@@ -17,14 +18,15 @@ function TabLoadingFallback() {
   );
 }
 
-type DocumentsTab = "invoices" | "quotes" | "purchase-orders" | "work-orders" | "variations";
+type DocumentsTab = "invoices" | "quotes" | "purchase-orders" | "work-orders" | "defects" | "variations";
 
 const tabConfig: { id: DocumentsTab; label: string; icon: ComponentType<{ className?: string }> }[] = [
   { id: "invoices", label: "Invoices", icon: Receipt },
   { id: "quotes", label: "Quotes", icon: FileSpreadsheet },
   { id: "purchase-orders", label: "POs", icon: ClipboardCheck },
   { id: "work-orders", label: "Work Orders", icon: FileCog },
-  { id: "variations", label: "Variations", icon: FileSearch },
+  { id: "variations", label: "Variations", icon: FilePlus },
+  { id: "defects", label: "Defects", icon: AlertTriangle },
 ];
 
 function getTabFromPath(pathname: string): DocumentsTab {
@@ -32,6 +34,7 @@ function getTabFromPath(pathname: string): DocumentsTab {
   if (pathname.includes("/documents/quotes")) return "quotes";
   if (pathname.includes("/documents/purchase-orders")) return "purchase-orders";
   if (pathname.includes("/documents/work-orders")) return "work-orders";
+  if (pathname.includes("/documents/defects")) return "defects";
   if (pathname.includes("/documents/variations")) return "variations";
   return "invoices";
 }
@@ -85,7 +88,8 @@ export default function DocumentsHub() {
           {activeTab === "quotes" && <QuotesPage />}
           {activeTab === "purchase-orders" && <PurchaseOrdersPage />}
           {activeTab === "work-orders" && <WorkOrdersPage />}
-          {activeTab === "variations" && <DefectsPage />}
+          {activeTab === "defects" && <DefectsPage />}
+          {activeTab === "variations" && <VariationsPage />}
         </Suspense>
       </div>
     </div>

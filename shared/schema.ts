@@ -2100,6 +2100,119 @@ export const insertDefectPhotoSchema = createInsertSchema(defectPhotos).omit({
 export type DefectPhoto = typeof defectPhotos.$inferSelect;
 export type InsertDefectPhoto = z.infer<typeof insertDefectPhotoSchema>;
 
+// Job Variations - Extra charges to builders for additional work
+export const jobVariations = pgTable("job_variations", {
+  id: serial("id").primaryKey(),
+  
+  // Job link
+  jobId: text("job_id").notNull(),
+  jobName: text("job_name"),
+  
+  // Variation details
+  variationNumber: text("variation_number"), // e.g., "VAR-001"
+  title: text("title").notNull(),
+  description: text("description"),
+  reason: text("reason"), // Why the variation is needed
+  
+  // Status workflow
+  status: text("status").notNull().default("draft"), // draft, submitted, approved, rejected
+  
+  // Financials (calculated from line items)
+  subtotal: real("subtotal").default(0),
+  markupPercent: real("markup_percent").default(0),
+  markupAmount: real("markup_amount").default(0),
+  taxPercent: real("tax_percent").default(10), // Default 10% GST
+  taxAmount: real("tax_amount").default(0),
+  totalAmount: real("total_amount").default(0),
+  
+  // Customer visibility
+  showToCustomer: boolean("show_to_customer").default(true),
+  
+  // Submission tracking
+  submittedBy: text("submitted_by"),
+  submittedAt: timestamp("submitted_at"),
+  
+  // Approval tracking
+  approvedBy: text("approved_by"),
+  approvedAt: timestamp("approved_at"),
+  rejectedBy: text("rejected_by"),
+  rejectedAt: timestamp("rejected_at"),
+  rejectionReason: text("rejection_reason"),
+  
+  // Notes
+  internalNotes: text("internal_notes"),
+  customerNotes: text("customer_notes"),
+  
+  createdBy: text("created_by"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobVariationSchema = createInsertSchema(jobVariations).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type JobVariation = typeof jobVariations.$inferSelect;
+export type InsertJobVariation = z.infer<typeof insertJobVariationSchema>;
+
+// Variation Line Items - Individual charges within a variation
+export const jobVariationLineItems = pgTable("job_variation_line_items", {
+  id: serial("id").primaryKey(),
+  variationId: integer("variation_id").notNull(),
+  
+  // Item details
+  description: text("description").notNull(),
+  quantity: real("quantity").notNull().default(1),
+  unit: text("unit").default("ea"), // ea, m2, m, hrs, etc.
+  unitCost: real("unit_cost").notNull().default(0),
+  totalCost: real("total_cost").notNull().default(0), // quantity * unitCost
+  
+  // Category
+  category: text("category"), // labor, materials, equipment, subcontractor
+  
+  // Sort order
+  sortOrder: integer("sort_order").default(0),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobVariationLineItemSchema = createInsertSchema(jobVariationLineItems).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type JobVariationLineItem = typeof jobVariationLineItems.$inferSelect;
+export type InsertJobVariationLineItem = z.infer<typeof insertJobVariationLineItemSchema>;
+
+// Variation Photos - Photos associated with variations
+export const jobVariationPhotos = pgTable("job_variation_photos", {
+  id: serial("id").primaryKey(),
+  variationId: integer("variation_id").notNull(),
+  
+  // Photo details
+  photoPath: text("photo_path").notNull(), // Object storage path
+  caption: text("caption"),
+  
+  // Metadata
+  uploadedAt: timestamp("uploaded_at").default(sql`CURRENT_TIMESTAMP`),
+  uploadedBy: text("uploaded_by"),
+  
+  // Sort order
+  sortOrder: integer("sort_order").default(0),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobVariationPhotoSchema = createInsertSchema(jobVariationPhotos).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type JobVariationPhoto = typeof jobVariationPhotos.$inferSelect;
+export type InsertJobVariationPhoto = z.infer<typeof insertJobVariationPhotoSchema>;
+
 // Daily Logs - Required completion by job supervisor before clock-out
 export const dailyLogs = pgTable("daily_logs", {
   id: serial("id").primaryKey(),
