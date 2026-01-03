@@ -368,6 +368,12 @@ export const jobtreadVendors = pgTable("jobtread_vendors", {
   name: text("name").notNull(),
   email: text("email"),
   phone: text("phone"),
+  vendorType: text("vendor_type"), // sub_contractor, supplier, employee
+  abn: text("abn"),
+  address: text("address"),
+  notes: text("notes"),
+  tasksCompleted: integer("tasks_completed").default(0),
+  tasksTotal: integer("tasks_total").default(0),
   lastFetchedAt: timestamp("last_fetched_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });

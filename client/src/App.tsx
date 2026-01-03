@@ -36,6 +36,8 @@ const SafetyPage = lazy(() => import("@/pages/safety"));
 const CustomerInvoicesPage = lazy(() => import("@/pages/customer-invoices"));
 const VendorRulesPage = lazy(() => import("@/pages/vendor-rules"));
 const VendorAliasesPage = lazy(() => import("@/pages/vendor-aliases"));
+const VendorsPage = lazy(() => import("@/pages/vendors"));
+const VendorDetailPage = lazy(() => import("@/pages/vendor-detail"));
 const UploadInvoicePage = lazy(() => import("@/pages/upload-invoice"));
 const ReportsPage = lazy(() => import("@/pages/reports"));
 const InvoiceAgingPage = lazy(() => import("@/pages/invoice-aging"));
@@ -292,16 +294,19 @@ function Router() {
       <Route path="/documents/variations" component={DefectsPage} />
       <Route path="/documents/approvals" component={ReviewQueue} />
       
-      <Route path="/vendors" component={VendorAliasesPage} />
-      <Route path="/vendors/board" component={VendorAliasesPage} />
-      <Route path="/vendors/list" component={VendorAliasesPage} />
-      <Route path="/vendors/new" component={VendorAliasesPage} />
-      <Route path="/vendors/:vendorId/profile" component={VendorAliasesPage} />
-      <Route path="/vendors/:vendorId/compliance" component={VendorAliasesPage} />
-      <Route path="/vendors/:vendorId/bills" component={VendorAliasesPage} />
-      <Route path="/vendors/:vendorId/payments" component={VendorAliasesPage} />
-      <Route path="/vendors/:vendorId/jobs" component={VendorAliasesPage} />
-      <Route path="/vendors/:vendorId" component={VendorAliasesPage} />
+      <Route path="/vendors" component={VendorsPage} />
+      <Route path="/vendors/board" component={VendorsPage} />
+      <Route path="/vendors/list" component={VendorsPage} />
+      <Route path="/vendors/new" component={VendorsPage} />
+      <Route path="/vendors/:vendorId/details" component={VendorDetailPage} />
+      <Route path="/vendors/:vendorId/messages" component={VendorDetailPage} />
+      <Route path="/vendors/:vendorId/documents" component={VendorDetailPage} />
+      <Route path="/vendors/:vendorId/payments" component={VendorDetailPage} />
+      <Route path="/vendors/:vendorId/schedule" component={VendorDetailPage} />
+      <Route path="/vendors/:vendorId/todos" component={VendorDetailPage} />
+      <Route path="/vendors/:vendorId/files" component={VendorDetailPage} />
+      <Route path="/vendors/:vendorId/locations" component={VendorDetailPage} />
+      <Route path="/vendors/:vendorId" component={VendorDetailPage} />
       
       <Route path="/files" component={TakeoffsPage} />
       <Route path="/files/plans" component={TakeoffsPage} />

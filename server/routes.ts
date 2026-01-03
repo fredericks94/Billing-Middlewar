@@ -3909,6 +3909,75 @@ export async function registerRoutes(
     }
   });
 
+  // Get single vendor by jobtreadId
+  app.get("/api/vendors/:vendorId", async (req, res) => {
+    try {
+      const { vendorId } = req.params;
+      const [vendor] = await db.select().from(jobtreadVendors).where(eq(jobtreadVendors.jobtreadId, vendorId));
+      if (!vendor) {
+        return res.status(404).json({ error: "Vendor not found" });
+      }
+      res.json(vendor);
+    } catch (error) {
+      console.error("Error fetching vendor:", error);
+      res.status(500).json({ error: "Failed to fetch vendor" });
+    }
+  });
+
+  // Update vendor type
+  app.patch("/api/vendors/:vendorId/type", async (req, res) => {
+    try {
+      const { vendorId } = req.params;
+      const { vendorType } = req.body;
+
+      if (!vendorType || !["sub_contractor", "supplier", "employee", "no_value"].includes(vendorType)) {
+        return res.status(400).json({ error: "Invalid vendor type" });
+      }
+
+      const [updated] = await db.update(jobtreadVendors)
+        .set({ vendorType })
+        .where(eq(jobtreadVendors.jobtreadId, vendorId))
+        .returning();
+
+      if (!updated) {
+        return res.status(404).json({ error: "Vendor not found" });
+      }
+
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating vendor type:", error);
+      res.status(500).json({ error: "Failed to update vendor type" });
+    }
+  });
+
+  // Update vendor details
+  app.patch("/api/vendors/:vendorId", async (req, res) => {
+    try {
+      const { vendorId } = req.params;
+      const { email, phone, abn, address, notes } = req.body;
+
+      const [updated] = await db.update(jobtreadVendors)
+        .set({ 
+          ...(email !== undefined && { email }),
+          ...(phone !== undefined && { phone }),
+          ...(abn !== undefined && { abn }),
+          ...(address !== undefined && { address }),
+          ...(notes !== undefined && { notes }),
+        })
+        .where(eq(jobtreadVendors.jobtreadId, vendorId))
+        .returning();
+
+      if (!updated) {
+        return res.status(404).json({ error: "Vendor not found" });
+      }
+
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating vendor:", error);
+      res.status(500).json({ error: "Failed to update vendor" });
+    }
+  });
+
   // Update job geofence and travel settings
   app.patch("/api/jobtread/jobs/:jobtreadId/settings", async (req, res) => {
     try {
