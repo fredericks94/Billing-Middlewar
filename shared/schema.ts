@@ -3162,6 +3162,7 @@ export const jobMessages = pgTable("job_messages", {
   channel: text("channel").notNull().default("internal"), // internal, client, vendor
   postedByType: text("posted_by_type").notNull(), // user, client, vendor
   postedById: text("posted_by_id").notNull(),
+  postedByName: text("posted_by_name"), // Display name of the poster
   body: text("body").notNull(),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });

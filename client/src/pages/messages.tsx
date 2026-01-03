@@ -1,12 +1,12 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
@@ -36,7 +36,7 @@ interface CachedJob {
   customerName?: string;
 }
 
-const CHANNELS = [
+const ALL_CHANNELS = [
   { value: "all", label: "All Messages", icon: MessageCircle },
   { value: "internal", label: "Internal", icon: Users, description: "Team messages only" },
   { value: "client", label: "Client", icon: Building2, description: "Visible to client" },
@@ -90,6 +90,25 @@ function getChannelColor(channel: string) {
   }
 }
 
+function getSenderDisplayName(
+  msg: JobMessage,
+  job: CachedJob | undefined,
+  isCurrentUser: boolean
+): string {
+  if (isCurrentUser) return "You";
+  
+  switch (msg.channel) {
+    case "client":
+      return job?.customerName || "Client";
+    case "vendor":
+      return msg.postedByName || "Vendor";
+    case "internal":
+      return msg.postedByName || "Staff Member";
+    default:
+      return msg.postedByType === "user" ? (msg.postedByName || "Staff") : msg.postedByType;
+  }
+}
+
 export default function MessagesPage() {
   const { toast } = useToast();
   const { user } = useAuth();
@@ -99,11 +118,27 @@ export default function MessagesPage() {
   const [newMessage, setNewMessage] = useState("");
   const [messageChannel, setMessageChannel] = useState("internal");
 
+  const isDirector = user?.role === "director";
+
+  const CHANNELS = useMemo(() => {
+    if (isDirector) {
+      return ALL_CHANNELS;
+    }
+    return ALL_CHANNELS.filter(ch => ch.value === "all" || ch.value === "internal");
+  }, [isDirector]);
+
+  const SEND_CHANNELS = useMemo(() => {
+    if (isDirector) {
+      return ALL_CHANNELS.filter(ch => ch.value !== "all");
+    }
+    return ALL_CHANNELS.filter(ch => ch.value === "internal");
+  }, [isDirector]);
+
   const { data: jobs = [], isLoading: jobsLoading } = useQuery<CachedJob[]>({
     queryKey: ["/api/jobtread/cached-jobs"],
   });
 
-  const { data: allMessages = [], isLoading: messagesLoading, refetch: refetchMessages } = useQuery<JobMessage[]>({
+  const { data: allMessages = [], isLoading: messagesLoading } = useQuery<JobMessage[]>({
     queryKey: ["/api/messages/all"],
     queryFn: async () => {
       const allMsgs: JobMessage[] = [];
@@ -142,6 +177,9 @@ export default function MessagesPage() {
         body: data.body,
         postedByType: "user",
         postedById: user?.id || "system",
+        postedByName: user?.firstName && user?.lastName 
+          ? `${user.firstName} ${user.lastName}` 
+          : user?.email || "Staff",
       });
     },
     onSuccess: () => {
@@ -168,30 +206,67 @@ export default function MessagesPage() {
     });
   };
 
-  const filteredJobs = jobs.filter(job => {
-    if (!searchQuery) return true;
-    const query = searchQuery.toLowerCase();
-    return (
-      job.name.toLowerCase().includes(query) ||
-      job.number?.toLowerCase().includes(query) ||
-      job.customerName?.toLowerCase().includes(query)
-    );
-  });
-
   const getJobMessageCount = (jobId: string, channel?: string) => {
-    return allMessages.filter(m => 
-      m.jobId === jobId && (!channel || channel === "all" || m.channel === channel)
-    ).length;
+    let msgs = allMessages.filter(m => m.jobId === jobId);
+    
+    if (!isDirector) {
+      msgs = msgs.filter(m => m.channel === "internal");
+    }
+    
+    if (channel && channel !== "all") {
+      msgs = msgs.filter(m => m.channel === channel);
+    }
+    
+    return msgs.length;
   };
 
-  const getLatestMessage = (jobId: string) => {
-    return allMessages.find(m => m.jobId === jobId);
+  const getLatestMessage = (jobId: string, channel?: string) => {
+    let msgs = allMessages.filter(m => m.jobId === jobId);
+    
+    if (!isDirector) {
+      msgs = msgs.filter(m => m.channel === "internal");
+    }
+    
+    if (channel && channel !== "all") {
+      msgs = msgs.filter(m => m.channel === channel);
+    }
+    
+    return msgs[0];
   };
+
+  const filteredJobs = useMemo(() => {
+    let result = jobs.filter(job => {
+      const messageCount = getJobMessageCount(job.jobtreadId, activeChannel);
+      return messageCount > 0;
+    });
+
+    if (searchQuery) {
+      const query = searchQuery.toLowerCase();
+      result = result.filter(job =>
+        job.name.toLowerCase().includes(query) ||
+        job.number?.toLowerCase().includes(query) ||
+        job.customerName?.toLowerCase().includes(query)
+      );
+    }
+
+    return result;
+  }, [jobs, allMessages, searchQuery, activeChannel, isDirector]);
 
   const selectedJob = jobs.find(j => j.jobtreadId === selectedJobId);
-  const filteredMessages = selectedJobMessages.filter(m =>
-    activeChannel === "all" || m.channel === activeChannel
-  );
+  
+  const filteredMessages = useMemo(() => {
+    let msgs = selectedJobMessages;
+    
+    if (!isDirector) {
+      msgs = msgs.filter(m => m.channel === "internal");
+    }
+    
+    if (activeChannel !== "all") {
+      msgs = msgs.filter(m => m.channel === activeChannel);
+    }
+    
+    return msgs;
+  }, [selectedJobMessages, activeChannel, isDirector]);
 
   if (selectedJobId && selectedJob) {
     return (
@@ -244,37 +319,87 @@ export default function MessagesPage() {
                 <p className="text-sm text-muted-foreground/70">Send the first message below</p>
               </div>
             ) : (
-              <div className="space-y-3">
-                {filteredMessages.map(msg => {
-                  const ChannelIcon = getChannelIcon(msg.channel);
+              <div className="space-y-1">
+                {filteredMessages.map((msg, index) => {
                   const isCurrentUser = msg.postedById === String(user?.id);
+                  const isInternalChannel = msg.channel === "internal";
+                  const senderName = getSenderDisplayName(msg, selectedJob, isCurrentUser);
+                  const showSenderName = !isCurrentUser;
+                  const ChannelIcon = getChannelIcon(msg.channel);
                   
-                  return (
-                    <div
-                      key={msg.id}
-                      className={`flex gap-3 ${isCurrentUser ? 'flex-row-reverse' : ''}`}
-                      data-testid={`message-${msg.id}`}
-                    >
-                      <Avatar className="h-8 w-8 shrink-0">
-                        <AvatarFallback className="text-xs">
-                          {msg.postedByType === "user" ? "U" : msg.postedByType[0].toUpperCase()}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className={`flex-1 max-w-[80%] ${isCurrentUser ? 'text-right' : ''}`}>
-                        <div className="flex items-center gap-2 mb-1">
-                          {!isCurrentUser && (
-                            <span className="text-sm font-medium">
-                              {msg.postedByType === "user" ? "Staff" : msg.postedByType}
+                  const prevMsg = index > 0 ? filteredMessages[index - 1] : null;
+                  const isSameSender = prevMsg && prevMsg.postedById === msg.postedById;
+                  const showAvatar = !isSameSender;
+                  
+                  if (isInternalChannel) {
+                    return (
+                      <div
+                        key={msg.id}
+                        className={`flex items-end gap-2 ${isCurrentUser ? 'flex-row-reverse' : ''} ${showAvatar ? 'mt-3' : ''}`}
+                        data-testid={`message-${msg.id}`}
+                      >
+                        {showAvatar ? (
+                          <Avatar className="h-7 w-7 shrink-0">
+                            <AvatarFallback className="text-xs bg-muted">
+                              {getInitials(senderName)}
+                            </AvatarFallback>
+                          </Avatar>
+                        ) : (
+                          <div className="w-7 shrink-0" />
+                        )}
+                        <div className={`flex flex-col max-w-[70%] ${isCurrentUser ? 'items-end' : 'items-start'}`}>
+                          {showSenderName && showAvatar && (
+                            <span className="text-xs text-muted-foreground mb-1 px-1">
+                              {senderName}
                             </span>
                           )}
-                          <Badge variant="secondary" className={`text-xs ${getChannelColor(msg.channel)}`}>
-                            <ChannelIcon className="h-3 w-3 mr-1" />
-                            {msg.channel}
-                          </Badge>
-                          <span className="text-xs text-muted-foreground">
+                          <div
+                            className={`px-4 py-2 ${
+                              isCurrentUser
+                                ? 'bg-primary text-primary-foreground rounded-2xl rounded-br-md'
+                                : 'bg-muted rounded-2xl rounded-bl-md'
+                            }`}
+                          >
+                            <p className="text-sm whitespace-pre-wrap">{msg.body}</p>
+                          </div>
+                          <span className="text-[10px] text-muted-foreground mt-0.5 px-1">
                             {formatMessageTime(msg.createdAt)}
                           </span>
                         </div>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={msg.id}
+                      className={`flex gap-3 ${isCurrentUser ? 'flex-row-reverse' : ''} ${showAvatar ? 'mt-4' : 'mt-1'}`}
+                      data-testid={`message-${msg.id}`}
+                    >
+                      {showAvatar ? (
+                        <Avatar className="h-8 w-8 shrink-0">
+                          <AvatarFallback className="text-xs">
+                            {getInitials(senderName)}
+                          </AvatarFallback>
+                        </Avatar>
+                      ) : (
+                        <div className="w-8 shrink-0" />
+                      )}
+                      <div className={`flex-1 max-w-[80%] ${isCurrentUser ? 'text-right' : ''}`}>
+                        {showAvatar && (
+                          <div className={`flex items-center gap-2 mb-1 ${isCurrentUser ? 'justify-end' : ''}`}>
+                            {showSenderName && (
+                              <span className="text-sm font-medium">{senderName}</span>
+                            )}
+                            <Badge variant="secondary" className={`text-xs ${getChannelColor(msg.channel)}`}>
+                              <ChannelIcon className="h-3 w-3 mr-1" />
+                              {msg.channel}
+                            </Badge>
+                            <span className="text-xs text-muted-foreground">
+                              {formatMessageTime(msg.createdAt)}
+                            </span>
+                          </div>
+                        )}
                         <div className={`rounded-lg p-3 ${
                           isCurrentUser 
                             ? 'bg-primary text-primary-foreground ml-auto' 
@@ -291,20 +416,22 @@ export default function MessagesPage() {
           </ScrollArea>
 
           <div className="border-t p-4 bg-card">
-            <div className="flex gap-2 mb-3">
-              {CHANNELS.filter(c => c.value !== "all").map(ch => (
-                <Button
-                  key={ch.value}
-                  variant={messageChannel === ch.value ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setMessageChannel(ch.value)}
-                  data-testid={`button-select-channel-${ch.value}`}
-                >
-                  <ch.icon className="h-4 w-4 mr-1" />
-                  {ch.label}
-                </Button>
-              ))}
-            </div>
+            {SEND_CHANNELS.length > 1 && (
+              <div className="flex gap-2 mb-3 flex-wrap">
+                {SEND_CHANNELS.map(ch => (
+                  <Button
+                    key={ch.value}
+                    variant={messageChannel === ch.value ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setMessageChannel(ch.value)}
+                    data-testid={`button-select-channel-${ch.value}`}
+                  >
+                    <ch.icon className="h-4 w-4 mr-1" />
+                    {ch.label}
+                  </Button>
+                ))}
+              </div>
+            )}
             <div className="flex gap-2">
               <Textarea
                 value={newMessage}
@@ -343,12 +470,16 @@ export default function MessagesPage() {
       <div className="flex items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold" data-testid="text-page-title">Messages</h1>
-          <p className="text-muted-foreground">Communicate with team, clients, and vendors</p>
+          <p className="text-muted-foreground">
+            {isDirector 
+              ? "Communicate with team, clients, and vendors"
+              : "Internal team communication"}
+          </p>
         </div>
       </div>
 
-      <div className="flex items-center gap-4">
-        <div className="relative flex-1 max-w-md">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+        <div className="relative flex-1 max-w-md w-full">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Search jobs..."
@@ -370,7 +501,7 @@ export default function MessagesPage() {
         </Tabs>
       </div>
 
-      {jobsLoading ? (
+      {jobsLoading || messagesLoading ? (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3, 4, 5, 6].map(i => (
             <Skeleton key={i} className="h-32 w-full" />
@@ -380,11 +511,13 @@ export default function MessagesPage() {
         <Card className="premium-card">
           <CardContent className="flex flex-col items-center justify-center py-16">
             <Inbox className="h-16 w-16 text-muted-foreground/30 mb-4" />
-            <h3 className="text-lg font-medium mb-2">No Jobs Found</h3>
+            <h3 className="text-lg font-medium mb-2">No Messages Found</h3>
             <p className="text-muted-foreground text-center max-w-md">
               {searchQuery 
-                ? "No jobs match your search. Try a different search term."
-                : "No jobs available. Jobs will appear here once synced from JobTread."}
+                ? "No jobs with messages match your search."
+                : activeChannel !== "all"
+                  ? `No jobs have ${activeChannel} messages yet.`
+                  : "No jobs have messages yet. Messages will appear here once conversations start."}
             </p>
           </CardContent>
         </Card>
@@ -392,7 +525,10 @@ export default function MessagesPage() {
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {filteredJobs.map(job => {
             const messageCount = getJobMessageCount(job.jobtreadId, activeChannel);
-            const latestMessage = getLatestMessage(job.jobtreadId);
+            const latestMessage = getLatestMessage(job.jobtreadId, activeChannel);
+            const latestSenderName = latestMessage 
+              ? getSenderDisplayName(latestMessage, job, latestMessage.postedById === String(user?.id))
+              : null;
             
             return (
               <Card
@@ -416,23 +552,30 @@ export default function MessagesPage() {
                         </p>
                       </div>
                     </div>
-                    <ChevronRight className="h-5 w-5 text-muted-foreground shrink-0" />
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Badge variant="secondary" className="bg-primary/10 text-primary">
+                        <MessageCircle className="h-3 w-3 mr-1" />
+                        {messageCount}
+                      </Badge>
+                      <ChevronRight className="h-5 w-5 text-muted-foreground" />
+                    </div>
                   </div>
                   
                   {latestMessage ? (
                     <div className="text-sm text-muted-foreground">
+                      <div className="flex items-center gap-1.5 mb-1">
+                        <span className="font-medium text-foreground/80">{latestSenderName}:</span>
+                        {latestMessage.channel !== "internal" && (
+                          <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${getChannelColor(latestMessage.channel)}`}>
+                            {latestMessage.channel}
+                          </Badge>
+                        )}
+                      </div>
                       <p className="truncate">{latestMessage.body}</p>
                       <p className="text-xs mt-1">{formatMessageTime(latestMessage.createdAt)}</p>
                     </div>
                   ) : (
                     <p className="text-sm text-muted-foreground italic">No messages yet</p>
-                  )}
-                  
-                  {messageCount > 0 && (
-                    <Badge variant="secondary" className="mt-3">
-                      <MessageCircle className="h-3 w-3 mr-1" />
-                      {messageCount} message{messageCount !== 1 ? 's' : ''}
-                    </Badge>
                   )}
                 </CardContent>
               </Card>
