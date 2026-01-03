@@ -58,6 +58,7 @@ const QuotesPage = lazy(() => import("@/pages/quotes"));
 const QuoteDetailsPage = lazy(() => import("@/pages/quote-details"));
 const TakeoffsPage = lazy(() => import("@/pages/takeoffs"));
 const TakeoffDetailsPage = lazy(() => import("@/pages/takeoff-details"));
+const FilesPage = lazy(() => import("@/pages/files"));
 const ParametersPage = lazy(() => import("@/pages/parameters"));
 const PurchaseOrdersPage = lazy(() => import("@/pages/purchase-orders"));
 const VendorPaymentsPage = lazy(() => import("@/pages/vendor-payments"));
@@ -308,10 +309,10 @@ function Router() {
       <Route path="/vendors/:vendorId/locations" component={VendorDetailPage} />
       <Route path="/vendors/:vendorId" component={VendorDetailPage} />
       
-      <Route path="/files" component={TakeoffsPage} />
-      <Route path="/files/plans" component={TakeoffsPage} />
-      <Route path="/files/photos" component={TakeoffsPage} />
-      <Route path="/files/uploads" component={TakeoffsPage} />
+      <Route path="/files" component={FilesPage} />
+      <Route path="/files/plans" component={FilesPage} />
+      <Route path="/files/photos" component={FilesPage} />
+      <Route path="/files/uploads" component={FilesPage} />
       <Route path="/files/takeoffs" component={TakeoffsPage} />
       <Route path="/files/job/:jobId" component={TakeoffsPage} />
       
