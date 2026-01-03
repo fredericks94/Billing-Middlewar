@@ -9,7 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SiXero } from "react-icons/si";
-import { Link, useLocation, useRoute } from "wouter";
+import { useState } from "react";
+import { Link } from "wouter";
 import { 
   Zap, 
   Bell, 
@@ -534,26 +535,10 @@ function IntegrationsTab() {
 }
 
 export default function Settings() {
-  const [location, setLocation] = useLocation();
-  
-  const getTabFromLocation = () => {
-    if (location.includes("/settings/users")) return "users";
-    if (location.includes("/settings/employees")) return "employees";
-    if (location.includes("/settings/templates") || location.includes("/settings/swms") || location.includes("/settings/task")) return "templates";
-    if (location.includes("/settings/approval")) return "approvals";
-    if (location.includes("/settings/notification")) return "notifications";
-    if (location.includes("/settings/integrations") || location.includes("/settings/jobtread")) return "integrations";
-    return "general";
-  };
-
-  const currentTab = getTabFromLocation();
+  const [currentTab, setCurrentTab] = useState("general");
 
   const handleTabChange = (tab: string) => {
-    if (tab === "general") {
-      setLocation("/settings");
-    } else {
-      setLocation(`/settings/${tab}`);
-    }
+    setCurrentTab(tab);
   };
 
   return (

@@ -616,7 +616,6 @@ function AuthenticatedApp() {
           <header className="hidden md:flex h-12 items-center justify-between gap-2 border-b px-4 bg-background">
             <div className="flex items-center gap-3">
               <SidebarTrigger data-testid="button-sidebar-toggle" className="h-8 w-8 text-muted-foreground hover:text-foreground" />
-              <Breadcrumb />
             </div>
             <div className="flex items-center gap-2">
               {/* Desktop Quick Actions */}

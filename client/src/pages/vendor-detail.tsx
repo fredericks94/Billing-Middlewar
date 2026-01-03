@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { useRoute, useLocation, Link } from "wouter";
+import { useRoute, Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -344,10 +344,9 @@ function DocumentsTab({ vendorId }: { vendorId: string }) {
 
 export default function VendorDetailPage() {
   const [, params] = useRoute("/vendors/:vendorId/:tab?");
-  const [, setLocation] = useLocation();
   const { toast } = useToast();
   const vendorId = params?.vendorId || "";
-  const currentTab = params?.tab || "details";
+  const [currentTab, setCurrentTab] = useState(params?.tab || "details");
 
   const { data: vendor, isLoading } = useQuery<JobtreadVendorCached>({
     queryKey: ["/api/vendors", vendorId],
@@ -463,7 +462,7 @@ export default function VendorDetailPage() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2">
             <Card>
-              <Tabs value={currentTab} onValueChange={(tab) => setLocation(`/vendors/${vendorId}/${tab}`)}>
+              <Tabs value={currentTab} onValueChange={setCurrentTab}>
                 <TabsList className="w-full justify-start border-b rounded-none h-auto p-0 bg-transparent">
                   {tabs.map((tab) => (
                     <TabsTrigger
