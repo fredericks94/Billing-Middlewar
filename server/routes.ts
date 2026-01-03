@@ -4100,10 +4100,10 @@ export async function registerRoutes(
         }
       }
 
-      // Sync time entries for current year
+      // Sync time entries for current year (JobTread API max is 100)
       if (dataTypes.includes("timeEntries")) {
         try {
-          const timeEntries = await service.getTimeEntries(startOfYear, new Date(), 1000);
+          const timeEntries = await service.getTimeEntries(startOfYear, new Date(), 100);
           results.timeEntries = { count: timeEntries.length };
         } catch (e) {
           results.timeEntries = { count: 0, error: e instanceof Error ? e.message : "Unknown error" };

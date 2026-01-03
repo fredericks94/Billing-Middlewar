@@ -76,7 +76,7 @@ export interface JobTreadCustomerInvoice {
   jobNumber?: string;
   customerId?: string;
   customerName?: string;
-  lineItems: Array<{
+  lineItems?: Array<{
     id: string;
     name?: string;
     description?: string;
@@ -116,7 +116,7 @@ export interface JobTreadVendorBillFull {
   jobNumber?: string;
   vendorId?: string;
   vendorName?: string;
-  lineItems: Array<{
+  lineItems?: Array<{
     id: string;
     name?: string;
     description?: string;
@@ -188,7 +188,7 @@ export interface JobTreadQuote {
   jobNumber?: string;
   customerId?: string;
   customerName?: string;
-  lineItems: Array<{
+  lineItems?: Array<{
     id: string;
     name?: string;
     description?: string;
@@ -614,7 +614,7 @@ export class JobTreadService {
         documents: {
           $: {
             size: limit,
-            where: { and: [["type", "=", "invoice"]] },
+            where: { and: [["type", "=", "customerInvoice"]] },
             sortBy: [{ field: "createdAt", order: "desc" }],
           },
           nodes: {
@@ -623,9 +623,7 @@ export class JobTreadService {
             number: {},
             type: {},
             status: {},
-            date: {},
-            dueDate: {},
-            total: {},
+            createdAt: {},
             job: {
               id: {},
               name: {},
@@ -634,16 +632,6 @@ export class JobTreadService {
             account: {
               id: {},
               name: {},
-            },
-            lineItems: {
-              nodes: {
-                id: {},
-                name: {},
-                description: {},
-                quantity: {},
-                unitPrice: {},
-                total: {},
-              },
             },
           },
         },
@@ -657,22 +645,12 @@ export class JobTreadService {
       number: doc.number,
       type: doc.type,
       status: doc.status,
-      date: doc.date,
-      dueDate: doc.dueDate,
-      total: doc.total,
+      date: doc.createdAt?.split('T')[0],
       jobId: doc.job?.id,
       jobName: doc.job?.name,
       jobNumber: doc.job?.number,
       customerId: doc.account?.id,
       customerName: doc.account?.name,
-      lineItems: (doc.lineItems?.nodes || []).map((item: any) => ({
-        id: item.id,
-        name: item.name,
-        description: item.description,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        total: item.total,
-      })),
     }));
   }
 
@@ -686,9 +664,7 @@ export class JobTreadService {
           number: {},
           type: {},
           status: {},
-          date: {},
-          dueDate: {},
-          total: {},
+          createdAt: {},
           job: {
             id: {},
             name: {},
@@ -697,16 +673,6 @@ export class JobTreadService {
           account: {
             id: {},
             name: {},
-          },
-          lineItems: {
-            nodes: {
-              id: {},
-              name: {},
-              description: {},
-              quantity: {},
-              unitPrice: {},
-              total: {},
-            },
           },
         },
       });
@@ -720,22 +686,12 @@ export class JobTreadService {
         number: doc.number,
         type: doc.type,
         status: doc.status,
-        date: doc.date,
-        dueDate: doc.dueDate,
-        total: doc.total,
+        date: doc.createdAt?.split('T')[0],
         jobId: doc.job?.id,
         jobName: doc.job?.name,
         jobNumber: doc.job?.number,
         customerId: doc.account?.id,
         customerName: doc.account?.name,
-        lineItems: (doc.lineItems?.nodes || []).map((item: any) => ({
-          id: item.id,
-          name: item.name,
-          description: item.description,
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          total: item.total,
-        })),
       };
     } catch {
       return null;
@@ -904,261 +860,156 @@ export class JobTreadService {
     }
   }
 
-  // Fetch all vendor bills with pagination for financial comparison
-  async getAllVendorBills(limit = 1000): Promise<JobTreadVendorBillFull[]> {
+  // Fetch all vendor bills for financial comparison
+  async getAllVendorBills(limit = 500): Promise<JobTreadVendorBillFull[]> {
     const orgId = await this.getOrganizationId();
     if (!orgId) throw new Error("Organization ID not available");
-
-    const results: JobTreadVendorBillFull[] = [];
-    let cursor: string | null = null;
-    const pageSize = 100;
-    let totalFetched = 0;
-
-    while (totalFetched < limit) {
-      const paginationParams: Record<string, unknown> = {
-        size: Math.min(pageSize, limit - totalFetched),
-        where: { and: [["type", "=", "vendorBill"]] },
-        sortBy: [{ field: "createdAt", order: "desc" }],
-      };
-      
-      if (cursor) {
-        paginationParams.after = cursor;
-      }
-
-      const response = await this.executeQuery({
-        organization: {
-          $: { id: orgId },
-          id: {},
-          documents: {
-            $: paginationParams,
-            nodes: {
-              id: {},
-              name: {},
-              number: {},
-              type: {},
-              status: {},
-              date: {},
-              dueDate: {},
-              total: {},
-              job: {
-                id: {},
-                name: {},
-                number: {},
-              },
-              account: {
-                id: {},
-                name: {},
-              },
-              lineItems: {
-                nodes: {
-                  id: {},
-                  name: {},
-                  description: {},
-                  quantity: {},
-                  unitPrice: {},
-                  total: {},
-                },
-              },
-            },
-            pageInfo: {
-              hasNextPage: {},
-              endCursor: {},
-            },
-          },
-        },
-      });
-
-      const docs = (response as any)?.organization?.documents?.nodes || [];
-      const pageInfo = (response as any)?.organization?.documents?.pageInfo;
-
-      for (const doc of docs) {
-        results.push({
-          id: doc.id,
-          name: doc.name,
-          number: doc.number,
-          type: doc.type,
-          status: doc.status,
-          date: doc.date,
-          dueDate: doc.dueDate,
-          total: doc.total,
-          jobId: doc.job?.id,
-          jobName: doc.job?.name,
-          jobNumber: doc.job?.number,
-          vendorId: doc.account?.id,
-          vendorName: doc.account?.name,
-          lineItems: (doc.lineItems?.nodes || []).map((item: any) => ({
-            id: item.id,
-            name: item.name,
-            description: item.description,
-            quantity: item.quantity,
-            unitPrice: item.unitPrice,
-            total: item.total,
-          })),
-        });
-      }
-
-      totalFetched += docs.length;
-      
-      if (!pageInfo?.hasNextPage || docs.length < pageSize) {
-        break;
-      }
-      
-      cursor = pageInfo.endCursor;
-    }
-
-    return results;
-  }
-
-  // Fetch all customer invoices with pagination for financial comparison
-  async getAllCustomerInvoices(limit = 1000): Promise<JobTreadCustomerInvoice[]> {
-    const orgId = await this.getOrganizationId();
-    if (!orgId) throw new Error("Organization ID not available");
-
-    const results: JobTreadCustomerInvoice[] = [];
-    let cursor: string | null = null;
-    const pageSize = 100;
-    let totalFetched = 0;
-
-    while (totalFetched < limit) {
-      const paginationParams: Record<string, unknown> = {
-        size: Math.min(pageSize, limit - totalFetched),
-        where: { and: [["type", "=", "invoice"]] },
-        sortBy: [{ field: "createdAt", order: "desc" }],
-      };
-      
-      if (cursor) {
-        paginationParams.after = cursor;
-      }
-
-      const response = await this.executeQuery({
-        organization: {
-          $: { id: orgId },
-          id: {},
-          documents: {
-            $: paginationParams,
-            nodes: {
-              id: {},
-              name: {},
-              number: {},
-              type: {},
-              status: {},
-              date: {},
-              dueDate: {},
-              total: {},
-              job: {
-                id: {},
-                name: {},
-                number: {},
-              },
-              account: {
-                id: {},
-                name: {},
-              },
-              lineItems: {
-                nodes: {
-                  id: {},
-                  name: {},
-                  description: {},
-                  quantity: {},
-                  unitPrice: {},
-                  total: {},
-                },
-              },
-            },
-            pageInfo: {
-              hasNextPage: {},
-              endCursor: {},
-            },
-          },
-        },
-      });
-
-      const docs = (response as any)?.organization?.documents?.nodes || [];
-      const pageInfo = (response as any)?.organization?.documents?.pageInfo;
-
-      for (const doc of docs) {
-        results.push({
-          id: doc.id,
-          name: doc.name,
-          number: doc.number,
-          type: doc.type,
-          status: doc.status,
-          date: doc.date,
-          dueDate: doc.dueDate,
-          total: doc.total,
-          jobId: doc.job?.id,
-          jobName: doc.job?.name,
-          jobNumber: doc.job?.number,
-          customerId: doc.account?.id,
-          customerName: doc.account?.name,
-          lineItems: (doc.lineItems?.nodes || []).map((item: any) => ({
-            id: item.id,
-            name: item.name,
-            description: item.description,
-            quantity: item.quantity,
-            unitPrice: item.unitPrice,
-            total: item.total,
-          })),
-        });
-      }
-
-      totalFetched += docs.length;
-      
-      if (!pageInfo?.hasNextPage || docs.length < pageSize) {
-        break;
-      }
-      
-      cursor = pageInfo.endCursor;
-    }
-
-    return results;
-  }
-
-  // Fetch employees/team members from JobTread
-  async getEmployees(limit = 100): Promise<JobTreadEmployee[]> {
-    const orgId = await this.getOrganizationId();
-    if (!orgId) throw new Error("Organization ID not available");
-
-    console.log(`[JobTread] Fetching employees...`);
 
     const response = await this.executeQuery({
       organization: {
         $: { id: orgId },
         id: {},
-        users: {
+        documents: {
           $: {
             size: limit,
+            where: { and: [["type", "=", "vendorBill"]] },
+            sortBy: [{ field: "createdAt", order: "desc" }],
           },
           nodes: {
             id: {},
             name: {},
-            email: {},
-            phone: {},
+            number: {},
+            type: {},
+            status: {},
+            createdAt: {},
+            job: {
+              id: {},
+              name: {},
+              number: {},
+            },
+            account: {
+              id: {},
+              name: {},
+            },
           },
         },
       },
     });
 
-    const users = ((response as any)?.organization?.users?.nodes || []) as Array<{
-      id: string;
-      name: string;
-      email?: string;
-      phone?: string;
-    }>;
+    const docs = (response as any)?.organization?.documents?.nodes || [];
 
-    console.log(`[JobTread] Fetched ${users.length} employees`);
-
-    return users.map(user => ({
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      phone: user.phone,
-      isActive: true,
+    return docs.map((doc: any) => ({
+      id: doc.id,
+      name: doc.name,
+      number: doc.number,
+      type: doc.type,
+      status: doc.status,
+      date: doc.createdAt?.split('T')[0],
+      jobId: doc.job?.id,
+      jobName: doc.job?.name,
+      jobNumber: doc.job?.number,
+      vendorId: doc.account?.id,
+      vendorName: doc.account?.name,
     }));
   }
 
-  // Fetch time entries from JobTread
-  async getTimeEntries(startDate?: Date, endDate?: Date, limit = 500): Promise<JobTreadTimeEntry[]> {
+  // Fetch all customer invoices for financial comparison
+  async getAllCustomerInvoices(limit = 500): Promise<JobTreadCustomerInvoice[]> {
+    const orgId = await this.getOrganizationId();
+    if (!orgId) throw new Error("Organization ID not available");
+
+    const response = await this.executeQuery({
+      organization: {
+        $: { id: orgId },
+        id: {},
+        documents: {
+          $: {
+            size: limit,
+            where: { and: [["type", "=", "customerInvoice"]] },
+            sortBy: [{ field: "createdAt", order: "desc" }],
+          },
+          nodes: {
+            id: {},
+            name: {},
+            number: {},
+            type: {},
+            status: {},
+            createdAt: {},
+            job: {
+              id: {},
+              name: {},
+              number: {},
+            },
+            account: {
+              id: {},
+              name: {},
+            },
+          },
+        },
+      },
+    });
+
+    const docs = (response as any)?.organization?.documents?.nodes || [];
+
+    return docs.map((doc: any) => ({
+      id: doc.id,
+      name: doc.name,
+      number: doc.number,
+      type: doc.type,
+      status: doc.status,
+      date: doc.createdAt?.split('T')[0],
+      jobId: doc.job?.id,
+      jobName: doc.job?.name,
+      jobNumber: doc.job?.number,
+      customerId: doc.account?.id,
+      customerName: doc.account?.name,
+    }));
+  }
+
+  // Fetch employees/team members from JobTread via memberships
+  async getEmployees(limit = 100): Promise<JobTreadEmployee[]> {
+    const orgId = await this.getOrganizationId();
+    if (!orgId) throw new Error("Organization ID not available");
+
+    console.log(`[JobTread] Fetching employees via memberships...`);
+
+    const response = await this.executeQuery({
+      organization: {
+        $: { id: orgId },
+        id: {},
+        memberships: {
+          $: {
+            size: limit,
+          },
+          nodes: {
+            id: {},
+            user: {
+              id: {},
+              name: {},
+            },
+          },
+        },
+      },
+    });
+
+    const memberships = ((response as any)?.organization?.memberships?.nodes || []) as Array<{
+      id: string;
+      user?: { id: string; name: string };
+    }>;
+
+    console.log(`[JobTread] Fetched ${memberships.length} team members`);
+
+    return memberships
+      .filter(m => m.user)
+      .map(m => ({
+        id: m.user!.id,
+        name: m.user!.name,
+        isActive: true,
+      }));
+  }
+
+  // Fetch time entries from JobTread (API max size is 100)
+  async getTimeEntries(startDate?: Date, endDate?: Date, limit = 100): Promise<JobTreadTimeEntry[]> {
     const orgId = await this.getOrganizationId();
     if (!orgId) throw new Error("Organization ID not available");
 
@@ -1167,15 +1018,15 @@ export class JobTreadService {
     const whereConditions: unknown[] = [];
     
     if (startDate) {
-      whereConditions.push(["date", ">=", startDate.toISOString().split('T')[0]]);
+      whereConditions.push(["startedAt", ">=", startDate.toISOString()]);
     }
     if (endDate) {
-      whereConditions.push(["date", "<=", endDate.toISOString().split('T')[0]]);
+      whereConditions.push(["startedAt", "<=", endDate.toISOString()]);
     }
 
     const queryParams: Record<string, unknown> = {
       size: limit,
-      sortBy: [{ field: "date", order: "desc" }],
+      sortBy: [{ field: "startedAt", order: "desc" }],
     };
     
     if (whereConditions.length > 0) {
@@ -1190,9 +1041,8 @@ export class JobTreadService {
           $: queryParams,
           nodes: {
             id: {},
-            date: {},
-            hours: {},
-            description: {},
+            startedAt: {},
+            endedAt: {},
             user: {
               id: {},
               name: {},
@@ -1202,10 +1052,6 @@ export class JobTreadService {
               name: {},
               number: {},
             },
-            costCode: {
-              id: {},
-              name: {},
-            },
           },
         },
       },
@@ -1213,38 +1059,44 @@ export class JobTreadService {
 
     const entries = ((response as any)?.organization?.timeEntries?.nodes || []) as Array<{
       id: string;
-      date: string;
-      hours: number;
-      description?: string;
+      startedAt: string;
+      endedAt?: string;
       user?: { id: string; name: string };
       job?: { id: string; name: string; number?: string };
-      costCode?: { id: string; name: string };
     }>;
 
     console.log(`[JobTread] Fetched ${entries.length} time entries`);
 
-    return entries.map(entry => ({
-      id: entry.id,
-      userId: entry.user?.id || '',
-      userName: entry.user?.name,
-      jobId: entry.job?.id,
-      jobName: entry.job?.name,
-      jobNumber: entry.job?.number,
-      date: entry.date,
-      hours: entry.hours || 0,
-      description: entry.description,
-      costCodeId: entry.costCode?.id,
-      costCodeName: entry.costCode?.name,
-    }));
+    // Calculate hours from startedAt and endedAt
+    return entries.map(entry => {
+      let hours = 0;
+      if (entry.startedAt && entry.endedAt) {
+        const start = new Date(entry.startedAt);
+        const end = new Date(entry.endedAt);
+        hours = (end.getTime() - start.getTime()) / (1000 * 60 * 60);
+      }
+      return {
+        id: entry.id,
+        userId: entry.user?.id || '',
+        userName: entry.user?.name,
+        jobId: entry.job?.id,
+        jobName: entry.job?.name,
+        jobNumber: entry.job?.number,
+        date: entry.startedAt?.split('T')[0] || '',
+        hours: Math.round(hours * 100) / 100,
+      };
+    });
   }
 
-  // Fetch budgets for jobs
+  // Fetch budgets for jobs - returns jobs with basic info 
+  // JobTread budgets are tracked via cost items, not direct job fields
   async getJobBudgets(limit = 100): Promise<JobTreadBudget[]> {
     const orgId = await this.getOrganizationId();
     if (!orgId) throw new Error("Organization ID not available");
 
     console.log(`[JobTread] Fetching job budgets...`);
 
+    // Fetch jobs with basic fields that exist in JobTread API
     const response = await this.executeQuery({
       organization: {
         $: { id: orgId },
@@ -1258,12 +1110,6 @@ export class JobTreadService {
             id: {},
             name: {},
             number: {},
-            estimatedCost: {},
-            actualCost: {},
-            estimatedLabor: {},
-            actualLabor: {},
-            estimatedMaterials: {},
-            actualMaterials: {},
             status: {},
           },
         },
@@ -1274,12 +1120,6 @@ export class JobTreadService {
       id: string;
       name: string;
       number?: string;
-      estimatedCost?: number;
-      actualCost?: number;
-      estimatedLabor?: number;
-      actualLabor?: number;
-      estimatedMaterials?: number;
-      actualMaterials?: number;
       status?: string;
     }>;
 
@@ -1291,22 +1131,17 @@ export class JobTreadService {
       jobName: job.name,
       jobNumber: job.number,
       name: `${job.name} Budget`,
-      estimatedCost: job.estimatedCost,
-      actualCost: job.actualCost,
-      estimatedLabor: job.estimatedLabor,
-      actualLabor: job.actualLabor,
-      estimatedMaterials: job.estimatedMaterials,
-      actualMaterials: job.actualMaterials,
       status: job.status,
     }));
   }
 
-  // Fetch quotes (estimates) from JobTread
+  // Fetch quotes (customer orders / bid requests) from JobTread
+  // Valid document types: bidRequest, customerInvoice, customerOrder, vendorBill, vendorOrder
   async getQuotes(limit = 100): Promise<JobTreadQuote[]> {
     const orgId = await this.getOrganizationId();
     if (!orgId) throw new Error("Organization ID not available");
 
-    console.log(`[JobTread] Fetching quotes...`);
+    console.log(`[JobTread] Fetching quotes (customer orders)...`);
 
     const response = await this.executeQuery({
       organization: {
@@ -1317,8 +1152,8 @@ export class JobTreadService {
             size: limit,
             where: { 
               or: [
-                ["type", "=", "quote"],
-                ["type", "=", "estimate"],
+                ["type", "=", "customerOrder"],
+                ["type", "=", "bidRequest"],
               ]
             },
             sortBy: [{ field: "createdAt", order: "desc" }],
@@ -1329,9 +1164,7 @@ export class JobTreadService {
             number: {},
             type: {},
             status: {},
-            date: {},
-            dueDate: {},
-            total: {},
+            createdAt: {},
             job: {
               id: {},
               name: {},
@@ -1341,16 +1174,6 @@ export class JobTreadService {
               id: {},
               name: {},
             },
-            lineItems: {
-              nodes: {
-                id: {},
-                name: {},
-                description: {},
-                quantity: {},
-                unitPrice: {},
-                total: {},
-              },
-            },
           },
         },
       },
@@ -1358,7 +1181,7 @@ export class JobTreadService {
 
     const docs = (response as any)?.organization?.documents?.nodes || [];
     
-    console.log(`[JobTread] Fetched ${docs.length} quotes`);
+    console.log(`[JobTread] Fetched ${docs.length} quotes/orders`);
 
     return docs.map((doc: any) => ({
       id: doc.id,
@@ -1366,22 +1189,12 @@ export class JobTreadService {
       number: doc.number,
       type: doc.type,
       status: doc.status,
-      date: doc.date,
-      expirationDate: doc.dueDate,
-      total: doc.total,
+      date: doc.createdAt?.split('T')[0],
       jobId: doc.job?.id,
       jobName: doc.job?.name,
       jobNumber: doc.job?.number,
       customerId: doc.account?.id,
       customerName: doc.account?.name,
-      lineItems: (doc.lineItems?.nodes || []).map((item: any) => ({
-        id: item.id,
-        name: item.name,
-        description: item.description,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        total: item.total,
-      })),
     }));
   }
 }

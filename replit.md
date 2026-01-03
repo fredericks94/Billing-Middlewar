@@ -27,9 +27,18 @@ Preferred communication style: Simple, everyday language.
 
 ### Automatic Sync and AI Integration
 - **Email Sync**: Processes unread emails from the "invoices" folder every 30 minutes, using OpenAI for AI extraction with a confidence threshold of 0.80 for auto-approval.
-- **JobTread Sync**: Syncs jobs and vendors daily.
+- **JobTread Sync**: Syncs jobs and vendors daily. Comprehensive data sync available via `/api/jobtread/sync-all-data` endpoint for employees, time entries, budgets, quotes, and invoices.
 - **Payment Sync**: Syncs payment statuses hourly between Xero and JobTread.
 - **AI Integration**: Uses OpenAI via Replit AI Integrations for invoice data extraction, with Zod for JSON schema validation of AI responses.
+
+### JobTread API Field Limitations
+- **Maximum Query Size**: 100 records per request (API enforced)
+- **Memberships**: Use `memberships` to fetch team members (not `users`); user `email` field not available
+- **Time Entries**: No `hours` or `description` fields; calculate hours from `startedAt`/`endedAt` timestamps
+- **Documents**: Valid types are `bidRequest`, `customerInvoice`, `customerOrder`, `vendorBill`, `vendorOrder` (not `quote`, `estimate`, or `invoice`)
+- **No Pagination**: `pageInfo` doesn't exist on documents; use single queries with size limit
+- **No Financial Fields**: `total`, `price`, `cost`, `margin` fields don't exist on jobs or documents directly
+- **Dates**: Use `createdAt` for document dates (not `date`)
 
 ### Key Design Patterns
 - **Shared Types**: Zod schemas for database and API validation.
