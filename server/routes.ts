@@ -4090,16 +4090,34 @@ export async function registerRoutes(
       const results: Record<string, { count: number; error?: string; note?: string }> = {};
       const service = await getJobTreadService(grantKey);
 
-      // Sync time entries first (needed for employee classification)
+      // Sync time entries using multiple date windows to get all employees
+      // JobTread API limits to 100 per query, so we query multiple periods
       let timeEntryUserIds = new Set<string>();
+      let totalTimeEntries = 0;
       if (dataTypes.includes("timeEntries") || dataTypes.includes("employees") || dataTypes.includes("members")) {
         try {
-          const timeEntries = await service.getTimeEntries(syncStartDate, new Date(), 100);
-          results.timeEntries = { count: timeEntries.length };
-          // Collect user IDs from time entries - these are definitely employees
-          timeEntries.forEach(entry => {
-            if (entry.userId) timeEntryUserIds.add(entry.userId);
-          });
+          // Query multiple 6-month periods to find all employees who have ever logged time
+          const periods = [
+            { start: new Date(2024, 0, 1), end: new Date(2024, 5, 30) },   // Jan-Jun 2024
+            { start: new Date(2024, 6, 1), end: new Date(2024, 11, 31) }, // Jul-Dec 2024
+            { start: new Date(2025, 0, 1), end: new Date(2025, 5, 30) },   // Jan-Jun 2025
+            { start: new Date(2025, 6, 1), end: new Date() },              // Jul 2025 - now
+          ];
+          
+          for (const period of periods) {
+            try {
+              const entries = await service.getTimeEntries(period.start, period.end, 100);
+              totalTimeEntries += entries.length;
+              entries.forEach(entry => {
+                if (entry.userId) timeEntryUserIds.add(entry.userId);
+              });
+            } catch (e) {
+              // Continue with other periods if one fails
+              console.log(`[JobTread] Time entries query failed for period:`, period, e);
+            }
+          }
+          
+          results.timeEntries = { count: totalTimeEntries, note: `Queried 4 periods, found ${timeEntryUserIds.size} unique users` };
         } catch (e) {
           results.timeEntries = { count: 0, error: e instanceof Error ? e.message : "Unknown error" };
         }
