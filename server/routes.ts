@@ -3948,6 +3948,24 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Status is required and must be a string" });
       }
 
+      const VALID_STATUSES = [
+        "Estimating",
+        "Waiting to Order",
+        "Hanging Plaster",
+        "Trowelling",
+        "Cornices",
+        "Completed",
+        "Active",
+        "Pending",
+        "On Hold"
+      ];
+
+      if (!VALID_STATUSES.includes(status)) {
+        return res.status(400).json({ 
+          error: `Invalid status. Must be one of: ${VALID_STATUSES.join(", ")}` 
+        });
+      }
+
       const [updatedJob] = await db
         .update(jobtreadJobs)
         .set({ status })

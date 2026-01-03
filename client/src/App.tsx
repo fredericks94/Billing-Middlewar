@@ -8,7 +8,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { MobileNav } from "@/components/mobile-nav";
-import { ChevronRight, Loader2, Clock, Camera, ClipboardList, Bell, HelpCircle, Menu, Home, MessageSquare, Calendar, DollarSign, Briefcase, FileText, Truck, FolderOpen, BarChart3, Calculator, Settings as SettingsIcon, LogOut } from "lucide-react";
+import { ChevronRight, Loader2, Clock, Camera, ClipboardList, Bell, HelpCircle, Menu, Home, MessageSquare, Calendar, DollarSign, Briefcase, FileText, Truck, FolderOpen, BarChart3, Calculator, Settings as SettingsIcon, LogOut, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import crewIqLogo from "@assets/e95ed742-c511-482f-bd02-8218fd103ecc_1767152987539.png";
@@ -551,6 +551,16 @@ function AuthenticatedApp() {
                   size="icon" 
                   className="h-9 w-9 rounded-full bg-primary text-primary-foreground neon-glow-sm hover:scale-105 transition-transform active:scale-95"
                   asChild
+                  data-testid="mobile-quick-receipts"
+                >
+                  <Link href="/financial/receipts">
+                    <Receipt className="h-5 w-5" />
+                  </Link>
+                </Button>
+                <Button 
+                  size="icon" 
+                  className="h-9 w-9 rounded-full bg-primary text-primary-foreground neon-glow-sm hover:scale-105 transition-transform active:scale-95"
+                  asChild
                   data-testid="mobile-quick-dailylog"
                 >
                   <Link href="/daily-logs">
@@ -601,7 +611,28 @@ function AuthenticatedApp() {
               <SidebarTrigger data-testid="button-sidebar-toggle" className="h-8 w-8 text-muted-foreground hover:text-foreground" />
               <Breadcrumb />
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-2">
+              {/* Desktop Quick Actions */}
+              <Button 
+                size="icon" 
+                variant="ghost"
+                asChild
+                data-testid="desktop-quick-receipts"
+              >
+                <Link href="/financial/receipts">
+                  <Receipt className="h-4 w-4" />
+                </Link>
+              </Button>
+              <Button 
+                size="icon" 
+                variant="ghost"
+                asChild
+                data-testid="desktop-quick-clock"
+              >
+                <Link href="/time-clock">
+                  <Clock className="h-4 w-4" />
+                </Link>
+              </Button>
               <InstallAppButton />
               <ThemeToggle />
             </div>

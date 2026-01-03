@@ -302,7 +302,7 @@ export default function Schedule() {
     e.preventDefault();
     const newDateStr = format(date, "yyyy-MM-dd");
 
-    if (draggedTask) {
+    if (draggedTask && draggedTask.id != null) {
       scheduleTaskMutation.mutate({
         taskId: draggedTask.id,
         employeeId,
@@ -312,7 +312,11 @@ export default function Schedule() {
       return;
     }
 
-    if (!draggedAssignment) return;
+    if (!draggedAssignment || draggedAssignment.id == null) {
+      setDraggedAssignment(null);
+      setDraggedTask(null);
+      return;
+    }
     
     if (draggedAssignment.employeeId !== employeeId || draggedAssignment.assignedDate !== newDateStr) {
       updateMutation.mutate({
@@ -509,7 +513,7 @@ export default function Schedule() {
                       setCurrentDate(subMonths(currentDate, 1));
                     }
                   }}
-                  data-testid="button-prev"
+                  data-testid="button-prev-week"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
@@ -538,7 +542,7 @@ export default function Schedule() {
                       setCurrentDate(addMonths(currentDate, 1));
                     }
                   }}
-                  data-testid="button-next"
+                  data-testid="button-next-week"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </Button>
@@ -576,7 +580,7 @@ export default function Schedule() {
                     size="sm"
                     className="h-7 px-2.5 text-xs gap-1.5"
                     onClick={() => setViewMode("week")}
-                    data-testid="tab-week"
+                    data-testid="button-view-week"
                   >
                     <List className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">Week</span>
@@ -586,7 +590,7 @@ export default function Schedule() {
                     size="sm"
                     className="h-7 px-2.5 text-xs gap-1.5"
                     onClick={() => setViewMode("month")}
-                    data-testid="tab-month"
+                    data-testid="button-view-month"
                   >
                     <LayoutGrid className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">Month</span>
@@ -704,8 +708,8 @@ export default function Schedule() {
                                     <div
                                       draggable
                                       onDragStart={(e) => handleDragStart(e, assignment)}
-                                      className={`group relative rounded-md border p-2 cursor-grab active:cursor-grabbing transition-all duration-200 hover:shadow-lg hover:scale-[1.02] ${colors.bg} ${colors.border}`}
-                                      data-testid={`assignment-${assignment.id}`}
+                                      className={`group relative rounded-md border p-2 cursor-grab active:cursor-grabbing transition-all duration-200 hover:shadow-md ${colors.bg} ${colors.border}`}
+                                      data-testid={`assignment-card-${assignment.id}`}
                                     >
                                       <div className="flex items-start gap-1.5">
                                         <div className={`w-1 h-full min-h-[28px] rounded-full ${colors.dot} flex-shrink-0`} />
@@ -1057,7 +1061,7 @@ export default function Schedule() {
             </div>
 
             <div className="flex justify-end gap-2 pt-4 border-t">
-              <Button variant="outline" onClick={() => setIsAddDialogOpen(false)}>
+              <Button variant="outline" onClick={() => setIsAddDialogOpen(false)} data-testid="button-cancel-dialog">
                 Cancel
               </Button>
               <Button 

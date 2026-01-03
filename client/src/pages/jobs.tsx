@@ -114,7 +114,7 @@ function JobCard({ job, isFavorite, onToggleFavorite, isTogglingFavorite, onNavi
       onDragStart={(e) => onDragStart(e, job)}
       onClick={() => onNavigate(job.jobtreadId)}
       className={`group cursor-pointer bg-card border rounded-md p-3 transition-all duration-200 hover:shadow-md hover:-translate-y-0.5 border-l-4 ${getStatusBorderClass(job.status)}`}
-      data-testid={`kanban-card-${job.jobtreadId}`}
+      data-testid={`job-card-${job.id}`}
     >
       <div className="flex items-start justify-between gap-2 mb-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -279,11 +279,24 @@ export default function JobsPage() {
       const res = await apiRequest("PATCH", `/api/jobtread/jobs/${encodeURIComponent(jobId)}/status`, { status });
       return res.json();
     },
+    onMutate: async ({ jobId, status }) => {
+      await queryClient.cancelQueries({ queryKey: ["/api/jobtread/cached-jobs"] });
+      const previousJobs = queryClient.getQueryData<JobtreadJob[]>(["/api/jobtread/cached-jobs"]);
+      if (previousJobs) {
+        queryClient.setQueryData<JobtreadJob[]>(
+          ["/api/jobtread/cached-jobs"],
+          previousJobs.map(job => 
+            job.jobtreadId === jobId ? { ...job, status } : job
+          )
+        );
+      }
+      return { previousJobs };
+    },
     onSuccess: (updatedJob) => {
       queryClient.setQueryData<JobtreadJob[]>(["/api/jobtread/cached-jobs"], (oldJobs) => {
         if (!oldJobs) return oldJobs;
         return oldJobs.map(job => 
-          job.jobtreadId === updatedJob.jobtreadId ? updatedJob : job
+          job.jobtreadId === updatedJob.jobtreadId ? { ...updatedJob } : job
         );
       });
       toast({
@@ -291,7 +304,10 @@ export default function JobsPage() {
         description: `Job moved to ${updatedJob.status}.`,
       });
     },
-    onError: (error) => {
+    onError: (error, _variables, context) => {
+      if (context?.previousJobs) {
+        queryClient.setQueryData(["/api/jobtread/cached-jobs"], context.previousJobs);
+      }
       toast({
         title: "Update Failed",
         description: error.message || "Failed to update job status.",
@@ -462,8 +478,13 @@ export default function JobsPage() {
     e.preventDefault();
     setDragOverColumn(null);
     
-    if (draggedJob && draggedJob.status !== targetStatus) {
-      updateStatusMutation.mutate({ jobId: draggedJob.jobtreadId, status: targetStatus });
+    const currentDraggedJob = draggedJob;
+    if (!currentDraggedJob) {
+      return;
+    }
+    
+    if (currentDraggedJob.status !== targetStatus) {
+      updateStatusMutation.mutate({ jobId: currentDraggedJob.jobtreadId, status: targetStatus });
     }
     setDraggedJob(null);
   }, [draggedJob, updateStatusMutation]);
@@ -496,7 +517,7 @@ export default function JobsPage() {
           <Button 
             onClick={() => setShowAddJobDialog(true)}
             className="btn-primary-glow"
-            data-testid="button-add-job"
+            data-testid="button-new-job"
           >
             <Plus className="h-4 w-4 mr-2" />
             New Job
@@ -505,7 +526,7 @@ export default function JobsPage() {
             variant="outline"
             onClick={() => syncMutation.mutate()}
             disabled={syncMutation.isPending}
-            data-testid="button-refresh-jobs"
+            data-testid="button-sync-jobtread"
           >
             <RefreshCw className={`h-4 w-4 mr-2 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
             Sync JobTread
@@ -606,7 +627,7 @@ export default function JobsPage() {
                   id="favorites-toggle"
                   checked={showFavoritesOnly}
                   onCheckedChange={setShowFavoritesOnly}
-                  data-testid="switch-favorites-only"
+                  data-testid="toggle-favorites-only"
                 />
                 <Label htmlFor="favorites-toggle" className="text-sm cursor-pointer">
                   Favorites only
