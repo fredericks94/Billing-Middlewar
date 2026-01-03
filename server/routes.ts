@@ -12929,22 +12929,17 @@ Generate the scope text only, without any additional commentary.`;
       const tags = req.body.tags ? JSON.parse(req.body.tags) : [];
       const userId = req.body.userId || null;
 
-      // Upload to object storage
-      const storagePath = `general-files/${Date.now()}-${file.originalname}`;
-      const { Storage } = await import("@google-cloud/storage");
-      const gcs = new Storage();
-      const bucketName = process.env.BUCKET_ID || "replit-objstore-6f543c4c-2bbe-4444-a15c-16c4e8b27ccd";
-      const bucket = gcs.bucket(bucketName);
-      const blob = bucket.file(storagePath);
-      
-      await blob.save(file.buffer, {
-        contentType: file.mimetype,
-        metadata: { contentType: file.mimetype },
+      // Upload to object storage using existing pattern
+      const base64Content = file.buffer.toString('base64');
+      const result = await saveEmailAttachment({
+        name: file.originalname,
+        contentType: file.mimetype || 'application/octet-stream',
+        contentBytes: base64Content,
       });
 
       const parsed = insertGeneralFileSchema.parse({
         name: file.originalname,
-        storageKey: storagePath,
+        storageKey: result.objectPath,
         mimeType: file.mimetype,
         size: file.size,
         folderId: folderId,
@@ -12973,13 +12968,10 @@ Generate the scope text only, without any additional commentary.`;
         return res.status(404).json({ error: "File not found" });
       }
 
-      // Delete from object storage
+      // Delete from object storage using existing pattern (skip if deletion fails)
       try {
-        const { Storage } = await import("@google-cloud/storage");
-        const gcs = new Storage();
-        const bucketName = process.env.BUCKET_ID || "replit-objstore-6f543c4c-2bbe-4444-a15c-16c4e8b27ccd";
-        const bucket = gcs.bucket(bucketName);
-        await bucket.file(existing.storageKey).delete();
+        const objectFile = await objectStorageService.getObjectEntityFile(existing.storageKey);
+        await objectFile.delete();
       } catch (storageError) {
         console.error("Error deleting from storage:", storageError);
       }
