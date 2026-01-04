@@ -16,7 +16,23 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import { Clock, MapPin, Loader2, Play, Square, Coffee, FileText, Briefcase, AlertCircle, Car, User, MessageSquare, Send, X, Navigation, UserX } from "lucide-react";
 import { SwmsSigningDialog } from "@/components/swms-signing-dialog";
-import type { TimeEntry, JobtreadJob, TravelSegment, Employee } from "@shared/schema";
+import type { TimeEntry, TravelSegment, Employee } from "@shared/schema";
+
+// Job type for API response from /api/jobtread/jobs - uses 'id' not 'jobtreadId'
+interface JobApiResponse {
+  id: string;
+  name: string;
+  number?: string;
+  address?: string;
+  status?: string;
+  customerName?: string;
+  customerEmail?: string;
+  customerPhone?: string;
+  geofenceLat?: number;
+  geofenceLng?: number;
+  geofenceRadiusMeters?: number;
+  travelApplies?: boolean;
+}
 
 interface PendingSwmsSignature {
   templateId: number;
@@ -261,7 +277,7 @@ export default function TimeClockPage() {
 
   const [clientNotifyDialog, setClientNotifyDialog] = useState<{
     open: boolean;
-    job: JobtreadJob | null;
+    job: JobApiResponse | null;
     employeePosition: GPSPosition | null;
     estimatedMinutes: number | null;
   }>({
@@ -304,7 +320,7 @@ export default function TimeClockPage() {
     enabled: !!employeeId,
   });
 
-  const { data: jobs, isLoading: isLoadingJobs } = useQuery<JobtreadJob[]>({
+  const { data: jobs, isLoading: isLoadingJobs } = useQuery<JobApiResponse[]>({
     queryKey: ["/api/jobtread/jobs"],
   });
 
@@ -314,7 +330,7 @@ export default function TimeClockPage() {
 
   const clockInMutation = useMutation({
     mutationFn: async ({ position, geofence }: { position: GPSPosition | null; geofence: GeofenceStatus }) => {
-      const selectedJob = jobs?.find((j) => String(j.jobtreadId) === selectedJobId);
+      const selectedJob = jobs?.find((j) => String(j.id) === selectedJobId);
       const body: Record<string, unknown> = {
         employeeId,
       };
@@ -411,11 +427,11 @@ export default function TimeClockPage() {
   });
 
   const startTravelMutation = useMutation({
-    mutationFn: async (params: { position: GPSPosition | null; targetJob: JobtreadJob | null }) => {
+    mutationFn: async (params: { position: GPSPosition | null; targetJob: JobApiResponse | null }) => {
       const { position, targetJob } = params;
       const body: Record<string, unknown> = {
         employeeId,
-        jobId: targetJob?.jobtreadId || selectedJobId,
+        jobId: targetJob?.id || selectedJobId,
         jobName: targetJob?.name || "",
       };
       
@@ -563,7 +579,7 @@ export default function TimeClockPage() {
     },
   });
 
-  const checkGeofence = (position: GPSPosition | null, job: JobtreadJob | undefined): GeofenceStatus => {
+  const checkGeofence = (position: GPSPosition | null, job: JobApiResponse | undefined): GeofenceStatus => {
     if (!job || !job.geofenceLat || !job.geofenceLng || !job.geofenceRadiusMeters) {
       return {
         isWithinGeofence: null,
@@ -651,7 +667,7 @@ export default function TimeClockPage() {
     } catch {
     }
 
-    const selectedJob = jobs?.find((j) => String(j.jobtreadId) === selectedJobId);
+    const selectedJob = jobs?.find((j) => String(j.id) === selectedJobId);
     const geofence = checkGeofence(position, selectedJob);
 
     if (geofence.geofenceConfigured && geofence.isWithinGeofence === false) {
@@ -692,7 +708,7 @@ export default function TimeClockPage() {
     } catch {
     }
 
-    const selectedJob = jobs?.find((j) => j.jobtreadId === activeEntry.jobId);
+    const selectedJob = jobs?.find((j) => j.id === activeEntry.jobId);
     const geofence = checkGeofence(position, selectedJob);
     
     setClockOutDialog({ open: true, position, geofence });
@@ -746,7 +762,7 @@ export default function TimeClockPage() {
       position = await gps.getPosition();
     } catch {
     }
-    const targetJob = jobs?.find((j) => String(j.jobtreadId) === selectedJobId) || null;
+    const targetJob = jobs?.find((j) => String(j.id) === selectedJobId) || null;
     startTravelMutation.mutate({ position, targetJob });
   };
 
@@ -1140,8 +1156,8 @@ export default function TimeClockPage() {
                   </SelectTrigger>
                   <SelectContent position="popper" className="max-h-[300px]">
                     <SelectItem value="__none__">No job selected</SelectItem>
-                    {jobs?.filter((job) => job.jobtreadId).map((job) => (
-                      <SelectItem key={job.jobtreadId} value={String(job.jobtreadId)}>
+                    {jobs?.filter((job) => job.id).map((job) => (
+                      <SelectItem key={job.id} value={String(job.id)}>
                         {job.name}
                         {job.number && ` (${job.number})`}
                       </SelectItem>
@@ -1376,7 +1392,7 @@ export default function TimeClockPage() {
               onClick={() => {
                 if (clientNotifyDialog.job) {
                   sendClientNotificationMutation.mutate({
-                    jobId: clientNotifyDialog.job.jobtreadId,
+                    jobId: clientNotifyDialog.job.id,
                     customerEmail: clientNotifyDialog.job.customerEmail,
                     customerPhone: clientNotifyDialog.job.customerPhone,
                     customerName: clientNotifyDialog.job.customerName,
@@ -1554,8 +1570,8 @@ export default function TimeClockPage() {
           }
         }}
         jobId={selectedJobId}
-        jobName={jobs?.find((j) => String(j.jobtreadId) === selectedJobId)?.name || ""}
-        jobAddress={jobs?.find((j) => String(j.jobtreadId) === selectedJobId)?.address || undefined}
+        jobName={jobs?.find((j) => String(j.id) === selectedJobId)?.name || ""}
+        jobAddress={jobs?.find((j) => String(j.id) === selectedJobId)?.address || undefined}
         employeeId={employeeId || 0}
         employeeName={currentEmployee ? `${currentEmployee.firstName} ${currentEmployee.lastName}` : "Employee"}
         gpsLatitude={swmsDialog.position?.lat}
