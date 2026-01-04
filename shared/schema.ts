@@ -340,6 +340,24 @@ export const jobtreadJobs = pgTable("jobtread_jobs", {
   // Local job flag - true for jobs created directly in CrewIQ (not synced from JobTread)
   isLocal: boolean("is_local").default(false),
   
+  // Construction-specific fields from JobTread CSV export
+  accountName: text("account_name"), // Builder/Account name (the company the job is for)
+  locationAddress: text("location_address"), // Site address (actual work location)
+  
+  // Financial tracking fields
+  budgetCost: real("budget_cost"),
+  actualCost: real("actual_cost"),
+  budgetVariance: real("budget_variance"),
+  pendingOrders: real("pending_orders"),
+  approvedOrders: real("approved_orders"),
+  openInvoices: real("open_invoices"),
+  paidInvoices: real("paid_invoices"),
+  
+  // Custom fields from JobTread
+  customStatus: text("custom_status"), // Custom Field: Status
+  customJobType: text("custom_job_type"), // Custom Field: Job Type
+  customFields: jsonb("custom_fields").$type<Record<string, string>>(), // Other custom fields
+  
   // Travel and Geofencing settings
   travelApplies: boolean("travel_applies").default(true), // Whether travel tracking applies to this job
   geofenceLat: real("geofence_lat"), // Geofence center latitude
