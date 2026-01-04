@@ -3,7 +3,6 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Link } from "wouter";
 import {
   Sheet,
   SheetContent,
@@ -30,14 +29,14 @@ import {
   Plus,
   Eye,
   Clock,
-  CheckCircle2,
-  ArrowRight,
   X,
   Loader2,
-  Send,
   DollarSign,
+  ArrowRight,
 } from "lucide-react";
+import { Link } from "wouter";
 import type { Quote, InsertQuote } from "@shared/schema";
+import { QuoteDetailSheet } from "@/components/job-tabs/QuoteDetailSheet";
 
 interface QuoteDrawerProps {
   open: boolean;
@@ -112,6 +111,8 @@ export function QuoteDrawer({
 }: QuoteDrawerProps) {
   const { toast } = useToast();
   const [showForm, setShowForm] = useState(false);
+  const [selectedQuoteId, setSelectedQuoteId] = useState<number | null>(null);
+  const [detailSheetOpen, setDetailSheetOpen] = useState(false);
 
   const { data: allQuotes, isLoading } = useQuery<Quote[]>({
     queryKey: ["/api/quotes"],
@@ -233,13 +234,14 @@ export function QuoteDrawer({
                             <Button
                               size="sm"
                               variant="outline"
-                              asChild
+                              onClick={() => {
+                                setSelectedQuoteId(quote.id);
+                                setDetailSheetOpen(true);
+                              }}
                               data-testid={`button-view-quote-${quote.id}`}
                             >
-                              <Link href={`/quotes/${quote.id}`}>
-                                <Eye className="h-4 w-4 mr-1" />
-                                Open
-                              </Link>
+                              <Eye className="h-4 w-4 mr-1" />
+                              Open
                             </Button>
                           </div>
                         </div>
@@ -353,6 +355,13 @@ export function QuoteDrawer({
           </Button>
         </div>
       </SheetContent>
+
+      <QuoteDetailSheet
+        open={detailSheetOpen}
+        onOpenChange={setDetailSheetOpen}
+        quoteId={selectedQuoteId}
+        jobId={String(jobId)}
+      />
     </Sheet>
   );
 }
