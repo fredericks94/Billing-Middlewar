@@ -89,6 +89,9 @@ const ZOOM_STEP = 0.25;
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 4;
 
+// Base scale factor for PDF rendering quality - must match the viewport scale in renderPdf
+const BASE_RENDER_SCALE = 1.5;
+
 function calculateDistance(p1: Point, p2: Point): number {
   return Math.sqrt(Math.pow(p2.x - p1.x, 2) + Math.pow(p2.y - p1.y, 2));
 }
@@ -187,7 +190,8 @@ export function PdfMeasurementViewer({
       
       if (!context) return;
       
-      const viewport = page.getViewport({ scale: 1.5 * zoom });
+      // Render PDF at a fixed base scale for quality - zoom is applied via CSS transform
+      const viewport = page.getViewport({ scale: BASE_RENDER_SCALE });
       
       canvas.width = viewport.width;
       canvas.height = viewport.height;
@@ -210,7 +214,7 @@ export function PdfMeasurementViewer({
       console.error("Error rendering page:", errorMessage);
       setError("Failed to render page");
     }
-  }, [pdfDoc, currentPage, zoom, onPageDimensions]);
+  }, [pdfDoc, currentPage, onPageDimensions]); // zoom removed - it's applied via CSS, not PDF rendering
 
   useEffect(() => {
     loadPdf();
@@ -250,9 +254,12 @@ export function PdfMeasurementViewer({
   const getMousePosition = (e: any): Point => {
     const stage = e.target.getStage();
     const pointerPosition = stage.getPointerPosition();
+    // Convert screen coordinates to PDF-native coordinates
+    // The Stage receives coordinates in its own space (already CSS-transformed)
+    // We need to account for pan (applied in Stage space) and base scale
     return {
-      x: (pointerPosition.x - pan.x) / zoom,
-      y: (pointerPosition.y - pan.y) / zoom,
+      x: (pointerPosition.x - pan.x) / BASE_RENDER_SCALE,
+      y: (pointerPosition.y - pan.y) / BASE_RENDER_SCALE,
     };
   };
 
@@ -1114,8 +1121,17 @@ export function PdfMeasurementViewer({
               data-testid="stage-measurements"
             >
               <Layer>
-                {measurements.map(renderMeasurement)}
-                {renderDrawingPreview()}
+                {/* Scale and offset to convert from PDF-native coords to screen coords */}
+                {/* Zoom is handled by CSS transform on parent div, so only BASE_RENDER_SCALE needed here */}
+                <Group
+                  scaleX={BASE_RENDER_SCALE}
+                  scaleY={BASE_RENDER_SCALE}
+                  x={pan.x}
+                  y={pan.y}
+                >
+                  {measurements.map(renderMeasurement)}
+                  {renderDrawingPreview()}
+                </Group>
               </Layer>
             </Stage>
           </div>
