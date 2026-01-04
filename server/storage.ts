@@ -569,7 +569,7 @@ export interface IStorage {
   deleteQuoteScopeSectionsByQuote(quoteId: number): Promise<void>;
   
   // Takeoffs
-  getTakeoffs(): Promise<Takeoff[]>;
+  getTakeoffs(jobId?: string): Promise<Takeoff[]>;
   getTakeoffById(id: number): Promise<Takeoff | undefined>;
   createTakeoff(takeoff: InsertTakeoff): Promise<Takeoff>;
   updateTakeoff(id: number, takeoff: Partial<InsertTakeoff>): Promise<Takeoff | undefined>;
@@ -4395,7 +4395,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Takeoffs
-  async getTakeoffs(): Promise<Takeoff[]> {
+  async getTakeoffs(jobId?: string): Promise<Takeoff[]> {
+    if (jobId) {
+      return db.select().from(takeoffs)
+        .where(eq(takeoffs.jobId, jobId))
+        .orderBy(desc(takeoffs.createdAt));
+    }
     return db.select().from(takeoffs).orderBy(desc(takeoffs.createdAt));
   }
 

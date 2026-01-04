@@ -187,14 +187,23 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
       vendorId?: number;
       vendorName?: string;
     }) => {
-      return apiRequest("POST", "/api/schedule-assignments", data);
+      const response = await apiRequest("POST", "/api/schedule-assignments", data);
+      return response;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/schedule-assignments"] });
       queryClient.invalidateQueries({ queryKey: ["/api/job-tasks"] });
       setIsAddDialogOpen(false);
       setNewAssignment({ jobId: "", taskType: "", jobTaskId: "", assigneeType: "employee", vendorId: "", vendorName: "" });
-      toast({ title: "Assignment created" });
+      toast({ title: "Assignment created successfully" });
+    },
+    onError: (error: Error) => {
+      console.error("Failed to create assignment:", error);
+      toast({ 
+        title: "Failed to create assignment", 
+        description: error.message || "Please try again",
+        variant: "destructive" 
+      });
     },
   });
 

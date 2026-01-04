@@ -7657,7 +7657,9 @@ Keep the tone professional but clear.`;
   // GET /api/takeoffs - List all takeoffs
   app.get("/api/takeoffs", async (req, res) => {
     try {
-      const takeoffs = await storage.getTakeoffs();
+      const { jobId } = req.query;
+      // If jobId is provided, filter takeoffs for that job only
+      const takeoffs = await storage.getTakeoffs(jobId as string | undefined);
       res.json(takeoffs);
     } catch (error) {
       console.error("Error fetching takeoffs:", error);

@@ -3,9 +3,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Ruler, FileText, Upload } from "lucide-react";
-import { Link } from "wouter";
 import type { JobtreadJob } from "@shared/schema";
 import { TakeoffDrawer } from "@/components/job-workflows/takeoff-drawer";
+import { TakeoffDetailSheet } from "./TakeoffDetailSheet";
 
 interface JobTakeoffsTabProps {
   jobId: string;
@@ -14,6 +14,8 @@ interface JobTakeoffsTabProps {
 
 export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [selectedTakeoffId, setSelectedTakeoffId] = useState<number | null>(null);
+  const [detailSheetOpen, setDetailSheetOpen] = useState(false);
   
   const { data: takeoffs, isLoading } = useQuery({
     queryKey: ["/api/takeoffs", jobId],
@@ -62,21 +64,27 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
       ) : (
         <div className="grid gap-4">
           {takeoffs?.map((takeoff: { id: number; name: string; createdAt: string }) => (
-            <Link key={takeoff.id} href={`/takeoffs/${takeoff.id}`}>
-              <Card className="hover-elevate cursor-pointer">
-                <CardContent className="p-4 flex items-center gap-4">
-                  <div className="p-2 bg-primary/10 rounded-lg">
-                    <FileText className="h-5 w-5 text-primary" />
-                  </div>
-                  <div className="flex-1">
-                    <p className="font-medium">{takeoff.name}</p>
-                    <p className="text-sm text-muted-foreground">
-                      Created {new Date(takeoff.createdAt).toLocaleDateString()}
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-            </Link>
+            <Card 
+              key={takeoff.id} 
+              className="hover-elevate cursor-pointer"
+              onClick={() => {
+                setSelectedTakeoffId(takeoff.id);
+                setDetailSheetOpen(true);
+              }}
+              data-testid={`takeoff-card-${takeoff.id}`}
+            >
+              <CardContent className="p-4 flex items-center gap-4">
+                <div className="p-2 bg-primary/10 rounded-lg">
+                  <FileText className="h-5 w-5 text-primary" />
+                </div>
+                <div className="flex-1">
+                  <p className="font-medium">{takeoff.name}</p>
+                  <p className="text-sm text-muted-foreground">
+                    Created {new Date(takeoff.createdAt).toLocaleDateString()}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
           ))}
         </div>
       )}
@@ -87,6 +95,13 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
         jobId={job.id}
         jobName={job.name}
         jobtreadId={job.jobtreadId || undefined}
+      />
+
+      <TakeoffDetailSheet
+        open={detailSheetOpen}
+        onOpenChange={setDetailSheetOpen}
+        takeoffId={selectedTakeoffId}
+        jobId={jobId}
       />
     </div>
   );
