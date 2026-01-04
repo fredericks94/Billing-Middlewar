@@ -1,0 +1,701 @@
+import { useState, useCallback } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { 
+  Upload, 
+  FileSpreadsheet, 
+  CheckCircle2, 
+  XCircle, 
+  Clock, 
+  Loader2, 
+  ChevronDown, 
+  ChevronRight,
+  Trash2,
+  Eye,
+  FileCheck,
+  AlertCircle,
+  Brain,
+  ArrowLeft,
+  Download,
+  RefreshCw
+} from "lucide-react";
+import type { ImportBatch, ImportItem } from "@shared/schema";
+
+type BatchWithGroups = ImportBatch & {
+  groups: Record<string, { count: number; status: string; dataType: string }>;
+  itemCount: number;
+};
+
+const statusColors: Record<string, string> = {
+  pending: "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20",
+  analyzing: "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/20",
+  ready_for_review: "bg-primary/10 text-primary border-primary/20",
+  importing: "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/20",
+  completed: "bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20",
+  failed: "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20",
+  approved: "bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20",
+  rejected: "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20",
+  imported: "bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20",
+};
+
+const statusLabels: Record<string, string> = {
+  pending: "Pending",
+  analyzing: "Analyzing...",
+  ready_for_review: "Ready for Review",
+  importing: "Importing...",
+  completed: "Completed",
+  failed: "Failed",
+  approved: "Approved",
+  rejected: "Rejected",
+  imported: "Imported",
+};
+
+function StatusBadge({ status }: { status: string }) {
+  return (
+    <Badge variant="outline" className={`gap-1.5 ${statusColors[status] || ""}`}>
+      {status === "analyzing" || status === "importing" ? (
+        <Loader2 className="h-3 w-3 animate-spin" />
+      ) : status === "completed" || status === "approved" || status === "imported" ? (
+        <CheckCircle2 className="h-3 w-3" />
+      ) : status === "failed" || status === "rejected" ? (
+        <XCircle className="h-3 w-3" />
+      ) : status === "ready_for_review" ? (
+        <Eye className="h-3 w-3" />
+      ) : (
+        <Clock className="h-3 w-3" />
+      )}
+      {statusLabels[status] || status}
+    </Badge>
+  );
+}
+
+function UploadSection({ onUploadComplete }: { onUploadComplete: () => void }) {
+  const { toast } = useToast();
+  const [isDragging, setIsDragging] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+
+  const handleUpload = async (file: File) => {
+    if (!file.name.endsWith(".csv")) {
+      toast({
+        title: "Invalid file type",
+        description: "Please upload a CSV file",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsUploading(true);
+    setUploadProgress(10);
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("name", file.name.replace(/\.[^/.]+$/, ""));
+
+      setUploadProgress(30);
+
+      const response = await fetch("/api/import-batches/upload", {
+        method: "POST",
+        body: formData,
+      });
+
+      setUploadProgress(60);
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || "Upload failed");
+      }
+
+      const result = await response.json();
+      setUploadProgress(100);
+
+      toast({
+        title: "Upload successful",
+        description: `Uploaded ${result.recordCount} records from ${file.name}`,
+      });
+
+      onUploadComplete();
+    } catch (error) {
+      toast({
+        title: "Upload failed",
+        description: error instanceof Error ? error.message : "Failed to upload file",
+        variant: "destructive",
+      });
+    } finally {
+      setIsUploading(false);
+      setUploadProgress(0);
+    }
+  };
+
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(true);
+  }, []);
+
+  const handleDragLeave = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+  }, []);
+
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files[0];
+    if (file) handleUpload(file);
+  }, []);
+
+  const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) handleUpload(file);
+  };
+
+  return (
+    <Card className="glass-panel">
+      <CardHeader>
+        <CardTitle className="text-lg flex items-center gap-2">
+          <Upload className="h-5 w-5 text-primary" />
+          Upload Data File
+        </CardTitle>
+        <CardDescription>
+          Upload a CSV file to import data from JobTread or other systems
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div
+          className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors ${
+            isDragging
+              ? "border-primary bg-primary/5"
+              : "border-border hover:border-primary/50"
+          }`}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
+          {isUploading ? (
+            <div className="space-y-4">
+              <Loader2 className="h-10 w-10 animate-spin mx-auto text-primary" />
+              <p className="text-sm text-muted-foreground">Uploading...</p>
+              <Progress value={uploadProgress} className="w-64 mx-auto" />
+            </div>
+          ) : (
+            <>
+              <FileSpreadsheet className="h-10 w-10 mx-auto mb-4 text-muted-foreground" />
+              <p className="text-sm text-muted-foreground mb-2">
+                Drag and drop your CSV file here, or
+              </p>
+              <label>
+                <input
+                  type="file"
+                  accept=".csv"
+                  className="hidden"
+                  onChange={handleFileInput}
+                  data-testid="input-file-upload"
+                />
+                <Button variant="outline" asChild className="cursor-pointer">
+                  <span data-testid="button-browse-files">Browse Files</span>
+                </Button>
+              </label>
+              <p className="text-xs text-muted-foreground mt-3">
+                Supported format: .csv (export from JobTread)
+              </p>
+            </>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function BatchesListView({ onSelectBatch }: { onSelectBatch: (id: number) => void }) {
+  const { toast } = useToast();
+
+  const { data: batches, isLoading, refetch } = useQuery<ImportBatch[]>({
+    queryKey: ["/api/import-batches"],
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/import-batches/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/import-batches"] });
+      toast({ title: "Batch deleted" });
+    },
+    onError: () => {
+      toast({ title: "Failed to delete batch", variant: "destructive" });
+    },
+  });
+
+  const analyzeMutation = useMutation({
+    mutationFn: async (id: number) => {
+      const response = await apiRequest("POST", `/api/import-batches/${id}/analyze`);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/import-batches"] });
+      toast({ title: "Analysis complete", description: "Records have been classified" });
+    },
+    onError: (error) => {
+      toast({ 
+        title: "Analysis failed", 
+        description: error instanceof Error ? error.message : "Failed to analyze batch",
+        variant: "destructive" 
+      });
+    },
+  });
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        {[1, 2, 3].map((i) => (
+          <Card key={i}>
+            <CardContent className="p-4">
+              <Skeleton className="h-16 w-full" />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    );
+  }
+
+  if (!batches?.length) {
+    return (
+      <Card className="glass-panel">
+        <CardContent className="p-8 text-center">
+          <FileSpreadsheet className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+          <p className="text-muted-foreground">No import batches yet</p>
+          <p className="text-sm text-muted-foreground mt-1">
+            Upload a CSV file to get started
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-medium">Import Batches</h2>
+        <Button variant="ghost" size="sm" onClick={() => refetch()} data-testid="button-refresh-batches">
+          <RefreshCw className="h-4 w-4" />
+        </Button>
+      </div>
+      {batches.map((batch) => (
+        <Card key={batch.id} className="hover-elevate overflow-visible">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="h-10 w-10 rounded-md bg-primary/10 flex items-center justify-center shrink-0">
+                  <FileSpreadsheet className="h-5 w-5 text-primary" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-medium truncate">{batch.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {batch.totalRecords} records • {new Date(batch.createdAt!).toLocaleDateString()}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <StatusBadge status={batch.status} />
+                {batch.status === "pending" && (
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={() => analyzeMutation.mutate(batch.id)}
+                    disabled={analyzeMutation.isPending}
+                    data-testid={`button-analyze-${batch.id}`}
+                  >
+                    {analyzeMutation.isPending ? (
+                      <Loader2 className="h-4 w-4 animate-spin mr-1" />
+                    ) : (
+                      <Brain className="h-4 w-4 mr-1" />
+                    )}
+                    Analyze
+                  </Button>
+                )}
+                {batch.status === "ready_for_review" && (
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => onSelectBatch(batch.id)}
+                    data-testid={`button-review-${batch.id}`}
+                  >
+                    <Eye className="h-4 w-4 mr-1" />
+                    Review
+                  </Button>
+                )}
+                {batch.status === "completed" && (
+                  <Button 
+                    variant="ghost" 
+                    size="sm"
+                    onClick={() => onSelectBatch(batch.id)}
+                    data-testid={`button-view-${batch.id}`}
+                  >
+                    <Eye className="h-4 w-4 mr-1" />
+                    View
+                  </Button>
+                )}
+                <Dialog>
+                  <DialogTrigger asChild>
+                    <Button 
+                      variant="ghost" 
+                      size="icon"
+                      data-testid={`button-delete-${batch.id}`}
+                    >
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Delete Import Batch</DialogTitle>
+                      <DialogDescription>
+                        Are you sure you want to delete "{batch.name}"? This action cannot be undone.
+                      </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                      <Button 
+                        variant="destructive"
+                        onClick={() => deleteMutation.mutate(batch.id)}
+                        disabled={deleteMutation.isPending}
+                        data-testid="button-confirm-delete"
+                      >
+                        {deleteMutation.isPending ? (
+                          <Loader2 className="h-4 w-4 animate-spin mr-1" />
+                        ) : null}
+                        Delete
+                      </Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+function GroupPreview({ batchId, groupName, count }: { batchId: number; groupName: string; count: number }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const { toast } = useToast();
+
+  const { data: items, isLoading } = useQuery<ImportItem[]>({
+    queryKey: ["/api/import-batches", batchId, "items", groupName],
+    queryFn: async () => {
+      const response = await fetch(`/api/import-batches/${batchId}/items?group=${encodeURIComponent(groupName)}`);
+      if (!response.ok) throw new Error("Failed to fetch items");
+      return response.json();
+    },
+    enabled: isOpen,
+  });
+
+  const approveMutation = useMutation({
+    mutationFn: async () => {
+      await apiRequest("POST", `/api/import-batches/${batchId}/groups/${encodeURIComponent(groupName)}/approve`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/import-batches", batchId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/import-batches", batchId, "items"] });
+      toast({ title: `Group "${groupName}" approved` });
+    },
+    onError: () => {
+      toast({ title: "Failed to approve group", variant: "destructive" });
+    },
+  });
+
+  const rejectMutation = useMutation({
+    mutationFn: async () => {
+      await apiRequest("POST", `/api/import-batches/${batchId}/groups/${encodeURIComponent(groupName)}/reject`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/import-batches", batchId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/import-batches", batchId, "items"] });
+      toast({ title: `Group "${groupName}" rejected` });
+    },
+    onError: () => {
+      toast({ title: "Failed to reject group", variant: "destructive" });
+    },
+  });
+
+  const firstItem = items?.[0];
+  const sampleData = firstItem?.rawData as Record<string, string> | null;
+  const columns = sampleData ? Object.keys(sampleData).slice(0, 5) : [];
+  const groupStatus = items?.[0]?.status || "pending";
+
+  return (
+    <Card className="glass-panel overflow-visible">
+      <Collapsible open={isOpen} onOpenChange={setIsOpen}>
+        <CollapsibleTrigger asChild>
+          <CardHeader className="cursor-pointer py-3">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
+                {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                <CardTitle className="text-base">{groupName}</CardTitle>
+                <Badge variant="secondary" className="ml-2">
+                  {count} records
+                </Badge>
+                {groupStatus !== "pending" && <StatusBadge status={groupStatus} />}
+              </div>
+              <div className="flex items-center gap-2">
+                {groupStatus === "pending" && (
+                  <>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        approveMutation.mutate();
+                      }}
+                      disabled={approveMutation.isPending}
+                      data-testid={`button-approve-${groupName}`}
+                    >
+                      {approveMutation.isPending ? (
+                        <Loader2 className="h-4 w-4 animate-spin mr-1" />
+                      ) : (
+                        <CheckCircle2 className="h-4 w-4 mr-1 text-green-500" />
+                      )}
+                      Approve
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        rejectMutation.mutate();
+                      }}
+                      disabled={rejectMutation.isPending}
+                      data-testid={`button-reject-${groupName}`}
+                    >
+                      {rejectMutation.isPending ? (
+                        <Loader2 className="h-4 w-4 animate-spin mr-1" />
+                      ) : (
+                        <XCircle className="h-4 w-4 mr-1 text-red-500" />
+                      )}
+                      Reject
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+          </CardHeader>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <CardContent className="pt-0">
+            {isLoading ? (
+              <Skeleton className="h-32 w-full" />
+            ) : items && items.length > 0 ? (
+              <div className="border rounded-md overflow-hidden">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      {columns.map((col) => (
+                        <TableHead key={col} className="text-xs font-medium">
+                          {col}
+                        </TableHead>
+                      ))}
+                      <TableHead className="text-xs font-medium">Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {items.slice(0, 5).map((item) => {
+                      const data = item.rawData as Record<string, string>;
+                      return (
+                        <TableRow key={item.id}>
+                          {columns.map((col) => (
+                            <TableCell key={col} className="text-sm truncate max-w-[150px]">
+                              {data[col] || "-"}
+                            </TableCell>
+                          ))}
+                          <TableCell>
+                            <StatusBadge status={item.status} />
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+                {items.length > 5 && (
+                  <div className="p-2 text-center text-sm text-muted-foreground border-t">
+                    +{items.length - 5} more records
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">No items in this group</p>
+            )}
+          </CardContent>
+        </CollapsibleContent>
+      </Collapsible>
+    </Card>
+  );
+}
+
+function BatchReviewView({ batchId, onBack }: { batchId: number; onBack: () => void }) {
+  const { toast } = useToast();
+
+  const { data: batch, isLoading, refetch } = useQuery<BatchWithGroups>({
+    queryKey: ["/api/import-batches", batchId],
+  });
+
+  const importMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", `/api/import-batches/${batchId}/import`);
+      return response.json();
+    },
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/import-batches"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/import-batches", batchId] });
+      toast({ 
+        title: "Import complete", 
+        description: `Successfully imported ${result.imported} of ${result.total} records` 
+      });
+    },
+    onError: (error) => {
+      toast({ 
+        title: "Import failed", 
+        description: error instanceof Error ? error.message : "Failed to import records",
+        variant: "destructive" 
+      });
+    },
+  });
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-12 w-full" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
+
+  if (!batch) {
+    return (
+      <Alert variant="destructive">
+        <AlertCircle className="h-4 w-4" />
+        <AlertTitle>Not Found</AlertTitle>
+        <AlertDescription>Batch not found</AlertDescription>
+      </Alert>
+    );
+  }
+
+  const groups = Object.entries(batch.groups || {});
+  const approvedCount = groups.filter(([_, g]) => g.status === "approved").length;
+  const totalGroups = groups.length;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="icon" onClick={onBack} data-testid="button-back">
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div>
+            <h2 className="text-lg font-semibold">{batch.name}</h2>
+            <p className="text-sm text-muted-foreground">
+              {batch.totalRecords} records • {groups.length} groups detected
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <StatusBadge status={batch.status} />
+          <Button variant="ghost" size="sm" onClick={() => refetch()} data-testid="button-refresh">
+            <RefreshCw className="h-4 w-4" />
+          </Button>
+        </div>
+      </div>
+
+      {batch.status === "ready_for_review" && approvedCount > 0 && (
+        <Alert>
+          <FileCheck className="h-4 w-4" />
+          <AlertTitle>Ready to Import</AlertTitle>
+          <AlertDescription className="flex items-center justify-between gap-4 flex-wrap">
+            <span>{approvedCount} of {totalGroups} groups approved</span>
+            <Button 
+              onClick={() => importMutation.mutate()}
+              disabled={importMutation.isPending}
+              className="neon-glow"
+              data-testid="button-import-all"
+            >
+              {importMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              ) : (
+                <Download className="h-4 w-4 mr-2" />
+              )}
+              Import Approved Records
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {batch.status === "completed" && (
+        <Alert className="border-green-500/30 bg-green-500/5">
+          <CheckCircle2 className="h-4 w-4 text-green-500" />
+          <AlertTitle>Import Complete</AlertTitle>
+          <AlertDescription>
+            Successfully imported {batch.importedRecords} of {batch.totalRecords} records
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <div className="space-y-3">
+        <h3 className="text-sm font-medium">Data Groups</h3>
+        {groups.map(([groupName, groupInfo]) => (
+          <GroupPreview
+            key={groupName}
+            batchId={batchId}
+            groupName={groupName}
+            count={groupInfo.count}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default function DataImportPage() {
+  const [selectedBatchId, setSelectedBatchId] = useState<number | null>(null);
+
+  const handleUploadComplete = () => {
+    queryClient.invalidateQueries({ queryKey: ["/api/import-batches"] });
+  };
+
+  return (
+    <div className="h-full flex flex-col overflow-hidden animate-fade-in">
+      <div className="border-b bg-background px-4 py-3">
+        <h1 className="text-xl font-semibold">AI Data Import</h1>
+        <p className="text-muted-foreground text-sm">
+          Import and migrate data from JobTread, CSV files, or other systems
+        </p>
+      </div>
+
+      <div className="flex-1 overflow-auto p-4 md:p-6">
+        <div className="max-w-4xl mx-auto space-y-6">
+          {selectedBatchId ? (
+            <BatchReviewView 
+              batchId={selectedBatchId} 
+              onBack={() => setSelectedBatchId(null)} 
+            />
+          ) : (
+            <>
+              <UploadSection onUploadComplete={handleUploadComplete} />
+              <BatchesListView onSelectBatch={setSelectedBatchId} />
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

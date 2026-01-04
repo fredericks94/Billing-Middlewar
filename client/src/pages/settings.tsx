@@ -31,7 +31,8 @@ import {
   Clock,
   UserCheck,
   Settings as SettingsIcon,
-  Plug
+  Plug,
+  Upload
 } from "lucide-react";
 
 interface JobTreadStatus {
@@ -525,6 +526,12 @@ function IntegrationsTab() {
               <Link href="/bin">
                 <Trash2 className="h-4 w-4" />
                 Deleted Items
+              </Link>
+            </Button>
+            <Button variant="outline" className="justify-start gap-2" asChild data-testid="button-data-import">
+              <Link href="/settings/data-import">
+                <Upload className="h-4 w-4" />
+                AI Data Import
               </Link>
             </Button>
           </div>

@@ -82,6 +82,7 @@ const CatalogManagementPage = lazy(() => import("@/pages/catalog-management"));
 const ClientPortalPage = lazy(() => import("@/pages/client-portal"));
 const VendorPortalPage = lazy(() => import("@/pages/vendor-portal"));
 const JobShell = lazy(() => import("@/layouts/job-shell"));
+const DataImportPage = lazy(() => import("@/pages/data-import"));
 
 import { InstallAppButton } from "@/components/install-app-button";
 import { PageTransition } from "@/components/page-transition";
@@ -203,6 +204,7 @@ const routeTitles: Record<string, string> = {
   "/settings/bin": "Bin",
   "/settings/audit": "Audit Log",
   "/settings/employees": "Employees",
+  "/settings/data-import": "Data Import",
   "/portal/vendor": "Vendor Portal",
   "/portal/vendor/jobs": "Vendor Jobs",
   "/portal/vendor/bills": "Vendor Bills",
@@ -366,6 +368,7 @@ function Router() {
       <Route path="/settings/audit" component={AuditLogPage} />
       <Route path="/settings/employees/:id" component={EmployeeDetailPage} />
       <Route path="/settings/employees" component={EmployeesPage} />
+      <Route path="/settings/data-import" component={DataImportPage} />
       
       <Route path="/portal/client/:jobId" component={ClientPortalPage} />
       <Route path="/portal/client" component={ClientPortalPage} />

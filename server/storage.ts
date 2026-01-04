@@ -236,7 +236,13 @@ import {
   catalogItems,
   quoteTakeoffParams,
   quoteParamValues,
-  quoteScopeSections
+  quoteScopeSections,
+  importBatches,
+  importItems,
+  type ImportBatch,
+  type InsertImportBatch,
+  type ImportItem,
+  type InsertImportItem,
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -866,6 +872,18 @@ export interface IStorage {
   // Materials Catalog - Price History
   getPriceAdjustmentHistory(limit?: number): Promise<PriceAdjustmentHistory[]>;
   recordPriceAdjustment(data: InsertPriceAdjustmentHistory): Promise<PriceAdjustmentHistory>;
+
+  // AI Data Import
+  createImportBatch(batch: InsertImportBatch): Promise<ImportBatch>;
+  getImportBatch(id: number): Promise<ImportBatch | undefined>;
+  getImportBatches(): Promise<ImportBatch[]>;
+  updateImportBatch(id: number, data: Partial<ImportBatch>): Promise<ImportBatch | undefined>;
+  deleteImportBatch(id: number): Promise<void>;
+  createImportItem(item: InsertImportItem): Promise<ImportItem>;
+  getImportItems(batchId: number): Promise<ImportItem[]>;
+  getImportItemsByGroup(batchId: number, groupName: string): Promise<ImportItem[]>;
+  updateImportItem(id: number, data: Partial<ImportItem>): Promise<ImportItem | undefined>;
+  updateImportItemsByGroup(batchId: number, groupName: string, data: Partial<ImportItem>): Promise<void>;
 }
 
 export class MemStorage {
@@ -6246,6 +6264,74 @@ export class DatabaseStorage implements IStorage {
 
   async clearQuotingParameters(): Promise<void> {
     await db.delete(quotingParameters);
+  }
+
+  // ============================================
+  // AI DATA IMPORT
+  // ============================================
+
+  async createImportBatch(batch: InsertImportBatch): Promise<ImportBatch> {
+    const [result] = await db.insert(importBatches).values(batch).returning();
+    return result;
+  }
+
+  async getImportBatch(id: number): Promise<ImportBatch | undefined> {
+    const [result] = await db.select().from(importBatches).where(eq(importBatches.id, id));
+    return result;
+  }
+
+  async getImportBatches(): Promise<ImportBatch[]> {
+    return db.select().from(importBatches).orderBy(desc(importBatches.createdAt));
+  }
+
+  async updateImportBatch(id: number, data: Partial<ImportBatch>): Promise<ImportBatch | undefined> {
+    const [result] = await db.update(importBatches)
+      .set(data)
+      .where(eq(importBatches.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteImportBatch(id: number): Promise<void> {
+    await db.delete(importItems).where(eq(importItems.batchId, id));
+    await db.delete(importBatches).where(eq(importBatches.id, id));
+  }
+
+  async createImportItem(item: InsertImportItem): Promise<ImportItem> {
+    const [result] = await db.insert(importItems).values(item).returning();
+    return result;
+  }
+
+  async getImportItems(batchId: number): Promise<ImportItem[]> {
+    return db.select().from(importItems)
+      .where(eq(importItems.batchId, batchId))
+      .orderBy(importItems.groupName, importItems.id);
+  }
+
+  async getImportItemsByGroup(batchId: number, groupName: string): Promise<ImportItem[]> {
+    return db.select().from(importItems)
+      .where(and(
+        eq(importItems.batchId, batchId),
+        eq(importItems.groupName, groupName)
+      ))
+      .orderBy(importItems.id);
+  }
+
+  async updateImportItem(id: number, data: Partial<ImportItem>): Promise<ImportItem | undefined> {
+    const [result] = await db.update(importItems)
+      .set(data)
+      .where(eq(importItems.id, id))
+      .returning();
+    return result;
+  }
+
+  async updateImportItemsByGroup(batchId: number, groupName: string, data: Partial<ImportItem>): Promise<void> {
+    await db.update(importItems)
+      .set(data)
+      .where(and(
+        eq(importItems.batchId, batchId),
+        eq(importItems.groupName, groupName)
+      ));
   }
 }
 

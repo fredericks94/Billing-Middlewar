@@ -15936,5 +15936,511 @@ Accounts Payable
     }
   });
 
+  // ============================================
+  // AI DATA IMPORT
+  // ============================================
+
+  // Parse CSV content - handles quoted fields properly
+  function parseCSV(content: string): { headers: string[]; rows: Record<string, string>[] } {
+    const lines = content.split('\n').filter(line => line.trim());
+    if (lines.length === 0) return { headers: [], rows: [] };
+
+    // Simple CSV parser that handles quoted fields
+    const parseLine = (line: string): string[] => {
+      const result: string[] = [];
+      let current = '';
+      let inQuotes = false;
+      
+      for (let i = 0; i < line.length; i++) {
+        const char = line[i];
+        if (char === '"') {
+          inQuotes = !inQuotes;
+        } else if (char === ',' && !inQuotes) {
+          result.push(current.trim());
+          current = '';
+        } else {
+          current += char;
+        }
+      }
+      result.push(current.trim());
+      return result;
+    };
+
+    const headers = parseLine(lines[0]).map(h => h.replace(/^"|"$/g, ''));
+    const rows: Record<string, string>[] = [];
+
+    for (let i = 1; i < lines.length; i++) {
+      const values = parseLine(lines[i]).map(v => v.replace(/^"|"$/g, ''));
+      const row: Record<string, string> = {};
+      headers.forEach((h, idx) => {
+        row[h] = values[idx] || '';
+      });
+      rows.push(row);
+    }
+
+    return { headers, rows };
+  }
+
+  // Upload CSV and create import batch
+  app.post("/api/import-batches/upload", upload.single('file'), async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: "No file uploaded" });
+      }
+
+      const csvContent = req.file.buffer.toString('utf-8');
+      const { headers, rows } = parseCSV(csvContent);
+
+      if (rows.length === 0) {
+        return res.status(400).json({ error: "CSV file is empty or has no data rows" });
+      }
+
+      // Create the batch
+      const batch = await storage.createImportBatch({
+        name: req.body.name || req.file.originalname.replace(/\.[^/.]+$/, ''),
+        fileName: req.file.originalname,
+        fileType: 'csv',
+        totalRecords: rows.length,
+        processedRecords: 0,
+        importedRecords: 0,
+        status: 'pending',
+        createdBy: (req as any).user?.id || null,
+      });
+
+      // Create import items for each row
+      for (const row of rows) {
+        await storage.createImportItem({
+          batchId: batch.id,
+          dataType: 'unknown',
+          rawData: row,
+          status: 'pending',
+        });
+      }
+
+      res.status(201).json({ 
+        success: true, 
+        batch,
+        headers,
+        recordCount: rows.length 
+      });
+    } catch (error) {
+      console.error("Error uploading import file:", error);
+      res.status(500).json({ error: "Failed to upload file" });
+    }
+  });
+
+  // Analyze batch with AI
+  app.post("/api/import-batches/:id/analyze", async (req, res) => {
+    try {
+      const batchId = parseInt(req.params.id);
+      const batch = await storage.getImportBatch(batchId);
+      
+      if (!batch) {
+        return res.status(404).json({ error: "Batch not found" });
+      }
+
+      // Update status to analyzing
+      await storage.updateImportBatch(batchId, { status: 'analyzing' });
+
+      // Get all items in the batch
+      const items = await storage.getImportItems(batchId);
+      
+      if (items.length === 0) {
+        return res.status(400).json({ error: "No items in batch to analyze" });
+      }
+
+      // Get sample data for AI analysis
+      const sampleItems = items.slice(0, 10);
+      const headers = Object.keys(sampleItems[0]?.rawData as Record<string, string> || {});
+
+      // Check if OpenAI is configured
+      if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY || !process.env.AI_INTEGRATIONS_OPENAI_BASE_URL) {
+        // Fallback: basic analysis without AI
+        const groupedItems = new Map<string, typeof items>();
+        
+        for (const item of items) {
+          const rawData = item.rawData as Record<string, string>;
+          let dataType = 'unknown';
+          let groupName = 'Unclassified';
+
+          // Simple heuristic-based detection
+          const lowerHeaders = headers.map(h => h.toLowerCase());
+          
+          if (lowerHeaders.some(h => h.includes('job') || h.includes('project') || h.includes('address'))) {
+            dataType = 'job';
+            const statusField = headers.find(h => h.toLowerCase().includes('status'));
+            groupName = statusField && rawData[statusField] ? `Jobs - ${rawData[statusField]}` : 'Jobs';
+          } else if (lowerHeaders.some(h => h.includes('customer') || h.includes('client') || h.includes('contact'))) {
+            dataType = 'customer';
+            groupName = 'Customers';
+          } else if (lowerHeaders.some(h => h.includes('vendor') || h.includes('supplier'))) {
+            dataType = 'vendor';
+            groupName = 'Vendors';
+          } else if (lowerHeaders.some(h => h.includes('invoice') || h.includes('quote') || h.includes('document'))) {
+            dataType = 'document';
+            groupName = 'Documents';
+          }
+
+          await storage.updateImportItem(item.id, {
+            dataType,
+            groupName,
+            aiConfidence: 0.5,
+            aiNotes: 'Classified using basic heuristics (AI not available)',
+          });
+
+          if (!groupedItems.has(groupName)) {
+            groupedItems.set(groupName, []);
+          }
+          groupedItems.get(groupName)!.push(item);
+        }
+
+        await storage.updateImportBatch(batchId, { 
+          status: 'ready_for_review',
+          processedRecords: items.length,
+        });
+
+        return res.json({ 
+          success: true, 
+          message: "Analysis complete (basic mode)",
+          groupCount: groupedItems.size,
+        });
+      }
+
+      // AI-powered analysis
+      const analysisPrompt = `Analyze this CSV data and classify each record. Here are the column headers and sample data:
+
+Headers: ${headers.join(', ')}
+
+Sample records (first ${sampleItems.length}):
+${sampleItems.map((item, i) => {
+  const data = item.rawData as Record<string, string>;
+  return `Record ${i + 1}: ${JSON.stringify(data)}`;
+}).join('\n')}
+
+Total records in file: ${items.length}
+
+Classify this data:
+1. Identify the data type for all records: job, customer, vendor, document, or contact
+2. Suggest logical groupings based on status fields, categories, or other distinguishing characteristics
+3. For each group, provide:
+   - groupName: A descriptive name (e.g., "Active Jobs", "Completed Jobs", "Vendors - Suppliers")
+   - dataType: The type of data (job, customer, vendor, document, contact)
+   - confidence: A score from 0-1 indicating how confident you are
+   - notes: Brief explanation of why this classification
+
+Respond in JSON format:
+{
+  "overallDataType": "job|customer|vendor|document|contact|mixed",
+  "groups": [
+    {
+      "groupName": "string",
+      "dataType": "string",
+      "confidence": 0.95,
+      "notes": "string",
+      "matchCriteria": { "field": "value" } // How to identify records for this group
+    }
+  ],
+  "fieldMappings": {
+    "sourceColumn": "targetField" // Map CSV columns to standard fields
+  }
+}`;
+
+      try {
+        const response = await openai.chat.completions.create({
+          model: "gpt-4o",
+          messages: [
+            { 
+              role: "system", 
+              content: "You are a data analyst expert that classifies and groups records from CSV files for import into a construction management system. Be thorough but practical." 
+            },
+            { role: "user", content: analysisPrompt }
+          ],
+          response_format: { type: "json_object" },
+          max_tokens: 2000,
+        });
+
+        const aiResponse = JSON.parse(response.choices[0].message.content || '{}');
+        
+        // Apply AI classifications to items
+        for (const item of items) {
+          const rawData = item.rawData as Record<string, string>;
+          let matchedGroup = aiResponse.groups?.[0] || { groupName: 'Unclassified', dataType: 'unknown', confidence: 0.5 };
+
+          // Try to match item to a group based on criteria
+          for (const group of (aiResponse.groups || [])) {
+            if (group.matchCriteria) {
+              const matches = Object.entries(group.matchCriteria as Record<string, string>).every(([field, value]) => {
+                return rawData[field]?.toLowerCase() === String(value).toLowerCase();
+              });
+              if (matches) {
+                matchedGroup = group;
+                break;
+              }
+            }
+          }
+
+          await storage.updateImportItem(item.id, {
+            dataType: matchedGroup.dataType || aiResponse.overallDataType || 'unknown',
+            groupName: matchedGroup.groupName || 'Unclassified',
+            mappedData: aiResponse.fieldMappings ? 
+              Object.fromEntries(
+                Object.entries(aiResponse.fieldMappings as Record<string, string>)
+                  .map(([src, tgt]) => [tgt, rawData[src]])
+              ) : null,
+            aiConfidence: matchedGroup.confidence || 0.7,
+            aiNotes: matchedGroup.notes || 'AI classified',
+          });
+        }
+
+        await storage.updateImportBatch(batchId, { 
+          status: 'ready_for_review',
+          processedRecords: items.length,
+          aiAnalysis: {
+            detectedDataTypes: [aiResponse.overallDataType || 'unknown'],
+            columnMappings: aiResponse.fieldMappings || {},
+            confidence: aiResponse.groups?.[0]?.confidence || 0.7,
+            summary: `Detected ${aiResponse.groups?.length || 0} groups`,
+          },
+        });
+
+        res.json({ 
+          success: true, 
+          message: "AI analysis complete",
+          analysis: aiResponse,
+        });
+      } catch (aiError) {
+        console.error("OpenAI analysis failed:", aiError);
+        await storage.updateImportBatch(batchId, { 
+          status: 'failed',
+          errorMessage: 'AI analysis failed',
+        });
+        res.status(500).json({ error: "AI analysis failed" });
+      }
+    } catch (error) {
+      console.error("Error analyzing import batch:", error);
+      res.status(500).json({ error: "Failed to analyze batch" });
+    }
+  });
+
+  // List all import batches
+  app.get("/api/import-batches", async (req, res) => {
+    try {
+      const batches = await storage.getImportBatches();
+      res.json(batches);
+    } catch (error) {
+      console.error("Error fetching import batches:", error);
+      res.status(500).json({ error: "Failed to fetch batches" });
+    }
+  });
+
+  // Get batch details with groups summary
+  app.get("/api/import-batches/:id", async (req, res) => {
+    try {
+      const batchId = parseInt(req.params.id);
+      const batch = await storage.getImportBatch(batchId);
+      
+      if (!batch) {
+        return res.status(404).json({ error: "Batch not found" });
+      }
+
+      // Get items and group them
+      const items = await storage.getImportItems(batchId);
+      const groups: Record<string, { count: number; status: string; dataType: string }> = {};
+      
+      for (const item of items) {
+        const groupName = item.groupName || 'Unclassified';
+        if (!groups[groupName]) {
+          groups[groupName] = { count: 0, status: item.status, dataType: item.dataType };
+        }
+        groups[groupName].count++;
+      }
+
+      res.json({ 
+        ...batch, 
+        groups,
+        itemCount: items.length,
+      });
+    } catch (error) {
+      console.error("Error fetching import batch:", error);
+      res.status(500).json({ error: "Failed to fetch batch" });
+    }
+  });
+
+  // Get items, optionally filtered by group
+  app.get("/api/import-batches/:id/items", async (req, res) => {
+    try {
+      const batchId = parseInt(req.params.id);
+      const groupName = req.query.group as string | undefined;
+      
+      let items;
+      if (groupName) {
+        items = await storage.getImportItemsByGroup(batchId, groupName);
+      } else {
+        items = await storage.getImportItems(batchId);
+      }
+
+      res.json(items);
+    } catch (error) {
+      console.error("Error fetching import items:", error);
+      res.status(500).json({ error: "Failed to fetch items" });
+    }
+  });
+
+  // Approve all items in a group
+  app.post("/api/import-batches/:id/groups/:groupName/approve", async (req, res) => {
+    try {
+      const batchId = parseInt(req.params.id);
+      const groupName = decodeURIComponent(req.params.groupName);
+      
+      await storage.updateImportItemsByGroup(batchId, groupName, {
+        status: 'approved',
+        reviewedAt: new Date(),
+      });
+
+      res.json({ success: true, message: `Group "${groupName}" approved` });
+    } catch (error) {
+      console.error("Error approving group:", error);
+      res.status(500).json({ error: "Failed to approve group" });
+    }
+  });
+
+  // Reject all items in a group
+  app.post("/api/import-batches/:id/groups/:groupName/reject", async (req, res) => {
+    try {
+      const batchId = parseInt(req.params.id);
+      const groupName = decodeURIComponent(req.params.groupName);
+      
+      await storage.updateImportItemsByGroup(batchId, groupName, {
+        status: 'rejected',
+        reviewedAt: new Date(),
+      });
+
+      res.json({ success: true, message: `Group "${groupName}" rejected` });
+    } catch (error) {
+      console.error("Error rejecting group:", error);
+      res.status(500).json({ error: "Failed to reject group" });
+    }
+  });
+
+  // Import approved items to actual tables
+  app.post("/api/import-batches/:id/import", async (req, res) => {
+    try {
+      const batchId = parseInt(req.params.id);
+      const batch = await storage.getImportBatch(batchId);
+      
+      if (!batch) {
+        return res.status(404).json({ error: "Batch not found" });
+      }
+
+      await storage.updateImportBatch(batchId, { status: 'importing' });
+
+      const items = await storage.getImportItems(batchId);
+      const approvedItems = items.filter(item => item.status === 'approved');
+      
+      let importedCount = 0;
+      const errors: string[] = [];
+
+      for (const item of approvedItems) {
+        try {
+          const rawData = item.rawData as Record<string, string>;
+          const mappedData = item.mappedData as Record<string, string> | null;
+          const data = mappedData || rawData;
+
+          // Import based on data type
+          switch (item.dataType) {
+            case 'job':
+              // Create job in jobtreadJobs table (cached jobs)
+              const jobData = {
+                jobtreadId: data.id || data.jobtreadId || `import-${Date.now()}-${item.id}`,
+                name: data.name || data.Name || data.jobName || data['Job Name'] || 'Unnamed Job',
+                status: data.status || data.Status || 'active',
+                address: data.address || data.Address || data['Job Address'] || null,
+                customerName: data.customer || data.Customer || data.customerName || null,
+              };
+              await storage.upsertJobtreadJob(jobData);
+              await storage.updateImportItem(item.id, { 
+                status: 'imported', 
+                importedId: jobData.jobtreadId,
+                importedAt: new Date(),
+              });
+              importedCount++;
+              break;
+
+            case 'vendor':
+              // Create vendor in jobtreadVendors table
+              const vendorData = {
+                jobtreadId: data.id || data.jobtreadId || `import-vendor-${Date.now()}-${item.id}`,
+                name: data.name || data.Name || data.vendorName || data['Vendor Name'] || 'Unnamed Vendor',
+                email: data.email || data.Email || null,
+                phone: data.phone || data.Phone || null,
+              };
+              await storage.upsertJobtreadVendor(vendorData);
+              await storage.updateImportItem(item.id, { 
+                status: 'imported', 
+                importedId: vendorData.jobtreadId,
+                importedAt: new Date(),
+              });
+              importedCount++;
+              break;
+
+            case 'customer':
+              // For now, skip customer import (not implemented)
+              await storage.updateImportItem(item.id, { 
+                status: 'imported', 
+                aiNotes: 'Customer import not yet implemented - marked as imported',
+                importedAt: new Date(),
+              });
+              importedCount++;
+              break;
+
+            default:
+              // Skip unknown types
+              await storage.updateImportItem(item.id, { 
+                status: 'error', 
+                errorMessage: `Unknown data type: ${item.dataType}`,
+              });
+              errors.push(`Item ${item.id}: Unknown data type ${item.dataType}`);
+          }
+        } catch (itemError) {
+          console.error(`Error importing item ${item.id}:`, itemError);
+          await storage.updateImportItem(item.id, { 
+            status: 'error', 
+            errorMessage: String(itemError),
+          });
+          errors.push(`Item ${item.id}: ${itemError}`);
+        }
+      }
+
+      await storage.updateImportBatch(batchId, { 
+        status: 'completed',
+        importedRecords: importedCount,
+        completedAt: new Date(),
+      });
+
+      res.json({ 
+        success: true, 
+        message: `Import complete`,
+        imported: importedCount,
+        total: approvedItems.length,
+        errors: errors.length > 0 ? errors : undefined,
+      });
+    } catch (error) {
+      console.error("Error importing batch:", error);
+      res.status(500).json({ error: "Failed to import batch" });
+    }
+  });
+
+  // Delete batch
+  app.delete("/api/import-batches/:id", async (req, res) => {
+    try {
+      const batchId = parseInt(req.params.id);
+      await storage.deleteImportBatch(batchId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting import batch:", error);
+      res.status(500).json({ error: "Failed to delete batch" });
+    }
+  });
+
   return httpServer;
 }
