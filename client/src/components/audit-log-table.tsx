@@ -118,7 +118,7 @@ const ExpandableRow = memo(function ExpandableRow({ log }: { log: AuditLog }) {
       )}
     </>
   );
-}
+});
 
 export const AuditLogTable = memo(function AuditLogTable({ logs, isLoading, onRefresh }: AuditLogTableProps) {
   return (
@@ -169,4 +169,4 @@ export const AuditLogTable = memo(function AuditLogTable({ logs, isLoading, onRe
       </CardContent>
     </Card>
   );
-}
+});
