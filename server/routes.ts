@@ -8414,6 +8414,243 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
     }
   });
 
+  // POST /api/scope-of-works/:id/generate-quote-items - Generate quote line items from scope items
+  app.post("/api/scope-of-works/:id/generate-quote-items", async (req, res) => {
+    try {
+      const scopeId = parseInt(req.params.id);
+      if (isNaN(scopeId)) {
+        return res.status(400).json({ error: "Invalid scope ID" });
+      }
+      
+      const { quoteId } = req.body;
+      if (!quoteId) {
+        return res.status(400).json({ error: "Quote ID is required" });
+      }
+      
+      const scope = await storage.getScopeOfWorks(scopeId);
+      if (!scope) {
+        return res.status(404).json({ error: "Scope of works not found" });
+      }
+      
+      const quote = await storage.getQuoteById(quoteId);
+      if (!quote) {
+        return res.status(404).json({ error: "Quote not found" });
+      }
+      
+      // Get catalog items for matching
+      const catalogItems = await storage.getCatalogItems();
+      
+      // Get existing line items to determine sort order
+      const existingItems = await storage.getQuoteLineItems(quoteId);
+      let nextSortOrder = Math.max(0, ...existingItems.map(item => item.sortOrder || 0)) + 1;
+      
+      const createdItems = [];
+      const scopeItems = scope.scopeItems || [];
+      
+      if (scopeItems.length === 0) {
+        return res.status(400).json({ error: "No scope items to import" });
+      }
+      
+      for (const scopeItem of scopeItems) {
+        // Skip items without a description
+        if (!scopeItem.description) continue;
+        
+        // Try to match scope item to a catalog item by category or name
+        const matchedCatalog = catalogItems.find(cat => 
+          (scopeItem.category && cat.category?.toLowerCase().includes(scopeItem.category.toLowerCase())) ||
+          (scopeItem.category && cat.name?.toLowerCase().includes(scopeItem.category.toLowerCase())) ||
+          (cat.name && scopeItem.description?.toLowerCase().includes(cat.name.toLowerCase()))
+        );
+        
+        // Parse quantity from estimatedQuantity string (e.g., "120 sqm")
+        let quantity = 1;
+        let unit = "ea";
+        if (scopeItem.estimatedQuantity) {
+          const match = scopeItem.estimatedQuantity.match(/^([\d.]+)\s*(.*)$/);
+          if (match) {
+            quantity = parseFloat(match[1]) || 1;
+            unit = match[2]?.trim() || "ea";
+          }
+        }
+        
+        // Build description
+        const descParts = [];
+        if (scopeItem.area) descParts.push(scopeItem.area);
+        descParts.push(scopeItem.description);
+        if (scopeItem.specifications && scopeItem.specifications.length > 0) {
+          descParts.push(`(${scopeItem.specifications.join(', ')})`);
+        }
+        const description = descParts.join(': ');
+        
+        // Create the line item
+        const unitPrice = matchedCatalog?.unitPrice || 0;
+        const amount = Math.round((quantity * unitPrice) * 100) / 100; // Round to 2 decimal places
+        
+        const lineItemData = {
+          quoteId,
+          catalogItemId: matchedCatalog?.id || null,
+          description,
+          category: matchedCatalog?.costType || scopeItem.category || null,
+          groupName: scopeItem.category || 'AI-Generated',
+          quantity,
+          unit,
+          unitPrice,
+          amount,
+          formula: matchedCatalog?.quantityFormula || null,
+          isManual: !matchedCatalog,
+          isTaxable: true,
+          sortOrder: nextSortOrder++,
+        };
+        
+        try {
+          const created = await storage.createQuoteLineItem(lineItemData);
+          createdItems.push(created);
+        } catch (itemError) {
+          console.error("Error creating line item:", itemError, lineItemData);
+        }
+      }
+      
+      // Update quote totals
+      const allItems = await storage.getQuoteLineItems(quoteId);
+      const subtotal = allItems.reduce((sum, item) => sum + (item.amount || 0), 0);
+      const gst = subtotal * 0.1;
+      const total = subtotal + gst;
+      await storage.updateQuote(quoteId, { subtotal, gst, total });
+      
+      res.status(201).json({ 
+        message: `Created ${createdItems.length} line items from scope`, 
+        items: createdItems 
+      });
+    } catch (error) {
+      console.error("Error generating quote items from scope:", error);
+      res.status(500).json({ error: "Failed to generate quote items" });
+    }
+  });
+
+  // POST /api/scope-of-works/:id/create-draft-po - Create draft purchase order from scope items
+  app.post("/api/scope-of-works/:id/create-draft-po", async (req, res) => {
+    try {
+      const scopeId = parseInt(req.params.id);
+      if (isNaN(scopeId)) {
+        return res.status(400).json({ error: "Invalid scope ID" });
+      }
+      
+      const { jobId, vendorId, vendorName } = req.body;
+      if (!jobId) {
+        return res.status(400).json({ error: "Job ID is required" });
+      }
+      
+      const scope = await storage.getScopeOfWorks(scopeId);
+      if (!scope) {
+        return res.status(404).json({ error: "Scope of works not found" });
+      }
+      
+      // Get catalog items for matching
+      const catalogItems = await storage.getCatalogItems();
+      
+      // Find material-type catalog items that match scope categories
+      const materialItems = catalogItems.filter(cat => 
+        cat.costType?.toLowerCase() === 'materials' ||
+        cat.costType?.toLowerCase() === 'material'
+      );
+      
+      const scopeItems = scope.scopeItems || [];
+      
+      if (scopeItems.length === 0) {
+        return res.status(400).json({ error: "No scope items to process" });
+      }
+      
+      const poItems: Array<{ description: string; quantity: number; unit: string; unitCost: number; amount: number }> = [];
+      
+      for (const scopeItem of scopeItems) {
+        if (!scopeItem.description) continue;
+        
+        // Try to match scope item to a material catalog item
+        const matchedMaterial = materialItems.find(mat => 
+          (scopeItem.category && mat.category?.toLowerCase().includes(scopeItem.category.toLowerCase())) ||
+          (scopeItem.category && mat.name?.toLowerCase().includes(scopeItem.category.toLowerCase())) ||
+          (mat.name && scopeItem.description?.toLowerCase().includes(mat.name.toLowerCase()))
+        );
+        
+        if (matchedMaterial) {
+          // Parse quantity from estimatedQuantity string
+          let quantity = 1;
+          let unit = matchedMaterial.unit || "ea";
+          if (scopeItem.estimatedQuantity) {
+            const match = scopeItem.estimatedQuantity.match(/^([\d.]+)\s*(.*)$/);
+            if (match) {
+              quantity = parseFloat(match[1]) || 1;
+              unit = match[2]?.trim() || matchedMaterial.unit || "ea";
+            }
+          }
+          
+          const unitCost = matchedMaterial.unitCost || 0;
+          const amount = Math.round((quantity * unitCost) * 100) / 100;
+          poItems.push({
+            description: matchedMaterial.name,
+            quantity,
+            unit,
+            unitCost,
+            amount,
+          });
+        }
+      }
+      
+      if (poItems.length === 0) {
+        return res.status(400).json({ 
+          error: "No matching material items found in catalog",
+          hint: "Please add material items to your catalog first, or manually create a purchase order."
+        });
+      }
+      
+      // Generate PO number
+      const poNumber = await storage.generateNextPONumber();
+      
+      // Calculate totals
+      const subtotal = poItems.reduce((sum, item) => sum + item.amount, 0);
+      const gst = subtotal * 0.1;
+      const total = subtotal + gst;
+      
+      // Create the purchase order
+      const poData = {
+        poNumber,
+        jobId,
+        jobName: scope.jobName || null,
+        vendorId: vendorId || null,
+        vendorName: vendorName || 'To Be Assigned',
+        status: 'draft',
+        subtotal,
+        gst,
+        total,
+        notes: `Auto-generated from Scope of Works: ${scope.name}`,
+        lineItems: poItems,
+      };
+      
+      const po = await storage.createPurchaseOrder(poData);
+      
+      // Create PO items
+      for (let i = 0; i < poItems.length; i++) {
+        await storage.createPurchaseOrderItem({
+          purchaseOrderId: po.id,
+          description: poItems[i].description,
+          quantity: poItems[i].quantity,
+          unit: poItems[i].unit,
+          unitCost: poItems[i].unitCost,
+          amount: poItems[i].amount,
+          sortOrder: i + 1,
+        });
+      }
+      
+      res.status(201).json({ 
+        message: `Created draft PO ${poNumber} with ${poItems.length} items`,
+        purchaseOrder: po
+      });
+    } catch (error) {
+      console.error("Error creating draft PO from scope:", error);
+      res.status(500).json({ error: "Failed to create draft purchase order" });
+    }
+  });
+
   // ============================================
   // JOB BUDGETS API ROUTES
   // ============================================

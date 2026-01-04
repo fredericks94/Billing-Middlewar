@@ -475,6 +475,40 @@ export default function TakeoffDetailsPage() {
     },
   });
 
+  // Import scope items to quote mutation
+  const importToQuoteMutation = useMutation({
+    mutationFn: async ({ scopeId, quoteId }: { scopeId: number; quoteId: number }) => {
+      const response = await apiRequest("POST", `/api/scope-of-works/${scopeId}/generate-quote-items`, { quoteId });
+      return response.json();
+    },
+    onSuccess: (data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/quotes", variables.quoteId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/quotes", variables.quoteId, "items"] });
+      toast({ title: "Items imported", description: data.message || "Scope items added to quote." });
+      setIsScopeDialogOpen(false);
+    },
+    onError: (error: any) => {
+      toast({ title: "Error", description: error.message || "Failed to import items.", variant: "destructive" });
+    },
+  });
+
+  // Create draft PO from scope mutation
+  const createDraftPOMutation = useMutation({
+    mutationFn: async ({ scopeId, jobId }: { scopeId: number; jobId: string }) => {
+      const response = await apiRequest("POST", `/api/scope-of-works/${scopeId}/create-draft-po`, { jobId });
+      return response.json();
+    },
+    onSuccess: (data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/purchase-orders"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/purchase-orders", "job", variables.jobId] });
+      toast({ title: "PO created", description: data.message || "Draft purchase order created." });
+      setIsScopeDialogOpen(false);
+    },
+    onError: (error: any) => {
+      toast({ title: "Error", description: error.message || "Failed to create draft PO.", variant: "destructive" });
+    },
+  });
+
   // Handler for PDF upload
   const handlePdfUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -1840,7 +1874,7 @@ export default function TakeoffDetailsPage() {
             </TabsContent>
           </Tabs>
           <DialogFooter className="mt-4">
-            <div className="flex items-center justify-between w-full">
+            <div className="flex items-center justify-between w-full gap-2 flex-wrap">
               <div className="text-xs text-muted-foreground">
                 {selectedScope && (
                   <>
@@ -1850,7 +1884,29 @@ export default function TakeoffDetailsPage() {
                   </>
                 )}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                {selectedScope && takeoff?.quoteId && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => importToQuoteMutation.mutate({ scopeId: selectedScope.id, quoteId: takeoff.quoteId! })}
+                    disabled={importToQuoteMutation.isPending}
+                    data-testid="button-import-to-quote"
+                  >
+                    {importToQuoteMutation.isPending ? "Importing..." : "Import to Quote"}
+                  </Button>
+                )}
+                {selectedScope && takeoff?.jobId && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => createDraftPOMutation.mutate({ scopeId: selectedScope.id, jobId: takeoff.jobId! })}
+                    disabled={createDraftPOMutation.isPending}
+                    data-testid="button-create-draft-po"
+                  >
+                    {createDraftPOMutation.isPending ? "Creating..." : "Create Draft PO"}
+                  </Button>
+                )}
                 <Button variant="outline" onClick={() => setIsScopeDialogOpen(false)} data-testid="button-close-scope">
                   Close
                 </Button>
