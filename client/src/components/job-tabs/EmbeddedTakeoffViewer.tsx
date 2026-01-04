@@ -40,7 +40,12 @@ import {
   Loader2,
   Eye,
   Link2,
-  PanelLeft
+  PanelLeft,
+  Brain,
+  Wand2,
+  AlertCircle,
+  CheckCircle2,
+  RefreshCw
 } from "lucide-react";
 import type { Takeoff, TakeoffMeasurement, InsertTakeoffMeasurement, TakeoffPage, ScopeOfWorks } from "@shared/schema";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -111,6 +116,20 @@ interface TakeoffWithMeasurements extends Takeoff {
   measurements?: TakeoffMeasurement[];
 }
 
+interface TakeoffAiJob {
+  id: number;
+  takeoffId: number;
+  jobType: "scale-extraction" | "material-detection" | "scope-synthesis";
+  status: "pending" | "processing" | "completed" | "failed";
+  progress: number;
+  error: string | null;
+  inputData: Record<string, unknown> | null;
+  outputData: Record<string, unknown> | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+}
+
 interface EmbeddedTakeoffViewerProps {
   takeoffId: number;
   jobId: string;
@@ -141,6 +160,7 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
   const [isUploading, setIsUploading] = useState(false);
   const [isPlanSidebarOpen, setIsPlanSidebarOpen] = useState(true);
   const [showMeasurementsPanel, setShowMeasurementsPanel] = useState(true);
+  const [showAiPanel, setShowAiPanel] = useState(false);
 
   const { data: takeoff, isLoading: takeoffLoading } = useQuery<TakeoffWithMeasurements>({
     queryKey: ["/api/takeoffs", takeoffId],
@@ -167,6 +187,18 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
     enabled: takeoffId !== null && !isNaN(takeoffId) && !!takeoff?.planFilePath,
     staleTime: 1000 * 60 * 30,
     refetchOnWindowFocus: false,
+  });
+
+  const { data: aiJobs, isLoading: aiJobsLoading } = useQuery<TakeoffAiJob[]>({
+    queryKey: ["/api/takeoffs", takeoffId, "ai-jobs"],
+    enabled: takeoffId !== null && !isNaN(takeoffId),
+    refetchInterval: (data) => {
+      const jobs = data?.state.data;
+      if (jobs?.some((job: TakeoffAiJob) => job.status === "pending" || job.status === "processing")) {
+        return 3000;
+      }
+      return false;
+    },
   });
 
   const currentPageData = useMemo(() => {
@@ -349,6 +381,36 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
     },
     onError: (error) => {
       toast({ title: "Error", description: error.message || "Failed to save changes.", variant: "destructive" });
+    },
+  });
+
+  const triggerAiAnalysisMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", `/api/takeoffs/${takeoffId}/ai-analysis`);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "ai-jobs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId] });
+      toast({ title: "AI Analysis Started", description: "Analyzing the plan for scale and materials..." });
+    },
+    onError: (error) => {
+      toast({ title: "Error", description: error.message || "Failed to start AI analysis.", variant: "destructive" });
+    },
+  });
+
+  const triggerScopeSynthesisMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", `/api/takeoffs/${takeoffId}/ai-scope`);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "ai-jobs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "scopes"] });
+      toast({ title: "Scope Synthesis Started", description: "Generating scope of works from measurements..." });
+    },
+    onError: (error) => {
+      toast({ title: "Error", description: error.message || "Failed to start scope synthesis.", variant: "destructive" });
     },
   });
 
@@ -614,14 +676,32 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
               <><Sparkles className="h-4 w-4 mr-2" />Generate Scope</>
             )}
           </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setShowMeasurementsPanel(!showMeasurementsPanel)}
-            data-testid="button-toggle-measurements"
-          >
-            <Ruler className="h-4 w-4" />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant={showAiPanel ? "default" : "ghost"}
+                size="icon"
+                onClick={() => setShowAiPanel(!showAiPanel)}
+                data-testid="button-toggle-ai-panel"
+              >
+                <Brain className="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>AI Analysis</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant={showMeasurementsPanel ? "default" : "ghost"}
+                size="icon"
+                onClick={() => setShowMeasurementsPanel(!showMeasurementsPanel)}
+                data-testid="button-toggle-measurements"
+              >
+                <Ruler className="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Measurements Panel</TooltipContent>
+          </Tooltip>
         </div>
       </div>
 
@@ -781,6 +861,125 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
             </div>
           </div>
         </div>
+
+        {showAiPanel && (
+          <div className="w-80 border-l flex flex-col overflow-hidden bg-background">
+            <div className="flex-shrink-0 p-3 border-b flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold uppercase tracking-wide text-primary">AI Analysis</h3>
+            </div>
+            
+            <ScrollArea className="flex-1">
+              <div className="p-3 space-y-4">
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Plan Analysis</p>
+                  <div className="p-3 rounded-md border bg-muted/30">
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <span className="text-sm font-medium">AI Status</span>
+                      {takeoff?.aiAnalysisStatus === "completed" ? (
+                        <Badge variant="default" className="text-xs"><CheckCircle2 className="h-3 w-3 mr-1" />Complete</Badge>
+                      ) : takeoff?.aiAnalysisStatus === "processing" ? (
+                        <Badge variant="secondary" className="text-xs"><Loader2 className="h-3 w-3 mr-1 animate-spin" />Processing</Badge>
+                      ) : takeoff?.aiAnalysisStatus === "failed" ? (
+                        <Badge variant="destructive" className="text-xs"><AlertCircle className="h-3 w-3 mr-1" />Failed</Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-xs">Not Started</Badge>
+                      )}
+                    </div>
+                    
+                    {takeoff?.aiDetectedScale && (
+                      <div className="text-sm mb-2">
+                        <span className="text-muted-foreground">Detected Scale:</span>
+                        <span className="ml-2 font-medium">{takeoff.aiDetectedScale}</span>
+                      </div>
+                    )}
+                    
+                    <Button
+                      size="sm"
+                      className="w-full"
+                      onClick={() => triggerAiAnalysisMutation.mutate()}
+                      disabled={triggerAiAnalysisMutation.isPending || !takeoff?.planFilePath || takeoff?.aiAnalysisStatus === "processing"}
+                      data-testid="button-run-ai-analysis"
+                    >
+                      {triggerAiAnalysisMutation.isPending || takeoff?.aiAnalysisStatus === "processing" ? (
+                        <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Analyzing...</>
+                      ) : takeoff?.aiAnalysisStatus === "completed" ? (
+                        <><RefreshCw className="h-4 w-4 mr-2" />Re-analyze</>
+                      ) : (
+                        <><Wand2 className="h-4 w-4 mr-2" />Analyze Plan</>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+
+                {takeoff?.aiMaterialList && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Detected Materials</p>
+                    <div className="p-3 rounded-md border bg-muted/30">
+                      <ul className="text-sm space-y-1">
+                        {(takeoff.aiMaterialList as string[]).map((material, idx) => (
+                          <li key={idx} className="flex items-center gap-2">
+                            <Check className="h-3 w-3 text-primary flex-shrink-0" />
+                            <span>{material}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Scope Generation</p>
+                  <div className="p-3 rounded-md border bg-muted/30">
+                    <p className="text-xs text-muted-foreground mb-2">
+                      Generate a comprehensive scope of works from your measurements and detected materials.
+                    </p>
+                    <Button
+                      size="sm"
+                      className="w-full"
+                      onClick={() => triggerScopeSynthesisMutation.mutate()}
+                      disabled={triggerScopeSynthesisMutation.isPending || !measurements || measurements.length === 0}
+                      data-testid="button-generate-ai-scope"
+                    >
+                      {triggerScopeSynthesisMutation.isPending ? (
+                        <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Generating...</>
+                      ) : (
+                        <><Sparkles className="h-4 w-4 mr-2" />Generate Scope</>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+
+                {aiJobs && aiJobs.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Recent AI Jobs</p>
+                    <div className="space-y-2">
+                      {aiJobs.slice(0, 5).map((job) => (
+                        <div key={job.id} className="p-2 rounded-md border bg-muted/20">
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <span className="text-xs font-medium capitalize">{job.jobType.replace("-", " ")}</span>
+                            {job.status === "completed" ? (
+                              <Badge variant="default" className="text-xs"><CheckCircle2 className="h-2.5 w-2.5 mr-1" />Done</Badge>
+                            ) : job.status === "processing" ? (
+                              <Badge variant="secondary" className="text-xs"><Loader2 className="h-2.5 w-2.5 mr-1 animate-spin" />{job.progress}%</Badge>
+                            ) : job.status === "failed" ? (
+                              <Badge variant="destructive" className="text-xs"><AlertCircle className="h-2.5 w-2.5 mr-1" />Failed</Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-xs">Pending</Badge>
+                            )}
+                          </div>
+                          {job.error && (
+                            <p className="text-xs text-destructive truncate">{job.error}</p>
+                          )}
+                          <p className="text-xs text-muted-foreground">{formatDate(job.createdAt)}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </ScrollArea>
+          </div>
+        )}
 
         {showMeasurementsPanel && (
           <div className="w-80 border-l flex flex-col overflow-hidden bg-background">
