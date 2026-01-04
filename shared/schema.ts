@@ -3962,3 +3962,66 @@ export const insertQuoteScopeSectionSchema = createInsertSchema(quoteScopeSectio
 
 export type QuoteScopeSection = typeof quoteScopeSections.$inferSelect;
 export type InsertQuoteScopeSection = z.infer<typeof insertQuoteScopeSectionSchema>;
+
+// ============================================
+// AI DATA IMPORT SYSTEM
+// ============================================
+
+// Import Batches - Groups of records to review and import together
+export const importBatches = pgTable("import_batches", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(), // User-provided or auto-generated name
+  fileName: text("file_name").notNull(), // Original uploaded file name
+  fileType: text("file_type").notNull(), // csv, xlsx, etc.
+  totalRecords: integer("total_records").default(0),
+  processedRecords: integer("processed_records").default(0),
+  importedRecords: integer("imported_records").default(0),
+  status: text("status").default("pending").notNull(), // pending, analyzing, ready_for_review, importing, completed, failed
+  aiAnalysis: jsonb("ai_analysis").$type<{
+    detectedDataTypes: string[];
+    columnMappings: Record<string, string>;
+    confidence: number;
+    summary: string;
+  }>(),
+  errorMessage: text("error_message"),
+  createdBy: text("created_by"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  completedAt: timestamp("completed_at"),
+});
+
+export const insertImportBatchSchema = createInsertSchema(importBatches).omit({
+  id: true,
+  createdAt: true,
+  completedAt: true,
+});
+
+export type ImportBatch = typeof importBatches.$inferSelect;
+export type InsertImportBatch = z.infer<typeof insertImportBatchSchema>;
+
+// Import Items - Individual records within a batch, grouped by AI
+export const importItems = pgTable("import_items", {
+  id: serial("id").primaryKey(),
+  batchId: integer("batch_id").notNull(), // References importBatches
+  groupName: text("group_name"), // AI-assigned group for batch review (e.g., "Active Jobs", "Closed Jobs")
+  dataType: text("data_type").notNull(), // job, customer, vendor, document, contact
+  rawData: jsonb("raw_data").notNull(), // Original CSV row as JSON
+  mappedData: jsonb("mapped_data"), // AI-mapped data ready for import
+  status: text("status").default("pending").notNull(), // pending, approved, rejected, imported, error
+  aiConfidence: real("ai_confidence").default(0),
+  aiNotes: text("ai_notes"), // AI explanation of classification
+  errorMessage: text("error_message"),
+  importedId: text("imported_id"), // ID of the created record after import
+  reviewedAt: timestamp("reviewed_at"),
+  importedAt: timestamp("imported_at"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertImportItemSchema = createInsertSchema(importItems).omit({
+  id: true,
+  createdAt: true,
+  reviewedAt: true,
+  importedAt: true,
+});
+
+export type ImportItem = typeof importItems.$inferSelect;
+export type InsertImportItem = z.infer<typeof insertImportItemSchema>;
