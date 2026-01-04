@@ -16121,8 +16121,49 @@ Accounts Payable
         });
       }
 
+      // JobTread-specific column name mappings
+      const jobtreadColumnMappings: Record<string, string> = {
+        // Core job fields
+        'Job Number': 'number',
+        'Job ID': 'jobtreadId',
+        'ID': 'jobtreadId',
+        'Name': 'name',
+        'Job Name': 'name',
+        
+        // Builder/Account fields
+        'Account Name': 'accountName',
+        'Account': 'accountName',
+        'Builder': 'accountName',
+        'Builder Name': 'accountName',
+        'Client': 'customerName',
+        'Customer': 'customerName',
+        'Customer Name': 'customerName',
+        
+        // Location fields
+        'Location Address': 'locationAddress',
+        'Site Address': 'locationAddress',
+        'Job Site': 'locationAddress',
+        'Work Site': 'locationAddress',
+        'Address': 'address',
+        
+        // Financial fields
+        'Budget Cost': 'budgetCost',
+        'Actual Cost': 'actualCost',
+        'Budget Variance': 'budgetVariance',
+        'Pending Orders': 'pendingOrders',
+        'Approved Orders': 'approvedOrders',
+        'Open Invoices': 'openInvoices',
+        'Paid Invoices': 'paidInvoices',
+        
+        // Status fields
+        'Status': 'status',
+        'Custom Field: Status': 'customStatus',
+        'Custom Field: Job Type': 'customJobType',
+        'Job Type': 'customJobType',
+      };
+
       // AI-powered analysis
-      const analysisPrompt = `Analyze this CSV data and classify each record. Here are the column headers and sample data:
+      const analysisPrompt = `Analyze this CSV data from JobTread (construction project management software) and classify each record.
 
 Headers: ${headers.join(', ')}
 
@@ -16134,29 +16175,36 @@ ${sampleItems.map((item, i) => {
 
 Total records in file: ${items.length}
 
+This is likely a JobTread export. Common JobTread columns include:
+- Job Number, Account Name, Location Address (site address), Budget Cost, Actual Cost
+- Custom Field: Status, Custom Field: Job Type
+- Pending Orders, Approved Orders, Open Invoices, Paid Invoices
+
 Classify this data:
 1. Identify the data type for all records: job, customer, vendor, document, or contact
-2. Suggest logical groupings based on status fields, categories, or other distinguishing characteristics
-3. For each group, provide:
-   - groupName: A descriptive name (e.g., "Active Jobs", "Completed Jobs", "Vendors - Suppliers")
-   - dataType: The type of data (job, customer, vendor, document, contact)
-   - confidence: A score from 0-1 indicating how confident you are
-   - notes: Brief explanation of why this classification
+2. Group by Status field value (e.g., "Active Jobs - In Progress", "Closed Jobs")
+3. Map JobTread columns to standard fields
 
 Respond in JSON format:
 {
   "overallDataType": "job|customer|vendor|document|contact|mixed",
   "groups": [
     {
-      "groupName": "string",
+      "groupName": "string (e.g., 'Active Jobs - In Progress')",
       "dataType": "string",
       "confidence": 0.95,
       "notes": "string",
-      "matchCriteria": { "field": "value" } // How to identify records for this group
+      "matchCriteria": { "Status": "value" }
     }
   ],
   "fieldMappings": {
-    "sourceColumn": "targetField" // Map CSV columns to standard fields
+    "Job Number": "number",
+    "Account Name": "accountName",
+    "Location Address": "locationAddress",
+    "Budget Cost": "budgetCost",
+    "Actual Cost": "actualCost",
+    "Custom Field: Status": "customStatus",
+    "Custom Field: Job Type": "customJobType"
   }
 }`;
 
@@ -16194,14 +16242,29 @@ Respond in JSON format:
             }
           }
 
+          // Merge AI field mappings with our known JobTread mappings
+          const aiMappings = (aiResponse.fieldMappings || {}) as Record<string, string>;
+          const effectiveMappings: Record<string, string> = { ...jobtreadColumnMappings, ...aiMappings };
+          
+          // Create mapped data using the effective mappings
+          const mappedData: Record<string, string | number | null> = {};
+          for (const [sourceCol, targetField] of Object.entries(effectiveMappings)) {
+            if (rawData[sourceCol] !== undefined && rawData[sourceCol] !== '') {
+              // Convert numeric fields
+              const numericFields = ['budgetCost', 'actualCost', 'budgetVariance', 'pendingOrders', 'approvedOrders', 'openInvoices', 'paidInvoices'];
+              if (numericFields.includes(targetField)) {
+                const numValue = parseFloat(rawData[sourceCol].replace(/[,$]/g, ''));
+                mappedData[targetField] = isNaN(numValue) ? null : numValue;
+              } else {
+                mappedData[targetField] = rawData[sourceCol];
+              }
+            }
+          }
+          
           await storage.updateImportItem(item.id, {
             dataType: matchedGroup.dataType || aiResponse.overallDataType || 'unknown',
             groupName: matchedGroup.groupName || 'Unclassified',
-            mappedData: aiResponse.fieldMappings ? 
-              Object.fromEntries(
-                Object.entries(aiResponse.fieldMappings as Record<string, string>)
-                  .map(([src, tgt]) => [tgt, rawData[src]])
-              ) : null,
+            mappedData: Object.keys(mappedData).length > 0 ? mappedData : null,
             aiConfidence: matchedGroup.confidence || 0.7,
             aiNotes: matchedGroup.notes || 'AI classified',
           });

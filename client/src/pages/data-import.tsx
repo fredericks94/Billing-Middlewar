@@ -432,8 +432,42 @@ function GroupPreview({ batchId, groupName, count }: { batchId: number; groupNam
 
   const firstItem = items?.[0];
   const sampleData = firstItem?.rawData as Record<string, string> | null;
-  const columns = sampleData ? Object.keys(sampleData).slice(0, 5) : [];
+  const dataType = firstItem?.dataType || "unknown";
   const groupStatus = items?.[0]?.status || "pending";
+  
+  // Prioritized columns based on data type - show the most important fields first
+  const prioritizedColumns: Record<string, string[]> = {
+    job: ['Job Number', 'Account Name', 'Location Address', 'Budget Cost', 'Actual Cost', 'Custom Field: Status', 'Custom Field: Job Type'],
+    customer: ['Name', 'Company', 'Email', 'Phone', 'Address'],
+    vendor: ['Name', 'Company', 'Email', 'Phone', 'Type'],
+    document: ['Number', 'Type', 'Date', 'Total', 'Status'],
+    contact: ['Name', 'Email', 'Phone', 'Company', 'Role'],
+  };
+  
+  // Get columns to display - prioritize known important columns, then add remaining
+  const getDisplayColumns = (): string[] => {
+    if (!sampleData) return [];
+    const allColumns = Object.keys(sampleData);
+    const priority = prioritizedColumns[dataType] || [];
+    
+    // Find matching columns (case-insensitive, partial match)
+    const matchedPriority: string[] = [];
+    for (const pCol of priority) {
+      const found = allColumns.find(c => 
+        c.toLowerCase() === pCol.toLowerCase() || 
+        c.toLowerCase().includes(pCol.toLowerCase().split(' ')[0])
+      );
+      if (found && !matchedPriority.includes(found)) {
+        matchedPriority.push(found);
+      }
+    }
+    
+    // Add remaining columns not in priority list
+    const remaining = allColumns.filter(c => !matchedPriority.includes(c));
+    return [...matchedPriority, ...remaining].slice(0, 7);
+  };
+  
+  const columns = getDisplayColumns();
 
   return (
     <Card className="glass-panel overflow-visible">
