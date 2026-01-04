@@ -493,8 +493,8 @@ export default function JobsPage() {
   }, [previewJobId, jobs]);
 
   const handleNavigate = useCallback((jobId: string) => {
-    setPreviewJobId(jobId);
-  }, []);
+    navigate(`/jobs/${jobId}`);
+  }, [navigate]);
 
   const handleDragStart = useCallback((e: React.DragEvent, job: JobtreadJob) => {
     setDraggedJob(job);
