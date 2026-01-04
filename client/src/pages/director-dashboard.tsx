@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { staggerContainer, cardVariant } from "@/lib/motion";
+import { DashboardWidget } from "@/components/dashboard-widget";
 import { 
   Clock, 
   Receipt,
@@ -239,14 +240,8 @@ export default function DirectorDashboard() {
 
         <TabsContent value="overview" className="space-y-4">
           <div className="grid md:grid-cols-3 gap-4">
-            <Card className="border shadow-premium">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold uppercase tracking-wide text-primary flex items-center gap-2">
-                  <Clock className="h-4 w-4" />
-                  Timesheets
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
+            <DashboardWidget title="Timesheets">
+              <div className="space-y-3">
                 {adminLoading ? (
                   <Skeleton className="h-6 w-full" />
                 ) : isAdminError ? (
@@ -262,17 +257,11 @@ export default function DirectorDashboard() {
                     </Link>
                   </>
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </DashboardWidget>
 
-            <Card className="border shadow-premium">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold uppercase tracking-wide text-primary flex items-center gap-2">
-                  <Receipt className="h-4 w-4" />
-                  Bills & Invoices
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
+            <DashboardWidget title="Bills & Invoices">
+              <div className="space-y-3">
                 {adminLoading ? (
                   <Skeleton className="h-12 w-full" />
                 ) : isAdminError ? (
@@ -292,17 +281,11 @@ export default function DirectorDashboard() {
                     </Link>
                   </>
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </DashboardWidget>
 
-            <Card className="border shadow-premium">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold uppercase tracking-wide text-primary flex items-center gap-2">
-                  <Briefcase className="h-4 w-4" />
-                  Projects
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
+            <DashboardWidget title="Projects">
+              <div className="space-y-3">
                 {pmLoading ? (
                   <Skeleton className="h-12 w-full" />
                 ) : isPmError ? (
@@ -322,8 +305,8 @@ export default function DirectorDashboard() {
                     </Link>
                   </>
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </DashboardWidget>
           </div>
         </TabsContent>
 
@@ -424,11 +407,8 @@ export default function DirectorDashboard() {
 
         <TabsContent value="projects" className="space-y-4">
           <div className="grid md:grid-cols-2 gap-4">
-            <Card className="border shadow-premium">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold uppercase tracking-wide text-primary">Jobs by Status</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
+            <DashboardWidget title="Jobs by Status">
+              <div className="space-y-3">
                 {pmLoading ? (
                   <div className="space-y-2">
                     {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-6 w-full" />)}
@@ -458,8 +438,8 @@ export default function DirectorDashboard() {
                     </div>
                   </>
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </DashboardWidget>
 
             <Card className="border shadow-premium">
               <CardHeader className="pb-2 flex flex-row items-center justify-between gap-2">

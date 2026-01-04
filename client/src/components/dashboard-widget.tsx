@@ -29,7 +29,7 @@ export function DashboardWidget({
         <Button 
           variant="ghost" 
           size="icon"
-          className="h-7 w-7 shrink-0"
+          className="shrink-0"
           onClick={onGridClick}
           data-testid={`widget-grid-${title.toLowerCase().replace(/\s+/g, '-')}`}
         >
