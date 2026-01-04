@@ -67,6 +67,8 @@ import {
   type InsertTravelSegment,
   type TakeoffPage,
   type InsertTakeoffPage,
+  type TakeoffAiJob,
+  type InsertTakeoffAiJob,
   type ScopeOfWorks,
   type InsertScopeOfWorks,
   type JobBudget,
@@ -191,6 +193,7 @@ import {
   takeoffs,
   takeoffMeasurements,
   takeoffPages,
+  takeoffAiJobs,
   travelSegments,
   scopeOfWorks,
   jobBudgets,
@@ -614,6 +617,13 @@ export interface IStorage {
   createTakeoffPage(data: InsertTakeoffPage): Promise<TakeoffPage>;
   updateTakeoffPage(id: number, data: Partial<InsertTakeoffPage>): Promise<TakeoffPage | undefined>;
   deleteTakeoffPage(id: number): Promise<void>;
+  
+  // Takeoff AI Jobs
+  getTakeoffAiJobs(takeoffId: number): Promise<TakeoffAiJob[]>;
+  getTakeoffAiJobById(id: number): Promise<TakeoffAiJob | undefined>;
+  getLatestTakeoffAiJob(takeoffId: number, jobType: string): Promise<TakeoffAiJob | undefined>;
+  createTakeoffAiJob(data: InsertTakeoffAiJob): Promise<TakeoffAiJob>;
+  updateTakeoffAiJob(id: number, data: Partial<InsertTakeoffAiJob>): Promise<TakeoffAiJob | undefined>;
   
   // Job Budgets
   getJobBudget(id: number): Promise<JobBudget | undefined>;
@@ -4643,6 +4653,44 @@ export class DatabaseStorage implements IStorage {
 
   async deleteTakeoffPage(id: number): Promise<void> {
     await db.delete(takeoffPages).where(eq(takeoffPages.id, id));
+  }
+
+  // ============================================
+  // TAKEOFF AI JOBS
+  // ============================================
+
+  async getTakeoffAiJobs(takeoffId: number): Promise<TakeoffAiJob[]> {
+    return await db.select().from(takeoffAiJobs).where(eq(takeoffAiJobs.takeoffId, takeoffId)).orderBy(desc(takeoffAiJobs.createdAt));
+  }
+
+  async getTakeoffAiJobById(id: number): Promise<TakeoffAiJob | undefined> {
+    const [result] = await db.select().from(takeoffAiJobs).where(eq(takeoffAiJobs.id, id)).limit(1);
+    return result;
+  }
+
+  async getLatestTakeoffAiJob(takeoffId: number, jobType: string): Promise<TakeoffAiJob | undefined> {
+    const [result] = await db.select().from(takeoffAiJobs)
+      .where(and(eq(takeoffAiJobs.takeoffId, takeoffId), eq(takeoffAiJobs.jobType, jobType)))
+      .orderBy(desc(takeoffAiJobs.createdAt))
+      .limit(1);
+    return result;
+  }
+
+  async createTakeoffAiJob(data: InsertTakeoffAiJob): Promise<TakeoffAiJob> {
+    const [result] = await db.insert(takeoffAiJobs).values({
+      ...data,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    }).returning();
+    return result;
+  }
+
+  async updateTakeoffAiJob(id: number, data: Partial<InsertTakeoffAiJob>): Promise<TakeoffAiJob | undefined> {
+    const [result] = await db.update(takeoffAiJobs)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(takeoffAiJobs.id, id))
+      .returning();
+    return result;
   }
 
   // ============================================

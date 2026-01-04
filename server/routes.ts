@@ -5,7 +5,7 @@ import { db } from "./db";
 import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema } from "@shared/schema";
 import { eq, and, sql } from "drizzle-orm";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation } from "@shared/schema";
 import { z } from "zod";
 import { insertCatalogItemSchema, insertQuoteTakeoffParamSchema, insertQuoteParamValueSchema, insertQuoteScopeSectionSchema, catalogItems, quoteTakeoffParams, quoteParamValues, quoteScopeSections } from "@shared/schema";
 import { evaluateFormula } from "@shared/formula";
@@ -425,6 +425,311 @@ function createFallbackResult(payload: { from: string; subject: string; date: st
     overallConfidence: 0.3,
     summary: "Fallback extraction - AI processing unavailable. Manual review required.",
   };
+}
+
+// ============================================
+// TAKEOFF AI ANALYSIS HELPERS
+// ============================================
+
+async function processAiAnalysisJob(aiJobId: number, takeoff: Takeoff) {
+  try {
+    // Check AI credentials are configured
+    if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY || !process.env.AI_INTEGRATIONS_OPENAI_BASE_URL) {
+      console.log("OpenAI credentials not configured - AI analysis cannot proceed");
+      await storage.updateTakeoffAiJob(aiJobId, {
+        status: 'failed',
+        completedAt: new Date(),
+        error: 'AI service not configured. Please contact support.',
+      });
+      await storage.updateTakeoff(takeoff.id, {
+        aiAnalysisStatus: 'failed',
+      });
+      return;
+    }
+
+    // Update job status to processing
+    await storage.updateTakeoffAiJob(aiJobId, {
+      status: 'processing',
+      startedAt: new Date(),
+      progress: 10,
+    });
+
+    // Get the PDF and convert to image for vision analysis
+    if (!takeoff.planFilePath) {
+      throw new Error("No plan file available");
+    }
+
+    await storage.updateTakeoffAiJob(aiJobId, { progress: 20 });
+
+    // Download the PDF with size limit
+    let pdfBuffer: Buffer;
+    try {
+      pdfBuffer = await downloadAttachment(takeoff.planFilePath);
+      // Check file size - max 50MB for processing
+      if (pdfBuffer.length > 50 * 1024 * 1024) {
+        throw new Error("PDF file too large (max 50MB)");
+      }
+    } catch (downloadError) {
+      throw new Error(`Failed to download plan: ${downloadError instanceof Error ? downloadError.message : 'Unknown error'}`);
+    }
+    const pdfBase64 = pdfBuffer.toString('base64');
+    
+    await storage.updateTakeoffAiJob(aiJobId, { progress: 30 });
+
+    // Convert PDF to images
+    const images = await convertPdfToImages(pdfBase64);
+    if (images.length === 0) {
+      throw new Error("Failed to convert PDF to images");
+    }
+
+    await storage.updateTakeoffAiJob(aiJobId, { progress: 50 });
+
+    // Call OpenAI for material detection
+    const response = await openai.chat.completions.create({
+      model: "gpt-4o",
+      messages: [
+        {
+          role: "system",
+          content: `You are an expert construction plan analyst for DPS Plastering, specializing in plastering, drywall, and ceiling work.
+
+Analyze the construction plan image and identify:
+1. SCALE: Look for scale notations like "1:100", "Scale: 1cm = 1m", or scale bars. Extract the exact scale text you find.
+2. MATERIALS NEEDED: Identify areas that require plastering work including:
+   - Wall areas (internal/external plasterboard)
+   - Ceiling areas (standard, acoustic, fire-rated)
+   - Cornice types (cove, square, decorative)
+   - Insulation areas
+   - Framing/battens (steel stud, timber, ceiling battens)
+
+Return JSON with this exact structure:
+{
+  "scaleDetected": {
+    "rawText": "The exact scale text found on the plan",
+    "ratio": 100, // numeric ratio like 100 for 1:100
+    "unit": "mm", // mm, cm, m
+    "confidence": 0.9
+  },
+  "materials": [
+    {
+      "category": "Plastering | Ceilings | Cornices | Insulation | Framing",
+      "itemType": "Specific item type like 'Standard Plasterboard 10mm' or 'Cove Cornice 75mm'",
+      "description": "Brief description of where this material is needed",
+      "estimatedArea": 50.5, // estimated area in sqm if applicable
+      "confidence": 0.85
+    }
+  ],
+  "notes": "Any relevant observations about the plan"
+}`
+        },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: `Analyze this construction plan for ${takeoff.jobName || 'a plastering project'}. Identify the scale and all materials needed for plastering, ceilings, cornices, insulation, and framing work.` },
+            ...images.map(img => ({
+              type: "image_url" as const,
+              image_url: {
+                url: `data:${img.mimeType};base64,${img.base64}`,
+                detail: "high" as const
+              }
+            }))
+          ]
+        }
+      ],
+      response_format: { type: "json_object" },
+      max_tokens: 4000,
+      temperature: 0.2,
+    });
+
+    await storage.updateTakeoffAiJob(aiJobId, { progress: 80 });
+
+    const content = response.choices[0]?.message?.content;
+    if (!content) {
+      throw new Error("Empty response from AI");
+    }
+
+    const result = JSON.parse(content);
+
+    // Update takeoff with detected scale and materials
+    const updateData: Partial<InsertTakeoff> = {
+      aiAnalysisStatus: 'completed',
+    };
+
+    if (result.scaleDetected) {
+      updateData.aiDetectedScale = result.scaleDetected.rawText;
+      if (result.scaleDetected.ratio) {
+        updateData.scaleRatio = result.scaleDetected.ratio;
+        updateData.scaleUnit = result.scaleDetected.unit || 'mm';
+        updateData.scaleSource = 'ai';
+      }
+    }
+
+    if (result.materials) {
+      updateData.aiMaterialList = result.materials;
+    }
+
+    await storage.updateTakeoff(takeoff.id, updateData);
+
+    // Mark job as completed
+    await storage.updateTakeoffAiJob(aiJobId, {
+      status: 'completed',
+      completedAt: new Date(),
+      progress: 100,
+      outputData: {
+        detectedScale: result.scaleDetected?.rawText,
+        scaleRatio: result.scaleDetected?.ratio,
+        scaleUnit: result.scaleDetected?.unit,
+        confidence: result.scaleDetected?.confidence,
+        materials: result.materials,
+      },
+    });
+
+    console.log(`AI analysis completed for takeoff ${takeoff.id}`);
+  } catch (error) {
+    console.error(`AI analysis failed for job ${aiJobId}:`, error);
+    
+    await storage.updateTakeoffAiJob(aiJobId, {
+      status: 'failed',
+      completedAt: new Date(),
+      error: error instanceof Error ? error.message : 'Unknown error',
+    });
+
+    await storage.updateTakeoff(takeoff.id, {
+      aiAnalysisStatus: 'failed',
+    });
+  }
+}
+
+async function processScopeSynthesisJob(aiJobId: number, takeoff: Takeoff, measurements: TakeoffMeasurement[]) {
+  try {
+    // Check AI credentials are configured
+    if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY || !process.env.AI_INTEGRATIONS_OPENAI_BASE_URL) {
+      console.log("OpenAI credentials not configured - scope synthesis cannot proceed");
+      await storage.updateTakeoffAiJob(aiJobId, {
+        status: 'failed',
+        completedAt: new Date(),
+        error: 'AI service not configured. Please contact support.',
+      });
+      return;
+    }
+
+    await storage.updateTakeoffAiJob(aiJobId, {
+      status: 'processing',
+      startedAt: new Date(),
+      progress: 10,
+    });
+
+    // Prepare measurement summary
+    const measurementSummary = measurements.map(m => 
+      `- ${m.name}: ${m.value} ${m.unit} (${m.measurementType})`
+    ).join('\n');
+
+    const materialList = takeoff.aiMaterialList || [];
+    const materialSummary = materialList.map((m: { category: string; itemType: string; description: string; estimatedArea?: number }) =>
+      `- ${m.category}: ${m.itemType} - ${m.description}${m.estimatedArea ? ` (~${m.estimatedArea} sqm)` : ''}`
+    ).join('\n');
+
+    await storage.updateTakeoffAiJob(aiJobId, { progress: 30 });
+
+    // Call OpenAI for scope synthesis
+    const response = await openai.chat.completions.create({
+      model: "gpt-4o",
+      messages: [
+        {
+          role: "system",
+          content: `You are a senior estimator at DPS Plastering creating a detailed Scope of Works document.
+
+Generate a comprehensive scope of works with these sections:
+1. PLASTERING - Internal walls, external walls, types of plasterboard
+2. WALL & CEILING LININGS - Plasterboard types, thicknesses, fire ratings
+3. FRAMING & SUBSTRATES - Steel stud, timber, battens, ceiling systems
+4. SET-OUT & FINISHING DETAILS - Finish levels, stopping, sanding
+5. INCLUSIONS - What is included in the price
+6. EXCLUSIONS - What is NOT included (painting, electrical, etc.)
+7. CRITICAL NOTES - Important site conditions, access, timing
+8. INSULATION - Insulation specifications if applicable
+
+Be specific about materials and professional in tone.
+Return JSON with this structure:
+{
+  "sections": [
+    { "title": "Section Name", "content": "Detailed content..." }
+  ],
+  "summary": "Brief 2-3 sentence overview"
+}`
+        },
+        {
+          role: "user",
+          content: `Create a Scope of Works for: ${takeoff.jobName || 'Construction Project'}
+
+MEASUREMENTS TAKEN:
+${measurementSummary || 'No measurements recorded yet'}
+
+AI-DETECTED MATERIALS:
+${materialSummary || 'No materials detected'}
+
+DETECTED SCALE: ${takeoff.aiDetectedScale || 'Not detected'}
+
+Generate a professional scope of works document with all required sections.`
+        }
+      ],
+      response_format: { type: "json_object" },
+      max_tokens: 4000,
+      temperature: 0.3,
+    });
+
+    await storage.updateTakeoffAiJob(aiJobId, { progress: 70 });
+
+    const content = response.choices[0]?.message?.content;
+    if (!content) {
+      throw new Error("Empty response from AI");
+    }
+
+    const result = JSON.parse(content);
+
+    // Create a scope of works record
+    const scopeText = result.sections?.map((s: { title: string; content: string }) => 
+      `## ${s.title}\n\n${s.content}`
+    ).join('\n\n') || '';
+
+    const scope = await storage.createScopeOfWorks({
+      takeoffId: takeoff.id,
+      jobId: takeoff.jobId,
+      jobName: takeoff.jobName,
+      title: `Scope of Works - ${takeoff.jobName || 'Takeoff ' + takeoff.id}`,
+      scopeText,
+      status: 'draft',
+      scopeItems: result.sections?.map((s: { title: string; content: string }) => ({
+        category: s.title,
+        description: s.content,
+      })) || [],
+    });
+
+    // Update takeoff
+    await storage.updateTakeoff(takeoff.id, {
+      aiScopeGenerated: true,
+    });
+
+    // Mark job as completed
+    await storage.updateTakeoffAiJob(aiJobId, {
+      status: 'completed',
+      completedAt: new Date(),
+      progress: 100,
+      outputData: {
+        scopeText,
+        sections: result.sections,
+      },
+    });
+
+    console.log(`Scope synthesis completed for takeoff ${takeoff.id}, scope ID: ${scope.id}`);
+  } catch (error) {
+    console.error(`Scope synthesis failed for job ${aiJobId}:`, error);
+    
+    await storage.updateTakeoffAiJob(aiJobId, {
+      status: 'failed',
+      completedAt: new Date(),
+      error: error instanceof Error ? error.message : 'Unknown error',
+    });
+  }
 }
 
 async function runAIExtraction(payload: { from: string; subject: string; date: string; body: string; attachments?: string; imageBase64?: string; imageMimeType?: string; images?: Array<{ base64: string; mimeType: string }> }): Promise<AIResult> {
@@ -7867,6 +8172,182 @@ Keep the tone professional but clear.`;
     } catch (error) {
       console.error("Error getting takeoff plan URL:", error);
       res.status(500).json({ error: "Failed to get takeoff plan URL" });
+    }
+  });
+
+  // ============================================
+  // TAKEOFF AI ANALYSIS API ROUTES
+  // ============================================
+
+  // PATCH /api/takeoffs/:id/scale - Update scale settings
+  app.patch("/api/takeoffs/:id/scale", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+
+      const takeoff = await storage.getTakeoffById(id);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+
+      const { scaleRatio, scaleUnit, pixelsPerUnit, scaleSource } = req.body;
+      
+      const updated = await storage.updateTakeoff(id, {
+        scaleRatio: scaleRatio !== undefined ? parseFloat(scaleRatio) : takeoff.scaleRatio,
+        scaleUnit: scaleUnit || takeoff.scaleUnit,
+        pixelsPerUnit: pixelsPerUnit !== undefined ? parseFloat(pixelsPerUnit) : takeoff.pixelsPerUnit,
+        scaleSource: scaleSource || takeoff.scaleSource || 'manual',
+      });
+
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating takeoff scale:", error);
+      res.status(500).json({ error: "Failed to update takeoff scale" });
+    }
+  });
+
+  // GET /api/takeoffs/:id/ai-jobs - Get AI analysis jobs for a takeoff
+  app.get("/api/takeoffs/:id/ai-jobs", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+
+      const takeoff = await storage.getTakeoffById(id);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+
+      const aiJobs = await storage.getTakeoffAiJobs(id);
+      res.json(aiJobs);
+    } catch (error) {
+      console.error("Error fetching AI jobs:", error);
+      res.status(500).json({ error: "Failed to fetch AI jobs" });
+    }
+  });
+
+  // POST /api/takeoffs/:id/ai-analysis - Trigger AI material detection analysis
+  app.post("/api/takeoffs/:id/ai-analysis", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+
+      const takeoff = await storage.getTakeoffById(id);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+
+      if (!takeoff.planFilePath) {
+        return res.status(400).json({ error: "No plan uploaded for this takeoff. Please upload a plan first." });
+      }
+
+      const { jobType = 'material-detection', pageNumber } = req.body;
+
+      // Create AI job record
+      const aiJob = await storage.createTakeoffAiJob({
+        takeoffId: id,
+        jobType,
+        status: 'pending',
+        progress: 0,
+        inputData: {
+          pageNumber: pageNumber || 1,
+          jobContext: {
+            jobName: takeoff.jobName || undefined,
+          },
+        },
+      });
+
+      // Update takeoff status
+      await storage.updateTakeoff(id, {
+        aiAnalysisStatus: 'pending',
+      });
+
+      // Start async processing (fire and forget)
+      processAiAnalysisJob(aiJob.id, takeoff);
+
+      res.status(202).json({
+        message: "AI analysis started",
+        aiJobId: aiJob.id,
+        status: 'pending',
+      });
+    } catch (error) {
+      console.error("Error starting AI analysis:", error);
+      res.status(500).json({ error: "Failed to start AI analysis" });
+    }
+  });
+
+  // POST /api/takeoffs/:id/ai-scope - Generate scope of works from analysis
+  app.post("/api/takeoffs/:id/ai-scope", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+
+      const takeoff = await storage.getTakeoffById(id);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+
+      // Get measurements for scope generation
+      const measurements = await storage.getTakeoffMeasurements(id);
+      
+      // Create AI job for scope synthesis
+      const aiJob = await storage.createTakeoffAiJob({
+        takeoffId: id,
+        jobType: 'scope-synthesis',
+        status: 'pending',
+        progress: 0,
+        inputData: {
+          measurements: measurements.map(m => ({
+            id: m.id,
+            type: m.measurementType,
+            value: m.value,
+            unit: m.unit,
+          })),
+          jobContext: {
+            jobName: takeoff.jobName || undefined,
+          },
+        },
+      });
+
+      // Start async processing
+      processScopeSynthesisJob(aiJob.id, takeoff, measurements);
+
+      res.status(202).json({
+        message: "Scope synthesis started",
+        aiJobId: aiJob.id,
+        status: 'pending',
+      });
+    } catch (error) {
+      console.error("Error starting scope synthesis:", error);
+      res.status(500).json({ error: "Failed to start scope synthesis" });
+    }
+  });
+
+  // GET /api/takeoffs/:id/ai-jobs/:jobId - Get specific AI job status
+  app.get("/api/takeoffs/:id/ai-jobs/:jobId", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const jobId = parseInt(req.params.jobId);
+      if (isNaN(id) || isNaN(jobId)) {
+        return res.status(400).json({ error: "Invalid ID" });
+      }
+
+      const aiJob = await storage.getTakeoffAiJobById(jobId);
+      if (!aiJob || aiJob.takeoffId !== id) {
+        return res.status(404).json({ error: "AI job not found" });
+      }
+
+      res.json(aiJob);
+    } catch (error) {
+      console.error("Error fetching AI job:", error);
+      res.status(500).json({ error: "Failed to fetch AI job" });
     }
   });
 

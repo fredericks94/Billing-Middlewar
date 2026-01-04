@@ -1187,6 +1187,20 @@ export const takeoffs = pgTable("takeoffs", {
   // Scale settings
   scaleRatio: real("scale_ratio"), // e.g., 1:100
   scaleUnit: text("scale_unit").default("mm"), // mm, m, inches
+  scaleSource: text("scale_source").default("manual"), // manual, ai
+  pixelsPerUnit: real("pixels_per_unit"), // How many PDF pixels = 1 real unit
+  
+  // AI Analysis metadata
+  aiAnalysisStatus: text("ai_analysis_status").default("none"), // none, pending, processing, completed, failed
+  aiDetectedScale: text("ai_detected_scale"), // Raw AI response for scale
+  aiMaterialList: jsonb("ai_material_list").$type<Array<{
+    category: string;
+    itemType: string;
+    description: string;
+    estimatedArea?: number;
+    confidence: number;
+  }>>(),
+  aiScopeGenerated: boolean("ai_scope_generated").default(false),
   
   // Status
   status: text("status").notNull().default("in_progress"), // in_progress, completed
@@ -1295,6 +1309,73 @@ export const insertTakeoffMeasurementSchema = createInsertSchema(takeoffMeasurem
 
 export type TakeoffMeasurement = typeof takeoffMeasurements.$inferSelect;
 export type InsertTakeoffMeasurement = z.infer<typeof insertTakeoffMeasurementSchema>;
+
+// Takeoff AI Jobs - Track AI analysis jobs for takeoffs
+export const takeoffAiJobs = pgTable("takeoff_ai_jobs", {
+  id: serial("id").primaryKey(),
+  takeoffId: integer("takeoff_id").notNull(),
+  
+  // Job type
+  jobType: text("job_type").notNull(), // scale-extraction, material-detection, scope-synthesis
+  
+  // Status tracking
+  status: text("status").notNull().default("pending"), // pending, processing, completed, failed
+  progress: integer("progress").default(0), // 0-100 percent
+  
+  // Timing
+  startedAt: timestamp("started_at"),
+  completedAt: timestamp("completed_at"),
+  
+  // Input/Output
+  inputData: jsonb("input_data").$type<{
+    pageNumber?: number;
+    measurements?: Array<{ id: number; type: string; value: number; unit: string }>;
+    catalogIds?: number[];
+    jobContext?: { jobName?: string; address?: string; clientName?: string };
+  }>(),
+  
+  outputData: jsonb("output_data").$type<{
+    // Scale extraction output
+    detectedScale?: string;
+    scaleRatio?: number;
+    scaleUnit?: string;
+    pixelsPerUnit?: number;
+    confidence?: number;
+    
+    // Material detection output
+    materials?: Array<{
+      category: string;
+      itemType: string;
+      description: string;
+      estimatedArea?: number;
+      catalogItemId?: number;
+      confidence: number;
+    }>;
+    
+    // Scope synthesis output
+    scopeText?: string;
+    sections?: Array<{
+      title: string;
+      content: string;
+    }>;
+  }>(),
+  
+  // Error handling
+  error: text("error"),
+  retryCount: integer("retry_count").default(0),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertTakeoffAiJobSchema = createInsertSchema(takeoffAiJobs).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type TakeoffAiJob = typeof takeoffAiJobs.$inferSelect;
+export type InsertTakeoffAiJob = z.infer<typeof insertTakeoffAiJobSchema>;
 
 // ========================================
 // AI SCOPE OF WORKS MODULE
