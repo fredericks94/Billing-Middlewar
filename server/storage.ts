@@ -149,6 +149,14 @@ import {
   type InsertJobTaskTemplate,
   type JobTask,
   type InsertJobTask,
+  type CatalogItem,
+  type InsertCatalogItem,
+  type QuoteTakeoffParam,
+  type InsertQuoteTakeoffParam,
+  type QuoteParamValue,
+  type InsertQuoteParamValue,
+  type QuoteScopeSection,
+  type InsertQuoteScopeSection,
   auditLogs,
   processedEmails,
   expenseCategories,
@@ -224,7 +232,11 @@ import {
   costGroups,
   quoteCatalogItems,
   jobTaskTemplates,
-  jobTasks
+  jobTasks,
+  catalogItems,
+  quoteTakeoffParams,
+  quoteParamValues,
+  quoteScopeSections
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -520,6 +532,41 @@ export interface IStorage {
   createQuoteLineItem(item: InsertQuoteLineItem): Promise<QuoteLineItem>;
   updateQuoteLineItem(id: number, item: Partial<InsertQuoteLineItem>): Promise<QuoteLineItem | undefined>;
   deleteQuoteLineItem(id: number): Promise<void>;
+  deleteQuoteLineItemsByQuote(quoteId: number): Promise<void>;
+  
+  // Catalog Items (Automated Quoting)
+  getCatalogItems(): Promise<CatalogItem[]>;
+  getCatalogItemById(id: number): Promise<CatalogItem | undefined>;
+  getCatalogItemsByCategory(category: string): Promise<CatalogItem[]>;
+  createCatalogItem(item: InsertCatalogItem): Promise<CatalogItem>;
+  createCatalogItemsBulk(items: InsertCatalogItem[]): Promise<CatalogItem[]>;
+  updateCatalogItem(id: number, item: Partial<InsertCatalogItem>): Promise<CatalogItem | undefined>;
+  deleteCatalogItem(id: number): Promise<void>;
+  clearCatalogItems(): Promise<void>;
+  
+  // Quote Takeoff Parameters (Automated Quoting)
+  getQuoteTakeoffParams(): Promise<QuoteTakeoffParam[]>;
+  getQuoteTakeoffParamById(id: number): Promise<QuoteTakeoffParam | undefined>;
+  getQuoteTakeoffParamsByCategory(category: string): Promise<QuoteTakeoffParam[]>;
+  createQuoteTakeoffParam(param: InsertQuoteTakeoffParam): Promise<QuoteTakeoffParam>;
+  createQuoteTakeoffParamsBulk(params: InsertQuoteTakeoffParam[]): Promise<QuoteTakeoffParam[]>;
+  updateQuoteTakeoffParam(id: number, param: Partial<InsertQuoteTakeoffParam>): Promise<QuoteTakeoffParam | undefined>;
+  deleteQuoteTakeoffParam(id: number): Promise<void>;
+  clearQuoteTakeoffParams(): Promise<void>;
+  
+  // Quote Parameter Values (per-quote values)
+  getQuoteParamValues(quoteId: number): Promise<QuoteParamValue[]>;
+  createQuoteParamValue(value: InsertQuoteParamValue): Promise<QuoteParamValue>;
+  updateQuoteParamValue(id: number, value: Partial<InsertQuoteParamValue>): Promise<QuoteParamValue | undefined>;
+  deleteQuoteParamValue(id: number): Promise<void>;
+  deleteQuoteParamValuesByQuote(quoteId: number): Promise<void>;
+  
+  // Quote Scope Sections
+  getQuoteScopeSections(quoteId: number): Promise<QuoteScopeSection[]>;
+  createQuoteScopeSection(section: InsertQuoteScopeSection): Promise<QuoteScopeSection>;
+  updateQuoteScopeSection(id: number, section: Partial<InsertQuoteScopeSection>): Promise<QuoteScopeSection | undefined>;
+  deleteQuoteScopeSection(id: number): Promise<void>;
+  deleteQuoteScopeSectionsByQuote(quoteId: number): Promise<void>;
   
   // Takeoffs
   getTakeoffs(): Promise<Takeoff[]>;
@@ -4189,6 +4236,162 @@ export class DatabaseStorage implements IStorage {
 
   async deleteQuoteLineItem(id: number): Promise<void> {
     await db.delete(quoteLineItems).where(eq(quoteLineItems.id, id));
+  }
+
+  async deleteQuoteLineItemsByQuote(quoteId: number): Promise<void> {
+    await db.delete(quoteLineItems).where(eq(quoteLineItems.quoteId, quoteId));
+  }
+
+  // ============================================
+  // CATALOG ITEMS (Automated Quoting System)
+  // ============================================
+
+  async getCatalogItems(): Promise<CatalogItem[]> {
+    return db.select().from(catalogItems).orderBy(catalogItems.category, catalogItems.name);
+  }
+
+  async getCatalogItemById(id: number): Promise<CatalogItem | undefined> {
+    const [result] = await db.select().from(catalogItems).where(eq(catalogItems.id, id)).limit(1);
+    return result;
+  }
+
+  async getCatalogItemsByCategory(category: string): Promise<CatalogItem[]> {
+    return db.select().from(catalogItems)
+      .where(eq(catalogItems.category, category))
+      .orderBy(catalogItems.name);
+  }
+
+  async createCatalogItem(item: InsertCatalogItem): Promise<CatalogItem> {
+    const [result] = await db.insert(catalogItems).values(item).returning();
+    return result;
+  }
+
+  async createCatalogItemsBulk(items: InsertCatalogItem[]): Promise<CatalogItem[]> {
+    if (items.length === 0) return [];
+    const results = await db.insert(catalogItems).values(items).returning();
+    return results;
+  }
+
+  async updateCatalogItem(id: number, item: Partial<InsertCatalogItem>): Promise<CatalogItem | undefined> {
+    const [result] = await db.update(catalogItems)
+      .set({ ...item, updatedAt: new Date() })
+      .where(eq(catalogItems.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteCatalogItem(id: number): Promise<void> {
+    await db.delete(catalogItems).where(eq(catalogItems.id, id));
+  }
+
+  async clearCatalogItems(): Promise<void> {
+    await db.delete(catalogItems);
+  }
+
+  // ============================================
+  // QUOTE TAKEOFF PARAMETERS (Automated Quoting)
+  // ============================================
+
+  async getQuoteTakeoffParams(): Promise<QuoteTakeoffParam[]> {
+    return db.select().from(quoteTakeoffParams).orderBy(quoteTakeoffParams.category, quoteTakeoffParams.sortOrder);
+  }
+
+  async getQuoteTakeoffParamById(id: number): Promise<QuoteTakeoffParam | undefined> {
+    const [result] = await db.select().from(quoteTakeoffParams).where(eq(quoteTakeoffParams.id, id)).limit(1);
+    return result;
+  }
+
+  async getQuoteTakeoffParamsByCategory(category: string): Promise<QuoteTakeoffParam[]> {
+    return db.select().from(quoteTakeoffParams)
+      .where(eq(quoteTakeoffParams.category, category))
+      .orderBy(quoteTakeoffParams.sortOrder);
+  }
+
+  async createQuoteTakeoffParam(param: InsertQuoteTakeoffParam): Promise<QuoteTakeoffParam> {
+    const [result] = await db.insert(quoteTakeoffParams).values(param).returning();
+    return result;
+  }
+
+  async createQuoteTakeoffParamsBulk(params: InsertQuoteTakeoffParam[]): Promise<QuoteTakeoffParam[]> {
+    if (params.length === 0) return [];
+    const results = await db.insert(quoteTakeoffParams).values(params).returning();
+    return results;
+  }
+
+  async updateQuoteTakeoffParam(id: number, param: Partial<InsertQuoteTakeoffParam>): Promise<QuoteTakeoffParam | undefined> {
+    const [result] = await db.update(quoteTakeoffParams)
+      .set(param)
+      .where(eq(quoteTakeoffParams.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteQuoteTakeoffParam(id: number): Promise<void> {
+    await db.delete(quoteTakeoffParams).where(eq(quoteTakeoffParams.id, id));
+  }
+
+  async clearQuoteTakeoffParams(): Promise<void> {
+    await db.delete(quoteTakeoffParams);
+  }
+
+  // ============================================
+  // QUOTE PARAMETER VALUES (per-quote values)
+  // ============================================
+
+  async getQuoteParamValues(quoteId: number): Promise<QuoteParamValue[]> {
+    return db.select().from(quoteParamValues).where(eq(quoteParamValues.quoteId, quoteId));
+  }
+
+  async createQuoteParamValue(value: InsertQuoteParamValue): Promise<QuoteParamValue> {
+    const [result] = await db.insert(quoteParamValues).values(value).returning();
+    return result;
+  }
+
+  async updateQuoteParamValue(id: number, value: Partial<InsertQuoteParamValue>): Promise<QuoteParamValue | undefined> {
+    const [result] = await db.update(quoteParamValues)
+      .set(value)
+      .where(eq(quoteParamValues.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteQuoteParamValue(id: number): Promise<void> {
+    await db.delete(quoteParamValues).where(eq(quoteParamValues.id, id));
+  }
+
+  async deleteQuoteParamValuesByQuote(quoteId: number): Promise<void> {
+    await db.delete(quoteParamValues).where(eq(quoteParamValues.quoteId, quoteId));
+  }
+
+  // ============================================
+  // QUOTE SCOPE SECTIONS
+  // ============================================
+
+  async getQuoteScopeSections(quoteId: number): Promise<QuoteScopeSection[]> {
+    return db.select().from(quoteScopeSections)
+      .where(eq(quoteScopeSections.quoteId, quoteId))
+      .orderBy(quoteScopeSections.sortOrder);
+  }
+
+  async createQuoteScopeSection(section: InsertQuoteScopeSection): Promise<QuoteScopeSection> {
+    const [result] = await db.insert(quoteScopeSections).values(section).returning();
+    return result;
+  }
+
+  async updateQuoteScopeSection(id: number, section: Partial<InsertQuoteScopeSection>): Promise<QuoteScopeSection | undefined> {
+    const [result] = await db.update(quoteScopeSections)
+      .set(section)
+      .where(eq(quoteScopeSections.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteQuoteScopeSection(id: number): Promise<void> {
+    await db.delete(quoteScopeSections).where(eq(quoteScopeSections.id, id));
+  }
+
+  async deleteQuoteScopeSectionsByQuote(quoteId: number): Promise<void> {
+    await db.delete(quoteScopeSections).where(eq(quoteScopeSections.quoteId, quoteId));
   }
 
   // Takeoffs

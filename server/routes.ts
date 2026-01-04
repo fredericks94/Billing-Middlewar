@@ -7,6 +7,8 @@ import { eq, and, sql } from "drizzle-orm";
 import OpenAI from "openai";
 import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation } from "@shared/schema";
 import { z } from "zod";
+import { insertCatalogItemSchema, insertQuoteTakeoffParamSchema, insertQuoteParamValueSchema, insertQuoteScopeSectionSchema, catalogItems, quoteTakeoffParams, quoteParamValues, quoteScopeSections } from "@shared/schema";
+import { evaluateFormula } from "@shared/formula";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
 import { JobTreadService, getJobTreadService } from "./jobtread";
@@ -15023,6 +15025,671 @@ Accounts Payable
     } catch (error) {
       console.error("Error updating payment:", error);
       res.status(500).json({ error: "Failed to update payment" });
+    }
+  });
+
+  // ============================================
+  // AUTOMATED QUOTING SYSTEM - CATALOG ITEMS
+  // ============================================
+
+  app.get("/api/catalog-items", async (req, res) => {
+    try {
+      const items = await storage.getCatalogItems();
+      res.json(items);
+    } catch (error) {
+      console.error("Error fetching catalog items:", error);
+      res.status(500).json({ error: "Failed to fetch catalog items" });
+    }
+  });
+
+  app.get("/api/catalog-items/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const item = await storage.getCatalogItemById(id);
+      if (!item) {
+        return res.status(404).json({ error: "Catalog item not found" });
+      }
+      res.json(item);
+    } catch (error) {
+      console.error("Error fetching catalog item:", error);
+      res.status(500).json({ error: "Failed to fetch catalog item" });
+    }
+  });
+
+  app.get("/api/catalog-items/category/:category", async (req, res) => {
+    try {
+      const items = await storage.getCatalogItemsByCategory(req.params.category);
+      res.json(items);
+    } catch (error) {
+      console.error("Error fetching catalog items by category:", error);
+      res.status(500).json({ error: "Failed to fetch catalog items" });
+    }
+  });
+
+  app.post("/api/catalog-items", async (req, res) => {
+    try {
+      const parsed = insertCatalogItemSchema.parse(req.body);
+      const item = await storage.createCatalogItem(parsed);
+      res.status(201).json(item);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating catalog item:", error);
+      res.status(500).json({ error: "Failed to create catalog item" });
+    }
+  });
+
+  app.post("/api/catalog-items/bulk", async (req, res) => {
+    try {
+      const items = z.array(insertCatalogItemSchema).parse(req.body);
+      const created = await storage.createCatalogItemsBulk(items);
+      res.status(201).json({ created: created.length, items: created });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error bulk creating catalog items:", error);
+      res.status(500).json({ error: "Failed to bulk create catalog items" });
+    }
+  });
+
+  app.patch("/api/catalog-items/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const item = await storage.updateCatalogItem(id, req.body);
+      if (!item) {
+        return res.status(404).json({ error: "Catalog item not found" });
+      }
+      res.json(item);
+    } catch (error) {
+      console.error("Error updating catalog item:", error);
+      res.status(500).json({ error: "Failed to update catalog item" });
+    }
+  });
+
+  app.delete("/api/catalog-items/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      await storage.deleteCatalogItem(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting catalog item:", error);
+      res.status(500).json({ error: "Failed to delete catalog item" });
+    }
+  });
+
+  app.delete("/api/catalog-items", async (req, res) => {
+    try {
+      await storage.clearCatalogItems();
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error clearing catalog items:", error);
+      res.status(500).json({ error: "Failed to clear catalog items" });
+    }
+  });
+
+  // CSV Upload for Catalog Items
+  app.post("/api/catalog-items/upload-csv", upload.single('file'), async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: "No file uploaded" });
+      }
+      
+      const csvContent = req.file.buffer.toString('utf-8');
+      const lines = csvContent.split('\n').filter(line => line.trim());
+      
+      if (lines.length < 2) {
+        return res.status(400).json({ error: "CSV file must have header row and data" });
+      }
+      
+      // Parse header
+      const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
+      
+      // Parse data rows
+      const items = [];
+      for (let i = 1; i < lines.length; i++) {
+        const values = lines[i].split(',').map(v => v.trim().replace(/^"|"$/g, ''));
+        const row: any = {};
+        headers.forEach((h, idx) => {
+          row[h] = values[idx] || '';
+        });
+        
+        // Map CSV columns to catalog item fields
+        items.push({
+          costItemId: row['CostItemId'] || row['cost_item_id'] || null,
+          name: row['Name'] || row['name'] || row['Description'] || '',
+          description: row['Description'] || row['description'] || null,
+          quantityFormula: row['QuantityFormula'] || row['quantity_formula'] || row['Quantity Formula'] || null,
+          unit: row['Unit'] || row['unit'] || null,
+          unitCost: parseFloat(row['UnitCost'] || row['unit_cost'] || row['Unit Cost'] || '0') || 0,
+          unitPrice: parseFloat(row['UnitPrice'] || row['unit_price'] || row['Unit Price'] || '0') || 0,
+          costCode: row['CostCode'] || row['cost_code'] || row['Cost Code'] || null,
+          costType: row['CostType'] || row['cost_type'] || row['Cost Type'] || null,
+          category: row['Category'] || row['category'] || null,
+          isTaxable: (row['IsTaxable'] || row['is_taxable'] || 'true').toLowerCase() !== 'false',
+          isActive: true,
+        });
+      }
+      
+      // Clear existing and insert new
+      await storage.clearCatalogItems();
+      const created = await storage.createCatalogItemsBulk(items.filter(i => i.name));
+      
+      res.json({ success: true, imported: created.length, items: created });
+    } catch (error) {
+      console.error("Error uploading catalog CSV:", error);
+      res.status(500).json({ error: "Failed to process CSV file" });
+    }
+  });
+
+  // ============================================
+  // QUOTE TAKEOFF PARAMETERS
+  // ============================================
+
+  app.get("/api/quote-takeoff-params", async (req, res) => {
+    try {
+      const params = await storage.getQuoteTakeoffParams();
+      res.json(params);
+    } catch (error) {
+      console.error("Error fetching quote takeoff params:", error);
+      res.status(500).json({ error: "Failed to fetch parameters" });
+    }
+  });
+
+  app.get("/api/quote-takeoff-params/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const param = await storage.getQuoteTakeoffParamById(id);
+      if (!param) {
+        return res.status(404).json({ error: "Parameter not found" });
+      }
+      res.json(param);
+    } catch (error) {
+      console.error("Error fetching quote takeoff param:", error);
+      res.status(500).json({ error: "Failed to fetch parameter" });
+    }
+  });
+
+  app.post("/api/quote-takeoff-params", async (req, res) => {
+    try {
+      const parsed = insertQuoteTakeoffParamSchema.parse(req.body);
+      const param = await storage.createQuoteTakeoffParam(parsed);
+      res.status(201).json(param);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating quote takeoff param:", error);
+      res.status(500).json({ error: "Failed to create parameter" });
+    }
+  });
+
+  app.post("/api/quote-takeoff-params/bulk", async (req, res) => {
+    try {
+      const params = z.array(insertQuoteTakeoffParamSchema).parse(req.body);
+      const created = await storage.createQuoteTakeoffParamsBulk(params);
+      res.status(201).json({ created: created.length, params: created });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error bulk creating quote takeoff params:", error);
+      res.status(500).json({ error: "Failed to bulk create parameters" });
+    }
+  });
+
+  app.patch("/api/quote-takeoff-params/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const param = await storage.updateQuoteTakeoffParam(id, req.body);
+      if (!param) {
+        return res.status(404).json({ error: "Parameter not found" });
+      }
+      res.json(param);
+    } catch (error) {
+      console.error("Error updating quote takeoff param:", error);
+      res.status(500).json({ error: "Failed to update parameter" });
+    }
+  });
+
+  app.delete("/api/quote-takeoff-params/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      await storage.deleteQuoteTakeoffParam(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting quote takeoff param:", error);
+      res.status(500).json({ error: "Failed to delete parameter" });
+    }
+  });
+
+  app.delete("/api/quote-takeoff-params", async (req, res) => {
+    try {
+      await storage.clearQuoteTakeoffParams();
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error clearing quote takeoff params:", error);
+      res.status(500).json({ error: "Failed to clear parameters" });
+    }
+  });
+
+  // CSV Upload for Quote Takeoff Parameters
+  app.post("/api/quote-takeoff-params/upload-csv", upload.single('file'), async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: "No file uploaded" });
+      }
+      
+      const csvContent = req.file.buffer.toString('utf-8');
+      const lines = csvContent.split('\n').filter(line => line.trim());
+      
+      if (lines.length < 2) {
+        return res.status(400).json({ error: "CSV file must have header row and data" });
+      }
+      
+      const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
+      
+      const params = [];
+      for (let i = 1; i < lines.length; i++) {
+        const values = lines[i].split(',').map(v => v.trim().replace(/^"|"$/g, ''));
+        const row: any = {};
+        headers.forEach((h, idx) => {
+          row[h] = values[idx] || '';
+        });
+        
+        params.push({
+          name: row['Name'] || row['name'] || row['Parameter'] || '',
+          type: row['Type'] || row['type'] || 'number',
+          unit: row['Unit'] || row['unit'] || null,
+          formula: row['Formula'] || row['formula'] || null,
+          options: row['Options'] || row['options'] || null,
+          defaultValue: row['DefaultValue'] || row['default_value'] || row['Default'] || null,
+          category: row['Category'] || row['category'] || null,
+          sortOrder: parseInt(row['SortOrder'] || row['sort_order'] || '0') || 0,
+          isActive: true,
+        });
+      }
+      
+      await storage.clearQuoteTakeoffParams();
+      const created = await storage.createQuoteTakeoffParamsBulk(params.filter(p => p.name));
+      
+      res.json({ success: true, imported: created.length, params: created });
+    } catch (error) {
+      console.error("Error uploading parameters CSV:", error);
+      res.status(500).json({ error: "Failed to process CSV file" });
+    }
+  });
+
+  // ============================================
+  // QUOTE PARAMETER VALUES
+  // ============================================
+
+  app.get("/api/quotes/:quoteId/param-values", async (req, res) => {
+    try {
+      const quoteId = parseInt(req.params.quoteId);
+      const values = await storage.getQuoteParamValues(quoteId);
+      res.json(values);
+    } catch (error) {
+      console.error("Error fetching quote param values:", error);
+      res.status(500).json({ error: "Failed to fetch parameter values" });
+    }
+  });
+
+  app.post("/api/quotes/:quoteId/param-values", async (req, res) => {
+    try {
+      const quoteId = parseInt(req.params.quoteId);
+      const parsed = insertQuoteParamValueSchema.parse({ ...req.body, quoteId });
+      const value = await storage.createQuoteParamValue(parsed);
+      res.status(201).json(value);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating quote param value:", error);
+      res.status(500).json({ error: "Failed to create parameter value" });
+    }
+  });
+
+  app.post("/api/quotes/:quoteId/param-values/bulk", async (req, res) => {
+    try {
+      const quoteId = parseInt(req.params.quoteId);
+      const values = req.body as { parameterName: string; value: string }[];
+      
+      // Delete existing values and create new ones
+      await storage.deleteQuoteParamValuesByQuote(quoteId);
+      
+      const created = [];
+      for (const v of values) {
+        const result = await storage.createQuoteParamValue({
+          quoteId,
+          parameterName: v.parameterName,
+          value: v.value,
+        });
+        created.push(result);
+      }
+      
+      res.status(201).json({ created: created.length, values: created });
+    } catch (error) {
+      console.error("Error bulk creating quote param values:", error);
+      res.status(500).json({ error: "Failed to save parameter values" });
+    }
+  });
+
+  app.patch("/api/quote-param-values/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const value = await storage.updateQuoteParamValue(id, req.body);
+      if (!value) {
+        return res.status(404).json({ error: "Parameter value not found" });
+      }
+      res.json(value);
+    } catch (error) {
+      console.error("Error updating quote param value:", error);
+      res.status(500).json({ error: "Failed to update parameter value" });
+    }
+  });
+
+  app.delete("/api/quote-param-values/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      await storage.deleteQuoteParamValue(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting quote param value:", error);
+      res.status(500).json({ error: "Failed to delete parameter value" });
+    }
+  });
+
+  // ============================================
+  // QUOTE SCOPE SECTIONS
+  // ============================================
+
+  app.get("/api/quotes/:quoteId/scope-sections", async (req, res) => {
+    try {
+      const quoteId = parseInt(req.params.quoteId);
+      const sections = await storage.getQuoteScopeSections(quoteId);
+      res.json(sections);
+    } catch (error) {
+      console.error("Error fetching quote scope sections:", error);
+      res.status(500).json({ error: "Failed to fetch scope sections" });
+    }
+  });
+
+  app.post("/api/quotes/:quoteId/scope-sections", async (req, res) => {
+    try {
+      const quoteId = parseInt(req.params.quoteId);
+      const parsed = insertQuoteScopeSectionSchema.parse({ ...req.body, quoteId });
+      const section = await storage.createQuoteScopeSection(parsed);
+      res.status(201).json(section);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating quote scope section:", error);
+      res.status(500).json({ error: "Failed to create scope section" });
+    }
+  });
+
+  app.patch("/api/quote-scope-sections/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const section = await storage.updateQuoteScopeSection(id, req.body);
+      if (!section) {
+        return res.status(404).json({ error: "Scope section not found" });
+      }
+      res.json(section);
+    } catch (error) {
+      console.error("Error updating quote scope section:", error);
+      res.status(500).json({ error: "Failed to update scope section" });
+    }
+  });
+
+  app.delete("/api/quote-scope-sections/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      await storage.deleteQuoteScopeSection(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting quote scope section:", error);
+      res.status(500).json({ error: "Failed to delete scope section" });
+    }
+  });
+
+  // ============================================
+  // QUOTE CALCULATION (Formula Evaluation)
+  // ============================================
+
+  app.post("/api/quotes/:quoteId/calculate", async (req, res) => {
+    try {
+      const quoteId = parseInt(req.params.quoteId);
+      const { paramValues } = req.body as { paramValues: Record<string, string> };
+      
+      // Get catalog items with formulas
+      const catalog = await storage.getCatalogItems();
+      
+      // Build parameter map
+      const params: Record<string, number> = {};
+      for (const [key, val] of Object.entries(paramValues || {})) {
+        params[key] = parseFloat(val) || 0;
+      }
+      
+      // Calculate line items from catalog formulas
+      const lineItems = [];
+      let sortOrder = 0;
+      
+      for (const item of catalog) {
+        if (!item.isActive) continue;
+        
+        let quantity = 0;
+        if (item.quantityFormula) {
+          try {
+            // Simple formula evaluation using the formula engine
+            quantity = evaluateFormula(item.quantityFormula, params);
+          } catch (err) {
+            console.warn(`Formula error for ${item.name}:`, err);
+          }
+        }
+        
+        if (quantity > 0) {
+          const amount = quantity * (item.unitPrice || 0);
+          lineItems.push({
+            quoteId,
+            catalogItemId: item.id,
+            description: item.name,
+            category: item.costType || null,
+            groupName: item.category || null,
+            quantity,
+            unit: item.unit || null,
+            unitPrice: item.unitPrice || 0,
+            amount,
+            formula: item.quantityFormula,
+            isManual: false,
+            isTaxable: item.isTaxable ?? true,
+            sortOrder: sortOrder++,
+          });
+        }
+      }
+      
+      // Calculate totals
+      const subtotal = lineItems.reduce((sum, item) => sum + item.amount, 0);
+      const gst = subtotal * 0.1; // 10% GST
+      const total = subtotal + gst;
+      
+      res.json({
+        lineItems,
+        subtotal,
+        gst,
+        total,
+      });
+    } catch (error) {
+      console.error("Error calculating quote:", error);
+      res.status(500).json({ error: "Failed to calculate quote" });
+    }
+  });
+
+  // ============================================
+  // QUOTES CRUD (Enhanced for automated quoting)
+  // ============================================
+
+  app.get("/api/quotes", async (req, res) => {
+    try {
+      const allQuotes = await storage.getQuotes();
+      res.json(allQuotes);
+    } catch (error) {
+      console.error("Error fetching quotes:", error);
+      res.status(500).json({ error: "Failed to fetch quotes" });
+    }
+  });
+
+  app.get("/api/quotes/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const quote = await storage.getQuoteById(id);
+      if (!quote) {
+        return res.status(404).json({ error: "Quote not found" });
+      }
+      
+      // Also fetch line items and param values
+      const lineItems = await storage.getQuoteLineItems(id);
+      const paramValues = await storage.getQuoteParamValues(id);
+      const scopeSections = await storage.getQuoteScopeSections(id);
+      
+      res.json({ ...quote, lineItems, paramValues, scopeSections });
+    } catch (error) {
+      console.error("Error fetching quote:", error);
+      res.status(500).json({ error: "Failed to fetch quote" });
+    }
+  });
+
+  app.post("/api/quotes", async (req, res) => {
+    try {
+      const parsed = insertQuoteSchema.parse(req.body);
+      const quote = await storage.createQuote(parsed);
+      res.status(201).json(quote);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating quote:", error);
+      res.status(500).json({ error: "Failed to create quote" });
+    }
+  });
+
+  app.patch("/api/quotes/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const quote = await storage.updateQuote(id, req.body);
+      if (!quote) {
+        return res.status(404).json({ error: "Quote not found" });
+      }
+      res.json(quote);
+    } catch (error) {
+      console.error("Error updating quote:", error);
+      res.status(500).json({ error: "Failed to update quote" });
+    }
+  });
+
+  app.delete("/api/quotes/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      await storage.deleteQuote(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting quote:", error);
+      res.status(500).json({ error: "Failed to delete quote" });
+    }
+  });
+
+  // Save calculated line items to quote
+  app.post("/api/quotes/:id/save-line-items", async (req, res) => {
+    try {
+      const quoteId = parseInt(req.params.id);
+      const { lineItems, subtotal, gst, total } = req.body;
+      
+      // Delete existing line items
+      await storage.deleteQuoteLineItemsByQuote(quoteId);
+      
+      // Create new line items
+      const created = [];
+      for (const item of lineItems) {
+        const result = await storage.createQuoteLineItem({
+          quoteId,
+          catalogItemId: item.catalogItemId || null,
+          description: item.description,
+          category: item.category || null,
+          groupName: item.groupName || null,
+          quantity: item.quantity,
+          unit: item.unit || null,
+          unitPrice: item.unitPrice,
+          amount: item.amount,
+          formula: item.formula || null,
+          isManual: item.isManual || false,
+          isTaxable: item.isTaxable ?? true,
+          sortOrder: item.sortOrder || 0,
+        });
+        created.push(result);
+      }
+      
+      // Update quote totals
+      await storage.updateQuote(quoteId, { subtotal, gst, total });
+      
+      res.json({ success: true, lineItems: created });
+    } catch (error) {
+      console.error("Error saving quote line items:", error);
+      res.status(500).json({ error: "Failed to save line items" });
+    }
+  });
+
+  // Quote Line Items CRUD
+  app.get("/api/quotes/:quoteId/line-items", async (req, res) => {
+    try {
+      const quoteId = parseInt(req.params.quoteId);
+      const items = await storage.getQuoteLineItems(quoteId);
+      res.json(items);
+    } catch (error) {
+      console.error("Error fetching quote line items:", error);
+      res.status(500).json({ error: "Failed to fetch line items" });
+    }
+  });
+
+  app.post("/api/quotes/:quoteId/line-items", async (req, res) => {
+    try {
+      const quoteId = parseInt(req.params.quoteId);
+      const parsed = insertQuoteLineItemSchema.parse({ ...req.body, quoteId });
+      const item = await storage.createQuoteLineItem(parsed);
+      res.status(201).json(item);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating quote line item:", error);
+      res.status(500).json({ error: "Failed to create line item" });
+    }
+  });
+
+  app.patch("/api/quote-line-items/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const item = await storage.updateQuoteLineItem(id, req.body);
+      if (!item) {
+        return res.status(404).json({ error: "Line item not found" });
+      }
+      res.json(item);
+    } catch (error) {
+      console.error("Error updating quote line item:", error);
+      res.status(500).json({ error: "Failed to update line item" });
+    }
+  });
+
+  app.delete("/api/quote-line-items/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      await storage.deleteQuoteLineItem(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting quote line item:", error);
+      res.status(500).json({ error: "Failed to delete line item" });
     }
   });
 
