@@ -1,21 +1,26 @@
 import { useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Ruler, FileText, Upload } from "lucide-react";
 import type { JobtreadJob } from "@shared/schema";
 import { TakeoffDrawer } from "@/components/job-workflows/takeoff-drawer";
 import { TakeoffDetailSheet } from "./TakeoffDetailSheet";
+import { EmbeddedTakeoffViewer } from "./EmbeddedTakeoffViewer";
 
 interface JobTakeoffsTabProps {
   jobId: string;
   job: JobtreadJob;
 }
 
+type ViewMode = "list" | "viewer";
+
 export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedTakeoffId, setSelectedTakeoffId] = useState<number | null>(null);
   const [detailSheetOpen, setDetailSheetOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<ViewMode>("list");
+  const [viewerTakeoffId, setViewerTakeoffId] = useState<number | null>(null);
   
   const { data: takeoffs, isLoading } = useQuery({
     queryKey: ["/api/takeoffs", jobId],
@@ -25,6 +30,29 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
       return res.json();
     },
   });
+
+  const handleOpenFullView = (takeoffId: number) => {
+    setDetailSheetOpen(false);
+    setViewerTakeoffId(takeoffId);
+    setViewMode("viewer");
+  };
+
+  const handleBackToList = () => {
+    setViewMode("list");
+    setViewerTakeoffId(null);
+  };
+
+  if (viewMode === "viewer" && viewerTakeoffId) {
+    return (
+      <div className="h-full overflow-hidden">
+        <EmbeddedTakeoffViewer
+          takeoffId={viewerTakeoffId}
+          jobId={jobId}
+          onBack={handleBackToList}
+        />
+      </div>
+    );
+  }
 
   if (isLoading) {
     return (
@@ -102,6 +130,7 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
         onOpenChange={setDetailSheetOpen}
         takeoffId={selectedTakeoffId}
         jobId={jobId}
+        onOpenFullView={handleOpenFullView}
       />
     </div>
   );

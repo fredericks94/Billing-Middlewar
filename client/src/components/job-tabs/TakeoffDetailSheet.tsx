@@ -5,13 +5,13 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Card, CardContent } from "@/components/ui/card";
 import { Maximize2, Ruler, Calendar, Loader2, FileText, ArrowRight } from "lucide-react";
-import { useLocation } from "wouter";
 
 interface TakeoffDetailSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   takeoffId: number | null;
   jobId: string;
+  onOpenFullView?: (takeoffId: number) => void;
 }
 
 interface MeasurementData {
@@ -22,9 +22,7 @@ interface MeasurementData {
   unit: string;
 }
 
-export function TakeoffDetailSheet({ open, onOpenChange, takeoffId, jobId }: TakeoffDetailSheetProps) {
-  const [, setLocation] = useLocation();
-
+export function TakeoffDetailSheet({ open, onOpenChange, takeoffId, jobId, onOpenFullView }: TakeoffDetailSheetProps) {
   const { data: takeoff, isLoading } = useQuery<{
     id: number;
     name: string;
@@ -42,8 +40,9 @@ export function TakeoffDetailSheet({ open, onOpenChange, takeoffId, jobId }: Tak
   });
 
   const handleOpenFullScreen = () => {
-    onOpenChange(false);
-    setLocation(`/takeoffs/${takeoffId}`);
+    if (takeoffId && onOpenFullView) {
+      onOpenFullView(takeoffId);
+    }
   };
 
   if (!takeoffId) return null;
