@@ -6443,12 +6443,60 @@ Keep the tone professional but clear.`;
     try {
       const sessionUser = req.user as any;
       const userId = sessionUser?.claims?.sub || sessionUser?.id;
+      const userEmail = sessionUser?.claims?.email || sessionUser?.email;
       
       if (!userId) {
         return res.status(401).json({ error: "Not authenticated" });
       }
       
-      const employee = await storage.getEmployeeByUserId(userId);
+      // First try to find employee by userId
+      let employee = await storage.getEmployeeByUserId(userId);
+      
+      // If not found by userId, try to find by email and auto-link
+      if (!employee && userEmail) {
+        const allEmployees = await storage.getEmployees();
+        const matchedEmployee = allEmployees.find(
+          emp => emp.email?.toLowerCase() === userEmail.toLowerCase()
+        );
+        
+        if (matchedEmployee) {
+          // Auto-link this employee to the current user
+          employee = await storage.updateEmployee(matchedEmployee.id, { userId });
+          console.log(`Auto-linked employee ${matchedEmployee.id} to user ${userId} via email match`);
+        }
+      }
+      
+      // Special handling for admin user - auto-create employee profile if needed
+      if (!employee && userEmail) {
+        const adminEmail = process.env.ADMIN_EMAIL;
+        if (adminEmail && userEmail.toLowerCase() === adminEmail.toLowerCase()) {
+          // Check if there's a director/admin employee we can link to
+          const allEmployees = await storage.getEmployees();
+          const adminEmployee = allEmployees.find(
+            emp => emp.role === 'director' || emp.role === 'admin' || emp.role === 'manager'
+          );
+          
+          if (adminEmployee && !adminEmployee.userId) {
+            // Link the admin to an existing admin employee
+            employee = await storage.updateEmployee(adminEmployee.id, { userId });
+            console.log(`Auto-linked admin employee ${adminEmployee.id} to admin user ${userId}`);
+          } else if (!adminEmployee) {
+            // Create a new admin employee profile
+            const firstName = sessionUser?.claims?.first_name || sessionUser?.firstName || 'Admin';
+            const lastName = sessionUser?.claims?.last_name || sessionUser?.lastName || 'User';
+            employee = await storage.createEmployee({
+              firstName,
+              lastName,
+              email: userEmail,
+              role: 'director',
+              hourlyRate: 50,
+              userId,
+            });
+            console.log(`Auto-created admin employee ${employee.id} for user ${userId}`);
+          }
+        }
+      }
+      
       if (!employee) {
         return res.status(404).json({ error: "No employee profile found for this user" });
       }
