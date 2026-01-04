@@ -1201,13 +1201,11 @@ export function PdfMeasurementViewer({
               data-testid="stage-measurements"
             >
               <Layer>
-                {/* Scale and offset to convert from PDF-native coords to screen coords */}
-                {/* Zoom is handled by CSS transform on parent div, so only BASE_RENDER_SCALE needed here */}
+                {/* Scale to convert from PDF-native coords to screen coords */}
+                {/* Zoom and pan are handled by CSS transform on parent div */}
                 <Group
                   scaleX={BASE_RENDER_SCALE}
                   scaleY={BASE_RENDER_SCALE}
-                  x={pan.x}
-                  y={pan.y}
                 >
                   {measurements.map(renderMeasurement)}
                   {renderDrawingPreview()}
