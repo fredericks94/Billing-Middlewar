@@ -56,6 +56,7 @@ const TimeClockPage = lazy(() => import("@/pages/time-clock"));
 const TimesheetsPage = lazy(() => import("@/pages/timesheets"));
 const QuotesPage = lazy(() => import("@/pages/quotes"));
 const QuoteDetailsPage = lazy(() => import("@/pages/quote-details"));
+const QuoteBuilderPage = lazy(() => import("@/pages/quote-builder"));
 const TakeoffsPage = lazy(() => import("@/pages/takeoffs"));
 const TakeoffDetailsPage = lazy(() => import("@/pages/takeoff-details"));
 const FilesPage = lazy(() => import("@/pages/files"));
@@ -77,6 +78,7 @@ const TaskTemplatesPage = lazy(() => import("@/pages/task-templates"));
 const MaterialsCatalogPage = lazy(() => import("@/pages/materials-catalog"));
 const QuotingParametersPage = lazy(() => import("@/pages/quoting-parameters"));
 const QuoteCatalogPage = lazy(() => import("@/pages/quote-catalog"));
+const CatalogManagementPage = lazy(() => import("@/pages/catalog-management"));
 const ClientPortalPage = lazy(() => import("@/pages/client-portal"));
 const VendorPortalPage = lazy(() => import("@/pages/vendor-portal"));
 const JobShell = lazy(() => import("@/layouts/job-shell"));
@@ -114,6 +116,7 @@ const routeTitles: Record<string, string> = {
   "/time-clock": "Time Clock",
   "/timesheets": "Timesheets",
   "/quotes": "Quotes",
+  "/quote-builder": "Quote Builder",
   "/takeoffs": "Takeoffs",
   "/parameters": "Parameters",
   "/purchase-orders": "Purchase Orders",
@@ -130,6 +133,7 @@ const routeTitles: Record<string, string> = {
   "/materials": "Materials Catalog",
   "/quoting-parameters": "Quote Parameters",
   "/quote-catalog": "Quote Catalog",
+  "/catalog-management": "Material Catalog",
   "/client-portal": "Client Portal",
   "/vendor-portal": "Vendor Portal",
   "/home/overview": "Overview",
@@ -394,8 +398,11 @@ function Router() {
       <Route path="/employees" component={EmployeesPage} />
       <Route path="/time-clock" component={TimeClockPage} />
       <Route path="/timesheets" component={TimesheetsPage} />
+      <Route path="/quote-builder/:id" component={QuoteBuilderPage} />
+      <Route path="/quote-builder" component={QuoteBuilderPage} />
       <Route path="/quotes/:id" component={QuoteDetailsPage} />
       <Route path="/quotes" component={QuotesPage} />
+      <Route path="/catalog-management" component={CatalogManagementPage} />
       <Route path="/takeoffs/:id" component={TakeoffDetailsPage} />
       <Route path="/takeoffs" component={TakeoffsPage} />
       <Route path="/parameters" component={ParametersPage} />

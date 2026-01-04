@@ -18,6 +18,7 @@ import {
   Shield,
   Upload,
   HelpCircle,
+  Package,
 } from "lucide-react";
 
 export type AppRole = "field_worker" | "project_manager" | "admin" | "director";
@@ -52,6 +53,7 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "Files", url: "/files", icon: FolderOpen, mobileMore: true },
   { title: "Reports", url: "/reports", icon: BarChart3, roles: ["project_manager", "admin", "director"], mobileMore: true },
   { title: "Costing", url: "/costing", icon: Calculator, roles: ["admin", "director"], mobileMore: true },
+  { title: "Catalog", url: "/catalog-management", icon: Package, roles: ["admin", "director"], mobileMore: true },
 
   // Mobile-only extras (kept here so roles are consistent)
   { title: "Employees", url: "/employees", icon: Users, roles: ["project_manager", "admin", "director"], mobileMore: true },
