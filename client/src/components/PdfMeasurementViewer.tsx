@@ -147,6 +147,7 @@ export function PdfMeasurementViewer({
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
+  const [isMiddleButtonPanning, setIsMiddleButtonPanning] = useState(false);
   const [panStart, setPanStart] = useState({ x: 0, y: 0 });
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -226,6 +227,32 @@ export function PdfMeasurementViewer({
     }
   }, [pdfDoc, renderPage]);
 
+  // Prevent default browser middle-click scroll behavior and handle mouse up outside stage
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    
+    const preventMiddleClickScroll = (e: MouseEvent) => {
+      if (e.button === 1) {
+        e.preventDefault();
+      }
+    };
+    
+    const handleGlobalMouseUp = (e: MouseEvent) => {
+      if (e.button === 1 && isMiddleButtonPanning) {
+        setIsMiddleButtonPanning(false);
+      }
+    };
+    
+    container.addEventListener("mousedown", preventMiddleClickScroll);
+    window.addEventListener("mouseup", handleGlobalMouseUp);
+    
+    return () => {
+      container.removeEventListener("mousedown", preventMiddleClickScroll);
+      window.removeEventListener("mouseup", handleGlobalMouseUp);
+    };
+  }, [isMiddleButtonPanning]);
+
   const handleZoomIn = () => {
     setZoom((prev) => Math.min(prev + ZOOM_STEP, MAX_ZOOM));
   };
@@ -273,6 +300,14 @@ export function PdfMeasurementViewer({
   const handleStageMouseDown = (e: any) => {
     const pos = getMousePosition(e);
     const clientPos = getClientPosition(e);
+    
+    // Middle mouse button (button === 1) enables panning regardless of tool mode
+    if (e.evt.button === 1) {
+      e.evt.preventDefault();
+      setIsMiddleButtonPanning(true);
+      setPanStart({ x: clientPos.x - pan.x, y: clientPos.y - pan.y });
+      return;
+    }
     
     if (mode === "select") {
       if (e.target === e.target.getStage()) {
@@ -420,6 +455,15 @@ export function PdfMeasurementViewer({
   const handleStageMouseMove = (e: any) => {
     const clientPos = getClientPosition(e);
     
+    // Handle middle button panning (works regardless of tool mode)
+    if (isMiddleButtonPanning) {
+      setPan({
+        x: clientPos.x - panStart.x,
+        y: clientPos.y - panStart.y,
+      });
+      return;
+    }
+    
     if (mode === "select" && isPanning) {
       setPan({
         x: clientPos.x - panStart.x,
@@ -451,6 +495,12 @@ export function PdfMeasurementViewer({
   };
 
   const handleStageMouseUp = (e: any) => {
+    // Stop middle button panning
+    if (isMiddleButtonPanning) {
+      setIsMiddleButtonPanning(false);
+      return;
+    }
+    
     if (mode === "select") {
       setIsPanning(false);
       return;
@@ -881,6 +931,11 @@ export function PdfMeasurementViewer({
   };
 
   const getCursor = () => {
+    // Middle button panning shows grabbing cursor regardless of mode
+    if (isMiddleButtonPanning) {
+      return "grabbing";
+    }
+    
     switch (mode) {
       case "select":
         return isPanning ? "grabbing" : "grab";
