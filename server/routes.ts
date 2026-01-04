@@ -8067,19 +8067,20 @@ Keep the tone professional but clear.`;
         return res.status(404).json({ error: "Page not found" });
       }
       
-      // Validate calibration input
+      // Validate calibration input - realLength and unit are separate fields
       const calibrationSchema = z.object({
         calibrationLine: z.object({
           startX: z.number(),
           startY: z.number(),
           endX: z.number(),
           endY: z.number(),
-          realLength: z.number().positive(),
         }),
-        scaleUnit: z.enum(["mm", "cm", "m", "inches", "feet"]),
+        realLength: z.number().positive(),
+        unit: z.enum(["mm", "cm", "m", "inches", "feet"]),
       });
       
-      const { calibrationLine, scaleUnit } = calibrationSchema.parse(req.body);
+      const { calibrationLine, realLength, unit } = calibrationSchema.parse(req.body);
+      const scaleUnit = unit;
       
       // Calculate the pixel length of the calibration line
       const dx = calibrationLine.endX - calibrationLine.startX;
@@ -8091,11 +8092,14 @@ Keep the tone professional but clear.`;
       }
       
       // Calculate pixelsPerUnit = pixelLength / realLength
-      const pixelsPerUnit = pixelLength / calibrationLine.realLength;
+      const pixelsPerUnit = pixelLength / realLength;
       
-      // Save calibrationLine, pixelsPerUnit, and scaleUnit to the page
+      // Save calibrationLine (with realLength), pixelsPerUnit, and scaleUnit to the page
       const page = await storage.updateTakeoffPage(id, {
-        calibrationLine,
+        calibrationLine: {
+          ...calibrationLine,
+          realLength, // Include realLength for schema compliance
+        },
         pixelsPerUnit,
         scaleUnit,
       });

@@ -276,7 +276,34 @@ export function PdfMeasurementViewer({
       return;
     }
     
-    if (mode === "calibrate" || mode === "line") {
+    if (mode === "calibrate") {
+      // Click-move-click pattern for calibration (like polygon)
+      if (!drawingState.isDrawing) {
+        // First click - start the line
+        setDrawingState({
+          isDrawing: true,
+          startPoint: pos,
+          currentPoint: pos,
+          points: [pos],
+        });
+      } else {
+        // Second click - complete the calibration
+        if (drawingState.startPoint) {
+          onCalibrationComplete({
+            startX: drawingState.startPoint.x,
+            startY: drawingState.startPoint.y,
+            endX: pos.x,
+            endY: pos.y,
+          });
+        }
+        setDrawingState({
+          isDrawing: false,
+          startPoint: null,
+          currentPoint: null,
+          points: [],
+        });
+      }
+    } else if (mode === "line") {
       setDrawingState({
         isDrawing: true,
         startPoint: pos,
@@ -348,6 +375,17 @@ export function PdfMeasurementViewer({
       return;
     }
     
+    // For calibration, always track cursor position when drawing is active
+    // This makes the line follow the cursor between first and second click
+    if (mode === "calibrate" && drawingState.isDrawing) {
+      const pos = getMousePosition(e);
+      setDrawingState((prev) => ({
+        ...prev,
+        currentPoint: pos,
+      }));
+      return;
+    }
+    
     if (!drawingState.isDrawing) return;
     
     const pos = getMousePosition(e);
@@ -363,24 +401,12 @@ export function PdfMeasurementViewer({
       return;
     }
     
+    // Calibrate mode uses click-move-click, not drag, so skip mouse up
+    if (mode === "calibrate") return;
+    
     if (!drawingState.isDrawing) return;
     
-    if (mode === "calibrate") {
-      if (drawingState.startPoint && drawingState.currentPoint) {
-        onCalibrationComplete({
-          startX: drawingState.startPoint.x,
-          startY: drawingState.startPoint.y,
-          endX: drawingState.currentPoint.x,
-          endY: drawingState.currentPoint.y,
-        });
-      }
-      setDrawingState({
-        isDrawing: false,
-        startPoint: null,
-        currentPoint: null,
-        points: [],
-      });
-    } else if (mode === "line") {
+    if (mode === "line") {
       if (drawingState.startPoint && drawingState.currentPoint) {
         const pixelLength = calculateDistance(drawingState.startPoint, drawingState.currentPoint);
         onMeasurementComplete({
