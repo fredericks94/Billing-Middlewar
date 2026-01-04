@@ -535,6 +535,21 @@ const upload = multer({
   },
 });
 
+// Configure multer for CSV import uploads
+const csvUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 10 * 1024 * 1024, // 10MB limit for CSV
+  },
+  fileFilter: (_req, file, cb) => {
+    if (file.mimetype === 'text/csv' || file.originalname.endsWith('.csv')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only CSV files are allowed'));
+    }
+  },
+});
+
 // Seed default roles if they don't exist
 async function seedDefaultRoles(): Promise<void> {
   const defaultRoles = [
@@ -15982,7 +15997,7 @@ Accounts Payable
   }
 
   // Upload CSV and create import batch
-  app.post("/api/import-batches/upload", upload.single('file'), async (req, res) => {
+  app.post("/api/import-batches/upload", csvUpload.single('file'), async (req, res) => {
     try {
       if (!req.file) {
         return res.status(400).json({ error: "No file uploaded" });
