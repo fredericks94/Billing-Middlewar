@@ -105,7 +105,7 @@ export default function Dashboard() {
   const [tempLayoutMode, setTempLayoutMode] = useState<LayoutMode>("grid");
   const [tempWidgetSizes, setTempWidgetSizes] = useState<Record<string, WidgetSize>>({});
 
-  const { viewAsRole } = useViewAsRole();
+  const { viewAsRole, setViewAsRole } = useViewAsRole();
 
   const { data: roleData, isLoading: roleLoading } = useQuery<UserRoleData>({
     queryKey: ["/api/dashboard/role"],
@@ -940,21 +940,52 @@ export default function Dashboard() {
       </div>
       
       <div className="p-4 md:p-6 space-y-0 max-w-7xl mx-auto relative z-10">
-        {/* Premium Hero Header */}
-        <div className="flex items-center justify-between gap-2 flex-wrap pb-6">
+        {/* JobTread-style Header */}
+        <div className="flex items-center justify-between gap-4 flex-wrap pb-6">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight neon-text" data-testid="text-page-title">DPS Plastering PTY LTD</h1>
-            <p className="text-sm text-muted-foreground mt-1">Command Center</p>
+            <span className="text-xs font-semibold uppercase tracking-wider text-primary" data-testid="text-home-label">HOME</span>
+            <h1 className="text-xl font-semibold tracking-tight mt-1" data-testid="text-company-name">
+              {jobtreadStatus?.organizationName || "CrewIQ"}
+            </h1>
           </div>
-          <Button 
-            variant="ghost" 
-            size="icon" 
-            onClick={openCustomizeDialog}
-            data-testid="button-customize-dashboard"
-            className="hover-glow transition-all duration-200"
-          >
-            <Settings className="h-4 w-4" />
-          </Button>
+          <div className="flex items-center gap-2">
+            <Select
+              value={viewAsRole}
+              onValueChange={(value) => setViewAsRole(value as "field_worker" | "project_manager" | "admin" | "director")}
+            >
+              <SelectTrigger 
+                className="w-40 h-9"
+                data-testid="select-dashboard-role"
+              >
+                <SelectValue placeholder="Select role" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="director">Director</SelectItem>
+                <SelectItem value="admin">Admin</SelectItem>
+                <SelectItem value="project_manager">Project Manager</SelectItem>
+                <SelectItem value="field_worker">Field Worker</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button 
+              variant="ghost" 
+              size="icon" 
+              onClick={() => syncJobtreadMutation.mutate()}
+              disabled={syncJobtreadMutation.isPending}
+              data-testid="button-refresh-dashboard"
+              className="hover-glow transition-all duration-200"
+            >
+              <RefreshCw className={cn("h-4 w-4", syncJobtreadMutation.isPending && "animate-spin")} />
+            </Button>
+            <Button 
+              variant="ghost" 
+              size="icon" 
+              onClick={openCustomizeDialog}
+              data-testid="button-customize-dashboard"
+              className="hover-glow transition-all duration-200"
+            >
+              <Settings className="h-4 w-4" />
+            </Button>
+          </div>
         </div>
 
       {settingsLoading ? (
