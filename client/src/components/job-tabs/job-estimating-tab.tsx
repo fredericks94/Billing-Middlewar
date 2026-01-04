@@ -56,7 +56,7 @@ export default function JobEstimatingTab({ jobId, job }: JobEstimatingTabProps) 
   });
 
   const jobQuotes = allQuotes?.filter(
-    (q) => q.jobId === jobId || q.jobName === job.name
+    (q) => String(q.jobId) === String(jobId) || q.jobName === job.name
   ) || [];
 
   if (isLoading) {
@@ -154,7 +154,7 @@ export default function JobEstimatingTab({ jobId, job }: JobEstimatingTabProps) 
       <QuoteDrawer
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
-        jobId={job.id}
+        jobId={jobId}
         jobName={job.name}
         customerName={job.customerName || undefined}
       />

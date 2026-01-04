@@ -41,7 +41,7 @@ import { QuoteDetailSheet } from "@/components/job-tabs/QuoteDetailSheet";
 interface QuoteDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  jobId: number;
+  jobId: string;
   jobName: string;
   customerName?: string;
 }
@@ -120,7 +120,7 @@ export function QuoteDrawer({
   });
 
   const jobQuotes = allQuotes?.filter(
-    (q) => q.jobId === String(jobId) || q.jobName === jobName
+    (q) => String(q.jobId) === String(jobId) || q.jobName === jobName
   ) || [];
 
   const form = useForm<QuoteFormData>({
