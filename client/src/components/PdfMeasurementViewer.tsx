@@ -304,19 +304,65 @@ export function PdfMeasurementViewer({
         });
       }
     } else if (mode === "line") {
-      setDrawingState({
-        isDrawing: true,
-        startPoint: pos,
-        currentPoint: pos,
-        points: [pos],
-      });
+      // Click-move-click pattern for line measurement
+      if (!drawingState.isDrawing) {
+        // First click - start the line
+        setDrawingState({
+          isDrawing: true,
+          startPoint: pos,
+          currentPoint: pos,
+          points: [pos],
+        });
+      } else {
+        // Second click - complete the line measurement
+        if (drawingState.startPoint) {
+          const pixelLength = calculateDistance(drawingState.startPoint, pos);
+          onMeasurementComplete({
+            type: "line",
+            coordinates: {
+              type: "line",
+              points: [drawingState.startPoint, pos],
+            },
+            pixelValue: pixelLength,
+          });
+        }
+        setDrawingState({
+          isDrawing: false,
+          startPoint: null,
+          currentPoint: null,
+          points: [],
+        });
+      }
     } else if (mode === "rectangle") {
-      setDrawingState({
-        isDrawing: true,
-        startPoint: pos,
-        currentPoint: pos,
-        points: [pos],
-      });
+      // Click-move-click pattern for rectangle measurement
+      if (!drawingState.isDrawing) {
+        // First click - start the rectangle
+        setDrawingState({
+          isDrawing: true,
+          startPoint: pos,
+          currentPoint: pos,
+          points: [pos],
+        });
+      } else {
+        // Second click - complete the rectangle measurement
+        if (drawingState.startPoint) {
+          const pixelArea = calculateRectangleArea(drawingState.startPoint, pos);
+          onMeasurementComplete({
+            type: "rectangle",
+            coordinates: {
+              type: "rectangle",
+              points: [drawingState.startPoint, pos],
+            },
+            pixelValue: pixelArea,
+          });
+        }
+        setDrawingState({
+          isDrawing: false,
+          startPoint: null,
+          currentPoint: null,
+          points: [],
+        });
+      }
     } else if (mode === "polygon") {
       if (!drawingState.isDrawing) {
         setDrawingState({
@@ -375,9 +421,9 @@ export function PdfMeasurementViewer({
       return;
     }
     
-    // For calibration, always track cursor position when drawing is active
-    // This makes the line follow the cursor between first and second click
-    if (mode === "calibrate" && drawingState.isDrawing) {
+    // For click-move-click modes, track cursor position when drawing is active
+    // This makes the shape follow the cursor between first and second click
+    if ((mode === "calibrate" || mode === "line" || mode === "rectangle") && drawingState.isDrawing) {
       const pos = getMousePosition(e);
       setDrawingState((prev) => ({
         ...prev,
@@ -386,13 +432,15 @@ export function PdfMeasurementViewer({
       return;
     }
     
-    if (!drawingState.isDrawing) return;
-    
-    const pos = getMousePosition(e);
-    setDrawingState((prev) => ({
-      ...prev,
-      currentPoint: pos,
-    }));
+    // For polygon mode, also track cursor for the preview line
+    if (mode === "polygon" && drawingState.isDrawing) {
+      const pos = getMousePosition(e);
+      setDrawingState((prev) => ({
+        ...prev,
+        currentPoint: pos,
+      }));
+      return;
+    }
   };
 
   const handleStageMouseUp = (e: any) => {
@@ -401,48 +449,8 @@ export function PdfMeasurementViewer({
       return;
     }
     
-    // Calibrate mode uses click-move-click, not drag, so skip mouse up
-    if (mode === "calibrate") return;
-    
-    if (!drawingState.isDrawing) return;
-    
-    if (mode === "line") {
-      if (drawingState.startPoint && drawingState.currentPoint) {
-        const pixelLength = calculateDistance(drawingState.startPoint, drawingState.currentPoint);
-        onMeasurementComplete({
-          type: "line",
-          coordinates: {
-            type: "line",
-            points: [drawingState.startPoint, drawingState.currentPoint],
-          },
-          pixelValue: pixelLength,
-        });
-      }
-      setDrawingState({
-        isDrawing: false,
-        startPoint: null,
-        currentPoint: null,
-        points: [],
-      });
-    } else if (mode === "rectangle") {
-      if (drawingState.startPoint && drawingState.currentPoint) {
-        const pixelArea = calculateRectangleArea(drawingState.startPoint, drawingState.currentPoint);
-        onMeasurementComplete({
-          type: "rectangle",
-          coordinates: {
-            type: "rectangle",
-            points: [drawingState.startPoint, drawingState.currentPoint],
-          },
-          pixelValue: pixelArea,
-        });
-      }
-      setDrawingState({
-        isDrawing: false,
-        startPoint: null,
-        currentPoint: null,
-        points: [],
-      });
-    }
+    // All measurement modes use click-move-click, not drag, so skip mouse up
+    // Calibrate, line, rectangle, and polygon are all handled via clicks
   };
 
   const handleDoubleClick = () => {
