@@ -8575,7 +8575,7 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
         return res.status(400).json({ error: "No scope items to process" });
       }
       
-      const poItems: Array<{ description: string; quantity: number; unit: string; unitCost: number; amount: number }> = [];
+      const poItems: Array<{ description: string; quantity: number; unit: string; unitPrice: number; amount: number }> = [];
       
       for (const scopeItem of scopeItems) {
         if (!scopeItem.description) continue;
@@ -8599,13 +8599,13 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
             }
           }
           
-          const unitCost = matchedMaterial.unitCost || 0;
-          const amount = Math.round((quantity * unitCost) * 100) / 100;
+          const unitPrice = matchedMaterial.unitCost || 0;
+          const amount = Math.round((quantity * unitPrice) * 100) / 100;
           poItems.push({
             description: matchedMaterial.name,
             quantity,
             unit,
-            unitCost,
+            unitPrice,
             amount,
           });
         }
@@ -8650,7 +8650,7 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
           description: poItems[i].description,
           quantity: poItems[i].quantity,
           unit: poItems[i].unit,
-          unitCost: poItems[i].unitCost,
+          unitPrice: poItems[i].unitPrice,
           amount: poItems[i].amount,
           sortOrder: i + 1,
         });
