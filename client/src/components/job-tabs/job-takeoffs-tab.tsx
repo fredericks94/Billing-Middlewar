@@ -3,7 +3,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Ruler, FileText, Upload } from "lucide-react";
+import { Link } from "wouter";
 import type { JobtreadJob } from "@shared/schema";
+import { TakeoffDrawer } from "@/components/job-workflows/takeoff-drawer";
 
 interface JobTakeoffsTabProps {
   jobId: string;
@@ -11,6 +13,8 @@ interface JobTakeoffsTabProps {
 }
 
 export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  
   const { data: takeoffs, isLoading } = useQuery({
     queryKey: ["/api/takeoffs", jobId],
     queryFn: async () => {
@@ -35,7 +39,7 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
     <div className="p-4 space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">Takeoffs</h2>
-        <Button data-testid="button-new-takeoff">
+        <Button onClick={() => setDrawerOpen(true)} data-testid="button-new-takeoff">
           <Plus className="h-4 w-4 mr-2" />
           New Takeoff
         </Button>
@@ -49,7 +53,7 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
             <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
               Upload a plan and start measuring to create takeoffs for this job.
             </p>
-            <Button variant="outline" data-testid="button-upload-plan">
+            <Button variant="outline" onClick={() => setDrawerOpen(true)} data-testid="button-upload-plan">
               <Upload className="h-4 w-4 mr-2" />
               Upload Plan
             </Button>
@@ -57,23 +61,33 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
         </Card>
       ) : (
         <div className="grid gap-4">
-          {takeoffs?.map((takeoff: { id: string; name: string; createdAt: string }) => (
-            <Card key={takeoff.id} className="hover-elevate cursor-pointer">
-              <CardContent className="p-4 flex items-center gap-4">
-                <div className="p-2 bg-primary/10 rounded-lg">
-                  <FileText className="h-5 w-5 text-primary" />
-                </div>
-                <div className="flex-1">
-                  <p className="font-medium">{takeoff.name}</p>
-                  <p className="text-sm text-muted-foreground">
-                    Created {new Date(takeoff.createdAt).toLocaleDateString()}
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
+          {takeoffs?.map((takeoff: { id: number; name: string; createdAt: string }) => (
+            <Link key={takeoff.id} href={`/takeoffs/${takeoff.id}`}>
+              <Card className="hover-elevate cursor-pointer">
+                <CardContent className="p-4 flex items-center gap-4">
+                  <div className="p-2 bg-primary/10 rounded-lg">
+                    <FileText className="h-5 w-5 text-primary" />
+                  </div>
+                  <div className="flex-1">
+                    <p className="font-medium">{takeoff.name}</p>
+                    <p className="text-sm text-muted-foreground">
+                      Created {new Date(takeoff.createdAt).toLocaleDateString()}
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            </Link>
           ))}
         </div>
       )}
+
+      <TakeoffDrawer
+        open={drawerOpen}
+        onOpenChange={setDrawerOpen}
+        jobId={job.id}
+        jobName={job.name}
+        jobtreadId={job.jobtreadId || undefined}
+      />
     </div>
   );
 }

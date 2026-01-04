@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Plus, FolderOpen, Image, FileText, Upload } from "lucide-react";
 import type { JobtreadJob } from "@shared/schema";
+import { DocumentsDrawer } from "@/components/job-workflows/documents-drawer";
 
 interface JobFilesTabProps {
   jobId: string;
@@ -10,11 +12,13 @@ interface JobFilesTabProps {
 }
 
 export default function JobFilesTab({ jobId, job }: JobFilesTabProps) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
   return (
     <div className="p-4 space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">Files</h2>
-        <Button data-testid="button-upload-file">
+        <Button onClick={() => setDrawerOpen(true)} data-testid="button-upload-file">
           <Upload className="h-4 w-4 mr-2" />
           Upload
         </Button>
@@ -44,7 +48,7 @@ export default function JobFilesTab({ jobId, job }: JobFilesTabProps) {
               <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
                 Upload photos, plans, and documents for this job.
               </p>
-              <Button variant="outline" data-testid="button-upload-files">
+              <Button variant="outline" onClick={() => setDrawerOpen(true)} data-testid="button-upload-files">
                 <Upload className="h-4 w-4 mr-2" />
                 Upload Files
               </Button>
@@ -76,6 +80,13 @@ export default function JobFilesTab({ jobId, job }: JobFilesTabProps) {
           </Card>
         </TabsContent>
       </Tabs>
+
+      <DocumentsDrawer
+        open={drawerOpen}
+        onOpenChange={setDrawerOpen}
+        jobId={jobId}
+        jobName={job.name}
+      />
     </div>
   );
 }

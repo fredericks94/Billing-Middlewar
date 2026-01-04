@@ -1,9 +1,11 @@
+import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, DollarSign, TrendingUp, TrendingDown, Wallet } from "lucide-react";
 import type { JobtreadJob, JobBudget } from "@shared/schema";
+import { BudgetDrawer } from "@/components/job-workflows/budget-drawer";
 
 interface JobBudgetTabProps {
   jobId: string;
@@ -20,6 +22,8 @@ function formatCurrency(amount: number | null | undefined): string {
 }
 
 export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  
   const { data: budgets, isLoading } = useQuery<JobBudget[]>({
     queryKey: ["/api/budgets", jobId],
     queryFn: async () => {
@@ -51,7 +55,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">Budget</h2>
         {!budget && (
-          <Button data-testid="button-create-budget">
+          <Button onClick={() => setDrawerOpen(true)} data-testid="button-create-budget">
             <Plus className="h-4 w-4 mr-2" />
             Create Budget
           </Button>
@@ -66,7 +70,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
             <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
               Create a budget to track labor, materials, and overhead costs for this job.
             </p>
-            <Button variant="outline" data-testid="button-setup-budget">
+            <Button variant="outline" onClick={() => setDrawerOpen(true)} data-testid="button-setup-budget">
               <Wallet className="h-4 w-4 mr-2" />
               Set Up Budget
             </Button>
@@ -148,6 +152,13 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
           </Card>
         </>
       )}
+
+      <BudgetDrawer
+        open={drawerOpen}
+        onOpenChange={setDrawerOpen}
+        jobId={jobId}
+        jobName={job.name}
+      />
     </div>
   );
 }

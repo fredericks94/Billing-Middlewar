@@ -1,8 +1,11 @@
+import { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Plus, ClipboardList, Package, Truck } from "lucide-react";
 import type { JobtreadJob } from "@shared/schema";
+import { PurchaseOrderDrawer } from "@/components/job-workflows/purchase-order-drawer";
+import { WorkOrderDrawer } from "@/components/job-workflows/work-order-drawer";
 
 interface JobOrdersTabProps {
   jobId: string;
@@ -10,11 +13,14 @@ interface JobOrdersTabProps {
 }
 
 export default function JobOrdersTab({ jobId, job }: JobOrdersTabProps) {
+  const [poDrawerOpen, setPoDrawerOpen] = useState(false);
+  const [woDrawerOpen, setWoDrawerOpen] = useState(false);
+
   return (
     <div className="p-4 space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">Orders</h2>
-        <Button data-testid="button-new-order">
+        <Button onClick={() => setPoDrawerOpen(true)} data-testid="button-new-order">
           <Plus className="h-4 w-4 mr-2" />
           New Order
         </Button>
@@ -40,7 +46,7 @@ export default function JobOrdersTab({ jobId, job }: JobOrdersTabProps) {
               <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
                 Create purchase orders to track materials and supplies for this job.
               </p>
-              <Button variant="outline" data-testid="button-create-po">
+              <Button variant="outline" onClick={() => setPoDrawerOpen(true)} data-testid="button-create-po">
                 <Truck className="h-4 w-4 mr-2" />
                 Create PO
               </Button>
@@ -56,7 +62,7 @@ export default function JobOrdersTab({ jobId, job }: JobOrdersTabProps) {
               <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
                 Create work orders to assign tasks to subcontractors.
               </p>
-              <Button variant="outline" data-testid="button-create-wo">
+              <Button variant="outline" onClick={() => setWoDrawerOpen(true)} data-testid="button-create-wo">
                 <ClipboardList className="h-4 w-4 mr-2" />
                 Create Work Order
               </Button>
@@ -64,6 +70,20 @@ export default function JobOrdersTab({ jobId, job }: JobOrdersTabProps) {
           </Card>
         </TabsContent>
       </Tabs>
+
+      <PurchaseOrderDrawer
+        open={poDrawerOpen}
+        onOpenChange={setPoDrawerOpen}
+        jobId={job.id}
+        jobName={job.name}
+      />
+
+      <WorkOrderDrawer
+        open={woDrawerOpen}
+        onOpenChange={setWoDrawerOpen}
+        jobId={job.id}
+        jobName={job.name}
+      />
     </div>
   );
 }
