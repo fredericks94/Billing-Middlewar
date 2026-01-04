@@ -1064,6 +1064,7 @@ export const quotes = pgTable("quotes", {
   // Job reference (optional - may link to existing job or create new)
   jobId: text("job_id"),
   jobName: text("job_name"),
+  jobAddress: text("job_address"),
   
   // Quote details
   title: text("title").notNull(),
@@ -1083,9 +1084,13 @@ export const quotes = pgTable("quotes", {
   acceptedAt: timestamp("accepted_at"),
   rejectedAt: timestamp("rejected_at"),
   
-  // Notes
+  // Notes and scope
   internalNotes: text("internal_notes"),
   termsAndConditions: text("terms_and_conditions"),
+  scopeText: text("scope_text"), // Main scope of works rich text
+  
+  // PDF storage
+  pdfStorageKey: text("pdf_storage_key"),
   
   // Tracking
   createdBy: text("created_by"),
@@ -1111,15 +1116,24 @@ export const quoteLineItems = pgTable("quote_line_items", {
   id: serial("id").primaryKey(),
   quoteId: integer("quote_id").notNull(),
   
+  // Catalog link (for formula-based items)
+  catalogItemId: integer("catalog_item_id"),
+  
   // Item details
   description: text("description").notNull(),
   category: text("category"), // labor, materials, equipment, other
+  groupName: text("group_name"), // For grouping in PDF (Plastering, Insulation, etc.)
   
   // Quantities and pricing
   quantity: real("quantity").notNull().default(1),
   unit: text("unit"), // sqm, lm, hours, each, etc.
   unitPrice: real("unit_price").notNull().default(0),
   amount: real("amount").notNull().default(0),
+  
+  // Formula support
+  formula: text("formula"), // Original formula for recalculation
+  isManual: boolean("is_manual").default(false), // True if manually entered
+  isTaxable: boolean("is_taxable").default(true),
   
   // Sorting
   sortOrder: integer("sort_order").default(0),
@@ -3858,3 +3872,93 @@ export const insertGeneralFileSchema = createInsertSchema(generalFiles).omit({
 
 export type GeneralFile = typeof generalFiles.$inferSelect;
 export type InsertGeneralFile = z.infer<typeof insertGeneralFileSchema>;
+
+// ============================================
+// AUTOMATED QUOTING SYSTEM - CATALOG & FORMULAS
+// ============================================
+
+// Catalog Items - Material/labor catalog with formulas for automated quoting
+export const catalogItems = pgTable("catalog_items", {
+  id: serial("id").primaryKey(),
+  costItemId: text("cost_item_id"), // External ID from CSV import
+  name: text("name").notNull(),
+  description: text("description"),
+  quantityFormula: text("quantity_formula"), // Excel-like formula e.g. "{Ceilings}/{R6.0 Coverage 580s}"
+  unit: text("unit"),
+  unitCost: real("unit_cost").default(0),
+  unitPrice: real("unit_price").default(0),
+  costCode: text("cost_code"),
+  costType: text("cost_type"), // Materials, Labor, Subcontractor
+  category: text("category"), // For grouping (Plastering, Insulation, etc.)
+  isTaxable: boolean("is_taxable").default(true),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertCatalogItemSchema = createInsertSchema(catalogItems).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type CatalogItem = typeof catalogItems.$inferSelect;
+export type InsertCatalogItem = z.infer<typeof insertCatalogItemSchema>;
+
+// Quote Takeoff Parameters - Define available parameters for quote calculations
+export const quoteTakeoffParams = pgTable("quote_takeoff_params", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(), // e.g. "Ceilings", "Walls", "R6.0 Coverage 580s"
+  type: text("type").notNull().default("number"), // number, area, linear, count, formula, picklist
+  unit: text("unit"), // m², m, count, etc.
+  formula: text("formula"), // For derived parameters
+  options: text("options"), // For picklist type: "Yes; No" or "Option1; Option2"
+  defaultValue: text("default_value"),
+  category: text("category"), // Group parameters (INPUTS PLASTER, INSULATION, etc.)
+  sortOrder: integer("sort_order").default(0),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertQuoteTakeoffParamSchema = createInsertSchema(quoteTakeoffParams).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type QuoteTakeoffParam = typeof quoteTakeoffParams.$inferSelect;
+export type InsertQuoteTakeoffParam = z.infer<typeof insertQuoteTakeoffParamSchema>;
+
+// Quote Parameter Values - Job/quote-specific parameter values
+export const quoteParamValues = pgTable("quote_param_values", {
+  id: serial("id").primaryKey(),
+  quoteId: integer("quote_id").notNull(), // References quotes table
+  parameterName: text("parameter_name").notNull(),
+  value: text("value"), // Stored as string, parsed based on type
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertQuoteParamValueSchema = createInsertSchema(quoteParamValues).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type QuoteParamValue = typeof quoteParamValues.$inferSelect;
+export type InsertQuoteParamValue = z.infer<typeof insertQuoteParamValueSchema>;
+
+// Quote Scope Sections - Rich text scope sections for quote PDF
+export const quoteScopeSections = pgTable("quote_scope_sections", {
+  id: serial("id").primaryKey(),
+  quoteId: integer("quote_id").notNull(),
+  title: text("title").notNull(),
+  content: text("content").notNull(), // Markdown or rich text
+  sortOrder: integer("sort_order").default(0),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertQuoteScopeSectionSchema = createInsertSchema(quoteScopeSections).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type QuoteScopeSection = typeof quoteScopeSections.$inferSelect;
+export type InsertQuoteScopeSection = z.infer<typeof insertQuoteScopeSectionSchema>;
