@@ -227,6 +227,15 @@ export function PdfMeasurementViewer({
     }
   }, [pdfDoc, renderPage]);
 
+  // Handle wheel zoom - zoom in/out with mouse wheel
+  const handleWheel = useCallback((e: WheelEvent) => {
+    e.preventDefault();
+    
+    // Zoom in/out based on wheel direction
+    const delta = e.deltaY > 0 ? -ZOOM_STEP : ZOOM_STEP;
+    setZoom((prev) => Math.min(Math.max(prev + delta, MIN_ZOOM), MAX_ZOOM));
+  }, []);
+  
   // Prevent default browser middle-click scroll behavior and handle mouse up outside stage
   useEffect(() => {
     const container = containerRef.current;
@@ -244,14 +253,17 @@ export function PdfMeasurementViewer({
       }
     };
     
+    // Add wheel zoom handler
+    container.addEventListener("wheel", handleWheel, { passive: false });
     container.addEventListener("mousedown", preventMiddleClickScroll);
     window.addEventListener("mouseup", handleGlobalMouseUp);
     
     return () => {
+      container.removeEventListener("wheel", handleWheel);
       container.removeEventListener("mousedown", preventMiddleClickScroll);
       window.removeEventListener("mouseup", handleGlobalMouseUp);
     };
-  }, [isMiddleButtonPanning]);
+  }, [isMiddleButtonPanning, handleWheel]);
 
   const handleZoomIn = () => {
     setZoom((prev) => Math.min(prev + ZOOM_STEP, MAX_ZOOM));
@@ -585,6 +597,19 @@ export function PdfMeasurementViewer({
       onMeasurementSelect(measurement.id);
     }
   };
+  
+  // Handle mousedown on measurement shapes - allow middle button to pass through for panning
+  const handleMeasurementMouseDown = (e: any) => {
+    // Middle button (button === 1) should trigger panning, not interact with measurement
+    if (e.evt.button === 1) {
+      e.evt.preventDefault();
+      const clientPos = { x: e.evt.clientX, y: e.evt.clientY };
+      setIsMiddleButtonPanning(true);
+      setPanStart({ x: clientPos.x - pan.x, y: clientPos.y - pan.y });
+      // Cancel the event so it doesn't trigger any shape interaction
+      e.cancelBubble = true;
+    }
+  };
 
   const renderMeasurement = (measurement: TakeoffMeasurement) => {
     const isSelected = selectedMeasurementId === measurement.id;
@@ -599,7 +624,7 @@ export function PdfMeasurementViewer({
       case "line":
         if (coords.points.length < 2) return null;
         return (
-          <Group key={measurement.id} onClick={() => handleMeasurementClick(measurement)}>
+          <Group key={measurement.id} onClick={() => handleMeasurementClick(measurement)} onMouseDown={handleMeasurementMouseDown}>
             <Line
               points={[coords.points[0].x, coords.points[0].y, coords.points[1].x, coords.points[1].y]}
               stroke={COLORS.outline}
@@ -641,7 +666,7 @@ export function PdfMeasurementViewer({
         const rectW = Math.abs(coords.points[1].x - coords.points[0].x);
         const rectH = Math.abs(coords.points[1].y - coords.points[0].y);
         return (
-          <Group key={measurement.id} onClick={() => handleMeasurementClick(measurement)}>
+          <Group key={measurement.id} onClick={() => handleMeasurementClick(measurement)} onMouseDown={handleMeasurementMouseDown}>
             <Rect
               x={rectX}
               y={rectY}
@@ -687,7 +712,7 @@ export function PdfMeasurementViewer({
           y: coords.points.reduce((sum, p) => sum + p.y, 0) / coords.points.length,
         };
         return (
-          <Group key={measurement.id} onClick={() => handleMeasurementClick(measurement)}>
+          <Group key={measurement.id} onClick={() => handleMeasurementClick(measurement)} onMouseDown={handleMeasurementMouseDown}>
             <Line
               points={flatPoints}
               closed
@@ -723,7 +748,7 @@ export function PdfMeasurementViewer({
       
       case "point":
         return (
-          <Group key={measurement.id} onClick={() => handleMeasurementClick(measurement)}>
+          <Group key={measurement.id} onClick={() => handleMeasurementClick(measurement)} onMouseDown={handleMeasurementMouseDown}>
             <Circle
               x={coords.points[0].x}
               y={coords.points[0].y}
