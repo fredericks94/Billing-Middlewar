@@ -1,0 +1,335 @@
+import pandas as pd
+import re
+from fpdf import FPDF
+from datetime import datetime
+
+# ==========================================
+# 1. PARAMETER & CATALOG LOADER
+# ==========================================
+
+class ProjectContext:
+    def __init__(self, parameters_file):
+        self.params = {}
+        self.load_parameters(parameters_file)
+
+    def load_parameters(self, filepath):
+        """Loads the Input Parameters (Takeoff Data)"""
+        df = pd.read_csv(filepath)
+        
+        # We need to extract the 'Parameter' name and its 'Value'
+        # Filtering for rows that actually have data
+        for index, row in df.iterrows():
+            if pd.notna(row.get('Parameter')) and pd.notna(row.get('Value')):
+                key = str(row['Parameter']).strip()
+                val = row['Value']
+                
+                # Attempt to convert numbers to float, otherwise keep as string
+                try:
+                    self.params[key] = float(str(val).replace(',', ''))
+                except ValueError:
+                    self.params[key] = str(val).strip()
+        
+        # Add derived context helpers if needed (e.g. handling "Yes"/"No")
+        # This helps formula evaluation later
+        print(f"✅ Loaded {len(self.params)} project parameters.")
+
+class CatalogEngine:
+    def __init__(self, catalog_file):
+        self.catalog = {}
+        self.load_catalog(catalog_file)
+
+    def load_catalog(self, filepath):
+        """Loads the Material Catalog and Formulas"""
+        df = pd.read_csv(filepath)
+        # Store by Cost Item Name for easy lookup
+        # We perform a fillna to ensure formulas are strings
+        df['Quantity Formula'] = df['Quantity Formula'].fillna('1')
+        df['Unit Price'] = df['Unit Price'].fillna(0)
+        
+        for index, row in df.iterrows():
+            item_name = str(row['Cost Item Name']).strip()
+            self.catalog[item_name] = {
+                'formula': row['Quantity Formula'],
+                'unit_price': row['Unit Price'],
+                'unit': row['Unit'],
+                'description': row['Description'] if pd.notna(row['Description']) else item_name
+            }
+        print(f"✅ Loaded {len(self.catalog)} catalog items.")
+
+# ==========================================
+# 2. LOGIC ENGINE (The "Brain")
+# ==========================================
+
+class EstimateCalculator:
+    def __init__(self, context, catalog):
+        self.context = context
+        self.catalog = catalog
+
+    def excel_to_python_formula(self, formula):
+        """
+        Translates Excel-like formulas from the CSV into Python-evaluable code.
+        Examples: 
+        - {Ceilings} becomes context.params['Ceilings']
+        - IF(condition, val_true, val_false) becomes python syntax
+        """
+        if not isinstance(formula, str):
+            return str(formula)
+
+        # 1. Replace {Variable} with self.context.params['Variable']
+        # We use a regex to find content inside curly braces
+        def replace_var(match):
+            var_name = match.group(1)
+            # Default to 0 if param missing to prevent crash
+            val = self.context.params.get(var_name, 0) 
+            if isinstance(val, str):
+                return f"'{val}'" # Quote strings
+            return str(val)
+
+        # Regex for {Variable}
+        python_formula = re.sub(r'\{([^}]+)\}', replace_var, formula)
+
+        # 2. Replace Excel operators with Python operators
+        python_formula = python_formula.replace('=', '==') # Equality
+        python_formula = python_formula.replace('<>', '!=') # Not equal
+        
+        # 3. Handle simple IF statements: IF(cond, true, false)
+        # Note: This is a simple parser. Complex nested IFs might need a full recursive parser.
+        # We will map Excel "IF" to a Python function call defined in evaluate_quantity
+        
+        return python_formula
+
+    def evaluate_quantity(self, formula):
+        """Evaluates the processed formula"""
+        # Define Excel-like functions for python eval()
+        def IF(condition, true_val, false_val):
+            return true_val if condition else false_val
+        
+        def AND(*args):
+            return all(args)
+
+        def OR(*args):
+            return any(args)
+
+        py_formula = self.excel_to_python_formula(formula)
+        
+        try:
+            # Safe eval context
+            allowed_names = {"IF": IF, "AND": AND, "OR": OR}
+            # Clean up: remove "Error:" text if present in source data
+            if "Error:" in py_formula:
+                return 0.0
+                
+            result = eval(py_formula, {"__builtins__": {}}, allowed_names)
+            return float(result)
+        except Exception as e:
+            # print(f"⚠️ Formula Error: {e} | Formula: {py_formula}")
+            return 0.0
+
+    def generate_scope_items(self, budget_file):
+        """
+        Reads the Budget File (The Plan Analysis), looks up items in Catalog,
+        Calculates Quantities based on Parameters.
+        """
+        budget_df = pd.read_csv(budget_file)
+        scope_items = []
+
+        total_ex_tax = 0.0
+
+        for index, row in budget_df.iterrows():
+            item_name = str(row['Cost Item Name']).strip()
+            
+            # Skip header rows or empty rows
+            if not item_name or item_name == 'nan': 
+                continue
+
+            # Check if item exists in catalog
+            catalog_item = self.catalog.catalog.get(item_name)
+            
+            if catalog_item:
+                # Calculate Quantity
+                qty = self.evaluate_quantity(catalog_item['formula'])
+                
+                # Retrieve Unit Price (Cost + Margin logic could go here)
+                unit_price = float(catalog_item['unit_price'])
+                
+                # Calculate Extended Price
+                total_price = qty * unit_price
+                
+                if total_price > 0: # Only list items with cost > 0
+                    scope_items.append({
+                        'description': item_name,
+                        'unit': catalog_item['unit'],
+                        'quantity': qty,
+                        'rate': unit_price,
+                        'total': total_price,
+                        'group': row['Cost Group'] if pd.notna(row['Cost Group']) else "General"
+                    })
+                    total_ex_tax += total_price
+            else:
+                # If item is in budget but not catalog, assume it's a manual entry
+                # For this demo, we skip or add placeholders
+                pass
+
+        return scope_items, total_ex_tax
+
+# ==========================================
+# 3. PDF GENERATOR (The Output)
+# ==========================================
+
+class QuotePDF(FPDF):
+    def header(self):
+        # Logo (Placeholder rectangle)
+        self.set_fill_color(0, 0, 0) # Black
+        self.rect(10, 10, 40, 20, 'F')
+        self.set_text_color(255, 255, 255)
+        self.set_font('Arial', 'B', 12)
+        self.set_xy(12, 16)
+        self.cell(30, 10, 'DPS LOGO', 0, 0, 'C')
+        
+        # Company Info Header
+        self.set_text_color(0, 0, 0)
+        self.set_font('Arial', 'B', 16)
+        self.set_xy(130, 10)
+        self.cell(70, 10, 'QUOTE', 0, 1, 'R')
+        
+        self.set_font('Arial', '', 10)
+        self.set_xy(130, 20)
+        self.multi_cell(70, 5, 'DPS Plastering\nDaniel Fredericks\n040 772 4161\ndaniel@dpsplastering.com.au', align='R')
+        self.ln(10)
+
+    def footer(self):
+        self.set_y(-15)
+        self.set_font('Arial', 'I', 8)
+        self.cell(0, 10, f'Page {self.page_no()}', 0, 0, 'C')
+
+    def add_project_details(self, client_name, job_ref, date):
+        self.set_font('Arial', 'B', 12)
+        self.cell(0, 10, f'Prepared For: {client_name}', 0, 1)
+        self.set_font('Arial', '', 10)
+        self.cell(0, 6, f'Job Reference: {job_ref}', 0, 1)
+        self.cell(0, 6, f'Date: {date}', 0, 1)
+        self.ln(10)
+
+    def add_scope_table(self, scope_items):
+        # Table Header
+        self.set_font('Arial', 'B', 10)
+        self.set_fill_color(240, 240, 240)
+        self.cell(100, 8, 'Description', 1, 0, 'L', 1)
+        self.cell(20, 8, 'Unit', 1, 0, 'C', 1)
+        self.cell(20, 8, 'Qty', 1, 0, 'C', 1)
+        self.cell(25, 8, 'Rate', 1, 0, 'R', 1)
+        self.cell(25, 8, 'Total', 1, 1, 'R', 1)
+
+        # Table Rows
+        self.set_font('Arial', '', 9)
+        current_group = ""
+        
+        for item in scope_items:
+            # Group Headers (Optional grouping logic)
+            if item['group'] != current_group:
+                current_group = item['group']
+                self.set_font('Arial', 'B', 9)
+                self.set_text_color(100, 100, 100)
+                self.cell(190, 6, f"  {current_group}", 'LR', 1, 'L')
+                self.set_text_color(0, 0, 0)
+                self.set_font('Arial', '', 9)
+
+            description = item['description'][:50] # Truncate for demo
+            unit = str(item['unit'])
+            qty = f"{item['quantity']:.2f}"
+            rate = f"${item['rate']:.2f}"
+            total = f"${item['total']:.2f}"
+            
+            self.cell(100, 6, description, 1)
+            self.cell(20, 6, unit, 1, 0, 'C')
+            self.cell(20, 6, qty, 1, 0, 'C')
+            self.cell(25, 6, rate, 1, 0, 'R')
+            self.cell(25, 6, total, 1, 1, 'R')
+
+    def add_totals(self, subtotal):
+        gst = subtotal * 0.10
+        total = subtotal + gst
+        
+        self.ln(5)
+        self.set_x(130)
+        self.set_font('Arial', '', 10)
+        self.cell(35, 6, 'Subtotal:', 0, 0, 'R')
+        self.cell(25, 6, f"${subtotal:,.2f}", 1, 1, 'R')
+        
+        self.set_x(130)
+        self.cell(35, 6, 'GST (10%):', 0, 0, 'R')
+        self.cell(25, 6, f"${gst:,.2f}", 1, 1, 'R')
+        
+        self.set_x(130)
+        self.set_font('Arial', 'B', 11)
+        self.set_fill_color(255, 255, 0) # Highlight total
+        self.cell(35, 8, 'TOTAL:', 0, 0, 'R', 1)
+        self.cell(25, 8, f"${total:,.2f}", 1, 1, 'R', 1)
+
+    def add_terms(self):
+        self.add_page()
+        self.set_font('Arial', 'B', 12)
+        self.cell(0, 10, 'Terms & Conditions', 0, 1)
+        self.set_font('Arial', '', 9)
+        terms = [
+            "1. Payment Terms: 50% Progress Payment after hanging, 50% on completion.",
+            "2. Validity: Quote valid for 28 days.",
+            "3. Site Access: Builder to provide clear access.",
+            "4. Warranty: 12-Month warranty on workmanship per AS/NZS 2589."
+        ]
+        for term in terms:
+            self.multi_cell(0, 6, term)
+            self.ln(2)
+
+# ==========================================
+# 4. MAIN EXECUTION
+# ==========================================
+
+def run_pipeline():
+    # File Paths (Change these to your actual file locations)
+    param_file = 'catalog-parameters-2026-01-04.csv'
+    catalog_file = 'catalog-2026-01-04.csv'
+    budget_file = 'job-102-budget-2026-01-04.csv'
+    
+    # 1. Load Data
+    print("--- 1. Loading Data ---")
+    project = ProjectContext(param_file)
+    catalog = CatalogEngine(catalog_file)
+    
+    # 2. Calculate Scope & Pricing
+    print("--- 2. Calculating Scope ---")
+    engine = EstimateCalculator(project, catalog)
+    scope_items, subtotal = engine.generate_scope_items(budget_file)
+    
+    print(f"✅ Generated {len(scope_items)} line items.")
+    print(f"💰 Project Subtotal: ${subtotal:,.2f}")
+
+    # 3. Generate PDF
+    print("--- 3. Generating PDF ---")
+    pdf = QuotePDF()
+    pdf.add_page()
+    
+    # Project Info
+    pdf.add_project_details(
+        client_name="Simon Farrell - Zelena Homes",
+        job_ref="Job 102 - Ocean Grove",
+        date=datetime.now().strftime("%B %d, %Y")
+    )
+    
+    # Line Items
+    pdf.add_scope_table(scope_items)
+    
+    # Financials
+    pdf.add_totals(subtotal)
+    
+    # Terms
+    pdf.add_terms()
+    
+    output_filename = "Generated_Quote_102.pdf"
+    pdf.output(output_filename)
+    print(f"✅ PDF generated: {output_filename}")
+
+if __name__ == "__main__":
+    # In a real environment, uncomment this:
+    # run_pipeline()
+    print("Script loaded. Configure file paths in run_pipeline() to execute.")

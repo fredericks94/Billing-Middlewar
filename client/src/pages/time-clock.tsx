@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -270,7 +271,8 @@ export default function TimeClockPage() {
     workPerformed: '',
     materialsUsed: '',
     issues: '',
-    safetyIncidents: '',
+    safetyIncidents: false,
+    safetyNotes: '',
     weather: '',
     photoCount: 0,
   });
@@ -738,7 +740,8 @@ export default function TimeClockPage() {
         workPerformed: dailyLogForm.workPerformed,
         materialsUsed: dailyLogForm.materialsUsed || null,
         issues: dailyLogForm.issues || null,
-        safetyIncidents: dailyLogForm.safetyIncidents || null,
+        safetyIncidents: dailyLogForm.safetyIncidents,
+        safetyNotes: dailyLogForm.safetyNotes || null,
         weatherConditions: dailyLogForm.weather || null,
         photosRequired: 1,
         photosUploaded: dailyLogForm.photoCount,
@@ -753,7 +756,7 @@ export default function TimeClockPage() {
     });
     
     setClockOutDialog({ open: false, position: null, geofence: null });
-    setDailyLogForm({ workPerformed: '', materialsUsed: '', issues: '', safetyIncidents: '', weather: '', photoCount: 0 });
+    setDailyLogForm({ workPerformed: '', materialsUsed: '', issues: '', safetyIncidents: false, safetyNotes: '', weather: '', photoCount: 0 });
   };
 
   const handleStartTravel = async () => {
@@ -1471,14 +1474,24 @@ export default function TimeClockPage() {
               </div>
               
               <div className="space-y-2">
-                <Label>Safety Incidents</Label>
-                <Textarea
-                  placeholder="Report any safety incidents..."
-                  value={dailyLogForm.safetyIncidents}
-                  onChange={(e) => setDailyLogForm(prev => ({ ...prev, safetyIncidents: e.target.value }))}
-                  rows={2}
-                  data-testid="input-safety-incidents"
-                />
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="safety-incidents"
+                    checked={dailyLogForm.safetyIncidents}
+                    onCheckedChange={(checked) => setDailyLogForm(prev => ({ ...prev, safetyIncidents: checked === true }))}
+                    data-testid="checkbox-safety-incidents"
+                  />
+                  <Label htmlFor="safety-incidents">Any safety incidents?</Label>
+                </div>
+                {dailyLogForm.safetyIncidents && (
+                  <Textarea
+                    placeholder="Describe the safety incident..."
+                    value={dailyLogForm.safetyNotes}
+                    onChange={(e) => setDailyLogForm(prev => ({ ...prev, safetyNotes: e.target.value }))}
+                    rows={2}
+                    data-testid="input-safety-notes"
+                  />
+                )}
               </div>
               
               <div className="space-y-2">
