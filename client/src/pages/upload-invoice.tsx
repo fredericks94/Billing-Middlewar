@@ -171,7 +171,7 @@ export default function UploadInvoicePage() {
   }, [result, setLocation]);
 
   return (
-    <div className="container max-w-4xl py-8 space-y-6">
+    <div className="container max-w-4xl mx-auto px-6 py-8 space-y-6">
       <div className="space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight" data-testid="heading-upload-invoice">
           Upload Invoice
