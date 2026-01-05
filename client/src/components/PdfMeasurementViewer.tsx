@@ -292,14 +292,28 @@ export function PdfMeasurementViewer({
 
   const getMousePosition = (e: any): Point => {
     const stage = e.target.getStage();
-    const pointerPosition = stage.getPointerPosition();
-    // Convert screen coordinates to PDF-native coordinates
-    // The Stage is inside a CSS-transformed container with scale(zoom) and translate
-    // getBoundingClientRect already accounts for the translate, so no pan subtraction needed
-    // We divide by zoom to get Stage coordinates, then by BASE_RENDER_SCALE for PDF-native
+    const container = stage.container();
+    const rect = container.getBoundingClientRect();
+    
+    // Get client coordinates
+    let clientX: number, clientY: number;
+    if (e.evt.touches && e.evt.touches.length > 0) {
+      clientX = e.evt.touches[0].clientX;
+      clientY = e.evt.touches[0].clientY;
+    } else {
+      clientX = e.evt.clientX;
+      clientY = e.evt.clientY;
+    }
+    
+    // Calculate position relative to the stage container, accounting for CSS zoom transform
+    // The container has transform: scale(zoom), so we need to divide by zoom to get unscaled coords
+    const x = (clientX - rect.left) / zoom;
+    const y = (clientY - rect.top) / zoom;
+    
+    // Convert from Stage coordinates to PDF-native coordinates
     return {
-      x: pointerPosition.x / zoom / BASE_RENDER_SCALE,
-      y: pointerPosition.y / zoom / BASE_RENDER_SCALE,
+      x: x / BASE_RENDER_SCALE,
+      y: y / BASE_RENDER_SCALE,
     };
   };
 
