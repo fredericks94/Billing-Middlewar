@@ -40,11 +40,19 @@ import { useAuth } from "@/hooks/use-auth";
 
 const CONSTRUCTION_STATUSES = [
   { key: "Lead", label: "Lead", color: "red", description: "New lead/inquiry" },
+  { key: "Estimating", label: "Estimating", color: "orange", description: "In estimation phase" },
   { key: "Needs Estimate", label: "Needs Estimate", color: "amber", description: "Requires pricing" },
   { key: "Quoted", label: "Quoted", color: "yellow", description: "Quote sent to customer" },
   { key: "Sold", label: "Sold", color: "green", description: "Job won, ready to schedule" },
   { key: "Complete", label: "Complete", color: "cyan", description: "Job finished" },
 ] as const;
+
+const JOBTREAD_STATUS_MAP: Record<string, string> = {
+  "created": "Lead",
+  "pending": "Estimating",
+  "approved": "Sold",
+  "closed": "Complete",
+};
 
 type StatusKey = typeof CONSTRUCTION_STATUSES[number]["key"];
 
@@ -57,6 +65,7 @@ function getStatusBorderClass(status: string | null): string {
   const color = getStatusColor(status);
   const colorMap: Record<string, string> = {
     red: "border-l-red-500",
+    orange: "border-l-orange-500",
     amber: "border-l-amber-500",
     yellow: "border-l-yellow-500",
     green: "border-l-green-500",
@@ -70,6 +79,7 @@ function getStatusBadgeClass(status: string | null): string {
   const color = getStatusColor(status);
   const colorMap: Record<string, string> = {
     red: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
+    orange: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300",
     amber: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
     yellow: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300",
     green: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
@@ -82,6 +92,7 @@ function getStatusBadgeClass(status: string | null): string {
 function getColumnHeaderClass(color: string): string {
   const colorMap: Record<string, string> = {
     red: "bg-red-500/10 border-red-500/30",
+    orange: "bg-orange-500/10 border-orange-500/30",
     amber: "bg-amber-500/10 border-amber-500/30",
     yellow: "bg-yellow-500/10 border-yellow-500/30",
     green: "bg-green-500/10 border-green-500/30",
@@ -94,6 +105,7 @@ function getColumnHeaderClass(color: string): string {
 function getColumnCountClass(color: string): string {
   const colorMap: Record<string, string> = {
     red: "bg-red-500 text-white",
+    orange: "bg-orange-500 text-white",
     amber: "bg-amber-500 text-white",
     yellow: "bg-yellow-500 text-black",
     green: "bg-green-500 text-white",
@@ -101,6 +113,18 @@ function getColumnCountClass(color: string): string {
     gray: "bg-gray-500 text-white",
   };
   return colorMap[color] || "bg-gray-500 text-white";
+}
+
+function mapJobtreadStatus(status: string | null): string {
+  if (!status) return "Estimating";
+  const lowerStatus = status.toLowerCase();
+  if (JOBTREAD_STATUS_MAP[lowerStatus]) {
+    return JOBTREAD_STATUS_MAP[lowerStatus];
+  }
+  const matchedStatus = CONSTRUCTION_STATUSES.find(
+    s => s.key.toLowerCase() === lowerStatus
+  );
+  return matchedStatus ? matchedStatus.key : "Estimating";
 }
 
 interface JobCardProps {
@@ -467,10 +491,7 @@ export default function JobsPage() {
     });
     
     filteredJobs.forEach(job => {
-      const matchedStatus = CONSTRUCTION_STATUSES.find(
-        s => s.key.toLowerCase() === job.status?.toLowerCase()
-      );
-      const statusKey = matchedStatus ? matchedStatus.key : "Estimating";
+      const statusKey = mapJobtreadStatus(job.status);
       if (statusMap[statusKey]) {
         statusMap[statusKey].push(job);
       }
