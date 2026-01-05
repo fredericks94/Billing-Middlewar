@@ -397,8 +397,8 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
                           </DropdownMenuItem>
                           <DropdownMenuItem 
                             className="text-destructive"
-                            onClick={(e) => { 
-                              e.stopPropagation(); 
+                            onSelect={(e) => {
+                              e.preventDefault();
                               setTakeoffToDelete(takeoff); 
                               setDeleteConfirmOpen(true); 
                             }}
