@@ -152,7 +152,8 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
 
   const deleteMeasurementMutation = useMutation({
     mutationFn: async (id: number) => {
-      await apiRequest("DELETE", `/api/takeoff-measurements/${id}`);
+      if (!selectedTakeoffId) throw new Error("No takeoff selected");
+      await apiRequest("DELETE", `/api/takeoffs/${selectedTakeoffId}/measurements/${id}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", selectedTakeoffId, "measurements"] });
