@@ -397,10 +397,10 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
                           </DropdownMenuItem>
                           <DropdownMenuItem 
                             className="text-destructive"
-                            onSelect={(e) => {
-                              e.preventDefault();
+                            onClick={(e) => {
+                              e.stopPropagation();
                               setTakeoffToDelete(takeoff); 
-                              setDeleteConfirmOpen(true); 
+                              setTimeout(() => setDeleteConfirmOpen(true), 0);
                             }}
                           >
                             <Trash2 className="h-4 w-4 mr-2" />Delete
