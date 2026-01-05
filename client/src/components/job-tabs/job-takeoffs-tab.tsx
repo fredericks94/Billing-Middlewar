@@ -284,8 +284,7 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
     const existingCount = measurements?.filter(m => m.measurementType === measurementType).length || 0;
     
     try {
-      await apiRequest("POST", `/api/takeoff-measurements`, {
-        takeoffId: selectedTakeoffId,
+      await apiRequest("POST", `/api/takeoffs/${selectedTakeoffId}/measurements`, {
         pageId: currentPageData.id,
         name: `${typeName} ${existingCount + 1}`,
         measurementType,
