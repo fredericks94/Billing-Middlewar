@@ -249,7 +249,7 @@ import {
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
-import { eq, desc, like, or, sql, count, inArray, and, lt, gte, lte, isNull } from "drizzle-orm";
+import { eq, desc, like, or, sql, count, inArray, and, lt, gte, lte, isNull, isNotNull } from "drizzle-orm";
 
 export interface SyncStatusUpdate {
   jobtreadResponse?: unknown;
@@ -5900,11 +5900,38 @@ export class DatabaseStorage implements IStorage {
       conditions.push(eq(scheduleAssignments.employeeId, params.employeeId));
     }
     
-    if (params.startDate) {
-      conditions.push(gte(scheduleAssignments.assignedDate, params.startDate));
-    }
-    
-    if (params.endDate) {
+    // For multi-day assignments, we need to find assignments that overlap with the query range
+    // An assignment overlaps if: assignedDate <= queryEndDate AND (endDate IS NULL OR endDate >= queryStartDate)
+    if (params.startDate && params.endDate) {
+      // Assignment must start before or on query end date
+      conditions.push(lte(scheduleAssignments.assignedDate, params.endDate));
+      // And assignment must end on or after query start date (or be a single-day assignment within range)
+      conditions.push(
+        or(
+          isNull(scheduleAssignments.endDate), // Single-day: also check it's >= startDate
+          gte(scheduleAssignments.endDate, params.startDate)
+        )
+      );
+      // For single-day assignments without endDate, also ensure they're within the range
+      conditions.push(
+        or(
+          isNotNull(scheduleAssignments.endDate),
+          gte(scheduleAssignments.assignedDate, params.startDate)
+        )
+      );
+    } else if (params.startDate) {
+      // Only start date provided - get assignments starting from this date or spanning it
+      conditions.push(
+        or(
+          gte(scheduleAssignments.assignedDate, params.startDate),
+          and(
+            lte(scheduleAssignments.assignedDate, params.startDate),
+            gte(scheduleAssignments.endDate, params.startDate)
+          )
+        )
+      );
+    } else if (params.endDate) {
+      // Only end date provided - get assignments ending before or on this date
       conditions.push(lte(scheduleAssignments.assignedDate, params.endDate));
     }
     
