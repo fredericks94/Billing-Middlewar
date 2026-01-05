@@ -358,9 +358,17 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
   };
 
   const handleCreateAssignment = () => {
-    if (!selectedDate || !newAssignment.jobId) return;
+    console.log("handleCreateAssignment called", { selectedDate, newAssignment, selectedEmployee });
     
-    if (newAssignment.assigneeType === "employee" && !selectedEmployee) return;
+    if (!selectedDate || !newAssignment.jobId) {
+      console.log("Early return: missing date or jobId", { selectedDate, jobId: newAssignment.jobId });
+      return;
+    }
+    
+    if (newAssignment.assigneeType === "employee" && !selectedEmployee) {
+      console.log("Early return: employee type but no selected employee");
+      return;
+    }
     
     const data: any = {
       jobId: newAssignment.jobId,
@@ -379,6 +387,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
       data.jobTaskId = parseInt(newAssignment.jobTaskId);
     }
     
+    console.log("Creating assignment with data:", data);
     createMutation.mutate(data);
   };
 
@@ -402,7 +411,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
           <div key={jobId} className="space-y-2">
             <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground uppercase tracking-wide">
               <Building className="h-3 w-3" />
-              <span className="truncate">{job?.name || jobId}</span>
+              <span className="truncate">{(job as any)?.locationAddress || job?.address || job?.name || jobId}</span>
               {job?.number && (
                 <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
                   #{job.number}
@@ -580,7 +589,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                     <SelectItem value="__all__">All Jobs</SelectItem>
                     {jobs.map((job) => (
                       <SelectItem key={job.jobtreadId} value={job.jobtreadId}>
-                        {job.name}
+                        {(job as any).locationAddress || job.address || job.name}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -728,7 +737,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                                         <div className={`w-1 h-full min-h-[28px] rounded-full ${colors.dot} flex-shrink-0`} />
                                         <div className="flex-1 min-w-0">
                                           <div className={`font-medium text-xs truncate ${colors.text}`}>
-                                            {job?.name || assignment.jobId}
+                                            {(job as any)?.locationAddress || job?.address || job?.name || assignment.jobId}
                                           </div>
                                           {job?.customerName && (
                                             <div className="text-[10px] text-muted-foreground truncate mt-0.5">
@@ -759,11 +768,11 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                                   </TooltipTrigger>
                                   <TooltipContent side="top" className="max-w-xs">
                                     <div className="space-y-1">
-                                      <div className="font-medium">{job?.name || assignment.jobId}</div>
+                                      <div className="font-medium">{(job as any)?.locationAddress || job?.address || job?.name || assignment.jobId}</div>
                                       {job?.customerName && (
                                         <div className="text-xs text-muted-foreground">{job.customerName}</div>
                                       )}
-                                      {job?.address && (
+                                      {job?.address && !((job as any)?.locationAddress) && (
                                         <div className="text-xs text-muted-foreground">{job.address}</div>
                                       )}
                                       <div className="flex items-center gap-1 pt-1">
@@ -861,7 +870,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                                 {employee?.firstName?.charAt(0)}{employee?.lastName?.charAt(0)}
                               </span>
                               <span className="text-muted-foreground truncate">
-                                {job?.name || assignment.jobId}
+                                {(job as any)?.locationAddress || job?.address || job?.name || assignment.jobId}
                               </span>
                             </div>
                           );
@@ -1004,18 +1013,22 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
             <div className="space-y-2">
               <Label className="text-xs text-muted-foreground uppercase tracking-wide">Job</Label>
               <Select
-                value={newAssignment.jobId}
+                value={newAssignment.jobId || ""}
                 onValueChange={(value) => setNewAssignment(prev => ({ ...prev, jobId: value, jobTaskId: "" }))}
               >
                 <SelectTrigger data-testid="select-job">
                   <SelectValue placeholder="Select a job" />
                 </SelectTrigger>
                 <SelectContent>
-                  {jobs.map((job) => (
-                    <SelectItem key={job.jobtreadId} value={job.jobtreadId}>
-                      {job.name} {job.number && `(#${job.number})`}
-                    </SelectItem>
-                  ))}
+                  {jobs.map((job) => {
+                    const displayText = (job as any).locationAddress || job.address || job.name || "Unknown Job";
+                    const numberSuffix = job.number ? ` (#${job.number})` : "";
+                    return (
+                      <SelectItem key={job.jobtreadId || job.id} value={job.jobtreadId || `job-${job.id}`}>
+                        {displayText}{numberSuffix}
+                      </SelectItem>
+                    );
+                  })}
                 </SelectContent>
               </Select>
             </div>

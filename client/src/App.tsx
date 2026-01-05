@@ -13,18 +13,18 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import crewIqLogo from "@assets/e95ed742-c511-482f-bd02-8218fd103ecc_1767152987539.png";
 import { useAuth } from "@/hooks/use-auth";
-import { useState, lazy, Suspense, type ComponentType } from "react";
+import { useState, lazy, Suspense, type ComponentType, startTransition, useEffect, useTransition } from "react";
 import { cn } from "@/lib/utils";
 import { useViewAsRole } from "@/contexts/view-as-role-context";
 import { ViewAsRoleProvider } from "@/contexts/view-as-role-context";
 
 import LandingPage from "@/pages/landing";
+import LoginPage from "@/pages/login";
 const Dashboard = lazy(() => import("@/pages/dashboard"));
 const JobsPage = lazy(() => import("@/pages/jobs"));
 const ReviewQueue = lazy(() => import("@/pages/review-queue"));
 const Settings = lazy(() => import("@/pages/settings"));
 const MessagesPage = lazy(() => import("@/pages/messages"));
-const LoginPage = lazy(() => import("@/pages/login"));
 
 import NotFound from "@/pages/not-found";
 
@@ -694,14 +694,34 @@ function LoadingScreen() {
 function AppContent() {
   const { user, isLoading } = useAuth();
   const [location, setLocation] = useLocation();
+  const [isPending, startTransitionLocal] = useTransition();
+  const [prevUser, setPrevUser] = useState(user);
 
-  if (isLoading) {
+  // Track auth state changes and transition smoothly
+  useEffect(() => {
+    if (user !== prevUser) {
+      startTransitionLocal(() => {
+        setPrevUser(user);
+      });
+    }
+  }, [user, prevUser]);
+
+  // Use useEffect for redirects to avoid synchronous state updates during render
+  useEffect(() => {
+    if (!isLoading && user && (location === "/login" || location === "/landing")) {
+      startTransitionLocal(() => {
+        setLocation("/");
+      });
+    }
+  }, [user, isLoading, location, setLocation]);
+
+  // Show loading during auth state transitions or initial load
+  if (isLoading || isPending) {
     return <LoadingScreen />;
   }
 
-  // Redirect authenticated users away from login/landing
+  // Redirect authenticated users away from login/landing - show loading while redirect happens
   if (user && (location === "/login" || location === "/landing")) {
-    setLocation("/");
     return <LoadingScreen />;
   }
 
