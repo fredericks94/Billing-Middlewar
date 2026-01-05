@@ -1,6 +1,6 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useCallback, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { format, startOfWeek, startOfMonth, endOfMonth, addDays, addWeeks, subWeeks, addMonths, subMonths, isSameDay, isSameMonth, parseISO, eachDayOfInterval, endOfWeek } from "date-fns";
+import { format, startOfWeek, startOfMonth, endOfMonth, addDays, addWeeks, subWeeks, addMonths, subMonths, isSameDay, isSameMonth, parseISO, eachDayOfInterval, endOfWeek, differenceInDays } from "date-fns";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -29,7 +29,9 @@ import {
   ClipboardList, 
   Briefcase,
   CalendarDays,
-  Filter
+  Filter,
+  ArrowRight,
+  GripHorizontal
 } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -120,6 +122,11 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
   });
   const [isUnscheduledPanelOpen, setIsUnscheduledPanelOpen] = useState(true);
   const [selectedJobFilter, setSelectedJobFilter] = useState<string>("__all__");
+  
+  // Resize state for multi-day assignments
+  const [resizingAssignment, setResizingAssignment] = useState<ScheduleAssignment | null>(null);
+  const [resizeTargetDate, setResizeTargetDate] = useState<Date | null>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
 
   const weekDays = useMemo(() => {
     return Array.from({ length: 7 }, (_, i) => addDays(currentWeekStart, i));
@@ -267,8 +274,29 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
   );
 
   const getJobInfo = (jobId: string) => {
-    const job = jobs.find(j => j.jobtreadId === jobId);
-    return job || null;
+    if (!jobId) return null;
+    
+    // Try to match by jobtreadId first (direct match)
+    let job = jobs.find(j => j.jobtreadId === jobId);
+    if (job) return job;
+    
+    // If jobId starts with "job-", extract the ID portion and try multiple matches
+    if (jobId.startsWith("job-")) {
+      const idPart = jobId.slice(4); // Remove "job-" prefix
+      
+      // Try as jobtreadId (most common case - e.g., "job-22PPiVn64Qna" -> "22PPiVn64Qna")
+      job = jobs.find(j => j.jobtreadId === idPart);
+      if (job) return job;
+      
+      // Try as numeric local database id (e.g., "job-123" -> 123)
+      const numericId = parseInt(idPart, 10);
+      if (!isNaN(numericId)) {
+        job = jobs.find(j => j.id === numericId);
+        if (job) return job;
+      }
+    }
+    
+    return null;
   };
 
   const filteredAssignments = useMemo(() => {
@@ -276,11 +304,122 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
     return assignments.filter(a => a.jobId === selectedJobFilter);
   }, [assignments, selectedJobFilter]);
 
+  // Get assignments for a specific cell, including multi-day assignments that span this date
   const getAssignmentsForCell = (employeeId: number, date: Date) => {
     const dateStr = format(date, "yyyy-MM-dd");
-    return filteredAssignments.filter(
-      a => a.employeeId === employeeId && a.assignedDate === dateStr
-    );
+    return filteredAssignments.filter(a => {
+      if (a.employeeId !== employeeId) return false;
+      // Check if this date falls within the assignment's date range
+      const startDate = a.assignedDate;
+      const endDate = a.endDate || a.assignedDate;
+      return dateStr >= startDate && dateStr <= endDate;
+    });
+  };
+
+  // Check if an assignment starts on this specific date (for rendering the main card)
+  const isAssignmentStart = (assignment: ScheduleAssignment, date: Date) => {
+    return assignment.assignedDate === format(date, "yyyy-MM-dd");
+  };
+
+  // Get the number of days an assignment spans (for visual display)
+  const getAssignmentDuration = (assignment: ScheduleAssignment) => {
+    if (!assignment.endDate) return 1;
+    const start = parseISO(assignment.assignedDate);
+    const end = parseISO(assignment.endDate);
+    return differenceInDays(end, start) + 1;
+  };
+
+  // Handle resize start (mousedown on resize handle)
+  const handleResizeStart = (e: React.MouseEvent, assignment: ScheduleAssignment) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setResizingAssignment(assignment);
+  };
+
+  // Handle resize during mousemove
+  const handleResizeMove = useCallback((e: React.MouseEvent, date: Date) => {
+    if (resizingAssignment) {
+      const startDate = parseISO(resizingAssignment.assignedDate);
+      // Only allow extending to the right (future dates)
+      if (date >= startDate) {
+        setResizeTargetDate(date);
+      }
+    }
+  }, [resizingAssignment]);
+
+  // Handle resize end (mouseup)
+  const handleResizeEnd = useCallback(() => {
+    if (resizingAssignment && resizeTargetDate) {
+      const newEndDate = format(resizeTargetDate, "yyyy-MM-dd");
+      
+      // Only update if the end date is different from start date or current end date
+      if (newEndDate !== resizingAssignment.assignedDate) {
+        updateMutation.mutate({
+          id: resizingAssignment.id,
+          data: { endDate: newEndDate }
+        });
+      } else if (resizingAssignment.endDate && newEndDate === resizingAssignment.assignedDate) {
+        // Reset to single day if dragged back to start
+        updateMutation.mutate({
+          id: resizingAssignment.id,
+          data: { endDate: null }
+        });
+      }
+    }
+    setResizingAssignment(null);
+    setResizeTargetDate(null);
+  }, [resizingAssignment, resizeTargetDate, updateMutation]);
+
+  // Global mouse event handler for resize (track which day cell the mouse is over)
+  const handleGlobalMouseMove = useCallback((e: MouseEvent) => {
+    if (!resizingAssignment || !gridRef.current) return;
+    
+    // Find which day cell the mouse is over by checking all cells
+    const cells = gridRef.current.querySelectorAll('[data-day-index]');
+    for (const cell of cells) {
+      const rect = cell.getBoundingClientRect();
+      if (e.clientX >= rect.left && e.clientX <= rect.right && 
+          e.clientY >= rect.top && e.clientY <= rect.bottom) {
+        const dayIndex = parseInt(cell.getAttribute('data-day-index') || '0');
+        const targetDate = weekDays[dayIndex];
+        const startDate = parseISO(resizingAssignment.assignedDate);
+        if (targetDate && targetDate >= startDate) {
+          setResizeTargetDate(targetDate);
+        }
+        break;
+      }
+    }
+  }, [resizingAssignment, weekDays]);
+
+  const handleGlobalMouseUp = useCallback(() => {
+    handleResizeEnd();
+  }, [handleResizeEnd]);
+
+  // Attach/detach global listeners when resizing
+  useEffect(() => {
+    if (resizingAssignment) {
+      window.addEventListener('mousemove', handleGlobalMouseMove);
+      window.addEventListener('mouseup', handleGlobalMouseUp);
+      return () => {
+        window.removeEventListener('mousemove', handleGlobalMouseMove);
+        window.removeEventListener('mouseup', handleGlobalMouseUp);
+      };
+    }
+  }, [resizingAssignment, handleGlobalMouseMove, handleGlobalMouseUp]);
+
+  // Get the column index (0-6) for a given date within the current week
+  const getColumnIndexForDate = (dateStr: string) => {
+    for (let i = 0; i < weekDays.length; i++) {
+      if (format(weekDays[i], "yyyy-MM-dd") === dateStr) {
+        return i;
+      }
+    }
+    return -1; // Not in current week view
+  };
+
+  // Get unique assignments that START in this employee's row for the current week
+  const getRowAssignments = (employeeId: number) => {
+    return filteredAssignments.filter(a => a.employeeId === employeeId);
   };
 
   const groupedUnscheduledTasks = useMemo(() => {
@@ -626,7 +765,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
         {/* Calendar Content */}
         <div className="flex-1 overflow-auto">
           {viewMode === "week" ? (
-            <div className="min-w-[800px]">
+            <div ref={gridRef} className="min-w-[800px]">
               {/* Week Header */}
               <div className="grid grid-cols-[180px_repeat(7,1fr)] sticky top-0 z-10 bg-muted/80 backdrop-blur-sm border-b">
                 <div className="p-3 font-medium text-xs text-muted-foreground uppercase tracking-wider flex items-center gap-2">
@@ -704,17 +843,20 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                       const isToday = isSameDay(day, new Date());
                       const isWeekend = dayIndex >= 5;
                       const isDragging = draggedTask || draggedAssignment;
+                      const isResizeTarget = resizingAssignment && resizeTargetDate && isSameDay(resizeTargetDate, day);
                       
                       return (
                         <div
                           key={dayIndex}
+                          data-day-index={dayIndex}
                           className={`relative p-2 min-h-[110px] transition-all duration-200 border-r border-border/20 ${
                             isToday 
                               ? "bg-primary/5 dark:bg-primary/10" 
                               : isWeekend 
                                 ? "bg-muted/30" 
                                 : "bg-card/30"
-                          } ${isDragging ? "hover:bg-primary/10 hover:ring-2 hover:ring-primary/30 hover:ring-inset" : ""}`}
+                          } ${isDragging ? "hover:bg-primary/10 hover:ring-2 hover:ring-primary/30 hover:ring-inset" : ""}
+                          ${isResizeTarget ? "ring-2 ring-primary/50 ring-inset bg-primary/10" : ""}`}
                           onDragOver={handleDragOver}
                           onDrop={(e) => handleDrop(e, employee.id, day)}
                           data-testid={`cell-${employee.id}-${format(day, "yyyy-MM-dd")}`}
@@ -723,14 +865,37 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                             {cellAssignments.map((assignment) => {
                               const job = getJobInfo(assignment.jobId);
                               const colors = getTaskColor(assignment.taskType || "General");
+                              const isStart = isAssignmentStart(assignment, day);
+                              const duration = getAssignmentDuration(assignment);
+                              const isMultiDay = duration > 1;
+                              const isBeingResized = resizingAssignment?.id === assignment.id;
+                              
+                              // Only show full card on the start date
+                              if (!isStart) {
+                                // Show continuation indicator for multi-day assignments
+                                return (
+                                  <div
+                                    key={assignment.id}
+                                    className={`group relative rounded-md border p-2 ${colors.bg} ${colors.border} opacity-60`}
+                                    data-testid={`assignment-continuation-${assignment.id}`}
+                                  >
+                                    <div className="flex items-center gap-1.5">
+                                      <ArrowRight className="h-3 w-3 text-muted-foreground" />
+                                      <span className="text-[10px] text-muted-foreground truncate">
+                                        {assignment.taskType || "General"} (cont.)
+                                      </span>
+                                    </div>
+                                  </div>
+                                );
+                              }
                               
                               return (
                                 <Tooltip key={assignment.id}>
                                   <TooltipTrigger asChild>
                                     <div
-                                      draggable
-                                      onDragStart={(e) => handleDragStart(e, assignment)}
-                                      className={`group relative rounded-md border p-2 cursor-grab active:cursor-grabbing transition-all duration-200 hover:shadow-md ${colors.bg} ${colors.border}`}
+                                      draggable={!isBeingResized}
+                                      onDragStart={(e) => !isBeingResized && handleDragStart(e, assignment)}
+                                      className={`group relative rounded-md border p-2 cursor-grab active:cursor-grabbing transition-all duration-200 hover:shadow-md ${colors.bg} ${colors.border} ${isBeingResized ? "ring-2 ring-primary" : ""}`}
                                       data-testid={`assignment-card-${assignment.id}`}
                                     >
                                       <div className="flex items-start gap-1.5">
@@ -744,25 +909,40 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                                               {job.customerName}
                                             </div>
                                           )}
-                                          <div className="flex items-center gap-1 mt-1">
+                                          <div className="flex items-center gap-1 mt-1 flex-wrap">
                                             <div className={`w-1.5 h-1.5 rounded-full ${colors.dot}`} />
                                             <span className="text-[10px] text-muted-foreground">
                                               {assignment.taskType || "General"}
                                             </span>
+                                            {isMultiDay && (
+                                              <Badge variant="secondary" className="text-[9px] px-1 py-0 h-4">
+                                                {duration}d
+                                              </Badge>
+                                            )}
                                           </div>
                                         </div>
-                                        <Button
-                                          size="icon"
-                                          variant="ghost"
-                                          className="h-5 w-5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 hover:bg-destructive/20 hover:text-destructive"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            deleteMutation.mutate(assignment.id);
-                                          }}
-                                          data-testid={`button-delete-assignment-${assignment.id}`}
-                                        >
-                                          <X className="h-3 w-3" />
-                                        </Button>
+                                        <div className="flex flex-col items-center gap-0.5 flex-shrink-0">
+                                          <Button
+                                            size="icon"
+                                            variant="ghost"
+                                            className="h-5 w-5 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-destructive/20 hover:text-destructive"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              deleteMutation.mutate(assignment.id);
+                                            }}
+                                            data-testid={`button-delete-assignment-${assignment.id}`}
+                                          >
+                                            <X className="h-3 w-3" />
+                                          </Button>
+                                        </div>
+                                      </div>
+                                      {/* Resize handle on the right edge */}
+                                      <div
+                                        className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center hover:bg-primary/20 rounded-r-md"
+                                        onMouseDown={(e) => handleResizeStart(e, assignment)}
+                                        data-testid={`resize-handle-${assignment.id}`}
+                                      >
+                                        <GripHorizontal className="h-3 w-3 text-muted-foreground rotate-90" />
                                       </div>
                                     </div>
                                   </TooltipTrigger>
@@ -779,6 +959,11 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                                         <div className={`w-2 h-2 rounded-full ${colors.dot}`} />
                                         <span className="text-xs">{assignment.taskType || "General"}</span>
                                       </div>
+                                      {isMultiDay && (
+                                        <div className="text-xs text-muted-foreground">
+                                          {format(parseISO(assignment.assignedDate), "MMM d")} - {format(parseISO(assignment.endDate!), "MMM d")}
+                                        </div>
+                                      )}
                                     </div>
                                   </TooltipContent>
                                 </Tooltip>

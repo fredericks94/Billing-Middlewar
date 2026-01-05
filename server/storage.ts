@@ -5901,37 +5901,45 @@ export class DatabaseStorage implements IStorage {
     }
     
     // For multi-day assignments, we need to find assignments that overlap with the query range
-    // An assignment overlaps if: assignedDate <= queryEndDate AND (endDate IS NULL OR endDate >= queryStartDate)
+    // Two cases:
+    // 1. Single-day assignment (endDate IS NULL): assignedDate must be within [queryStart, queryEnd]
+    // 2. Multi-day assignment (endDate IS NOT NULL): assignment range must overlap with query range
+    //    Overlap condition: assignedDate <= queryEnd AND endDate >= queryStart
     if (params.startDate && params.endDate) {
-      // Assignment must start before or on query end date
-      conditions.push(lte(scheduleAssignments.assignedDate, params.endDate));
-      // And assignment must end on or after query start date (or be a single-day assignment within range)
       conditions.push(
         or(
-          isNull(scheduleAssignments.endDate), // Single-day: also check it's >= startDate
-          gte(scheduleAssignments.endDate, params.startDate)
-        )
-      );
-      // For single-day assignments without endDate, also ensure they're within the range
-      conditions.push(
-        or(
-          isNotNull(scheduleAssignments.endDate),
-          gte(scheduleAssignments.assignedDate, params.startDate)
+          // Case 1: Single-day assignment within range
+          and(
+            isNull(scheduleAssignments.endDate),
+            gte(scheduleAssignments.assignedDate, params.startDate),
+            lte(scheduleAssignments.assignedDate, params.endDate)
+          ),
+          // Case 2: Multi-day assignment overlaps with range
+          and(
+            isNotNull(scheduleAssignments.endDate),
+            lte(scheduleAssignments.assignedDate, params.endDate),
+            gte(scheduleAssignments.endDate, params.startDate)
+          )
         )
       );
     } else if (params.startDate) {
-      // Only start date provided - get assignments starting from this date or spanning it
+      // Only start date provided
       conditions.push(
         or(
-          gte(scheduleAssignments.assignedDate, params.startDate),
+          // Single-day on or after startDate
           and(
-            lte(scheduleAssignments.assignedDate, params.startDate),
+            isNull(scheduleAssignments.endDate),
+            gte(scheduleAssignments.assignedDate, params.startDate)
+          ),
+          // Multi-day that extends into or past startDate
+          and(
+            isNotNull(scheduleAssignments.endDate),
             gte(scheduleAssignments.endDate, params.startDate)
           )
         )
       );
     } else if (params.endDate) {
-      // Only end date provided - get assignments ending before or on this date
+      // Only end date provided
       conditions.push(lte(scheduleAssignments.assignedDate, params.endDate));
     }
     
