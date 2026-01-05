@@ -54,7 +54,7 @@ const employeeFormSchema = z.object({
   email: z.string().email("Invalid email").or(z.literal("")).optional(),
   phone: z.string().optional(),
   hourlyRate: z.coerce.number().min(0, "Hourly rate must be positive"),
-  role: z.enum(["field", "office", "manager"]),
+  role: z.enum(["field", "office", "manager", "admin", "director"]),
   status: z.enum(["active", "inactive"]),
 });
 
@@ -84,6 +84,10 @@ function getInitials(firstName: string, lastName: string): string {
 
 function getRoleBadgeClass(role: string): string {
   switch (role) {
+    case "director":
+      return "badge-gradient-success";
+    case "admin":
+      return "badge-gradient-success";
     case "manager":
       return "badge-gradient-primary";
     case "office":
@@ -95,6 +99,10 @@ function getRoleBadgeClass(role: string): string {
 
 function getRoleIcon(role: string) {
   switch (role) {
+    case "director":
+      return <Shield className="h-3 w-3" />;
+    case "admin":
+      return <Shield className="h-3 w-3" />;
     case "manager":
       return <UserCog className="h-3 w-3" />;
     case "office":
@@ -106,6 +114,10 @@ function getRoleIcon(role: string) {
 
 function getRoleLabel(role: string) {
   switch (role) {
+    case "director":
+      return "Director";
+    case "admin":
+      return "Admin";
     case "manager":
       return "Manager";
     case "office":
@@ -339,7 +351,7 @@ export default function EmployeeDetailPage() {
         email: employee.email || "",
         phone: employee.phone || "",
         hourlyRate: employee.hourlyRate,
-        role: employee.role as "field" | "office" | "manager",
+        role: employee.role as "field" | "office" | "manager" | "admin" | "director",
         status: employee.status as "active" | "inactive",
       });
     }
@@ -955,6 +967,8 @@ export default function EmployeeDetailPage() {
                           <SelectItem value="field">Field Worker</SelectItem>
                           <SelectItem value="office">Office Staff</SelectItem>
                           <SelectItem value="manager">Manager</SelectItem>
+                          <SelectItem value="admin">Admin</SelectItem>
+                          <SelectItem value="director">Director</SelectItem>
                         </SelectContent>
                       </Select>
                       <FormMessage />
