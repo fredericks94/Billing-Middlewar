@@ -4315,11 +4315,11 @@ export async function registerRoutes(
     }
   });
 
-  // Update job details (full edit)
+  // Update job details (partial update - all fields optional for PATCH)
   const updateJobSchema = z.object({
-    name: z.string().min(1, "Job name is required"),
+    name: z.string().min(1, "Job name is required").optional(),
     number: z.string().nullable().optional(),
-    status: z.enum(["Lead", "Needs Estimate", "Quoted", "Sold", "Complete"]).nullable().optional(),
+    status: z.string().nullable().optional(),
     customerName: z.string().nullable().optional(),
     customerEmail: z.string().email().nullable().optional().or(z.literal("")),
     customerPhone: z.string().nullable().optional(),
@@ -4345,7 +4345,7 @@ export async function registerRoutes(
       const [updatedJob] = await db
         .update(jobtreadJobs)
         .set({
-          name,
+          ...(name !== undefined && { name }),
           ...(number !== undefined && { number: number || null }),
           ...(status !== undefined && { status: status || null }),
           ...(customerName !== undefined && { customerName: customerName || null }),
