@@ -317,7 +317,7 @@ export function QuoteDetailSheet({ open, onOpenChange, quoteId, jobId }: QuoteDe
   return (
     <>
       <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent side="right" className="w-full sm:max-w-2xl overflow-hidden flex flex-col p-0">
+        <SheetContent side="right" className="w-full sm:max-w-[720px] lg:max-w-[800px] overflow-hidden flex flex-col p-0">
           <SheetHeader className="px-6 py-4 border-b flex-shrink-0">
             <div className="flex items-center justify-between gap-4">
               <div className="flex-1 min-w-0">
