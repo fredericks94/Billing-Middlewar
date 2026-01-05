@@ -10,7 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { 
   Plus, Ruler, FileText, Upload, Trash2, ChevronRight, 
   MoreVertical, Eye, Brain, Loader2,
-  MousePointer, Square, Hash
+  MousePointer, Square, Hash, Pentagon
 } from "lucide-react";
 import type { JobtreadJob, TakeoffMeasurement } from "@shared/schema";
 import { TakeoffDrawer } from "@/components/job-workflows/takeoff-drawer";
@@ -428,6 +428,7 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
                   { tool: "calibrate" as ToolMode, icon: Ruler, label: "Calibrate" },
                   { tool: "line" as ToolMode, icon: ChevronRight, label: "Line" },
                   { tool: "rectangle" as ToolMode, icon: Square, label: "Rectangle" },
+                  { tool: "polygon" as ToolMode, icon: Pentagon, label: "Polygon" },
                   { tool: "count" as ToolMode, icon: Hash, label: "Count" },
                 ].map(({ tool, icon: Icon, label }) => (
                   <Button
