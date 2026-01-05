@@ -159,10 +159,10 @@ function FileSidebar({
   const [typesOpen, setTypesOpen] = useState(true);
 
   return (
-    <div className="w-64 border-r bg-sidebar h-full overflow-y-auto">
+    <div className="w-64 border-r bg-sidebar h-full overflow-y-auto text-sidebar-foreground">
       <div className="p-4 space-y-4">
         <Collapsible open={tagsOpen} onOpenChange={setTagsOpen}>
-          <CollapsibleTrigger className="flex items-center gap-2 w-full text-sm font-medium text-muted-foreground hover:text-foreground">
+          <CollapsibleTrigger className="flex items-center gap-2 w-full text-sm font-medium text-sidebar-foreground/70 hover:text-sidebar-foreground">
             {tagsOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
             TAGS
           </CollapsibleTrigger>
@@ -171,8 +171,8 @@ function FileSidebar({
               <button
                 key={tag.id}
                 onClick={() => onTagToggle(tag.id)}
-                className={`flex items-center gap-2 w-full px-2 py-1.5 text-sm rounded-md hover-elevate ${
-                  selectedTags.has(tag.id) ? "bg-accent" : ""
+                className={`flex items-center gap-2 w-full px-2 py-1.5 text-sm rounded-md hover-elevate text-sidebar-foreground ${
+                  selectedTags.has(tag.id) ? "bg-sidebar-accent" : ""
                 }`}
                 data-testid={`filter-tag-${tag.id}`}
               >
@@ -185,7 +185,7 @@ function FileSidebar({
         </Collapsible>
 
         <Collapsible open={typesOpen} onOpenChange={setTypesOpen}>
-          <CollapsibleTrigger className="flex items-center gap-2 w-full text-sm font-medium text-muted-foreground hover:text-foreground">
+          <CollapsibleTrigger className="flex items-center gap-2 w-full text-sm font-medium text-sidebar-foreground/70 hover:text-sidebar-foreground">
             {typesOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
             TYPE
           </CollapsibleTrigger>
@@ -196,8 +196,8 @@ function FileSidebar({
                 <button
                   key={type.id}
                   onClick={() => onTypeToggle(type.id)}
-                  className={`flex items-center gap-2 w-full px-2 py-1.5 text-sm rounded-md hover-elevate ${
-                    selectedTypes.has(type.id) ? "bg-accent" : ""
+                  className={`flex items-center gap-2 w-full px-2 py-1.5 text-sm rounded-md hover-elevate text-sidebar-foreground ${
+                    selectedTypes.has(type.id) ? "bg-sidebar-accent" : ""
                   }`}
                   data-testid={`filter-type-${type.id}`}
                 >
