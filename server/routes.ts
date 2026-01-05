@@ -4414,7 +4414,14 @@ export async function registerRoutes(
       }
 
       const VALID_STATUSES = [
+        // Kanban board statuses
+        "Lead",
         "Estimating",
+        "Needs Estimate",
+        "Quoted",
+        "Sold",
+        "Complete",
+        // Legacy/workflow statuses
         "Waiting to Order",
         "Hanging Plaster",
         "Trowelling",
