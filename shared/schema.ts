@@ -2784,6 +2784,9 @@ export const scheduleAssignments = pgTable("schedule_assignments", {
   // Date of assignment (stored as YYYY-MM-DD string for easy querying)
   assignedDate: text("assigned_date").notNull(),
   
+  // End date for multi-day assignments (optional - if null, it's a single day)
+  endDate: text("end_date"),
+  
   // Task type for this assignment (for display/color)
   taskType: text("task_type"), // Battens, Hanging, Trowelling, etc.
   
