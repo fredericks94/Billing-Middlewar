@@ -2355,9 +2355,10 @@ export const dailyLogs = pgTable("daily_logs", {
   // Job and employee references
   jobId: text("job_id").notNull(), // JobTread job ID
   jobName: text("job_name"),
+  jobAddress: text("job_address"), // Work address for the job
   date: timestamp("date").notNull(), // Date of the work
   
-  // Who was in charge of the job that day
+  // Who was in charge of the job that day (pick from internal employees)
   supervisorId: integer("supervisor_id").notNull(), // Employee ID of who was in charge
   
   // Who created this log
@@ -2366,17 +2367,55 @@ export const dailyLogs = pgTable("daily_logs", {
   // Associated time entry (if any)
   timeEntryId: integer("time_entry_id"),
   
-  // Work summary
+  // Scope of Works Completed Today (required)
   workPerformed: text("work_performed").notNull(),
+  
+  // Is the job running ahead / on schedule / behind? (required)
+  scheduleStatus: text("schedule_status"), // 'ahead', 'on_schedule', 'behind'
+  
+  // Were there any disruptions? (required)
+  disruptions: text("disruptions"),
+  hadDisruptions: boolean("had_disruptions").default(false),
+  
+  // Any tasks performed today outside the quoted scope?
+  outOfScopeTasks: text("out_of_scope_tasks"),
+  
+  // What materials are running low or required?
+  materialsNeeded: text("materials_needed"),
+  
+  // List any defects, damages, or errors needing rectification
+  defectsAndErrors: text("defects_and_errors"),
+  
+  // Any safety hazards identified? Corrective actions taken (required)
+  safetyHazards: text("safety_hazards"),
+  hadSafetyHazards: boolean("had_safety_hazards").default(false),
+  
+  // SWMS followed? (yes/no) (required)
+  swmsFollowed: boolean("swms_followed").default(true),
+  
+  // Any near misses or incidents?
+  nearMisses: text("near_misses"),
+  hadNearMisses: boolean("had_near_misses").default(false),
+  
+  // Site Cleanliness (required) - 'poor', 'fair', 'good', 'excellent'
+  siteCleanliness: text("site_cleanliness"),
+  
+  // What is left to complete? (required)
+  workRemaining: text("work_remaining"),
+  
+  // Completion Check (End-of-task Only) - is this task complete?
+  isTaskComplete: boolean("is_task_complete").default(false),
+  completionNotes: text("completion_notes"),
+  
+  // Internal Notes (private)
+  internalNotes: text("internal_notes"),
+  
+  // Legacy fields for backward compatibility
   materialsUsed: text("materials_used"),
   issuesEncountered: text("issues_encountered"),
   nextDayPlan: text("next_day_plan"),
-  
-  // Safety and compliance
   safetyIncidents: boolean("safety_incidents").default(false),
   safetyNotes: text("safety_notes"),
-  
-  // Weather conditions
   weatherConditions: text("weather_conditions"),
   
   // Worker count

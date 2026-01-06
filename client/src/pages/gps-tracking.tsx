@@ -59,7 +59,14 @@ export default function GpsTrackingPage() {
   const [selectedEntry, setSelectedEntry] = useState<GpsEntry | null>(null);
   
   const { data: entries, isLoading, refetch, isFetching } = useQuery<GpsEntry[]>({
-    queryKey: ["/api/time-entries/gps-tracking", { activeOnly }],
+    queryKey: ["/api/time-entries/gps-tracking", activeOnly ? "active" : "all"],
+    queryFn: async () => {
+      const res = await fetch(`/api/time-entries/gps-tracking?activeOnly=${activeOnly}`, {
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error("Failed to fetch GPS entries");
+      return res.json();
+    },
     refetchInterval: 30000,
   });
 

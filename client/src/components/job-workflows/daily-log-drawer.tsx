@@ -9,51 +9,40 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import {
-  Cloud,
-  Sun,
-  CloudRain,
-  Wind,
   Users,
-  Clock,
   Camera,
-  Plus,
-  AlertCircle,
   X,
   Save,
   HardHat,
-  Truck,
   FileText,
   Trash2,
   Upload,
   Image,
   Loader2,
+  MapPin,
+  AlertTriangle,
+  CheckCircle2,
+  ClipboardList,
+  Clock,
+  Wrench,
+  Package,
+  Shield,
+  Sparkles,
 } from "lucide-react";
 
 interface DailyLogDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  jobId: number;
+  jobId: number | string;
   jobName: string;
+  jobAddress?: string;
   existingLogId?: number;
-}
-
-interface CrewMember {
-  employeeId: number;
-  name: string;
-  role: string;
-  hoursWorked: number;
-  present: boolean;
-}
-
-interface WeatherCondition {
-  condition: "sunny" | "cloudy" | "rainy" | "windy" | "stormy";
-  tempHigh: number;
-  tempLow: number;
-  notes: string;
+  timeEntryId?: number;
 }
 
 interface DailyLogPhoto {
@@ -68,46 +57,53 @@ interface DailyLogPhoto {
   createdAt: string;
 }
 
-export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, existingLogId }: DailyLogDrawerProps) {
+interface Employee {
+  id: number;
+  firstName: string;
+  lastName: string;
+  role: string;
+  status: string;
+}
+
+export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress, existingLogId, timeEntryId }: DailyLogDrawerProps) {
   const { toast } = useToast();
   const today = new Date().toISOString().split("T")[0];
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [currentLogId, setCurrentLogId] = useState<number | undefined>(existingLogId);
   const [logDate, setLogDate] = useState(today);
-  const [notes, setNotes] = useState("");
-  const [workCompleted, setWorkCompleted] = useState("");
-  const [issuesEncountered, setIssuesEncountered] = useState("");
-  const [materialsUsed, setMaterialsUsed] = useState("");
-  const [visitorsOnSite, setVisitorsOnSite] = useState("");
   const [isUploading, setIsUploading] = useState(false);
   const [photoUrls, setPhotoUrls] = useState<Record<number, string>>({});
   
-  const [weather, setWeather] = useState<WeatherCondition>({
-    condition: "sunny",
-    tempHigh: 25,
-    tempLow: 15,
-    notes: ""
-  });
-
-  const [safetyAcknowledged, setSafetyAcknowledged] = useState(false);
-  const [siteTidy, setSiteTidy] = useState(false);
-  const [hazardsIdentified, setHazardsIdentified] = useState(false);
-  const [hazardNotes, setHazardNotes] = useState("");
-
-  const [crewOnSite, setCrewOnSite] = useState<CrewMember[]>([]);
+  // Form fields matching new schema
+  const [supervisorId, setSupervisorId] = useState<string>("");
+  const [workPerformed, setWorkPerformed] = useState("");
+  const [scheduleStatus, setScheduleStatus] = useState<string>("on_schedule");
+  const [hadDisruptions, setHadDisruptions] = useState(false);
+  const [disruptions, setDisruptions] = useState("");
+  const [outOfScopeTasks, setOutOfScopeTasks] = useState("");
+  const [materialsNeeded, setMaterialsNeeded] = useState("");
+  const [defectsAndErrors, setDefectsAndErrors] = useState("");
+  const [hadSafetyHazards, setHadSafetyHazards] = useState(false);
+  const [safetyHazards, setSafetyHazards] = useState("");
+  const [swmsFollowed, setSwmsFollowed] = useState(true);
+  const [hadNearMisses, setHadNearMisses] = useState(false);
+  const [nearMisses, setNearMisses] = useState("");
+  const [siteCleanliness, setSiteCleanliness] = useState<string>("good");
+  const [workRemaining, setWorkRemaining] = useState("");
+  const [isTaskComplete, setIsTaskComplete] = useState(false);
+  const [completionNotes, setCompletionNotes] = useState("");
+  const [internalNotes, setInternalNotes] = useState("");
 
   useEffect(() => {
     setCurrentLogId(existingLogId);
   }, [existingLogId]);
 
-  const { data: employees = [] } = useQuery<any[]>({
+  const { data: employees = [] } = useQuery<Employee[]>({
     queryKey: ["/api/employees"],
   });
 
-  const { data: timeEntries = [] } = useQuery<any[]>({
-    queryKey: ["/api/time-entries"],
-  });
+  const internalEmployees = employees.filter((emp) => emp.status === "active");
 
   const { data: photos = [], refetch: refetchPhotos } = useQuery<DailyLogPhoto[]>({
     queryKey: ["/api/daily-logs", currentLogId, "photos"],
@@ -140,11 +136,6 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, existingLog
       loadPhotoUrls();
     }
   }, [photos]);
-
-  const jobTimeEntries = timeEntries.filter((entry: any) => {
-    const entryDate = entry.clockIn ? new Date(entry.clockIn).toISOString().split("T")[0] : null;
-    return entry.jobId === jobId && entryDate === logDate;
-  });
 
   const saveMutation = useMutation({
     mutationFn: async (data: any): Promise<{ id: number } | null> => {
@@ -199,29 +190,83 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, existingLog
   });
 
   const handleSave = () => {
+    if (!workPerformed.trim()) {
+      toast({
+        title: "Required Field",
+        description: "Please fill in Scope of Works Completed Today.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (!supervisorId) {
+      toast({
+        title: "Required Field",
+        description: "Please select who is in charge of the jobsite.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (!workRemaining.trim()) {
+      toast({
+        title: "Required Field",
+        description: "Please fill in What is left to complete.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     const logData = {
       jobId: String(jobId),
       jobName: jobName,
+      jobAddress: jobAddress || null,
       date: logDate,
-      supervisorId: 1,
-      createdById: 1,
-      workPerformed: workCompleted || "Work in progress",
-      materialsUsed: materialsUsed || null,
-      issuesEncountered: issuesEncountered || null,
-      nextDayPlan: notes || null,
-      safetyIncidents: hazardsIdentified,
-      safetyNotes: hazardNotes || null,
-      weatherConditions: `${weather.condition}, High: ${weather.tempHigh}°C, Low: ${weather.tempLow}°C${weather.notes ? ` - ${weather.notes}` : ''}`,
-      totalWorkersOnSite: crewOnSite.filter(c => c.present).length || 1,
+      supervisorId: parseInt(supervisorId),
+      createdById: parseInt(supervisorId), // Will be overridden by session user
+      timeEntryId: timeEntryId || null,
+      workPerformed,
+      scheduleStatus,
+      hadDisruptions,
+      disruptions: hadDisruptions ? disruptions : null,
+      outOfScopeTasks: outOfScopeTasks || null,
+      materialsNeeded: materialsNeeded || null,
+      defectsAndErrors: defectsAndErrors || null,
+      hadSafetyHazards,
+      safetyHazards: hadSafetyHazards ? safetyHazards : null,
+      swmsFollowed,
+      hadNearMisses,
+      nearMisses: hadNearMisses ? nearMisses : null,
+      siteCleanliness,
+      workRemaining,
+      isTaskComplete,
+      completionNotes: isTaskComplete ? completionNotes : null,
+      internalNotes: internalNotes || null,
+      totalWorkersOnSite: 1,
     };
     saveMutation.mutate(logData);
   };
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
-    if (!files || files.length === 0 || !currentLogId) return;
+    if (!files || files.length === 0) {
+      toast({
+        title: "No Files",
+        description: "Please select at least one photo.",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    if (!currentLogId) {
+      toast({
+        title: "Save First",
+        description: "Please save the log first before uploading photos.",
+        variant: "destructive",
+      });
+      return;
+    }
 
     setIsUploading(true);
+    let successCount = 0;
     
     for (const file of Array.from(files)) {
       const formData = new FormData();
@@ -232,49 +277,51 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, existingLog
         const res = await fetch(`/api/daily-logs/${currentLogId}/photos/upload`, {
           method: "POST",
           body: formData,
+          credentials: "include",
         });
         
-        if (!res.ok) {
+        if (res.ok) {
+          successCount++;
+        } else {
           const error = await res.json();
-          throw new Error(error.error || "Upload failed");
+          console.error("Upload failed:", error);
         }
       } catch (error) {
-        toast({
-          title: "Upload Failed",
-          description: error instanceof Error ? error.message : "Failed to upload photo",
-          variant: "destructive",
-        });
+        console.error("Upload error:", error);
       }
     }
 
     setIsUploading(false);
-    refetchPhotos();
+    await refetchPhotos();
+    
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
-    toast({ title: "Photos uploaded", description: `${files.length} photo(s) uploaded successfully` });
+    
+    if (successCount > 0) {
+      toast({ 
+        title: "Photos Uploaded", 
+        description: `${successCount} of ${files.length} photo(s) uploaded successfully` 
+      });
+    } else {
+      toast({
+        title: "Upload Failed",
+        description: "Failed to upload photos. Please try again.",
+        variant: "destructive",
+      });
+    }
   };
-
-  const weatherIcons = {
-    sunny: Sun,
-    cloudy: Cloud,
-    rainy: CloudRain,
-    windy: Wind,
-    stormy: CloudRain,
-  };
-
-  const WeatherIcon = weatherIcons[weather.condition];
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="w-full sm:max-w-2xl p-0 flex flex-col">
         <SheetHeader className="p-6 pb-4 border-b shrink-0">
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
               <SheetTitle className="text-xl" data-testid="drawer-title-daily-log">
-                Daily Log
+                Daily Job Log
               </SheetTitle>
-              <SheetDescription className="mt-1">
+              <SheetDescription className="mt-1 truncate">
                 {jobName}
               </SheetDescription>
             </div>
@@ -286,6 +333,22 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, existingLog
 
         <ScrollArea className="flex-1">
           <div className="p-6 space-y-6">
+            {/* Job Address Display */}
+            {jobAddress && (
+              <Card>
+                <CardContent className="pt-4">
+                  <div className="flex items-start gap-3">
+                    <MapPin className="h-5 w-5 text-muted-foreground mt-0.5" />
+                    <div>
+                      <Label className="text-sm font-medium">Work Address</Label>
+                      <p className="text-sm text-muted-foreground mt-1">{jobAddress}</p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Date */}
             <div>
               <Label htmlFor="logDate">Date</Label>
               <Input
@@ -298,249 +361,352 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, existingLog
               />
             </div>
 
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <WeatherIcon className="h-5 w-5 text-yellow-500" />
-                  Weather Conditions
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex flex-wrap gap-2">
-                  {(["sunny", "cloudy", "rainy", "windy", "stormy"] as const).map((condition) => {
-                    const Icon = weatherIcons[condition];
-                    return (
-                      <Button
-                        key={condition}
-                        variant={weather.condition === condition ? "default" : "outline"}
-                        size="sm"
-                        onClick={() => setWeather({ ...weather, condition })}
-                        data-testid={`button-weather-${condition}`}
-                      >
-                        <Icon className="h-4 w-4 mr-1" />
-                        {condition.charAt(0).toUpperCase() + condition.slice(1)}
-                      </Button>
-                    );
-                  })}
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label htmlFor="tempHigh">High Temp</Label>
-                    <div className="flex items-center gap-2 mt-1.5">
-                      <Input
-                        id="tempHigh"
-                        type="number"
-                        value={weather.tempHigh}
-                        onChange={(e) => setWeather({ ...weather, tempHigh: parseInt(e.target.value) || 0 })}
-                        className="w-20"
-                        data-testid="input-temp-high"
-                      />
-                      <span className="text-sm text-muted-foreground">C</span>
-                    </div>
-                  </div>
-                  <div>
-                    <Label htmlFor="tempLow">Low Temp</Label>
-                    <div className="flex items-center gap-2 mt-1.5">
-                      <Input
-                        id="tempLow"
-                        type="number"
-                        value={weather.tempLow}
-                        onChange={(e) => setWeather({ ...weather, tempLow: parseInt(e.target.value) || 0 })}
-                        className="w-20"
-                        data-testid="input-temp-low"
-                      />
-                      <span className="text-sm text-muted-foreground">C</span>
-                    </div>
-                  </div>
-                </div>
-                <div>
-                  <Label htmlFor="weatherNotes">Weather Notes</Label>
-                  <Input
-                    id="weatherNotes"
-                    placeholder="Any weather-related notes..."
-                    value={weather.notes}
-                    onChange={(e) => setWeather({ ...weather, notes: e.target.value })}
-                    className="mt-1.5"
-                    data-testid="input-weather-notes"
-                  />
-                </div>
-              </CardContent>
-            </Card>
-
+            {/* Who is in charge */}
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Users className="h-5 w-5" />
-                  Crew On Site
+                  Who is in charge of your jobsite? *
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                {jobTimeEntries.length > 0 ? (
-                  <div className="space-y-3">
-                    {jobTimeEntries.map((entry: any) => {
-                      const employee = employees.find((e: any) => e.id === entry.employeeId);
-                      return (
-                        <div key={entry.id} className="flex items-center justify-between p-3 rounded-md bg-muted/50" data-testid={`crew-entry-${entry.id}`}>
-                          <div className="flex items-center gap-3">
-                            <Avatar className="h-9 w-9">
-                              <AvatarFallback>
-                                {employee?.name?.split(" ").map((n: string) => n[0]).join("") || "?"}
-                              </AvatarFallback>
-                            </Avatar>
-                            <div>
-                              <p className="font-medium text-sm">{employee?.name || "Unknown"}</p>
-                              <p className="text-xs text-muted-foreground">{employee?.role || "Worker"}</p>
-                            </div>
-                          </div>
-                          <div className="text-right">
-                            <Badge variant="outline">
-                              <Clock className="h-3 w-3 mr-1" />
-                              {entry.totalHours?.toFixed(1) || "0"} hrs
-                            </Badge>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="text-center py-6 text-muted-foreground" data-testid="no-crew-message">
-                    <Users className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                    <p className="text-sm">No time entries for this date</p>
-                    <p className="text-xs mt-1">Crew will appear here when they clock in</p>
-                  </div>
-                )}
+                <Select value={supervisorId} onValueChange={setSupervisorId}>
+                  <SelectTrigger data-testid="select-supervisor">
+                    <SelectValue placeholder="Select supervisor" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {internalEmployees.map((emp) => (
+                      <SelectItem key={emp.id} value={String(emp.id)}>
+                        {emp.firstName} {emp.lastName} ({emp.role})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </CardContent>
             </Card>
 
+            {/* Scope of Works Completed */}
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
-                  <FileText className="h-5 w-5" />
-                  Work Completed Today
+                  <ClipboardList className="h-5 w-5" />
+                  Scope of Works Completed Today *
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <Textarea
-                  placeholder="Describe work completed today..."
-                  value={workCompleted}
-                  onChange={(e) => setWorkCompleted(e.target.value)}
+                  placeholder="Describe the work completed today..."
+                  value={workPerformed}
+                  onChange={(e) => setWorkPerformed(e.target.value)}
                   className="min-h-24"
                   data-testid="textarea-work-completed"
                 />
               </CardContent>
             </Card>
 
+            {/* Schedule Status */}
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
-                  <Truck className="h-5 w-5" />
-                  Materials Used
+                  <Clock className="h-5 w-5" />
+                  Is the job running ahead / on schedule / behind? *
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <Textarea
-                  placeholder="List materials used on site today..."
-                  value={materialsUsed}
-                  onChange={(e) => setMaterialsUsed(e.target.value)}
-                  className="min-h-20"
-                  data-testid="textarea-materials-used"
-                />
+                <RadioGroup value={scheduleStatus} onValueChange={setScheduleStatus} className="flex flex-wrap gap-4">
+                  <div className="flex items-center gap-2">
+                    <RadioGroupItem value="ahead" id="ahead" data-testid="radio-ahead" />
+                    <Label htmlFor="ahead" className="cursor-pointer">Ahead</Label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <RadioGroupItem value="on_schedule" id="on_schedule" data-testid="radio-on-schedule" />
+                    <Label htmlFor="on_schedule" className="cursor-pointer">On Schedule</Label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <RadioGroupItem value="behind" id="behind" data-testid="radio-behind" />
+                    <Label htmlFor="behind" className="cursor-pointer">Behind</Label>
+                  </div>
+                </RadioGroup>
               </CardContent>
             </Card>
 
+            {/* Disruptions */}
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
-                  <AlertCircle className="h-5 w-5" />
-                  Issues / Delays
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Textarea
-                  placeholder="Document any issues or delays encountered..."
-                  value={issuesEncountered}
-                  onChange={(e) => setIssuesEncountered(e.target.value)}
-                  className="min-h-20"
-                  data-testid="textarea-issues"
-                />
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <HardHat className="h-5 w-5" />
-                  Safety Acknowledgements
+                  <AlertTriangle className="h-5 w-5" />
+                  Were there any disruptions? *
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="flex items-start gap-3">
+                <div className="flex items-center gap-3">
                   <Checkbox
-                    id="safetyAck"
-                    checked={safetyAcknowledged}
-                    onCheckedChange={(checked) => setSafetyAcknowledged(checked === true)}
-                    data-testid="checkbox-safety-acknowledged"
+                    id="hadDisruptions"
+                    checked={hadDisruptions}
+                    onCheckedChange={(checked) => setHadDisruptions(checked === true)}
+                    data-testid="checkbox-disruptions"
                   />
-                  <div className="space-y-1">
-                    <Label htmlFor="safetyAck" className="font-medium cursor-pointer">
-                      SWMS Reviewed
-                    </Label>
-                    <p className="text-xs text-muted-foreground">
-                      All crew have reviewed the Safe Work Method Statement
-                    </p>
-                  </div>
+                  <Label htmlFor="hadDisruptions" className="cursor-pointer">Yes, there were disruptions</Label>
                 </div>
-                <div className="flex items-start gap-3">
-                  <Checkbox
-                    id="siteTidy"
-                    checked={siteTidy}
-                    onCheckedChange={(checked) => setSiteTidy(checked === true)}
-                    data-testid="checkbox-site-tidy"
+                {hadDisruptions && (
+                  <Textarea
+                    placeholder="Describe the disruptions..."
+                    value={disruptions}
+                    onChange={(e) => setDisruptions(e.target.value)}
+                    className="min-h-20"
+                    data-testid="textarea-disruptions"
                   />
-                  <div className="space-y-1">
-                    <Label htmlFor="siteTidy" className="font-medium cursor-pointer">
-                      Site Left Tidy
-                    </Label>
-                    <p className="text-xs text-muted-foreground">
-                      Work area cleaned and secured at end of day
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-3">
-                  <Checkbox
-                    id="hazards"
-                    checked={hazardsIdentified}
-                    onCheckedChange={(checked) => setHazardsIdentified(checked === true)}
-                    data-testid="checkbox-hazards"
-                  />
-                  <div className="space-y-1">
-                    <Label htmlFor="hazards" className="font-medium cursor-pointer">
-                      Hazards Identified
-                    </Label>
-                    <p className="text-xs text-muted-foreground">
-                      New hazards were identified and addressed
-                    </p>
-                  </div>
-                </div>
-                {hazardsIdentified && (
-                  <div className="ml-6">
-                    <Textarea
-                      placeholder="Describe hazards identified and actions taken..."
-                      value={hazardNotes}
-                      onChange={(e) => setHazardNotes(e.target.value)}
-                      className="min-h-16"
-                      data-testid="textarea-hazard-notes"
-                    />
-                  </div>
                 )}
               </CardContent>
             </Card>
 
+            {/* Out of Scope Tasks */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Wrench className="h-5 w-5" />
+                  Any tasks performed today outside the quoted scope?
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Textarea
+                  placeholder="List any out-of-scope tasks performed..."
+                  value={outOfScopeTasks}
+                  onChange={(e) => setOutOfScopeTasks(e.target.value)}
+                  className="min-h-20"
+                  data-testid="textarea-out-of-scope"
+                />
+              </CardContent>
+            </Card>
+
+            {/* Materials Needed */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Package className="h-5 w-5" />
+                  What materials are running low or required?
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Textarea
+                  placeholder="List materials running low or needed..."
+                  value={materialsNeeded}
+                  onChange={(e) => setMaterialsNeeded(e.target.value)}
+                  className="min-h-20"
+                  data-testid="textarea-materials-needed"
+                />
+              </CardContent>
+            </Card>
+
+            {/* Defects and Errors */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <AlertTriangle className="h-5 w-5" />
+                  List any defects, damages, or errors needing rectification:
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Textarea
+                  placeholder="Describe any defects, damages, or errors..."
+                  value={defectsAndErrors}
+                  onChange={(e) => setDefectsAndErrors(e.target.value)}
+                  className="min-h-20"
+                  data-testid="textarea-defects"
+                />
+              </CardContent>
+            </Card>
+
+            {/* Safety Hazards */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Shield className="h-5 w-5" />
+                  Any safety hazards identified? Corrective actions taken: *
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center gap-3">
+                  <Checkbox
+                    id="hadSafetyHazards"
+                    checked={hadSafetyHazards}
+                    onCheckedChange={(checked) => setHadSafetyHazards(checked === true)}
+                    data-testid="checkbox-safety-hazards"
+                  />
+                  <Label htmlFor="hadSafetyHazards" className="cursor-pointer">Yes, hazards were identified</Label>
+                </div>
+                {hadSafetyHazards && (
+                  <Textarea
+                    placeholder="Describe hazards and corrective actions taken..."
+                    value={safetyHazards}
+                    onChange={(e) => setSafetyHazards(e.target.value)}
+                    className="min-h-20"
+                    data-testid="textarea-safety-hazards"
+                  />
+                )}
+              </CardContent>
+            </Card>
+
+            {/* SWMS Followed */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <HardHat className="h-5 w-5" />
+                  SWMS followed? *
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <RadioGroup 
+                  value={swmsFollowed ? "yes" : "no"} 
+                  onValueChange={(v) => setSwmsFollowed(v === "yes")} 
+                  className="flex gap-6"
+                >
+                  <div className="flex items-center gap-2">
+                    <RadioGroupItem value="yes" id="swms-yes" data-testid="radio-swms-yes" />
+                    <Label htmlFor="swms-yes" className="cursor-pointer">Yes</Label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <RadioGroupItem value="no" id="swms-no" data-testid="radio-swms-no" />
+                    <Label htmlFor="swms-no" className="cursor-pointer">No</Label>
+                  </div>
+                </RadioGroup>
+              </CardContent>
+            </Card>
+
+            {/* Near Misses */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <AlertTriangle className="h-5 w-5" />
+                  Any near misses or incidents?
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center gap-3">
+                  <Checkbox
+                    id="hadNearMisses"
+                    checked={hadNearMisses}
+                    onCheckedChange={(checked) => setHadNearMisses(checked === true)}
+                    data-testid="checkbox-near-misses"
+                  />
+                  <Label htmlFor="hadNearMisses" className="cursor-pointer">Yes, there were near misses or incidents</Label>
+                </div>
+                {hadNearMisses && (
+                  <Textarea
+                    placeholder="Describe near misses or incidents..."
+                    value={nearMisses}
+                    onChange={(e) => setNearMisses(e.target.value)}
+                    className="min-h-20"
+                    data-testid="textarea-near-misses"
+                  />
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Site Cleanliness */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Sparkles className="h-5 w-5" />
+                  Site Cleanliness *
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <RadioGroup value={siteCleanliness} onValueChange={setSiteCleanliness} className="flex flex-wrap gap-4">
+                  <div className="flex items-center gap-2">
+                    <RadioGroupItem value="poor" id="clean-poor" data-testid="radio-clean-poor" />
+                    <Label htmlFor="clean-poor" className="cursor-pointer">Poor</Label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <RadioGroupItem value="fair" id="clean-fair" data-testid="radio-clean-fair" />
+                    <Label htmlFor="clean-fair" className="cursor-pointer">Fair</Label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <RadioGroupItem value="good" id="clean-good" data-testid="radio-clean-good" />
+                    <Label htmlFor="clean-good" className="cursor-pointer">Good</Label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <RadioGroupItem value="excellent" id="clean-excellent" data-testid="radio-clean-excellent" />
+                    <Label htmlFor="clean-excellent" className="cursor-pointer">Excellent</Label>
+                  </div>
+                </RadioGroup>
+              </CardContent>
+            </Card>
+
+            {/* Work Remaining */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <FileText className="h-5 w-5" />
+                  What is left to complete? *
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Textarea
+                  placeholder="Describe remaining work..."
+                  value={workRemaining}
+                  onChange={(e) => setWorkRemaining(e.target.value)}
+                  className="min-h-20"
+                  data-testid="textarea-work-remaining"
+                />
+              </CardContent>
+            </Card>
+
+            {/* Completion Check */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <CheckCircle2 className="h-5 w-5" />
+                  Completion Check (End-of-task Only) *
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center gap-3">
+                  <Checkbox
+                    id="isTaskComplete"
+                    checked={isTaskComplete}
+                    onCheckedChange={(checked) => setIsTaskComplete(checked === true)}
+                    data-testid="checkbox-task-complete"
+                  />
+                  <Label htmlFor="isTaskComplete" className="cursor-pointer">This task/phase is now complete</Label>
+                </div>
+                {isTaskComplete && (
+                  <Textarea
+                    placeholder="Any completion notes..."
+                    value={completionNotes}
+                    onChange={(e) => setCompletionNotes(e.target.value)}
+                    className="min-h-16"
+                    data-testid="textarea-completion-notes"
+                  />
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Internal Notes */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <FileText className="h-5 w-5" />
+                  Internal Notes
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Textarea
+                  placeholder="Private notes for internal use only..."
+                  value={internalNotes}
+                  onChange={(e) => setInternalNotes(e.target.value)}
+                  className="min-h-20"
+                  data-testid="textarea-internal-notes"
+                />
+              </CardContent>
+            </Card>
+
+            {/* Photos Upload (Mandatory) */}
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Camera className="h-5 w-5" />
-                  Photos
+                  Photos Upload (Mandatory Section) *
                   {photos.length > 0 && (
                     <Badge variant="secondary" className="ml-2">{photos.length}</Badge>
                   )}
@@ -603,10 +769,10 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, existingLog
                       
                       <Button
                         variant="outline"
-                        className="aspect-square flex flex-col gap-1"
+                        className="aspect-square flex flex-col items-center justify-center gap-2 border-dashed"
                         onClick={() => fileInputRef.current?.click()}
                         disabled={isUploading}
-                        data-testid="button-add-photo"
+                        data-testid="button-upload-photo"
                       >
                         {isUploading ? (
                           <Loader2 className="h-6 w-6 animate-spin" />
@@ -618,47 +784,15 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, existingLog
                         )}
                       </Button>
                     </div>
-                    
-                    <p className="text-xs text-muted-foreground">
-                      Tap to add photos from your device. Photos help document daily progress.
-                    </p>
+
+                    {photos.length === 0 && (
+                      <p className="text-sm text-amber-600 dark:text-amber-400 flex items-center gap-2">
+                        <AlertTriangle className="h-4 w-4" />
+                        At least one photo is required
+                      </p>
+                    )}
                   </div>
                 )}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Users className="h-5 w-5" />
-                  Visitors On Site
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Input
-                  placeholder="List any visitors on site today..."
-                  value={visitorsOnSite}
-                  onChange={(e) => setVisitorsOnSite(e.target.value)}
-                  data-testid="input-visitors"
-                />
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <FileText className="h-5 w-5" />
-                  Additional Notes
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Textarea
-                  placeholder="Any additional notes for this day..."
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  className="min-h-20"
-                  data-testid="textarea-notes"
-                />
               </CardContent>
             </Card>
           </div>
@@ -672,10 +806,14 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, existingLog
             className="flex-1" 
             onClick={handleSave}
             disabled={saveMutation.isPending}
-            data-testid="button-save-daily-log"
+            data-testid="button-save-log"
           >
-            <Save className="h-4 w-4 mr-2" />
-            {saveMutation.isPending ? "Saving..." : (currentLogId ? "Save Changes" : "Save Log")}
+            {saveMutation.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin mr-2" />
+            ) : (
+              <Save className="h-4 w-4 mr-2" />
+            )}
+            {currentLogId ? "Update Log" : "Save Log"}
           </Button>
         </div>
       </SheetContent>
