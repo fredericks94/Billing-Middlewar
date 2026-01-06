@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useQuery } from "@tanstack/react-query";
+import { useToast } from "@/hooks/use-toast";
 import { 
   DollarSign, 
   Clock, 
@@ -11,9 +12,14 @@ import {
   Users,
   Calendar,
   CheckCircle,
-  AlertCircle
+  AlertCircle,
+  Shield,
+  Download,
+  Mail,
+  Eye,
+  ExternalLink
 } from "lucide-react";
-import type { JobtreadJob } from "@shared/schema";
+import type { JobtreadJob, JobSwmsDocument, SwmsSignature } from "@shared/schema";
 
 interface JobOverviewTabProps {
   jobId: string;
@@ -62,7 +68,14 @@ function MetricCard({
   );
 }
 
+interface SwmsDocWithSignatures extends JobSwmsDocument {
+  templateName?: string;
+  signatures?: SwmsSignature[];
+}
+
 export default function JobOverviewTab({ jobId, job }: JobOverviewTabProps) {
+  const { toast } = useToast();
+  
   const { data: budget, isLoading: budgetLoading } = useQuery({
     queryKey: ["/api/budgets", jobId],
     queryFn: async () => {
@@ -82,9 +95,53 @@ export default function JobOverviewTab({ jobId, job }: JobOverviewTabProps) {
     },
   });
 
+  // Fetch SWMS documents for this job
+  const { data: swmsDocuments, isLoading: swmsLoading } = useQuery<SwmsDocWithSignatures[]>({
+    queryKey: ["/api/job-swms", jobId],
+    queryFn: async () => {
+      const res = await fetch(`/api/job-swms?jobId=${jobId}`);
+      if (!res.ok) return [];
+      const docs = await res.json();
+      
+      // Fetch signatures for each document
+      const docsWithSignatures = await Promise.all(
+        docs.map(async (doc: JobSwmsDocument) => {
+          try {
+            const sigRes = await fetch(`/api/job-swms/${doc.id}/signatures`);
+            const signatures = sigRes.ok ? await sigRes.json() : [];
+            
+            // Fetch template name
+            const templateRes = await fetch(`/api/swms-templates/${doc.templateId}`);
+            const template = templateRes.ok ? await templateRes.json() : null;
+            
+            return {
+              ...doc,
+              templateName: template?.name || `Template ${doc.templateId}`,
+              signatures,
+            };
+          } catch {
+            return { ...doc, signatures: [] };
+          }
+        })
+      );
+      
+      // Filter to only show documents with signatures
+      return docsWithSignatures.filter((doc: SwmsDocWithSignatures) => doc.signatures && doc.signatures.length > 0);
+    },
+  });
+
   const totalHours = timeEntries?.reduce((sum: number, entry: { totalHours?: number }) => 
     sum + (entry.totalHours || 0), 0
   ) || 0;
+  
+  const handleCopySwmsLink = (token: string) => {
+    const link = `${window.location.origin}/swms/view/${token}`;
+    navigator.clipboard.writeText(link);
+    toast({
+      title: "Link copied",
+      description: "SWMS link copied to clipboard. You can share this with the builder.",
+    });
+  };
 
   return (
     <div className="p-4 space-y-6">
@@ -158,6 +215,88 @@ export default function JobOverviewTab({ jobId, job }: JobOverviewTabProps) {
           </CardContent>
         </Card>
       </div>
+
+      {/* SWMS Section */}
+      <Card className="premium-card">
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between gap-4">
+            <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+              <Shield className="h-4 w-4" />
+              Signed SWMS Documents
+            </CardTitle>
+            {swmsDocuments && swmsDocuments.length > 0 && (
+              <Badge variant="secondary" className="text-xs">
+                {swmsDocuments.length} document{swmsDocuments.length !== 1 ? 's' : ''}
+              </Badge>
+            )}
+          </div>
+        </CardHeader>
+        <CardContent>
+          {swmsLoading ? (
+            <div className="space-y-3">
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-16 w-full" />
+            </div>
+          ) : swmsDocuments && swmsDocuments.length > 0 ? (
+            <div className="space-y-3">
+              {swmsDocuments.map((doc) => (
+                <div
+                  key={doc.id}
+                  className="flex items-center justify-between gap-4 p-3 rounded-lg border bg-card/50"
+                  data-testid={`swms-doc-${doc.id}`}
+                >
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="p-2 bg-green-500/10 rounded-lg shrink-0">
+                      <CheckCircle className="h-4 w-4 text-green-600 dark:text-green-400" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate">{doc.templateName}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {doc.signatures?.length || 0} signature{(doc.signatures?.length || 0) !== 1 ? 's' : ''} 
+                        {doc.signatures && doc.signatures.length > 0 && (
+                          <span className="ml-1">
+                            - Last signed {new Date(doc.signatures[doc.signatures.length - 1].signedAt).toLocaleDateString()}
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {doc.customerAccessToken && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => handleCopySwmsLink(doc.customerAccessToken!)}
+                        title="Copy link to share with builder"
+                        data-testid={`button-copy-swms-link-${doc.id}`}
+                      >
+                        <ExternalLink className="h-4 w-4" />
+                      </Button>
+                    )}
+                    {doc.customerAccessToken && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => window.open(`/swms/view/${doc.customerAccessToken}`, '_blank')}
+                        title="View SWMS document"
+                        data-testid={`button-view-swms-${doc.id}`}
+                      >
+                        <Eye className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-sm text-muted-foreground text-center py-8">
+              <Shield className="h-8 w-8 mx-auto mb-2 opacity-50" />
+              No signed SWMS documents yet
+              <p className="text-xs mt-1">Workers sign SWMS when clocking into the job</p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
