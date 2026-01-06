@@ -161,6 +161,7 @@ export const processedEmails = pgTable("processed_emails", {
   
   // Manual upload tracking
   isManualUpload: boolean("is_manual_upload").default(false),
+  uploadedByEmployeeId: integer("uploaded_by_employee_id"),
   
   // Approval tracking
   approvedBy: varchar("approved_by"),
@@ -2029,6 +2030,7 @@ export const reimbursements = pgTable("reimbursements", {
   // Optional job link
   jobId: text("job_id"),
   jobName: text("job_name"),
+  invoiceId: integer("invoice_id"),
   
   // Status workflow
   status: text("status").notNull().default("pending"), // pending, approved, rejected, paid

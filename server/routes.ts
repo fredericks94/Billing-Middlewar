@@ -1107,6 +1107,23 @@ export async function registerRoutes(
       const flags = applyBusinessRules(aiResult);
       const isDraft = flags.length > 0;
 
+      // Check if uploader is a field worker for reimbursement linking
+      let uploadedByEmployeeId: number | null = null;
+      let uploadingEmployee: Employee | null = null;
+      
+      try {
+        const userId = (req.user as any)?.claims?.sub;
+        if (userId) {
+          const employee = await storage.getEmployeeByUserId(userId);
+          if (employee && employee.role === "field_worker") {
+            uploadedByEmployeeId = employee.id;
+            uploadingEmployee = employee;
+          }
+        }
+      } catch (employeeLookupError) {
+        console.error("Error looking up employee for upload:", employeeLookupError);
+      }
+
       // Create processed email record
       const processedEmail = await storage.createProcessedEmail({
         fromEmail: 'manual-upload@dpsplastering.com.au',
@@ -1143,7 +1160,34 @@ export async function registerRoutes(
         attachmentContentType,
         fieldConfidences: aiResult.fieldConfidences || null,
         isManualUpload: true,
+        uploadedByEmployeeId,
       });
+
+      // Create reimbursement record if uploader is a field worker
+      if (uploadingEmployee) {
+        try {
+          const invoiceDescription = aiResult.vendor.name 
+            ? `Invoice: ${aiResult.vendor.name} - ${aiResult.invoice.invoiceNumber || file.originalname}`
+            : `Invoice: ${file.originalname}`;
+          
+          await storage.createReimbursement({
+            employeeId: uploadingEmployee.id,
+            description: invoiceDescription,
+            category: "materials",
+            amount: aiResult.invoice.total || 0,
+            receiptPath: attachmentPath,
+            receiptDate: new Date(),
+            jobId: aiResult.job.jobId,
+            jobName: aiResult.job.jobName,
+            invoiceId: processedEmail.id,
+            status: "pending",
+          });
+          
+          console.log(`Created reimbursement for field worker ${uploadingEmployee.firstName} ${uploadingEmployee.lastName} for invoice ${processedEmail.id}`);
+        } catch (reimbursementError) {
+          console.error("Error creating reimbursement for field worker upload:", reimbursementError);
+        }
+      }
 
       await storage.createAuditLog({
         eventType: "manual_upload_completed",
