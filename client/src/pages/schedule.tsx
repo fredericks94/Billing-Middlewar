@@ -1250,54 +1250,43 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
               )}
             </div>
           ) : viewMode === "2weeks" ? (
-            <div ref={gridRef} className={viewMode === "2weeks" ? "min-w-[1600px]" : "min-w-[800px]"}>
-              {/* Week/4-Week Header */}
+            <div ref={gridRef} className="min-w-[1200px]">
+              {/* Grid-Style Header */}
               <div 
-                className="sticky top-0 z-10 bg-muted/80 backdrop-blur-sm border-b"
+                className="sticky top-0 z-10 bg-background border-b border-border"
                 style={{ 
                   display: 'grid', 
-                  gridTemplateColumns: viewMode === "2weeks" 
-                    ? `120px repeat(${displayDays.length}, 1fr)` 
-                    : `180px repeat(${displayDays.length}, 1fr)` 
+                  gridTemplateColumns: `100px repeat(${displayDays.length}, 1fr)` 
                 }}
               >
-                <div className={`${viewMode === "2weeks" ? "p-2" : "p-3"} font-medium text-xs text-muted-foreground uppercase tracking-wider flex items-center gap-2`}>
+                <div className="p-2 font-medium text-xs text-muted-foreground uppercase tracking-wider flex items-center gap-1.5 border-r border-border">
                   <User className="h-3.5 w-3.5" />
-                  <span className={viewMode === "2weeks" ? "hidden lg:inline" : ""}>Crew</span>
+                  <span>Crew</span>
                 </div>
                 {displayDays.map((day, i) => {
                   const isToday = isSameDay(day, new Date());
                   const dayOfWeek = day.getDay();
                   const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
-                  const isMonday = dayOfWeek === 1;
                   return (
                     <div 
                       key={i}
-                      className={`${viewMode === "2weeks" ? "p-1" : "p-3"} text-center transition-colors ${
-                        isToday 
-                          ? "bg-primary/10" 
-                          : isWeekend 
-                            ? "bg-muted/50" 
-                            : ""
-                      } ${viewMode === "2weeks" && isMonday && i > 0 ? "border-l-2 border-primary/30" : ""}`}
+                      className={`p-2 text-center border-r border-border ${
+                        isWeekend ? "bg-muted/30" : ""
+                      }`}
                     >
-                      <div className={`${viewMode === "2weeks" ? "text-[8px]" : "text-[10px]"} uppercase tracking-wider font-medium ${
-                        isToday ? "text-primary" : "text-muted-foreground"
-                      }`}>
-                        {viewMode === "2weeks" ? format(day, "E").charAt(0) : format(day, "EEE")}
+                      <div className="text-[10px] uppercase tracking-wider font-medium text-muted-foreground">
+                        {format(day, "E").charAt(0)}
                       </div>
-                      <div className={`${viewMode === "2weeks" ? "text-xs" : "text-lg"} font-semibold mt-0.5 ${
+                      <div className={`text-sm font-semibold mt-0.5 ${
                         isToday 
-                          ? viewMode === "2weeks"
-                            ? "bg-primary text-primary-foreground rounded-full w-5 h-5 text-[10px] flex items-center justify-center mx-auto"
-                            : "bg-primary text-primary-foreground rounded-full w-8 h-8 flex items-center justify-center mx-auto" 
+                          ? "bg-primary text-primary-foreground rounded-full w-6 h-6 flex items-center justify-center mx-auto"
                           : ""
                       }`}>
                         {format(day, "d")}
                       </div>
-                      {viewMode === "2weeks" && isMonday && (
-                        <div className="text-[7px] text-muted-foreground mt-0.5">{format(day, "MMM")}</div>
-                      )}
+                      {i === 0 || dayOfWeek === 1 ? (
+                        <div className="text-[9px] text-muted-foreground mt-0.5">{format(day, "MMM")}</div>
+                      ) : null}
                     </div>
                   );
                 })}
@@ -1307,7 +1296,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
               {isLoading ? (
                 <div className="p-4 space-y-2">
                   {[1, 2, 3, 4, 5].map(i => (
-                    <Skeleton key={i} className="h-28 w-full rounded-lg" />
+                    <Skeleton key={i} className="h-16 w-full rounded-lg" />
                   ))}
                 </div>
               ) : activeEmployees.length === 0 ? (
@@ -1317,31 +1306,24 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                   <p className="text-xs text-muted-foreground mt-1">Add employees to start scheduling work</p>
                 </div>
               ) : (
-                activeEmployees.map((employee) => (
+                activeEmployees.map((employee, empIdx) => (
                   <div 
                     key={employee.id}
-                    className="border-b border-border/50 group/row hover:bg-muted/20 transition-colors"
+                    className={`border-b border-border group/row ${empIdx % 2 === 0 ? "bg-background" : "bg-muted/10"}`}
                     style={{ 
                       display: 'grid', 
-                      gridTemplateColumns: viewMode === "2weeks" 
-                        ? `120px repeat(${displayDays.length}, 1fr)` 
-                        : `180px repeat(${displayDays.length}, 1fr)` 
+                      gridTemplateColumns: `100px repeat(${displayDays.length}, 1fr)` 
                     }}
                   >
                     {/* Employee Info Cell */}
-                    <div className={`${viewMode === "2weeks" ? "p-2" : "p-3"} flex items-start gap-2 bg-card/50 border-r border-border/30`}>
-                      <div className={`${viewMode === "2weeks" ? "w-6 h-6" : "w-9 h-9"} rounded-full bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center flex-shrink-0 ring-2 ring-background`}>
-                        <User className={`${viewMode === "2weeks" ? "h-3 w-3" : "h-4 w-4"} text-primary`} />
+                    <div className="p-2 flex items-center gap-2 border-r border-border bg-card/50">
+                      <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                        <User className="h-3 w-3 text-primary" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className={`font-medium ${viewMode === "2weeks" ? "text-xs" : "text-sm"} truncate`}>
-                          {viewMode === "2weeks" ? employee.firstName : `${employee.firstName} ${employee.lastName}`}
+                        <div className="font-medium text-xs truncate">
+                          {employee.firstName}
                         </div>
-                        {viewMode !== "2weeks" && (
-                          <div className="text-xs text-muted-foreground capitalize mt-0.5">
-                            {employee.role?.replace("_", " ")}
-                          </div>
-                        )}
                       </div>
                     </div>
 
@@ -1351,7 +1333,6 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                       const isToday = isSameDay(day, new Date());
                       const dayOfWeek = day.getDay();
                       const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
-                      const isMonday = dayOfWeek === 1;
                       const isDragging = draggedTask || draggedAssignment;
                       const isResizeTarget = resizingAssignment && resizeTargetDate && isSameDay(resizeTargetDate, day);
                       
@@ -1359,15 +1340,14 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                         <div
                           key={dayIndex}
                           data-day-index={dayIndex}
-                          className={`relative ${viewMode === "2weeks" ? "p-0.5 min-h-[60px]" : "p-2 min-h-[110px]"} transition-all duration-200 border-r border-border/20 overflow-visible ${
+                          className={`relative p-1 min-h-[56px] transition-all duration-200 border-r border-border overflow-visible ${
                             isToday 
-                              ? "bg-primary/5 dark:bg-primary/10" 
+                              ? "bg-primary/5" 
                               : isWeekend 
-                                ? "bg-muted/30" 
-                                : "bg-card/30"
-                          } ${isDragging ? "hover:bg-primary/10 hover:ring-2 hover:ring-primary/30 hover:ring-inset" : ""}
-                          ${isResizeTarget ? "ring-2 ring-primary/50 ring-inset bg-primary/10" : ""}
-                          ${viewMode === "2weeks" && isMonday && dayIndex > 0 ? "border-l-2 border-primary/30" : ""}`}
+                                ? "bg-muted/20" 
+                                : ""
+                          } ${isDragging ? "hover:bg-primary/10" : ""}
+                          ${isResizeTarget ? "bg-primary/10" : ""}`}
                           onDragOver={handleDragOver}
                           onDrop={(e) => handleDrop(e, employee.id, day)}
                           data-testid={`cell-${employee.id}-${format(day, "yyyy-MM-dd")}`}
@@ -1395,42 +1375,52 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                               
                               // Calculate width percentage for GANTT-style spanning
                               // Each cell is 1fr, so spanning N days = N * 100% with gap adjustments
-                              const cellGap = viewMode === "2weeks" ? 2 : 8;
                               const spanWidth = isMultiDay && visibleDuration > 1
-                                ? `calc(${visibleDuration * 100}% + ${(visibleDuration - 1) * cellGap}px)`
+                                ? `calc(${visibleDuration * 100}% + ${(visibleDuration - 1) * 2}px)`
                                 : "100%";
                               
-                              // Compact view for 2-weeks mode
-                              if (viewMode === "2weeks") {
-                                return (
-                                  <div 
-                                    key={assignment.id}
-                                    className={`relative ${isMultiDay && visibleDuration > 1 ? "overflow-visible z-10" : "overflow-hidden"}`}
-                                    style={isMultiDay && visibleDuration > 1 ? { width: spanWidth } : { width: '100%', maxWidth: '100%' }}
-                                  >
+                              // Grid-style assignment bar - compact horizontal bar
+                              return (
+                                <div 
+                                  key={assignment.id}
+                                  className={`relative ${isMultiDay && visibleDuration > 1 ? "overflow-visible z-10" : ""}`}
+                                  style={isMultiDay && visibleDuration > 1 ? { width: spanWidth } : {}}
+                                >
                                   <Tooltip>
                                     <TooltipTrigger asChild>
                                       <div
                                         draggable={!isBeingResized}
                                         onDragStart={(e) => !isBeingResized && handleDragStart(e, assignment)}
                                         onClick={(e) => handleAssignmentClick(e, assignment)}
-                                        className={`group relative rounded border px-1 py-0.5 cursor-pointer transition-all duration-200 hover:shadow-sm ${colors.bg} ${colors.border} ${isBeingResized ? "ring-1 ring-primary" : ""}`}
+                                        className={`group relative rounded border px-1.5 py-1 cursor-pointer transition-all hover:shadow-sm ${colors.bg} ${colors.border}`}
                                         data-testid={`assignment-card-${assignment.id}`}
                                       >
-                                        <div className="flex items-center gap-0.5">
-                                          <div className={`w-1 h-3 rounded-full ${colors.dot} flex-shrink-0`} />
-                                          <div className={`font-medium text-[8px] truncate ${colors.text}`}>
-                                            {(job as any)?.locationAddress || job?.address || job?.name || assignment.jobId}
-                                          </div>
-                                          {isMultiDay && (
-                                            <span className="text-[7px] text-muted-foreground ml-auto flex-shrink-0">{duration}d</span>
-                                          )}
+                                        <div className="flex items-center gap-1">
+                                          <div className={`w-1 h-4 rounded-full ${colors.dot} flex-shrink-0`} />
+                                          <span className={`text-[10px] font-medium truncate ${colors.text}`}>
+                                            {(job as any)?.locationAddress || job?.address || job?.name || "Job"}
+                                          </span>
+                                          <Button
+                                            size="icon"
+                                            variant="ghost"
+                                            className="h-4 w-4 opacity-0 group-hover:opacity-100 ml-auto flex-shrink-0"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              deleteMutation.mutate(assignment.id);
+                                            }}
+                                            data-testid={`button-delete-assignment-${assignment.id}`}
+                                          >
+                                            <X className="h-2.5 w-2.5" />
+                                          </Button>
                                         </div>
                                       </div>
                                     </TooltipTrigger>
                                     <TooltipContent side="top" className="max-w-xs">
                                       <div className="space-y-1">
                                         <div className="font-medium">{(job as any)?.locationAddress || job?.address || job?.name || assignment.jobId}</div>
+                                        {job?.customerName && (
+                                          <div className="text-xs text-muted-foreground">{job.customerName}</div>
+                                        )}
                                         <div className="flex items-center gap-1">
                                           <div className={`w-2 h-2 rounded-full ${colors.dot}`} />
                                           <span className="text-xs">{assignment.taskType || "General"}</span>
@@ -1443,103 +1433,10 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                                       </div>
                                     </TooltipContent>
                                   </Tooltip>
-                                  </div>
-                                );
-                              }
-                              
-                              // Week view - wrap in container for overflow control
-                              return (
-                                <div 
-                                  key={assignment.id}
-                                  className={`relative ${isMultiDay && visibleDuration > 1 ? "overflow-visible z-10" : "overflow-hidden"}`}
-                                  style={isMultiDay && visibleDuration > 1 ? { width: spanWidth } : { width: '100%', maxWidth: '100%' }}
-                                >
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <div
-                                      draggable={!isBeingResized}
-                                      onDragStart={(e) => !isBeingResized && handleDragStart(e, assignment)}
-                                      onClick={(e) => handleAssignmentClick(e, assignment)}
-                                      className={`group relative rounded-md border p-2 cursor-pointer active:cursor-grabbing transition-all duration-200 hover:shadow-md ${colors.bg} ${colors.border} ${isBeingResized ? "ring-2 ring-primary" : ""}`}
-                                      data-testid={`assignment-card-${assignment.id}`}
-                                    >
-                                      <div className="flex items-start gap-1.5">
-                                        <div className={`w-1 h-full min-h-[28px] rounded-full ${colors.dot} flex-shrink-0`} />
-                                        <div className="flex-1 min-w-0">
-                                          <div className={`font-medium text-xs truncate ${colors.text}`}>
-                                            {(job as any)?.locationAddress || job?.address || job?.name || assignment.jobId}
-                                          </div>
-                                          {job?.customerName && (
-                                            <div className="text-[10px] text-muted-foreground truncate mt-0.5">
-                                              {job.customerName}
-                                            </div>
-                                          )}
-                                          <div className="flex items-center gap-1 mt-1 flex-wrap">
-                                            <div className={`w-1.5 h-1.5 rounded-full ${colors.dot}`} />
-                                            <span className="text-[10px] text-muted-foreground">
-                                              {assignment.taskType || "General"}
-                                            </span>
-                                            {isMultiDay && (
-                                              <Badge variant="secondary" className="text-[9px] px-1 py-0 h-4">
-                                                {duration}d
-                                              </Badge>
-                                            )}
-                                          </div>
-                                        </div>
-                                        <div className="flex flex-col items-center gap-0.5 flex-shrink-0">
-                                          <Button
-                                            size="icon"
-                                            variant="ghost"
-                                            className="h-5 w-5 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-destructive/20 hover:text-destructive"
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              deleteMutation.mutate(assignment.id);
-                                            }}
-                                            data-testid={`button-delete-assignment-${assignment.id}`}
-                                          >
-                                            <X className="h-3 w-3" />
-                                          </Button>
-                                        </div>
-                                      </div>
-                                    </div>
-                                  </TooltipTrigger>
-                                  <TooltipContent side="top" className="max-w-xs">
-                                    <div className="space-y-1">
-                                      <div className="font-medium">{(job as any)?.locationAddress || job?.address || job?.name || assignment.jobId}</div>
-                                      {job?.customerName && (
-                                        <div className="text-xs text-muted-foreground">{job.customerName}</div>
-                                      )}
-                                      {job?.address && !((job as any)?.locationAddress) && (
-                                        <div className="text-xs text-muted-foreground">{job.address}</div>
-                                      )}
-                                      <div className="flex items-center gap-1 pt-1">
-                                        <div className={`w-2 h-2 rounded-full ${colors.dot}`} />
-                                        <span className="text-xs">{assignment.taskType || "General"}</span>
-                                      </div>
-                                      {isMultiDay && (
-                                        <div className="text-xs text-muted-foreground">
-                                          {format(parseISO(assignment.assignedDate), "MMM d")} - {format(parseISO(assignment.endDate!), "MMM d")}
-                                        </div>
-                                      )}
-                                    </div>
-                                  </TooltipContent>
-                                </Tooltip>
                                 </div>
                               );
                             })}
                           </div>
-                          
-                          {/* Add button - visible on hover */}
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="absolute bottom-1 left-1 right-1 h-6 text-[10px] opacity-0 group-hover/row:opacity-100 hover:opacity-100 focus:opacity-100 transition-opacity bg-background/80 backdrop-blur-sm"
-                            onClick={() => handleAddClick(employee.id, day)}
-                            data-testid={`button-add-${employee.id}-${format(day, "yyyy-MM-dd")}`}
-                          >
-                            <Plus className="h-3 w-3 mr-1" />
-                            Add
-                          </Button>
                         </div>
                       );
                     })}
