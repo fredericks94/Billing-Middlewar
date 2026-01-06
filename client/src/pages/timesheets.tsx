@@ -16,6 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Clock, CalendarIcon, CheckCircle, XCircle, Users, Briefcase, Timer, Download, Car, MapPin, Edit, Coffee, Plus, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useViewAsRole } from "@/contexts/view-as-role-context";
 import type { TimeEntry, Employee, JobtreadJob, TravelSegment } from "@shared/schema";
 
 function getStatusBadgeClass(status: string): string {
@@ -93,6 +94,8 @@ type UnifiedEntry = {
 
 export default function TimesheetsPage() {
   const { toast } = useToast();
+  const { actualRole } = useViewAsRole();
+  const canDelete = ["admin", "director"].includes(actualRole);
   
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>("__all__");
   const [selectedJobId, setSelectedJobId] = useState<string>("__all__");
@@ -244,15 +247,51 @@ export default function TimesheetsPage() {
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      const response = await apiRequest("DELETE", `/api/time-entries/${id}`);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/time-entries"] });
+      toast({
+        title: "Entry Deleted",
+        description: "Time entry has been deleted.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete entry.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const employeeMap = useMemo(() => {
     if (!employees) return new Map<number, Employee>();
     return new Map(employees.map((e) => [e.id, e]));
   }, [employees]);
 
+  const jobMap = useMemo(() => {
+    if (!jobs) return new Map<string, JobtreadJob>();
+    return new Map(jobs.map((j) => [j.jobtreadId, j]));
+  }, [jobs]);
+
   const getEmployeeName = (employeeId: number): string => {
     const employee = employeeMap.get(employeeId);
     if (!employee) return `Employee #${employeeId}`;
     return `${employee.firstName} ${employee.lastName}`;
+  };
+
+  const getJobDetails = (jobId: string | null) => {
+    if (!jobId) return { address: null, customer: null };
+    const job = jobMap.get(jobId);
+    if (!job) return { address: null, customer: null };
+    return {
+      address: job.locationAddress || job.address || null,
+      customer: job.customerName || null,
+    };
   };
 
   const handleSelectAllWork = (checked: boolean) => {
@@ -677,17 +716,22 @@ export default function TimesheetsPage() {
                   <th>Type</th>
                   <th>Employee</th>
                   <th>Job</th>
+                  <th>Address</th>
+                  <th>Customer</th>
+                  <th>Task</th>
                   <th>Date</th>
                   <th>Time</th>
                   <th>Distance</th>
+                  <th>Notes</th>
                   <th>Status</th>
-                  <th className="w-20">Actions</th>
+                  <th className="w-24">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {unifiedEntries.map((entry) => {
                   if (entry.type === "work" && entry.workData) {
                     const workEntry = entry.workData;
+                    const jobDetails = getJobDetails(workEntry.jobId);
                     return (
                       <tr 
                         key={`work-${workEntry.id}`} 
@@ -721,6 +765,31 @@ export default function TimesheetsPage() {
                             {workEntry.jobName || "No job"}
                           </span>
                         </td>
+                        <td>
+                          <span 
+                            className={cn(!jobDetails.address && "text-muted-foreground", "text-xs max-w-[150px] truncate block")}
+                            title={jobDetails.address || undefined}
+                            data-testid={`text-address-${workEntry.id}`}
+                          >
+                            {jobDetails.address || "-"}
+                          </span>
+                        </td>
+                        <td>
+                          <span 
+                            className={cn(!jobDetails.customer && "text-muted-foreground", "text-xs")}
+                            data-testid={`text-customer-${workEntry.id}`}
+                          >
+                            {jobDetails.customer || "-"}
+                          </span>
+                        </td>
+                        <td>
+                          <span 
+                            className={cn(!workEntry.task && "text-muted-foreground", "text-xs capitalize")}
+                            data-testid={`text-task-${workEntry.id}`}
+                          >
+                            {workEntry.task || "-"}
+                          </span>
+                        </td>
                         <td data-testid={`text-date-${workEntry.id}`}>
                           {formatDateDisplay(workEntry.clockIn)}
                         </td>
@@ -735,6 +804,15 @@ export default function TimesheetsPage() {
                           </div>
                         </td>
                         <td className="text-muted-foreground">-</td>
+                        <td>
+                          <span 
+                            className={cn(!workEntry.notes && "text-muted-foreground", "text-xs max-w-[120px] truncate block")}
+                            title={workEntry.notes || undefined}
+                            data-testid={`text-notes-${workEntry.id}`}
+                          >
+                            {workEntry.notes || "-"}
+                          </span>
+                        </td>
                         <td>
                           <span
                             className={getStatusBadgeClass(workEntry.status)}
@@ -763,6 +841,16 @@ export default function TimesheetsPage() {
                                 <XCircle className="h-4 w-4 text-destructive" />
                               </Button>
                             )}
+                            {canDelete && (
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                onClick={() => deleteMutation.mutate(workEntry.id)}
+                                data-testid={`button-delete-${workEntry.id}`}
+                              >
+                                <Trash2 className="h-4 w-4 text-destructive" />
+                              </Button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -770,6 +858,7 @@ export default function TimesheetsPage() {
                   } else if (entry.type === "travel" && entry.travelData) {
                     const travelEntry = entry.travelData;
                     const isPending = travelEntry.status === "completed";
+                    const travelJobDetails = getJobDetails(travelEntry.jobId);
                     return (
                       <tr key={`travel-${travelEntry.id}`} data-testid={`row-travel-entry-${travelEntry.id}`}>
                         <td>
@@ -797,6 +886,24 @@ export default function TimesheetsPage() {
                             {travelEntry.jobName || "No destination"}
                           </span>
                         </td>
+                        <td>
+                          <span 
+                            className={cn(!travelJobDetails.address && "text-muted-foreground", "text-xs max-w-[150px] truncate block")}
+                            title={travelJobDetails.address || undefined}
+                            data-testid={`text-travel-address-${travelEntry.id}`}
+                          >
+                            {travelJobDetails.address || "-"}
+                          </span>
+                        </td>
+                        <td>
+                          <span 
+                            className={cn(!travelJobDetails.customer && "text-muted-foreground", "text-xs")}
+                            data-testid={`text-travel-customer-${travelEntry.id}`}
+                          >
+                            {travelJobDetails.customer || "-"}
+                          </span>
+                        </td>
+                        <td className="text-muted-foreground text-xs">-</td>
                         <td data-testid={`text-travel-date-${travelEntry.id}`}>
                           {formatDateDisplay(travelEntry.startTime)}
                         </td>
@@ -812,6 +919,15 @@ export default function TimesheetsPage() {
                         </td>
                         <td data-testid={`text-travel-distance-${travelEntry.id}`}>
                           <span className="font-medium tabular-nums">{formatDistance(travelEntry.distanceKm)}</span>
+                        </td>
+                        <td>
+                          <span 
+                            className={cn(!travelEntry.notes && "text-muted-foreground", "text-xs max-w-[120px] truncate block")}
+                            title={travelEntry.notes || undefined}
+                            data-testid={`text-travel-notes-${travelEntry.id}`}
+                          >
+                            {travelEntry.notes || "-"}
+                          </span>
                         </td>
                         <td>
                           <span
