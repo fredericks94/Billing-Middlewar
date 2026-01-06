@@ -351,28 +351,27 @@ function Router() {
       
       <Route path="/settings" component={Settings} />
       <Route path="/settings/general" component={Settings} />
+      <Route path="/settings/users" component={Settings} />
+      <Route path="/settings/employees" component={Settings} />
       <Route path="/settings/templates" component={Settings} />
       <Route path="/settings/approvals" component={Settings} />
+      <Route path="/settings/notifications" component={Settings} />
       <Route path="/settings/integrations" component={Settings} />
-      <Route path="/settings/users" component={UserManagementPage} />
-      <Route path="/settings/roles" component={UserManagementPage} />
-      <Route path="/settings/swms-templates" component={SwmsTemplatesPage} />
-      <Route path="/settings/task-templates" component={TaskTemplatesPage} />
-      <Route path="/settings/approval-settings" component={ApprovalSettingsPage} />
-      <Route path="/settings/vendor-rules" component={VendorRulesPage} />
-      <Route path="/settings/notifications" component={NotificationSettingsPage} />
-      <Route path="/settings/payment-sync" component={PaymentSyncPage} />
-      <Route path="/settings/jobtread-sync/logs" component={JobTreadPage} />
-      <Route path="/settings/jobtread-sync" component={JobTreadPage} />
-      <Route path="/settings/xero-financials" component={XeroFinancialsPage} />
-      <Route path="/settings/financial-data" component={FinancialComparisonPage} />
-      <Route path="/settings/jobtread-data" component={JobTreadDataPage} />
-      <Route path="/settings/compare-systems" component={FinancialComparisonPage} />
-      <Route path="/settings/bin" component={BinPage} />
-      <Route path="/settings/audit" component={AuditLogPage} />
+      <Route path="/settings/swms-templates" component={Settings} />
+      <Route path="/settings/task-templates" component={Settings} />
+      <Route path="/settings/scope-builder" component={Settings} />
+      <Route path="/settings/approval-settings" component={Settings} />
+      <Route path="/settings/audit" component={Settings} />
+      <Route path="/settings/vendor-rules" component={Settings} />
+      <Route path="/settings/costing" component={Settings} />
+      <Route path="/settings/data-import" component={Settings} />
+      <Route path="/settings/jobtread-sync" component={Settings} />
+      <Route path="/settings/payment-sync" component={Settings} />
+      <Route path="/settings/xero-financials" component={Settings} />
+      <Route path="/settings/jobtread-data" component={Settings} />
+      <Route path="/settings/compare-systems" component={Settings} />
+      <Route path="/settings/bin" component={Settings} />
       <Route path="/settings/employees/:id" component={EmployeeDetailPage} />
-      <Route path="/settings/employees" component={EmployeesPage} />
-      <Route path="/settings/data-import" component={DataImportPage} />
       
       <Route path="/portal/client/:jobId" component={ClientPortalPage} />
       <Route path="/portal/client" component={ClientPortalPage} />
