@@ -352,6 +352,7 @@ function Router() {
       <Route path="/settings" component={Settings} />
       <Route path="/settings/general" component={Settings} />
       <Route path="/settings/users" component={Settings} />
+      <Route path="/settings/roles" component={Settings} />
       <Route path="/settings/employees" component={Settings} />
       <Route path="/settings/templates" component={Settings} />
       <Route path="/settings/approvals" component={Settings} />
@@ -366,9 +367,11 @@ function Router() {
       <Route path="/settings/costing" component={Settings} />
       <Route path="/settings/data-import" component={Settings} />
       <Route path="/settings/jobtread-sync" component={Settings} />
+      <Route path="/settings/jobtread-sync/logs" component={Settings} />
       <Route path="/settings/payment-sync" component={Settings} />
       <Route path="/settings/xero-financials" component={Settings} />
       <Route path="/settings/jobtread-data" component={Settings} />
+      <Route path="/settings/financial-data" component={Settings} />
       <Route path="/settings/compare-systems" component={Settings} />
       <Route path="/settings/bin" component={Settings} />
       <Route path="/settings/employees/:id" component={EmployeeDetailPage} />

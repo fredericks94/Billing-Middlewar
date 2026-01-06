@@ -84,12 +84,15 @@ const subPageRoutes: Record<string, { title: string; parentTab: string }> = {
   "/settings/approval-settings": { title: "Approval Settings", parentTab: "approvals" },
   "/settings/audit": { title: "Audit Log", parentTab: "approvals" },
   "/settings/vendor-rules": { title: "Vendor Rules", parentTab: "users" },
+  "/settings/roles": { title: "Role Management", parentTab: "users" },
   "/settings/costing": { title: "Business Costing", parentTab: "employees" },
   "/settings/data-import": { title: "AI Data Import", parentTab: "integrations" },
   "/settings/jobtread-sync": { title: "JobTread Sync", parentTab: "integrations" },
+  "/settings/jobtread-sync/logs": { title: "Sync Logs", parentTab: "integrations" },
   "/settings/payment-sync": { title: "Payment Sync", parentTab: "integrations" },
   "/settings/xero-financials": { title: "Xero Financials", parentTab: "integrations" },
   "/settings/jobtread-data": { title: "JobTread Data", parentTab: "integrations" },
+  "/settings/financial-data": { title: "Financial Data", parentTab: "integrations" },
   "/settings/compare-systems": { title: "Compare Systems", parentTab: "integrations" },
   "/settings/bin": { title: "Deleted Items", parentTab: "integrations" },
 };
@@ -569,6 +572,12 @@ export default function Settings() {
             <VendorRulesPage />
           </SubPageWrapper>
         );
+      case "/settings/roles":
+        return (
+          <SubPageWrapper title="Role Management" parentPath="/settings/users">
+            <UserManagementPage />
+          </SubPageWrapper>
+        );
       case "/settings/costing":
         return (
           <SubPageWrapper title="Business Costing" parentPath="/settings/employees">
@@ -584,6 +593,12 @@ export default function Settings() {
       case "/settings/jobtread-sync":
         return (
           <SubPageWrapper title="JobTread Sync" parentPath="/settings/integrations">
+            <JobTreadPage />
+          </SubPageWrapper>
+        );
+      case "/settings/jobtread-sync/logs":
+        return (
+          <SubPageWrapper title="Sync Logs" parentPath="/settings/jobtread-sync">
             <JobTreadPage />
           </SubPageWrapper>
         );
@@ -603,6 +618,12 @@ export default function Settings() {
         return (
           <SubPageWrapper title="JobTread Data" parentPath="/settings/integrations">
             <JobTreadDataPage />
+          </SubPageWrapper>
+        );
+      case "/settings/financial-data":
+        return (
+          <SubPageWrapper title="Financial Data" parentPath="/settings/integrations">
+            <FinancialComparisonPage />
           </SubPageWrapper>
         );
       case "/settings/compare-systems":
