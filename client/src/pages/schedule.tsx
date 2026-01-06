@@ -39,7 +39,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { Employee, ScheduleAssignment, JobTask } from "@shared/schema";
 
-type ViewMode = "week" | "2weeks" | "month";
+type ViewMode = "2weeks" | "month";
 
 interface JobtreadJob {
   id: number;
@@ -131,7 +131,7 @@ type ScheduleTabType = "company" | "jobs";
 
 export default function Schedule({ initialView = "company" }: ScheduleProps) {
   const { toast } = useToast();
-  const [viewMode, setViewMode] = useState<ViewMode>("week");
+  const [viewMode, setViewMode] = useState<ViewMode>("2weeks");
   const [currentDate, setCurrentDate] = useState(new Date());
   const [currentWeekStart, setCurrentWeekStart] = useState(() => 
     startOfWeek(new Date(), { weekStartsOn: 1 })
@@ -196,12 +196,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
   }, [viewMode, weekDays, twoWeekDays, monthDays]);
 
   const dateRange = useMemo(() => {
-    if (viewMode === "week") {
-      return {
-        start: format(weekDays[0], "yyyy-MM-dd"),
-        end: format(weekDays[6], "yyyy-MM-dd"),
-      };
-    } else if (viewMode === "2weeks") {
+    if (viewMode === "2weeks") {
       return {
         start: format(twoWeekDays[0], "yyyy-MM-dd"),
         end: format(twoWeekDays[13], "yyyy-MM-dd"),
@@ -212,7 +207,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
         end: format(monthDays[monthDays.length - 1], "yyyy-MM-dd"),
       };
     }
-  }, [viewMode, weekDays, twoWeekDays, monthDays]);
+  }, [viewMode, twoWeekDays, monthDays]);
 
   const startDate = dateRange.start;
   const endDate = dateRange.end;
@@ -846,9 +841,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                   size="icon"
                   className="h-8 w-8"
                   onClick={() => {
-                    if (viewMode === "week") {
-                      setCurrentWeekStart(subWeeks(currentWeekStart, 1));
-                    } else if (viewMode === "2weeks") {
+                    if (viewMode === "2weeks") {
                       setCurrentWeekStart(subWeeks(currentWeekStart, 2));
                     } else {
                       setCurrentDate(subMonths(currentDate, 1));
@@ -877,9 +870,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                   size="icon"
                   className="h-8 w-8"
                   onClick={() => {
-                    if (viewMode === "week") {
-                      setCurrentWeekStart(addWeeks(currentWeekStart, 1));
-                    } else if (viewMode === "2weeks") {
+                    if (viewMode === "2weeks") {
                       setCurrentWeekStart(addWeeks(currentWeekStart, 2));
                     } else {
                       setCurrentDate(addMonths(currentDate, 1));
@@ -891,11 +882,9 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                 </Button>
                 
                 <div className="px-3 py-1.5 text-sm font-semibold whitespace-nowrap">
-                  {viewMode === "week" 
-                    ? `${format(weekDays[0], "MMM d")} - ${format(weekDays[6], "MMM d, yyyy")}`
-                    : viewMode === "2weeks"
-                      ? `${format(twoWeekDays[0], "MMM d")} - ${format(twoWeekDays[13], "MMM d, yyyy")}`
-                      : format(currentDate, "MMMM yyyy")
+                  {viewMode === "2weeks"
+                    ? `${format(twoWeekDays[0], "MMM d")} - ${format(twoWeekDays[13], "MMM d, yyyy")}`
+                    : format(currentDate, "MMMM yyyy")
                   }
                 </div>
               </div>
@@ -920,16 +909,6 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
 
                 {/* View Mode Toggle */}
                 <div className="flex items-center bg-muted/50 rounded-lg p-0.5">
-                  <Button
-                    variant={viewMode === "week" ? "secondary" : "ghost"}
-                    size="sm"
-                    className="h-7 px-2.5 text-xs gap-1.5"
-                    onClick={() => setViewMode("week")}
-                    data-testid="button-view-week"
-                  >
-                    <List className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Week</span>
-                  </Button>
                   <Button
                     variant={viewMode === "2weeks" ? "secondary" : "ghost"}
                     size="sm"
@@ -1270,7 +1249,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                 })
               )}
             </div>
-          ) : (viewMode === "week" || viewMode === "2weeks") ? (
+          ) : viewMode === "2weeks" ? (
             <div ref={gridRef} className={viewMode === "2weeks" ? "min-w-[1600px]" : "min-w-[800px]"}>
               {/* Week/4-Week Header */}
               <div 
@@ -1596,7 +1575,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                       } ${isToday ? "ring-2 ring-primary ring-offset-2 ring-offset-background" : "border-border/50"}`}
                       onClick={() => {
                         setCurrentWeekStart(startOfWeek(day, { weekStartsOn: 1 }));
-                        setViewMode("week");
+                        setViewMode("2weeks");
                       }}
                       data-testid={`calendar-day-${format(day, "yyyy-MM-dd")}`}
                     >
