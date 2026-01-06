@@ -52,6 +52,11 @@ export default function JobLogsTab({ jobId, job }: JobLogsTabProps) {
 
   const { data: employees } = useQuery<{ id: number; firstName: string; lastName: string }[]>({
     queryKey: ["/api/employees"],
+    queryFn: async () => {
+      const res = await fetch("/api/employees");
+      if (!res.ok) return [];
+      return res.json();
+    },
   });
 
   const getEmployeeName = (employeeId: number | null): string => {
