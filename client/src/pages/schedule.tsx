@@ -936,13 +936,18 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                                           </Button>
                                         </div>
                                       </div>
-                                      {/* Resize handle on the right edge */}
+                                      {/* Resize handle on the right edge - always visible with grab indicator */}
                                       <div
-                                        className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center hover:bg-primary/20 rounded-r-md"
+                                        className="absolute right-0 top-0 bottom-0 w-3 cursor-ew-resize flex items-center justify-center bg-primary/10 group-hover:bg-primary/30 hover:bg-primary/40 rounded-r-md border-l border-primary/20 group-hover:border-primary/40 transition-all"
                                         onMouseDown={(e) => handleResizeStart(e, assignment)}
                                         data-testid={`resize-handle-${assignment.id}`}
+                                        title="Drag to extend across multiple days"
                                       >
-                                        <GripHorizontal className="h-3 w-3 text-muted-foreground rotate-90" />
+                                        <div className="flex flex-col gap-0.5">
+                                          <div className="w-0.5 h-1 bg-primary/50 rounded-full" />
+                                          <div className="w-0.5 h-1 bg-primary/50 rounded-full" />
+                                          <div className="w-0.5 h-1 bg-primary/50 rounded-full" />
+                                        </div>
                                       </div>
                                     </div>
                                   </TooltipTrigger>
@@ -964,6 +969,9 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                                           {format(parseISO(assignment.assignedDate), "MMM d")} - {format(parseISO(assignment.endDate!), "MMM d")}
                                         </div>
                                       )}
+                                      <div className="text-[10px] text-muted-foreground/70 pt-1 border-t border-border/50 mt-1">
+                                        Drag right edge to extend across days
+                                      </div>
                                     </div>
                                   </TooltipContent>
                                 </Tooltip>
