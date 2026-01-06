@@ -100,22 +100,16 @@ export default function MyProfilePage() {
   const [isLeaveDialogOpen, setIsLeaveDialogOpen] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
-  const { data: employees = [], isLoading: employeesLoading } = useQuery<Employee[]>({
-    queryKey: ["/api/employees"],
+  const { data: currentEmployee, isLoading: employeesLoading, error: employeeError } = useQuery<Employee>({
+    queryKey: ["/api/employees/me"],
   });
 
-  const currentEmployee = employees.find(
-    (emp) => emp.userId === user?.id || emp.email === user?.email
-  );
-
   const { data: leaveRequests = [], isLoading: leaveLoading } = useQuery<LeaveRequest[]>({
-    queryKey: ["/api/leave-requests", currentEmployee?.id],
+    queryKey: ["/api/leave-requests/my"],
     enabled: !!currentEmployee?.id,
   });
 
-  const myLeaveRequests = leaveRequests.filter(
-    (lr) => lr.employeeId === currentEmployee?.id
-  );
+  const myLeaveRequests = leaveRequests;
 
   const personalDetailsForm = useForm<PersonalDetailsFormData>({
     resolver: zodResolver(personalDetailsSchema),
@@ -157,7 +151,7 @@ export default function MyProfilePage() {
       return apiRequest("PATCH", `/api/employees/${currentEmployee.id}`, data);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/employees"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/employees/me"] });
       toast({
         title: "Personal details updated",
         description: "Your personal details have been saved successfully.",
@@ -182,7 +176,7 @@ export default function MyProfilePage() {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/leave-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/leave-requests/my"] });
       setIsLeaveDialogOpen(false);
       leaveForm.reset();
       toast({
@@ -223,7 +217,7 @@ export default function MyProfilePage() {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/employees"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/employees/me"] });
       toast({
         title: "Photo updated",
         description: "Your profile photo has been updated successfully.",

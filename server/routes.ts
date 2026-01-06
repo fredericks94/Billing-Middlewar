@@ -6924,6 +6924,31 @@ Keep the tone professional but clear.`;
   // LEAVE REQUEST ENDPOINTS
   // ============================================
 
+  // Get current user's leave requests only
+  app.get("/api/leave-requests/my", async (req, res) => {
+    try {
+      const sessionUser = req.user as any;
+      const userId = sessionUser?.claims?.sub || sessionUser?.id;
+      
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      
+      // Find the employee for this user
+      let employee = await storage.getEmployeeByUserId(userId);
+      
+      if (!employee) {
+        return res.json([]); // No employee profile, return empty array
+      }
+      
+      const leaveRequests = await storage.getLeaveRequests(employee.id);
+      res.json(leaveRequests);
+    } catch (error) {
+      console.error("Error fetching my leave requests:", error);
+      res.status(500).json({ error: "Failed to fetch leave requests" });
+    }
+  });
+
   app.get("/api/leave-requests", async (req, res) => {
     try {
       const employeeId = req.query.employeeId ? parseInt(req.query.employeeId as string) : undefined;
