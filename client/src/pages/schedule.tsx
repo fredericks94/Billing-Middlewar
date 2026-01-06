@@ -8,6 +8,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -122,6 +124,17 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
   });
   const [isUnscheduledPanelOpen, setIsUnscheduledPanelOpen] = useState(true);
   const [selectedJobFilter, setSelectedJobFilter] = useState<string>("__all__");
+  
+  // Edit dialog state
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [editingAssignment, setEditingAssignment] = useState<ScheduleAssignment | null>(null);
+  const [editFormData, setEditFormData] = useState({
+    jobId: "",
+    taskType: "",
+    assignedDate: "",
+    endDate: "",
+    notes: ""
+  });
   
   // Resize state for multi-day assignments
   const [resizingAssignment, setResizingAssignment] = useState<ScheduleAssignment | null>(null);
@@ -537,6 +550,38 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
     createMutation.mutate(data);
   };
 
+  // Handle clicking on an assignment to edit it
+  const handleAssignmentClick = (e: React.MouseEvent, assignment: ScheduleAssignment) => {
+    e.stopPropagation();
+    setEditingAssignment(assignment);
+    setEditFormData({
+      jobId: assignment.jobId,
+      taskType: assignment.taskType || "General",
+      assignedDate: assignment.assignedDate,
+      endDate: assignment.endDate || "",
+      notes: assignment.notes || ""
+    });
+    setIsEditDialogOpen(true);
+  };
+
+  // Save edited assignment
+  const handleSaveEdit = () => {
+    if (!editingAssignment) return;
+    
+    updateMutation.mutate({
+      id: editingAssignment.id,
+      data: {
+        jobId: editFormData.jobId,
+        taskType: editFormData.taskType,
+        assignedDate: editFormData.assignedDate,
+        endDate: editFormData.endDate || null,
+        notes: editFormData.notes || null
+      }
+    });
+    setIsEditDialogOpen(false);
+    setEditingAssignment(null);
+  };
+
   const isLoading = loadingEmployees || loadingAssignments;
 
   const [isMobileTasksOpen, setIsMobileTasksOpen] = useState(false);
@@ -901,7 +946,8 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                                     <div
                                       draggable={!isBeingResized}
                                       onDragStart={(e) => !isBeingResized && handleDragStart(e, assignment)}
-                                      className={`group relative rounded-md border p-2 cursor-grab active:cursor-grabbing transition-all duration-200 hover:shadow-md ${colors.bg} ${colors.border} ${isBeingResized ? "ring-2 ring-primary" : ""} ${isMultiDay && visibleDuration > 1 ? "z-10" : ""}`}
+                                      onClick={(e) => handleAssignmentClick(e, assignment)}
+                                      className={`group relative rounded-md border p-2 cursor-pointer active:cursor-grabbing transition-all duration-200 hover:shadow-md ${colors.bg} ${colors.border} ${isBeingResized ? "ring-2 ring-primary" : ""} ${isMultiDay && visibleDuration > 1 ? "z-10" : ""}`}
                                       style={isMultiDay && visibleDuration > 1 ? { width: spanWidth, position: 'relative' } : undefined}
                                       data-testid={`assignment-card-${assignment.id}`}
                                     >
@@ -1300,6 +1346,130 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
               >
                 {createMutation.isPending ? "Saving..." : "Add Assignment"}
               </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Assignment Dialog */}
+      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Calendar className="h-5 w-5 text-primary" />
+              Edit Assignment
+            </DialogTitle>
+          </DialogHeader>
+          
+          <div className="space-y-4 pt-2">
+            <div className="space-y-2">
+              <Label className="text-xs text-muted-foreground uppercase tracking-wide">Job</Label>
+              <Select
+                value={editFormData.jobId}
+                onValueChange={(value) => setEditFormData(prev => ({ ...prev, jobId: value }))}
+              >
+                <SelectTrigger data-testid="edit-select-job">
+                  <SelectValue placeholder="Select a job" />
+                </SelectTrigger>
+                <SelectContent>
+                  {jobs.map((job) => {
+                    const displayText = (job as any).locationAddress || job.address || job.name || "Unknown Job";
+                    const numberSuffix = job.number ? ` (#${job.number})` : "";
+                    return (
+                      <SelectItem key={job.jobtreadId || job.id} value={job.jobtreadId || `job-${job.id}`}>
+                        {displayText}{numberSuffix}
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label className="text-xs text-muted-foreground uppercase tracking-wide">Task Type</Label>
+              <Select
+                value={editFormData.taskType}
+                onValueChange={(value) => setEditFormData(prev => ({ ...prev, taskType: value }))}
+              >
+                <SelectTrigger data-testid="edit-select-task-type">
+                  <SelectValue placeholder="Select task type" />
+                </SelectTrigger>
+                <SelectContent>
+                  {TASK_TYPES.map((type) => {
+                    const colors = getTaskColor(type);
+                    return (
+                      <SelectItem key={type} value={type}>
+                        <div className="flex items-center gap-2">
+                          <div className={`w-2 h-2 rounded-full ${colors.dot}`} />
+                          {type}
+                        </div>
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label className="text-xs text-muted-foreground uppercase tracking-wide">Start Date</Label>
+                <Input
+                  type="date"
+                  value={editFormData.assignedDate}
+                  onChange={(e) => setEditFormData(prev => ({ ...prev, assignedDate: e.target.value }))}
+                  data-testid="edit-input-start-date"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-xs text-muted-foreground uppercase tracking-wide">End Date</Label>
+                <Input
+                  type="date"
+                  value={editFormData.endDate}
+                  onChange={(e) => setEditFormData(prev => ({ ...prev, endDate: e.target.value }))}
+                  min={editFormData.assignedDate}
+                  data-testid="edit-input-end-date"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label className="text-xs text-muted-foreground uppercase tracking-wide">Notes</Label>
+              <Textarea
+                value={editFormData.notes}
+                onChange={(e) => setEditFormData(prev => ({ ...prev, notes: e.target.value }))}
+                placeholder="Add notes about this assignment..."
+                rows={3}
+                data-testid="edit-textarea-notes"
+              />
+            </div>
+
+            <div className="flex justify-between gap-2 pt-4 border-t">
+              <Button 
+                variant="destructive" 
+                onClick={() => {
+                  if (editingAssignment) {
+                    deleteMutation.mutate(editingAssignment.id);
+                    setIsEditDialogOpen(false);
+                    setEditingAssignment(null);
+                  }
+                }}
+                data-testid="button-delete-assignment"
+              >
+                Delete
+              </Button>
+              <div className="flex gap-2">
+                <Button variant="outline" onClick={() => setIsEditDialogOpen(false)} data-testid="button-cancel-edit">
+                  Cancel
+                </Button>
+                <Button 
+                  onClick={handleSaveEdit}
+                  disabled={!editFormData.jobId || updateMutation.isPending}
+                  className="neon-glow"
+                  data-testid="button-save-edit"
+                >
+                  {updateMutation.isPending ? "Saving..." : "Save Changes"}
+                </Button>
+              </div>
             </div>
           </div>
         </DialogContent>
