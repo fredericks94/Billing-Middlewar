@@ -39,7 +39,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { Employee, ScheduleAssignment, JobTask } from "@shared/schema";
 
-type ViewMode = "week" | "month";
+type ViewMode = "week" | "4weeks" | "month";
 
 interface JobtreadJob {
   id: number;
@@ -120,7 +120,8 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
     jobTaskId: "",
     assigneeType: "employee" as "employee" | "vendor",
     vendorId: "",
-    vendorName: ""
+    vendorName: "",
+    endDate: "" // End date for multi-day assignments
   });
   const [isUnscheduledPanelOpen, setIsUnscheduledPanelOpen] = useState(true);
   const [selectedJobFilter, setSelectedJobFilter] = useState<string>("__all__");
@@ -145,6 +146,11 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
     return Array.from({ length: 7 }, (_, i) => addDays(currentWeekStart, i));
   }, [currentWeekStart]);
 
+  // 4-week view: 28 days starting from currentWeekStart
+  const fourWeekDays = useMemo(() => {
+    return Array.from({ length: 28 }, (_, i) => addDays(currentWeekStart, i));
+  }, [currentWeekStart]);
+
   const monthDays = useMemo(() => {
     const monthStart = startOfMonth(currentDate);
     const monthEnd = endOfMonth(currentDate);
@@ -153,11 +159,23 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
     return eachDayOfInterval({ start: calStart, end: calEnd });
   }, [currentDate]);
 
+  // Get the correct days array based on view mode
+  const displayDays = useMemo(() => {
+    if (viewMode === "4weeks") return fourWeekDays;
+    if (viewMode === "month") return monthDays;
+    return weekDays;
+  }, [viewMode, weekDays, fourWeekDays, monthDays]);
+
   const dateRange = useMemo(() => {
     if (viewMode === "week") {
       return {
         start: format(weekDays[0], "yyyy-MM-dd"),
         end: format(weekDays[6], "yyyy-MM-dd"),
+      };
+    } else if (viewMode === "4weeks") {
+      return {
+        start: format(fourWeekDays[0], "yyyy-MM-dd"),
+        end: format(fourWeekDays[27], "yyyy-MM-dd"),
       };
     } else {
       return {
@@ -165,7 +183,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
         end: format(monthDays[monthDays.length - 1], "yyyy-MM-dd"),
       };
     }
-  }, [viewMode, weekDays, monthDays]);
+  }, [viewMode, weekDays, fourWeekDays, monthDays]);
 
   const startDate = dateRange.start;
   const endDate = dateRange.end;
@@ -401,7 +419,8 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
       if (e.clientX >= rect.left && e.clientX <= rect.right && 
           e.clientY >= rect.top && e.clientY <= rect.bottom) {
         const dayIndex = parseInt(cell.getAttribute('data-day-index') || '0');
-        const targetDate = weekDays[dayIndex];
+        // Use displayDays instead of weekDays for multi-view support
+        const targetDate = displayDays[dayIndex];
         const startDate = parseISO(resizingAssignment.assignedDate);
         if (targetDate && targetDate >= startDate) {
           setResizeTargetDate(targetDate);
@@ -409,7 +428,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
         break;
       }
     }
-  }, [resizingAssignment, weekDays]);
+  }, [resizingAssignment, displayDays]);
 
   const handleGlobalMouseUp = useCallback(() => {
     handleResizeEnd();
@@ -429,12 +448,12 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
 
   // Get the column index (0-6) for a given date within the current week
   const getColumnIndexForDate = (dateStr: string) => {
-    for (let i = 0; i < weekDays.length; i++) {
-      if (format(weekDays[i], "yyyy-MM-dd") === dateStr) {
+    for (let i = 0; i < displayDays.length; i++) {
+      if (format(displayDays[i], "yyyy-MM-dd") === dateStr) {
         return i;
       }
     }
-    return -1; // Not in current week view
+    return -1; // Not in current view
   };
 
   // Get unique assignments that START in this employee's row for the current week
@@ -505,14 +524,14 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
   const handleAddClick = (employeeId: number, date: Date) => {
     setSelectedEmployee(employeeId);
     setSelectedDate(format(date, "yyyy-MM-dd"));
-    setNewAssignment({ jobId: "", taskType: "", jobTaskId: "", assigneeType: "employee", vendorId: "", vendorName: "" });
+    setNewAssignment({ jobId: "", taskType: "", jobTaskId: "", assigneeType: "employee", vendorId: "", vendorName: "", endDate: "" });
     setIsAddDialogOpen(true);
   };
 
   const handleQuickAdd = () => {
     setSelectedEmployee(activeEmployees[0]?.id || null);
     setSelectedDate(format(weekDays[0], "yyyy-MM-dd"));
-    setNewAssignment({ jobId: "", taskType: "", jobTaskId: "", assigneeType: "employee", vendorId: "", vendorName: "" });
+    setNewAssignment({ jobId: "", taskType: "", jobTaskId: "", assigneeType: "employee", vendorId: "", vendorName: "", endDate: "" });
     setIsAddDialogOpen(true);
   };
 
@@ -544,6 +563,11 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
 
     if (newAssignment.jobTaskId) {
       data.jobTaskId = parseInt(newAssignment.jobTaskId);
+    }
+    
+    // Add endDate if specified (for multi-day assignments)
+    if (newAssignment.endDate && newAssignment.endDate > selectedDate) {
+      data.endDate = newAssignment.endDate;
     }
     
     console.log("Creating assignment with data:", data);
@@ -722,6 +746,8 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                   onClick={() => {
                     if (viewMode === "week") {
                       setCurrentWeekStart(subWeeks(currentWeekStart, 1));
+                    } else if (viewMode === "4weeks") {
+                      setCurrentWeekStart(subWeeks(currentWeekStart, 4));
                     } else {
                       setCurrentDate(subMonths(currentDate, 1));
                     }
@@ -751,6 +777,8 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                   onClick={() => {
                     if (viewMode === "week") {
                       setCurrentWeekStart(addWeeks(currentWeekStart, 1));
+                    } else if (viewMode === "4weeks") {
+                      setCurrentWeekStart(addWeeks(currentWeekStart, 4));
                     } else {
                       setCurrentDate(addMonths(currentDate, 1));
                     }
@@ -763,7 +791,9 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                 <div className="px-3 py-1.5 text-sm font-semibold whitespace-nowrap">
                   {viewMode === "week" 
                     ? `${format(weekDays[0], "MMM d")} - ${format(weekDays[6], "MMM d, yyyy")}`
-                    : format(currentDate, "MMMM yyyy")
+                    : viewMode === "4weeks"
+                      ? `${format(fourWeekDays[0], "MMM d")} - ${format(fourWeekDays[27], "MMM d, yyyy")}`
+                      : format(currentDate, "MMMM yyyy")
                   }
                 </div>
               </div>
@@ -799,6 +829,16 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                     <span className="hidden sm:inline">Week</span>
                   </Button>
                   <Button
+                    variant={viewMode === "4weeks" ? "secondary" : "ghost"}
+                    size="sm"
+                    className="h-7 px-2.5 text-xs gap-1.5"
+                    onClick={() => setViewMode("4weeks")}
+                    data-testid="button-view-4weeks"
+                  >
+                    <CalendarDays className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">4 Weeks</span>
+                  </Button>
+                  <Button
                     variant={viewMode === "month" ? "secondary" : "ghost"}
                     size="sm"
                     className="h-7 px-2.5 text-xs gap-1.5"
@@ -816,40 +856,55 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
 
         {/* Calendar Content */}
         <div className="flex-1 overflow-auto">
-          {viewMode === "week" ? (
-            <div ref={gridRef} className="min-w-[800px]">
-              {/* Week Header */}
-              <div className="grid grid-cols-[180px_repeat(7,1fr)] sticky top-0 z-10 bg-muted/80 backdrop-blur-sm border-b">
-                <div className="p-3 font-medium text-xs text-muted-foreground uppercase tracking-wider flex items-center gap-2">
+          {(viewMode === "week" || viewMode === "4weeks") ? (
+            <div ref={gridRef} className={viewMode === "4weeks" ? "min-w-[1600px]" : "min-w-[800px]"}>
+              {/* Week/4-Week Header */}
+              <div 
+                className="sticky top-0 z-10 bg-muted/80 backdrop-blur-sm border-b"
+                style={{ 
+                  display: 'grid', 
+                  gridTemplateColumns: viewMode === "4weeks" 
+                    ? `120px repeat(${displayDays.length}, 1fr)` 
+                    : `180px repeat(${displayDays.length}, 1fr)` 
+                }}
+              >
+                <div className={`${viewMode === "4weeks" ? "p-2" : "p-3"} font-medium text-xs text-muted-foreground uppercase tracking-wider flex items-center gap-2`}>
                   <User className="h-3.5 w-3.5" />
-                  Crew Member
+                  <span className={viewMode === "4weeks" ? "hidden lg:inline" : ""}>Crew</span>
                 </div>
-                {weekDays.map((day, i) => {
+                {displayDays.map((day, i) => {
                   const isToday = isSameDay(day, new Date());
-                  const isWeekend = i >= 5;
+                  const dayOfWeek = day.getDay();
+                  const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+                  const isMonday = dayOfWeek === 1;
                   return (
                     <div 
                       key={i}
-                      className={`p-3 text-center transition-colors ${
+                      className={`${viewMode === "4weeks" ? "p-1" : "p-3"} text-center transition-colors ${
                         isToday 
                           ? "bg-primary/10" 
                           : isWeekend 
                             ? "bg-muted/50" 
                             : ""
-                      }`}
+                      } ${viewMode === "4weeks" && isMonday && i > 0 ? "border-l-2 border-primary/30" : ""}`}
                     >
-                      <div className={`text-[10px] uppercase tracking-wider font-medium ${
+                      <div className={`${viewMode === "4weeks" ? "text-[8px]" : "text-[10px]"} uppercase tracking-wider font-medium ${
                         isToday ? "text-primary" : "text-muted-foreground"
                       }`}>
-                        {format(day, "EEE")}
+                        {viewMode === "4weeks" ? format(day, "E").charAt(0) : format(day, "EEE")}
                       </div>
-                      <div className={`text-lg font-semibold mt-0.5 ${
+                      <div className={`${viewMode === "4weeks" ? "text-xs" : "text-lg"} font-semibold mt-0.5 ${
                         isToday 
-                          ? "bg-primary text-primary-foreground rounded-full w-8 h-8 flex items-center justify-center mx-auto" 
+                          ? viewMode === "4weeks"
+                            ? "bg-primary text-primary-foreground rounded-full w-5 h-5 text-[10px] flex items-center justify-center mx-auto"
+                            : "bg-primary text-primary-foreground rounded-full w-8 h-8 flex items-center justify-center mx-auto" 
                           : ""
                       }`}>
                         {format(day, "d")}
                       </div>
+                      {viewMode === "4weeks" && isMonday && (
+                        <div className="text-[7px] text-muted-foreground mt-0.5">{format(day, "MMM")}</div>
+                      )}
                     </div>
                   );
                 })}
@@ -872,28 +927,38 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                 activeEmployees.map((employee) => (
                   <div 
                     key={employee.id}
-                    className="grid grid-cols-[180px_repeat(7,1fr)] border-b border-border/50 group/row hover:bg-muted/20 transition-colors"
+                    className="border-b border-border/50 group/row hover:bg-muted/20 transition-colors"
+                    style={{ 
+                      display: 'grid', 
+                      gridTemplateColumns: viewMode === "4weeks" 
+                        ? `120px repeat(${displayDays.length}, 1fr)` 
+                        : `180px repeat(${displayDays.length}, 1fr)` 
+                    }}
                   >
                     {/* Employee Info Cell */}
-                    <div className="p-3 flex items-start gap-3 bg-card/50 border-r border-border/30">
-                      <div className="w-9 h-9 rounded-full bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center flex-shrink-0 ring-2 ring-background">
-                        <User className="h-4 w-4 text-primary" />
+                    <div className={`${viewMode === "4weeks" ? "p-2" : "p-3"} flex items-start gap-2 bg-card/50 border-r border-border/30`}>
+                      <div className={`${viewMode === "4weeks" ? "w-6 h-6" : "w-9 h-9"} rounded-full bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center flex-shrink-0 ring-2 ring-background`}>
+                        <User className={`${viewMode === "4weeks" ? "h-3 w-3" : "h-4 w-4"} text-primary`} />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="font-medium text-sm truncate">
-                          {employee.firstName} {employee.lastName}
+                        <div className={`font-medium ${viewMode === "4weeks" ? "text-xs" : "text-sm"} truncate`}>
+                          {viewMode === "4weeks" ? employee.firstName : `${employee.firstName} ${employee.lastName}`}
                         </div>
-                        <div className="text-xs text-muted-foreground capitalize mt-0.5">
-                          {employee.role?.replace("_", " ")}
-                        </div>
+                        {viewMode !== "4weeks" && (
+                          <div className="text-xs text-muted-foreground capitalize mt-0.5">
+                            {employee.role?.replace("_", " ")}
+                          </div>
+                        )}
                       </div>
                     </div>
 
                     {/* Day Cells */}
-                    {weekDays.map((day, dayIndex) => {
+                    {displayDays.map((day, dayIndex) => {
                       const cellAssignments = getAssignmentsForCell(employee.id, day);
                       const isToday = isSameDay(day, new Date());
-                      const isWeekend = dayIndex >= 5;
+                      const dayOfWeek = day.getDay();
+                      const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+                      const isMonday = dayOfWeek === 1;
                       const isDragging = draggedTask || draggedAssignment;
                       const isResizeTarget = resizingAssignment && resizeTargetDate && isSameDay(resizeTargetDate, day);
                       
@@ -901,19 +966,20 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                         <div
                           key={dayIndex}
                           data-day-index={dayIndex}
-                          className={`relative p-2 min-h-[110px] transition-all duration-200 border-r border-border/20 overflow-visible ${
+                          className={`relative ${viewMode === "4weeks" ? "p-0.5 min-h-[60px]" : "p-2 min-h-[110px]"} transition-all duration-200 border-r border-border/20 overflow-visible ${
                             isToday 
                               ? "bg-primary/5 dark:bg-primary/10" 
                               : isWeekend 
                                 ? "bg-muted/30" 
                                 : "bg-card/30"
                           } ${isDragging ? "hover:bg-primary/10 hover:ring-2 hover:ring-primary/30 hover:ring-inset" : ""}
-                          ${isResizeTarget ? "ring-2 ring-primary/50 ring-inset bg-primary/10" : ""}`}
+                          ${isResizeTarget ? "ring-2 ring-primary/50 ring-inset bg-primary/10" : ""}
+                          ${viewMode === "4weeks" && isMonday && dayIndex > 0 ? "border-l-2 border-primary/30" : ""}`}
                           onDragOver={handleDragOver}
                           onDrop={(e) => handleDrop(e, employee.id, day)}
                           data-testid={`cell-${employee.id}-${format(day, "yyyy-MM-dd")}`}
                         >
-                          <div className="space-y-1.5 overflow-visible">
+                          <div className="space-y-0.5 overflow-visible">
                             {cellAssignments.map((assignment) => {
                               const job = getJobInfo(assignment.jobId);
                               const colors = getTaskColor(assignment.taskType || "General");
@@ -922,11 +988,11 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                               const isMultiDay = duration > 1;
                               const isBeingResized = resizingAssignment?.id === assignment.id;
                               
-                              // Calculate how many days this assignment spans within the visible week
+                              // Calculate how many days this assignment spans within the visible view
                               const startColIndex = getColumnIndexForDate(assignment.assignedDate);
                               const endColIndex = assignment.endDate ? getColumnIndexForDate(assignment.endDate) : startColIndex;
                               const visibleDuration = isMultiDay 
-                                ? Math.min(endColIndex - startColIndex + 1, 7 - dayIndex) 
+                                ? Math.min(endColIndex - startColIndex + 1, displayDays.length - dayIndex) 
                                 : 1;
                               
                               // Skip rendering on non-start days for multi-day assignments (GANTT style)
@@ -936,9 +1002,58 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                               
                               // Calculate width percentage for GANTT-style spanning
                               // Each cell is 1fr, so spanning N days = N * 100% with gap adjustments
+                              const cellGap = viewMode === "4weeks" ? 2 : 8;
                               const spanWidth = isMultiDay && visibleDuration > 1
-                                ? `calc(${visibleDuration * 100}% + ${(visibleDuration - 1) * 8}px)` // 8px = padding between cells
+                                ? `calc(${visibleDuration * 100}% + ${(visibleDuration - 1) * cellGap}px)`
                                 : "100%";
+                              
+                              // Compact view for 4-weeks mode
+                              if (viewMode === "4weeks") {
+                                return (
+                                  <Tooltip key={assignment.id}>
+                                    <TooltipTrigger asChild>
+                                      <div
+                                        draggable={!isBeingResized}
+                                        onDragStart={(e) => !isBeingResized && handleDragStart(e, assignment)}
+                                        onClick={(e) => handleAssignmentClick(e, assignment)}
+                                        className={`group relative rounded border px-1 py-0.5 cursor-pointer transition-all duration-200 hover:shadow-sm ${colors.bg} ${colors.border} ${isBeingResized ? "ring-1 ring-primary" : ""} ${isMultiDay && visibleDuration > 1 ? "z-10" : ""}`}
+                                        style={isMultiDay && visibleDuration > 1 ? { width: spanWidth, position: 'relative' } : undefined}
+                                        data-testid={`assignment-card-${assignment.id}`}
+                                      >
+                                        <div className="flex items-center gap-0.5">
+                                          <div className={`w-1 h-3 rounded-full ${colors.dot} flex-shrink-0`} />
+                                          <div className={`font-medium text-[8px] truncate ${colors.text}`}>
+                                            {((job as any)?.locationAddress || job?.address || job?.name || assignment.jobId).split(/[,\s]/)[0]}
+                                          </div>
+                                          {isMultiDay && (
+                                            <span className="text-[7px] text-muted-foreground ml-auto">{duration}d</span>
+                                          )}
+                                        </div>
+                                        {/* Resize handle */}
+                                        <div
+                                          className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize bg-primary/20 hover:bg-primary/40 rounded-r opacity-0 group-hover:opacity-100 transition-opacity"
+                                          onMouseDown={(e) => handleResizeStart(e, assignment)}
+                                          data-testid={`resize-handle-${assignment.id}`}
+                                        />
+                                      </div>
+                                    </TooltipTrigger>
+                                    <TooltipContent side="top" className="max-w-xs">
+                                      <div className="space-y-1">
+                                        <div className="font-medium">{(job as any)?.locationAddress || job?.address || job?.name || assignment.jobId}</div>
+                                        <div className="flex items-center gap-1">
+                                          <div className={`w-2 h-2 rounded-full ${colors.dot}`} />
+                                          <span className="text-xs">{assignment.taskType || "General"}</span>
+                                        </div>
+                                        {isMultiDay && (
+                                          <div className="text-xs text-muted-foreground">
+                                            {format(parseISO(assignment.assignedDate), "MMM d")} - {format(parseISO(assignment.endDate!), "MMM d")} ({duration}d)
+                                          </div>
+                                        )}
+                                      </div>
+                                    </TooltipContent>
+                                  </Tooltip>
+                                );
+                              }
                               
                               return (
                                 <Tooltip key={assignment.id}>
@@ -1249,10 +1364,28 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
               </div>
             )}
             
-            <div className="space-y-2">
-              <Label className="text-xs text-muted-foreground uppercase tracking-wide">Date</Label>
-              <div className="p-2 rounded-md bg-muted/50 text-sm">
-                {selectedDate ? format(parseISO(selectedDate), "EEEE, MMMM d, yyyy") : "Select a date"}
+            {/* Date fields - Start and End */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <Label className="text-xs text-muted-foreground uppercase tracking-wide">Start Date</Label>
+                <Input
+                  type="date"
+                  value={selectedDate || ""}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  data-testid="input-start-date"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-xs text-muted-foreground uppercase tracking-wide">End Date</Label>
+                <Input
+                  type="date"
+                  value={newAssignment.endDate}
+                  onChange={(e) => setNewAssignment(prev => ({ ...prev, endDate: e.target.value }))}
+                  min={selectedDate || undefined}
+                  placeholder="Single day"
+                  data-testid="input-end-date"
+                />
+                <p className="text-[10px] text-muted-foreground">Leave empty for single-day assignment</p>
               </div>
             </div>
 
