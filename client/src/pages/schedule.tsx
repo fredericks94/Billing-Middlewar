@@ -1420,10 +1420,10 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                                         <div className="flex items-center gap-0.5">
                                           <div className={`w-1 h-3 rounded-full ${colors.dot} flex-shrink-0`} />
                                           <div className={`font-medium text-[8px] truncate ${colors.text}`}>
-                                            {((job as any)?.locationAddress || job?.address || job?.name || assignment.jobId).split(/[,\s]/)[0]}
+                                            {(job as any)?.locationAddress || job?.address || job?.name || assignment.jobId}
                                           </div>
                                           {isMultiDay && (
-                                            <span className="text-[7px] text-muted-foreground ml-auto">{duration}d</span>
+                                            <span className="text-[7px] text-muted-foreground ml-auto flex-shrink-0">{duration}d</span>
                                           )}
                                         </div>
                                       </div>
