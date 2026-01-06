@@ -12093,6 +12093,90 @@ Generate the scope text only, without any additional commentary.`;
   });
 
   // ============================================
+  // SCHEDULE - JOBS GANTT VIEW
+  // ============================================
+  
+  // Get jobs with their tasks for Gantt chart display
+  app.get("/api/schedule/jobs", async (req, res) => {
+    try {
+      // Get all jobs from jobtread
+      const jobs = await storage.getJobtreadJobs();
+      // Get all job tasks
+      const allTasks = await storage.getJobTasks();
+      
+      // Group tasks by jobId
+      const tasksByJob = new Map<string, typeof allTasks>();
+      for (const task of allTasks) {
+        const existing = tasksByJob.get(task.jobId) || [];
+        existing.push(task);
+        tasksByJob.set(task.jobId, existing);
+      }
+      
+      // Build response with jobs and their tasks
+      const jobsWithTasks = jobs
+        .filter(job => job.status === "Active" || job.status === "Pending")
+        .map(job => {
+          const tasks = tasksByJob.get(job.id) || [];
+          const scheduledTasks = tasks.filter(t => t.scheduledStartDate);
+          const unscheduledTasks = tasks.filter(t => !t.scheduledStartDate);
+          
+          // Calculate job baseline from task dates
+          let earliestStart: string | null = null;
+          let latestEnd: string | null = null;
+          
+          for (const task of scheduledTasks) {
+            if (task.scheduledStartDate) {
+              if (!earliestStart || task.scheduledStartDate < earliestStart) {
+                earliestStart = task.scheduledStartDate;
+              }
+            }
+            if (task.scheduledEndDate) {
+              if (!latestEnd || task.scheduledEndDate > latestEnd) {
+                latestEnd = task.scheduledEndDate;
+              }
+            }
+          }
+          
+          // Calculate overall progress
+          const totalTasks = tasks.length;
+          const avgProgress = totalTasks > 0 
+            ? Math.round(tasks.reduce((sum, t) => sum + (t.percentComplete || 0), 0) / totalTasks)
+            : 0;
+          
+          return {
+            id: job.id,
+            name: job.name,
+            address: (job as any).locationAddress || job.address || job.name,
+            customerName: job.customerName,
+            status: job.status,
+            baselineStart: earliestStart,
+            baselineEnd: latestEnd,
+            percentComplete: avgProgress,
+            scheduledTaskCount: scheduledTasks.length,
+            unscheduledTaskCount: unscheduledTasks.length,
+            tasks: tasks.map(t => ({
+              id: t.id,
+              name: t.name,
+              taskType: t.taskType,
+              status: t.status,
+              scheduledStartDate: t.scheduledStartDate,
+              scheduledEndDate: t.scheduledEndDate,
+              estimatedDays: t.estimatedDays,
+              percentComplete: t.percentComplete || 0,
+              sortOrder: t.sortOrder || 0,
+            })).sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)),
+          };
+        })
+        .filter(job => job.tasks.length > 0 || job.scheduledTaskCount > 0); // Only jobs with tasks
+      
+      res.json(jobsWithTasks);
+    } catch (error) {
+      console.error("Error fetching jobs for schedule:", error);
+      res.status(500).json({ error: "Failed to fetch jobs for schedule" });
+    }
+  });
+
+  // ============================================
   // MATERIALS CATALOG - CATEGORIES
   // ============================================
 
