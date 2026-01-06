@@ -12365,6 +12365,59 @@ Generate the scope text only, without any additional commentary.`;
   });
 
   // ============================================
+  // JOB COMPLETION CONFIRMATIONS
+  // ============================================
+
+  app.get("/api/schedule/assignments/is-last-day", async (req, res) => {
+    try {
+      const jobId = req.query.jobId as string;
+      if (!jobId) {
+        return res.status(400).json({ error: "jobId query parameter is required" });
+      }
+      
+      const today = new Date().toISOString().split('T')[0];
+      const isLastDay = await storage.isLastScheduledDayForJob(jobId, today);
+      res.json({ isLastDay, jobId, date: today });
+    } catch (error) {
+      console.error("Error checking last scheduled day:", error);
+      res.status(500).json({ error: "Failed to check last scheduled day" });
+    }
+  });
+
+  app.post("/api/job-completion-confirmations", async (req, res) => {
+    try {
+      const { employeeId, jobId, timeEntryId, isCompleted, notes } = req.body;
+      
+      if (employeeId === undefined || !jobId || isCompleted === undefined) {
+        return res.status(400).json({ error: "employeeId, jobId, and isCompleted are required" });
+      }
+      
+      const confirmation = await storage.createJobCompletionConfirmation({
+        employeeId,
+        jobId,
+        timeEntryId: timeEntryId || null,
+        isCompleted,
+        notes: notes || null,
+      });
+      
+      res.status(201).json(confirmation);
+    } catch (error) {
+      console.error("Error creating job completion confirmation:", error);
+      res.status(500).json({ error: "Failed to create job completion confirmation" });
+    }
+  });
+
+  app.get("/api/job-completion-confirmations/:jobId", async (req, res) => {
+    try {
+      const confirmations = await storage.getJobCompletionConfirmations(req.params.jobId);
+      res.json(confirmations);
+    } catch (error) {
+      console.error("Error fetching job completion confirmations:", error);
+      res.status(500).json({ error: "Failed to fetch job completion confirmations" });
+    }
+  });
+
+  // ============================================
   // MATERIALS CATALOG - CATEGORIES
   // ============================================
 

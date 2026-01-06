@@ -249,6 +249,9 @@ import {
   leaveRequests,
   type LeaveRequest,
   type InsertLeaveRequest,
+  jobCompletionConfirmations,
+  type JobCompletionConfirmation,
+  type InsertJobCompletionConfirmation,
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -6460,6 +6463,37 @@ export class DatabaseStorage implements IStorage {
 
   async deleteLeaveRequest(id: number): Promise<void> {
     await db.delete(leaveRequests).where(eq(leaveRequests.id, id));
+  }
+
+  // ============================================
+  // JOB COMPLETION CONFIRMATIONS
+  // ============================================
+
+  async createJobCompletionConfirmation(data: InsertJobCompletionConfirmation): Promise<JobCompletionConfirmation> {
+    const [result] = await db.insert(jobCompletionConfirmations).values(data).returning();
+    return result;
+  }
+
+  async getJobCompletionConfirmations(jobId: string): Promise<JobCompletionConfirmation[]> {
+    return db.select().from(jobCompletionConfirmations)
+      .where(eq(jobCompletionConfirmations.jobId, jobId))
+      .orderBy(desc(jobCompletionConfirmations.confirmedAt));
+  }
+
+  async isLastScheduledDayForJob(jobId: string, todayDate: string): Promise<boolean> {
+    const assignments = await db.select().from(scheduleAssignments)
+      .where(eq(scheduleAssignments.jobId, jobId));
+    
+    for (const assignment of assignments) {
+      if (assignment.endDate && assignment.endDate === todayDate) {
+        return true;
+      }
+      if (!assignment.endDate && assignment.assignedDate === todayDate) {
+        return true;
+      }
+    }
+    
+    return false;
   }
 }
 

@@ -306,6 +306,18 @@ export default function TimeClockPage() {
     pendingSignatures: [],
   });
 
+  const [jobCompletionDialog, setJobCompletionDialog] = useState<{
+    open: boolean;
+    jobId: string;
+    jobName: string;
+    timeEntryId: number | null;
+  }>({
+    open: false,
+    jobId: "",
+    jobName: "",
+    timeEntryId: null,
+  });
+
   const { data: currentEmployee, isLoading: isLoadingEmployee, error: employeeError } = useQuery<Employee>({
     queryKey: ["/api/employees/me"],
     enabled: !!user,
@@ -435,7 +447,7 @@ export default function TimeClockPage() {
   });
 
   const clockOutMutation = useMutation({
-    mutationFn: async ({ id, position, geofence }: { id: number; position: GPSPosition | null; geofence?: GeofenceStatus }) => {
+    mutationFn: async ({ id, position, geofence, jobId, jobName }: { id: number; position: GPSPosition | null; geofence?: GeofenceStatus; jobId?: string; jobName?: string }) => {
       const body: Record<string, unknown> = {};
       
       if (position) {
@@ -460,9 +472,10 @@ export default function TimeClockPage() {
       }
       
       const response = await apiRequest("POST", `/api/time-entries/clock-out/${id}`, body);
-      return response.json();
+      const result = await response.json();
+      return { ...result, timeEntryId: id, jobId, jobName };
     },
-    onSuccess: () => {
+    onSuccess: async (data) => {
       queryClient.invalidateQueries({ queryKey: ["/api/time-entries/active", employeeId] });
       queryClient.invalidateQueries({ queryKey: ["/api/time-entries"] });
       setBreakMinutes("");
@@ -471,6 +484,25 @@ export default function TimeClockPage() {
         title: "Clocked Out",
         description: "You have successfully clocked out.",
       });
+      
+      if (data.jobId) {
+        try {
+          const response = await fetch(`/api/schedule/assignments/is-last-day?jobId=${encodeURIComponent(data.jobId)}`);
+          if (response.ok) {
+            const { isLastDay } = await response.json();
+            if (isLastDay) {
+              setJobCompletionDialog({
+                open: true,
+                jobId: data.jobId,
+                jobName: data.jobName || "",
+                timeEntryId: data.timeEntryId,
+              });
+            }
+          }
+        } catch (error) {
+          console.error("Error checking if last scheduled day:", error);
+        }
+      }
     },
     onError: (error) => {
       toast({
@@ -631,6 +663,27 @@ export default function TimeClockPage() {
     mutationFn: async (data: Record<string, unknown>) => {
       const response = await apiRequest("POST", "/api/daily-logs", data);
       return response.json();
+    },
+  });
+
+  const jobCompletionConfirmMutation = useMutation({
+    mutationFn: async (data: { employeeId: number; jobId: string; timeEntryId: number | null; isCompleted: boolean; notes?: string }) => {
+      const response = await apiRequest("POST", "/api/job-completion-confirmations", data);
+      return response.json();
+    },
+    onSuccess: () => {
+      setJobCompletionDialog({ open: false, jobId: "", jobName: "", timeEntryId: null });
+      toast({
+        title: "Confirmation Recorded",
+        description: "Your response has been saved.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to save confirmation.",
+        variant: "destructive",
+      });
     },
   });
 
@@ -806,6 +859,8 @@ export default function TimeClockPage() {
       id: activeEntry.id,
       position: clockOutDialog.position,
       geofence: clockOutDialog.geofence || undefined,
+      jobId: activeEntry.jobId || undefined,
+      jobName: activeEntry.jobName || undefined,
     });
     
     setClockOutDialog({ open: false, position: null, geofence: null });
@@ -1699,6 +1754,72 @@ export default function TimeClockPage() {
                 </span>
               ) : (
                 "Complete Clock Out"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={jobCompletionDialog.open} onOpenChange={(open) => !open && setJobCompletionDialog({ open: false, jobId: "", jobName: "", timeEntryId: null })}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Briefcase className="h-5 w-5" />
+              Job Completion Confirmation
+            </DialogTitle>
+            <DialogDescription>
+              {jobCompletionDialog.jobName ? `Job: ${jobCompletionDialog.jobName}` : "This job was scheduled to end today."}
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="py-4 space-y-4">
+            <p className="text-sm">
+              This job was scheduled to be finished today. Can you confirm that this job is 100% completed?
+            </p>
+          </div>
+
+          <DialogFooter className="gap-2 flex-col sm:flex-row">
+            <Button 
+              variant="outline" 
+              onClick={() => {
+                if (employeeId && jobCompletionDialog.jobId) {
+                  jobCompletionConfirmMutation.mutate({
+                    employeeId,
+                    jobId: jobCompletionDialog.jobId,
+                    timeEntryId: jobCompletionDialog.timeEntryId,
+                    isCompleted: false,
+                  });
+                }
+              }}
+              disabled={jobCompletionConfirmMutation.isPending}
+              className="w-full sm:w-auto"
+              data-testid="button-job-not-complete"
+            >
+              {jobCompletionConfirmMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                "No"
+              )}
+            </Button>
+            <Button 
+              onClick={() => {
+                if (employeeId && jobCompletionDialog.jobId) {
+                  jobCompletionConfirmMutation.mutate({
+                    employeeId,
+                    jobId: jobCompletionDialog.jobId,
+                    timeEntryId: jobCompletionDialog.timeEntryId,
+                    isCompleted: true,
+                  });
+                }
+              }}
+              disabled={jobCompletionConfirmMutation.isPending}
+              className="w-full sm:w-auto"
+              data-testid="button-job-complete"
+            >
+              {jobCompletionConfirmMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                "Yes"
               )}
             </Button>
           </DialogFooter>

@@ -4179,3 +4179,25 @@ export const insertLeaveRequestSchema = createInsertSchema(leaveRequests).omit({
 
 export type LeaveRequest = typeof leaveRequests.$inferSelect;
 export type InsertLeaveRequest = z.infer<typeof insertLeaveRequestSchema>;
+
+// ============================================
+// JOB COMPLETION CONFIRMATIONS
+// ============================================
+
+export const jobCompletionConfirmations = pgTable("job_completion_confirmations", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id").notNull(),
+  jobId: text("job_id").notNull(), // jobtread job ID
+  timeEntryId: integer("time_entry_id"), // the time entry that triggered this
+  isCompleted: boolean("is_completed").notNull(), // true for Yes, false for No
+  confirmedAt: timestamp("confirmed_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  notes: text("notes"),
+});
+
+export const insertJobCompletionConfirmationSchema = createInsertSchema(jobCompletionConfirmations).omit({
+  id: true,
+  confirmedAt: true,
+});
+
+export type JobCompletionConfirmation = typeof jobCompletionConfirmations.$inferSelect;
+export type InsertJobCompletionConfirmation = z.infer<typeof insertJobCompletionConfirmationSchema>;
