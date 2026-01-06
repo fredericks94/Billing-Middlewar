@@ -19,6 +19,7 @@ import {
   Upload,
   HelpCircle,
   Package,
+  BookOpen,
 } from "lucide-react";
 
 export type AppRole = "field_worker" | "project_manager" | "admin" | "director";
@@ -44,6 +45,7 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "Schedule", url: "/schedule", icon: Calendar, mobilePrimary: true },
   { title: "Jobs", url: "/jobs", icon: Briefcase, mobilePrimary: true },
   { title: "Time", url: "/time-clock", icon: Clock, mobilePrimary: true },
+  { title: "Job Logs", url: "/daily-logs", icon: BookOpen, mobileMore: true },
 
   { title: "Timesheets", url: "/timesheets", icon: ClipboardList, roles: ["project_manager", "admin", "director"], mobileMore: true },
   { title: "Payroll", url: "/payroll", icon: Banknote, roles: ["admin", "director"], mobileMore: true },
