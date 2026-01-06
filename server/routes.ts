@@ -7195,6 +7195,81 @@ Keep the tone professional but clear.`;
     }
   });
 
+  // GPS Tracking - Get recent clock-ins with location data (supervisor only)
+  app.get("/api/time-entries/gps-tracking", async (req, res) => {
+    try {
+      // Enforce role-based access - only project_manager, admin, director can view
+      const sessionUser = req.user as any;
+      const userId = sessionUser?.claims?.sub;
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      const currentEmployee = await storage.getEmployeeByUserId(userId);
+      const allowedRoles = ["project_manager", "admin", "director"];
+      if (!currentEmployee || !allowedRoles.includes(currentEmployee.role)) {
+        return res.status(403).json({ error: "Access denied. Supervisor access required." });
+      }
+      
+      const filters: { startDate?: Date; endDate?: Date; activeOnly?: boolean } = {};
+      
+      if (req.query.startDate) {
+        filters.startDate = new Date(req.query.startDate as string);
+      } else {
+        // Default to last 24 hours
+        filters.startDate = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      }
+      if (req.query.endDate) {
+        filters.endDate = new Date(req.query.endDate as string);
+      }
+      if (req.query.activeOnly === "true") {
+        filters.activeOnly = true;
+      }
+      
+      const entries = await storage.getTimeEntries({
+        startDate: filters.startDate,
+        endDate: filters.endDate,
+      });
+      
+      // Get employee details
+      const employees = await storage.getEmployees();
+      const employeeMap = new Map(employees.map(e => [e.id, e]));
+      
+      // Filter to only entries with GPS data and enrich with employee info
+      const gpsEntries = entries
+        .filter(entry => entry.clockInLat && entry.clockInLng)
+        .filter(entry => !filters.activeOnly || !entry.clockOut)
+        .map(entry => {
+          const emp = employeeMap.get(entry.employeeId);
+          return {
+            id: entry.id,
+            employeeId: entry.employeeId,
+            employeeName: emp ? `${emp.firstName} ${emp.lastName}` : `Employee #${entry.employeeId}`,
+            employeeRole: emp?.role || "field_worker",
+            jobId: entry.jobId,
+            jobName: entry.jobName,
+            task: entry.task,
+            clockIn: entry.clockIn,
+            clockOut: entry.clockOut,
+            clockInLat: entry.clockInLat,
+            clockInLng: entry.clockInLng,
+            clockInAddress: entry.clockInAddress,
+            clockOutLat: entry.clockOutLat,
+            clockOutLng: entry.clockOutLng,
+            clockOutAddress: entry.clockOutAddress,
+            geofenceStatus: entry.geofenceStatusIn,
+            geofenceDistanceMeters: entry.geofenceDistanceInMeters,
+            isActive: !entry.clockOut,
+          };
+        })
+        .sort((a, b) => new Date(b.clockIn!).getTime() - new Date(a.clockIn!).getTime());
+      
+      res.json(gpsEntries);
+    } catch (error) {
+      console.error("Error fetching GPS tracking data:", error);
+      res.status(500).json({ error: "Failed to fetch GPS tracking data" });
+    }
+  });
+
   app.get("/api/time-entries/export", async (req, res) => {
     try {
       const filters: { employeeId?: number; startDate?: Date; endDate?: Date } = {};
@@ -11653,6 +11728,87 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
   // ============================================
   // SWMS SIGNATURE ROUTES
   // ============================================
+
+  // Get all signatures (for admin view) with document and job details
+  app.get("/api/swms-signatures", async (req, res) => {
+    try {
+      // Enforce role-based access - only project_manager, admin, director can view
+      const sessionUser = req.user as any;
+      const userId = sessionUser?.claims?.sub;
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      const currentEmployee = await storage.getEmployeeByUserId(userId);
+      const allowedRoles = ["project_manager", "admin", "director"];
+      if (!currentEmployee || !allowedRoles.includes(currentEmployee.role)) {
+        return res.status(403).json({ error: "Access denied. Supervisor access required." });
+      }
+      
+      const { jobId, employeeId, startDate, endDate } = req.query;
+      
+      // Get all job SWMS documents
+      const documents = await storage.getJobSwmsDocuments({
+        jobId: jobId as string | undefined,
+      });
+      
+      // Get all signatures for these documents
+      const allSignatures: Array<{
+        id: number;
+        jobSwmsId: number;
+        jobId: string;
+        jobName: string | null;
+        templateName: string | null;
+        taskType: string | null;
+        employeeId: number;
+        employeeName: string;
+        signatureData: string;
+        signedAt: Date;
+        lat: number | null;
+        lng: number | null;
+        ipAddress: string | null;
+      }> = [];
+      
+      // Get templates
+      const templates = await storage.getSwmsTemplates();
+      const templateMap = new Map(templates.map(t => [t.id, t]));
+      
+      for (const doc of documents) {
+        const signatures = await storage.getSwmsSignatures(doc.id);
+        const template = templateMap.get(doc.templateId);
+        
+        for (const sig of signatures) {
+          // Apply filters
+          if (employeeId && sig.employeeId !== parseInt(employeeId as string)) continue;
+          if (startDate && new Date(sig.signedAt) < new Date(startDate as string)) continue;
+          if (endDate && new Date(sig.signedAt) > new Date(endDate as string)) continue;
+          
+          allSignatures.push({
+            id: sig.id,
+            jobSwmsId: doc.id,
+            jobId: doc.jobId,
+            jobName: doc.jobAddress || doc.jobId,
+            templateName: template?.name || null,
+            taskType: template?.taskType || null,
+            employeeId: sig.employeeId,
+            employeeName: sig.employeeName,
+            signatureData: sig.signatureData,
+            signedAt: sig.signedAt,
+            lat: sig.lat,
+            lng: sig.lng,
+            ipAddress: sig.ipAddress,
+          });
+        }
+      }
+      
+      // Sort by most recent
+      allSignatures.sort((a, b) => new Date(b.signedAt).getTime() - new Date(a.signedAt).getTime());
+      
+      res.json(allSignatures);
+    } catch (error) {
+      console.error("Error fetching SWMS signatures:", error);
+      res.status(500).json({ error: "Failed to fetch SWMS signatures" });
+    }
+  });
 
   app.get("/api/job-swms/:jobSwmsId/signatures", async (req, res) => {
     try {

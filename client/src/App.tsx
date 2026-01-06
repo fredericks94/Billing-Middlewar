@@ -84,6 +84,8 @@ const VendorPortalPage = lazy(() => import("@/pages/vendor-portal"));
 const JobShell = lazy(() => import("@/layouts/job-shell"));
 const DataImportPage = lazy(() => import("@/pages/data-import"));
 const MyProfilePage = lazy(() => import("@/pages/my-profile"));
+const GpsTrackingPage = lazy(() => import("@/pages/gps-tracking"));
+const SwmsSignaturesPage = lazy(() => import("@/pages/swms-signatures"));
 
 import { InstallAppButton } from "@/components/install-app-button";
 import { PageTransition } from "@/components/page-transition";
@@ -404,6 +406,8 @@ function Router() {
       <Route path="/my-profile" component={MyProfilePage} />
       <Route path="/time-clock" component={TimeClockPage} />
       <Route path="/timesheets" component={TimesheetsPage} />
+      <Route path="/gps-tracking" component={GpsTrackingPage} />
+      <Route path="/swms-signatures" component={SwmsSignaturesPage} />
       <Route path="/quote-builder/:id" component={QuoteBuilderPage} />
       <Route path="/quote-builder" component={QuoteBuilderPage} />
       <Route path="/quotes/:id" component={QuoteDetailsPage} />
