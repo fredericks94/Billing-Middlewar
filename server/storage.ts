@@ -526,6 +526,7 @@ export interface IStorage {
   updateTimeEntry(id: number, data: Partial<InsertTimeEntry>): Promise<TimeEntry>;
   approveTimeEntries(ids: number[], approvedBy: string): Promise<void>;
   rejectTimeEntry(id: number, reason: string): Promise<void>;
+  deleteTimeEntry(id: number): Promise<void>;
   getEmployeeByUserId(userId: string): Promise<Employee | undefined>;
   
   // Weekly Hours Compliance
@@ -4162,6 +4163,10 @@ export class DatabaseStorage implements IStorage {
         updatedAt: new Date() 
       })
       .where(eq(timeEntries.id, id));
+  }
+
+  async deleteTimeEntry(id: number): Promise<void> {
+    await db.delete(timeEntries).where(eq(timeEntries.id, id));
   }
 
   async getEmployeeByUserId(userId: string): Promise<Employee | undefined> {

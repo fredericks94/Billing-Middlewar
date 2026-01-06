@@ -7571,6 +7571,41 @@ Keep the tone professional but clear.`;
     }
   });
 
+  // Delete time entry (admin/director only - no reason required)
+  app.delete("/api/time-entries/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid time entry ID" });
+      }
+      
+      // Check user role - only admin and director can delete
+      const sessionUser = req.user as any;
+      const userRole = sessionUser?.role || sessionUser?.claims?.metadata?.role;
+      if (!["admin", "director"].includes(userRole)) {
+        return res.status(403).json({ error: "Only admin or director can delete time entries" });
+      }
+      
+      const entry = await storage.getTimeEntry(id);
+      if (!entry) {
+        return res.status(404).json({ error: "Time entry not found" });
+      }
+      
+      await storage.deleteTimeEntry(id);
+      
+      const deletedBy = sessionUser?.claims?.sub || "system";
+      await storage.createAuditLog({
+        eventType: "time_entry_deleted",
+        payload: { entryId: id, employeeId: entry.employeeId, deletedBy },
+      });
+      
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting time entry:", error);
+      res.status(500).json({ error: "Failed to delete time entry" });
+    }
+  });
+
   // ============================================
   // TRAVEL SEGMENTS API ROUTES
   // ============================================
