@@ -21,7 +21,8 @@ import {
   Clock,
   Calendar,
   MessageSquare,
-  Settings
+  Settings,
+  ClipboardCheck
 } from "lucide-react";
 import type { JobtreadJob } from "@shared/schema";
 
@@ -35,6 +36,7 @@ const JobFilesTab = lazy(() => import("@/components/job-tabs/job-files-tab"));
 const JobTimeTab = lazy(() => import("@/components/job-tabs/job-time-tab"));
 const JobScheduleTab = lazy(() => import("@/components/job-tabs/job-schedule-tab"));
 const JobMessagesTab = lazy(() => import("@/components/job-tabs/job-messages-tab"));
+const JobLogsTab = lazy(() => import("@/components/job-tabs/job-logs-tab"));
 const JobSettingsTab = lazy(() => import("@/components/job-tabs/job-settings-tab"));
 
 function TabLoadingFallback() {
@@ -45,7 +47,7 @@ function TabLoadingFallback() {
   );
 }
 
-type JobTab = "overview" | "takeoffs" | "estimating" | "budget" | "orders" | "documents" | "files" | "time" | "schedule" | "messages" | "settings";
+type JobTab = "overview" | "takeoffs" | "estimating" | "budget" | "orders" | "documents" | "files" | "time" | "schedule" | "logs" | "messages" | "settings";
 
 const tabConfig: { id: JobTab; label: string; icon: ComponentType<{ className?: string }> }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
@@ -57,11 +59,12 @@ const tabConfig: { id: JobTab; label: string; icon: ComponentType<{ className?: 
   { id: "files", label: "Files", icon: FolderOpen },
   { id: "time", label: "Time", icon: Clock },
   { id: "schedule", label: "Schedule", icon: Calendar },
+  { id: "logs", label: "Job Logs", icon: ClipboardCheck },
   { id: "messages", label: "Messages", icon: MessageSquare },
   { id: "settings", label: "Settings", icon: Settings },
 ];
 
-const FIELD_WORKER_ALLOWED_TABS: JobTab[] = ["overview", "files", "time", "schedule", "messages"];
+const FIELD_WORKER_ALLOWED_TABS: JobTab[] = ["overview", "files", "time", "schedule", "logs", "messages"];
 
 function getTabFromPath(pathname: string): JobTab {
   if (pathname.includes("/takeoffs")) return "takeoffs";
@@ -71,6 +74,7 @@ function getTabFromPath(pathname: string): JobTab {
   if (pathname.includes("/documents")) return "documents";
   if (pathname.includes("/files")) return "files";
   if (pathname.includes("/schedule")) return "schedule";
+  if (pathname.includes("/logs")) return "logs";
   if (pathname.includes("/time")) return "time";
   if (pathname.includes("/tasks")) return "overview";
   if (pathname.includes("/messages")) return "messages";
@@ -254,6 +258,7 @@ export default function JobShell({ jobId }: JobShellProps) {
           {activeTab === "files" && <JobFilesTab jobId={jobId} job={job} />}
           {activeTab === "time" && <JobTimeTab jobId={jobId} job={job} />}
           {activeTab === "schedule" && <JobScheduleTab jobId={jobId} job={job} />}
+          {activeTab === "logs" && <JobLogsTab jobId={jobId} job={job} />}
           {activeTab === "messages" && <JobMessagesTab jobId={jobId} job={job} />}
           {activeTab === "settings" && <JobSettingsTab jobId={jobId} job={job} />}
         </Suspense>
