@@ -14441,7 +14441,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.post("/api/general-files", upload.single('file'), async (req, res) => {
+  app.post("/api/general-files", attachmentUpload.single('file'), async (req, res) => {
     try {
       const file = req.file;
       if (!file) {
