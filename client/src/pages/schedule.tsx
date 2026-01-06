@@ -1375,8 +1375,8 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                           paddingTop: '8px'
                         }}
                       >
-                        {/* Empty cell for crew column */}
-                        <div />
+                        {/* Explicitly positioned empty spacer for crew column to ensure grid alignment */}
+                        <div style={{ gridColumn: '1', gridRow: 1 }} />
                         
                         {/* Render assignments positioned by gridColumn */}
                         {uniqueAssignments.map((assignment) => {
@@ -1405,7 +1405,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                           return (
                             <div 
                               key={assignment.id}
-                              className="pointer-events-auto px-1"
+                              className="pointer-events-auto px-1 overflow-hidden"
                               style={{ 
                                 gridColumn: `${gridColStart} / ${gridColEnd}`,
                                 gridRow: 1
@@ -1417,7 +1417,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                                     draggable={!isBeingResized}
                                     onDragStart={(e) => !isBeingResized && handleDragStart(e, assignment)}
                                     onClick={(e) => handleAssignmentClick(e, assignment)}
-                                    className={`group relative rounded border px-1.5 py-1 cursor-pointer transition-all hover:shadow-sm ${colors.bg} ${colors.border}`}
+                                    className={`group relative rounded border px-1.5 py-1 cursor-pointer transition-all hover:shadow-sm w-full ${colors.bg} ${colors.border}`}
                                     data-testid={`assignment-card-${assignment.id}`}
                                   >
                                     <div className="flex items-center gap-1">
