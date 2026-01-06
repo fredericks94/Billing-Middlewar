@@ -856,7 +856,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                         <div
                           key={dayIndex}
                           data-day-index={dayIndex}
-                          className={`relative p-2 min-h-[110px] transition-all duration-200 border-r border-border/20 ${
+                          className={`relative p-2 min-h-[110px] transition-all duration-200 border-r border-border/20 overflow-visible ${
                             isToday 
                               ? "bg-primary/5 dark:bg-primary/10" 
                               : isWeekend 
@@ -868,7 +868,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                           onDrop={(e) => handleDrop(e, employee.id, day)}
                           data-testid={`cell-${employee.id}-${format(day, "yyyy-MM-dd")}`}
                         >
-                          <div className="space-y-1.5">
+                          <div className="space-y-1.5 overflow-visible">
                             {cellAssignments.map((assignment) => {
                               const job = getJobInfo(assignment.jobId);
                               const colors = getTaskColor(assignment.taskType || "General");
@@ -877,24 +877,23 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                               const isMultiDay = duration > 1;
                               const isBeingResized = resizingAssignment?.id === assignment.id;
                               
-                              // Only show full card on the start date
-                              if (!isStart) {
-                                // Show continuation indicator for multi-day assignments
-                                return (
-                                  <div
-                                    key={assignment.id}
-                                    className={`group relative rounded-md border p-2 ${colors.bg} ${colors.border} opacity-60`}
-                                    data-testid={`assignment-continuation-${assignment.id}`}
-                                  >
-                                    <div className="flex items-center gap-1.5">
-                                      <ArrowRight className="h-3 w-3 text-muted-foreground" />
-                                      <span className="text-[10px] text-muted-foreground truncate">
-                                        {assignment.taskType || "General"} (cont.)
-                                      </span>
-                                    </div>
-                                  </div>
-                                );
+                              // Calculate how many days this assignment spans within the visible week
+                              const startColIndex = getColumnIndexForDate(assignment.assignedDate);
+                              const endColIndex = assignment.endDate ? getColumnIndexForDate(assignment.endDate) : startColIndex;
+                              const visibleDuration = isMultiDay 
+                                ? Math.min(endColIndex - startColIndex + 1, 7 - dayIndex) 
+                                : 1;
+                              
+                              // Skip rendering on non-start days for multi-day assignments (GANTT style)
+                              if (!isStart && isMultiDay) {
+                                return null; // The spanning card from start day covers this
                               }
+                              
+                              // Calculate width percentage for GANTT-style spanning
+                              // Each cell is 1fr, so spanning N days = N * 100% with gap adjustments
+                              const spanWidth = isMultiDay && visibleDuration > 1
+                                ? `calc(${visibleDuration * 100}% + ${(visibleDuration - 1) * 8}px)` // 8px = padding between cells
+                                : "100%";
                               
                               return (
                                 <Tooltip key={assignment.id}>
@@ -902,7 +901,8 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                                     <div
                                       draggable={!isBeingResized}
                                       onDragStart={(e) => !isBeingResized && handleDragStart(e, assignment)}
-                                      className={`group relative rounded-md border p-2 cursor-grab active:cursor-grabbing transition-all duration-200 hover:shadow-md ${colors.bg} ${colors.border} ${isBeingResized ? "ring-2 ring-primary" : ""}`}
+                                      className={`group relative rounded-md border p-2 cursor-grab active:cursor-grabbing transition-all duration-200 hover:shadow-md ${colors.bg} ${colors.border} ${isBeingResized ? "ring-2 ring-primary" : ""} ${isMultiDay && visibleDuration > 1 ? "z-10" : ""}`}
+                                      style={isMultiDay && visibleDuration > 1 ? { width: spanWidth, position: 'relative' } : undefined}
                                       data-testid={`assignment-card-${assignment.id}`}
                                     >
                                       <div className="flex items-start gap-1.5">
