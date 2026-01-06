@@ -1,8 +1,5 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -12,14 +9,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Calendar as CalendarPicker } from "@/components/ui/calendar";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { format, isToday, startOfDay } from "date-fns";
-import { cn } from "@/lib/utils";
+import { isToday, startOfDay } from "date-fns";
 import {
   FileText,
   Search,
@@ -39,9 +32,11 @@ import {
   Package,
   Users,
   ClipboardList,
-  X
+  X,
+  Plus
 } from "lucide-react";
 import type { DailyLog, DailyLogPhoto, Employee } from "@shared/schema";
+import { DailyLogDrawer } from "@/components/job-workflows/daily-log-drawer";
 
 const STATUS_CONFIG = {
   draft: { label: "Draft", badgeClass: "", icon: ClipboardList },
@@ -57,18 +52,6 @@ const PHOTO_TYPE_CONFIG = {
   materials: { label: "Materials", badgeClass: "badge-gradient-accent" },
 };
 
-const createDailyLogSchema = z.object({
-  jobId: z.string().min(1, "Please select a job"),
-  date: z.date({ required_error: "Please select a date" }),
-  workPerformed: z.string().min(1, "Work performed is required"),
-  materialsUsed: z.string().optional(),
-  issuesEncountered: z.string().optional(),
-  weatherConditions: z.string().optional(),
-  hoursWorked: z.coerce.number().min(0).max(24).optional(),
-  totalWorkersOnSite: z.coerce.number().min(1).max(100).optional(),
-});
-
-type CreateDailyLogFormValues = z.infer<typeof createDailyLogSchema>;
 
 function getStatusBadge(status: string, logId?: number) {
   const config = STATUS_CONFIG[status as keyof typeof STATUS_CONFIG] || STATUS_CONFIG.draft;
@@ -482,21 +465,9 @@ export default function DailyLogsPage() {
   const [statusFilter, setStatusFilter] = useState<string>("__all__");
   const [jobFilter, setJobFilter] = useState<string>("__all__");
   const [expandedLogId, setExpandedLogId] = useState<number | null>(null);
-  const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  
-  const form = useForm<CreateDailyLogFormValues>({
-    resolver: zodResolver(createDailyLogSchema),
-    defaultValues: {
-      jobId: "",
-      date: new Date(),
-      workPerformed: "",
-      materialsUsed: "",
-      issuesEncountered: "",
-      weatherConditions: "",
-      hoursWorked: undefined,
-      totalWorkersOnSite: 1,
-    },
-  });
+  const [jobSelectDialogOpen, setJobSelectDialogOpen] = useState(false);
+  const [selectedJobForLog, setSelectedJobForLog] = useState<{ id: string; name: string; address?: string } | null>(null);
+  const [logDrawerOpen, setLogDrawerOpen] = useState(false);
   
   const { data: dailyLogs, isLoading } = useQuery<DailyLogWithPhotos[]>({
     queryKey: ["/api/daily-logs"],
@@ -510,46 +481,18 @@ export default function DailyLogsPage() {
     queryKey: ["/api/employees"],
   });
   
-  const createMutation = useMutation({
-    mutationFn: async (data: CreateDailyLogFormValues) => {
-      const selectedJob = jobs?.find(j => j.id === data.jobId);
-      const payload = {
-        jobId: data.jobId,
-        jobName: selectedJob?.name || "",
-        date: data.date.toISOString(),
-        workPerformed: data.workPerformed,
-        materialsUsed: data.materialsUsed || null,
-        issuesEncountered: data.issuesEncountered || null,
-        weatherConditions: data.weatherConditions || null,
-        hoursWorked: data.hoursWorked || null,
-        totalWorkersOnSite: data.totalWorkersOnSite || 1,
-        supervisorId: 1,
-        createdById: 1,
-        status: "draft",
-      };
-      const response = await apiRequest("POST", "/api/daily-logs", payload);
-      return response.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/daily-logs"] });
-      toast({
-        title: "Log created",
-        description: "Your daily log has been created successfully.",
-      });
-      setCreateDialogOpen(false);
-      form.reset();
-    },
-    onError: (error) => {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to create daily log.",
-        variant: "destructive",
-      });
-    },
-  });
+  const handleJobSelect = (job: { id: string; name: string; address?: string }) => {
+    setSelectedJobForLog(job);
+    setJobSelectDialogOpen(false);
+    setLogDrawerOpen(true);
+  };
   
-  const onSubmitCreate = (data: CreateDailyLogFormValues) => {
-    createMutation.mutate(data);
+  const handleDrawerClose = (open: boolean) => {
+    setLogDrawerOpen(open);
+    if (!open) {
+      setSelectedJobForLog(null);
+      queryClient.invalidateQueries({ queryKey: ["/api/daily-logs"] });
+    }
   };
   
   const reviewMutation = useMutation({
@@ -627,8 +570,8 @@ export default function DailyLogsPage() {
           <h1 className="text-2xl font-semibold" data-testid="text-page-title">Daily Logs</h1>
           <p className="text-muted-foreground">View and review daily work logs</p>
         </div>
-        <Button data-testid="button-create-log" onClick={() => setCreateDialogOpen(true)}>
-          <FileText className="h-4 w-4 mr-2" />
+        <Button data-testid="button-create-log" onClick={() => setJobSelectDialogOpen(true)}>
+          <Plus className="h-4 w-4 mr-2" />
           Create Log
         </Button>
       </div>
@@ -759,256 +702,57 @@ export default function DailyLogsPage() {
         </div>
       )}
       
-      <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      {/* Job Selection Dialog */}
+      <Dialog open={jobSelectDialogOpen} onOpenChange={setJobSelectDialogOpen}>
+        <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Create Daily Log</DialogTitle>
+            <DialogTitle>Select a Job</DialogTitle>
             <DialogDescription>
-              Record the work performed today for a job site.
+              Choose which job this daily log is for.
             </DialogDescription>
           </DialogHeader>
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmitCreate)} className="space-y-4">
-              <FormField
-                control={form.control}
-                name="jobId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Job</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
-                      <FormControl>
-                        <SelectTrigger data-testid="select-job">
-                          <SelectValue placeholder="Select a job" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {isLoadingJobs ? (
-                          <div className="p-2 text-sm text-muted-foreground text-center">Loading jobs...</div>
-                        ) : !jobs || jobs.length === 0 ? (
-                          <div className="p-2 text-sm text-muted-foreground text-center">No jobs available</div>
-                        ) : (
-                          jobs.map(job => (
-                            <SelectItem key={job.id} value={job.id} data-testid={`select-job-option-${job.id}`}>
-                              {job.name}
-                            </SelectItem>
-                          ))
-                        )}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              
-              <FormField
-                control={form.control}
-                name="date"
-                render={({ field }) => (
-                  <FormItem className="flex flex-col">
-                    <FormLabel>Date</FormLabel>
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <FormControl>
-                          <Button
-                            variant="outline"
-                            className={cn(
-                              "w-full pl-3 text-left font-normal",
-                              !field.value && "text-muted-foreground"
-                            )}
-                            data-testid="input-date"
-                          >
-                            {field.value ? (
-                              format(field.value, "PPP")
-                            ) : (
-                              <span>Pick a date</span>
-                            )}
-                            <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                          </Button>
-                        </FormControl>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-auto p-0" align="start">
-                        <CalendarPicker
-                          mode="single"
-                          selected={field.value}
-                          onSelect={field.onChange}
-                          disabled={(date) =>
-                            date > new Date() || date < new Date("1900-01-01")
-                          }
-                          initialFocus
-                        />
-                      </PopoverContent>
-                    </Popover>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              
-              <FormField
-                control={form.control}
-                name="workPerformed"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Work Performed</FormLabel>
-                    <FormControl>
-                      <Textarea
-                        placeholder="Describe the work performed today..."
-                        className="resize-none"
-                        rows={3}
-                        {...field}
-                        data-testid="input-work-performed"
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <FormField
-                  control={form.control}
-                  name="materialsUsed"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Materials Used (Optional)</FormLabel>
-                      <FormControl>
-                        <Textarea
-                          placeholder="List materials used..."
-                          className="resize-none"
-                          rows={2}
-                          {...field}
-                          data-testid="input-materials-used"
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                
-                <FormField
-                  control={form.control}
-                  name="issuesEncountered"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Issues Encountered (Optional)</FormLabel>
-                      <FormControl>
-                        <Textarea
-                          placeholder="Any issues or problems..."
-                          className="resize-none"
-                          rows={2}
-                          {...field}
-                          data-testid="input-issues-encountered"
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-              
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <FormField
-                  control={form.control}
-                  name="weatherConditions"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Weather (Optional)</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value || ""}>
-                        <FormControl>
-                          <SelectTrigger data-testid="select-weather">
-                            <SelectValue placeholder="Select weather" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="sunny">Sunny</SelectItem>
-                          <SelectItem value="cloudy">Cloudy</SelectItem>
-                          <SelectItem value="overcast">Overcast</SelectItem>
-                          <SelectItem value="light_rain">Light Rain</SelectItem>
-                          <SelectItem value="heavy_rain">Heavy Rain</SelectItem>
-                          <SelectItem value="windy">Windy</SelectItem>
-                          <SelectItem value="hot">Hot</SelectItem>
-                          <SelectItem value="cold">Cold</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                
-                <FormField
-                  control={form.control}
-                  name="hoursWorked"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Hours Worked</FormLabel>
-                      <FormControl>
-                        <Input
-                          type="number"
-                          step="0.5"
-                          min="0"
-                          max="24"
-                          placeholder="8"
-                          {...field}
-                          value={field.value ?? ""}
-                          data-testid="input-hours-worked"
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                
-                <FormField
-                  control={form.control}
-                  name="totalWorkersOnSite"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Workers on Site</FormLabel>
-                      <FormControl>
-                        <Input
-                          type="number"
-                          min="1"
-                          max="100"
-                          placeholder="1"
-                          {...field}
-                          value={field.value ?? 1}
-                          data-testid="input-workers-on-site"
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-              
-              <div className="border rounded-md p-4 bg-muted/30">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Camera className="h-4 w-4" />
-                  <span>Photos can be added after creating the log</span>
-                </div>
-              </div>
-              
-              <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => setCreateDialogOpen(false)}>
-                  Cancel
+          <div className="max-h-96 overflow-y-auto space-y-2">
+            {isLoadingJobs ? (
+              <div className="p-4 text-center text-muted-foreground">Loading jobs...</div>
+            ) : !jobs || jobs.length === 0 ? (
+              <div className="p-4 text-center text-muted-foreground">No jobs available</div>
+            ) : (
+              jobs.map(job => (
+                <Button
+                  key={job.id}
+                  variant="outline"
+                  className="w-full justify-start text-left h-auto py-3"
+                  onClick={() => handleJobSelect(job)}
+                  data-testid={`select-job-option-${job.id}`}
+                >
+                  <div className="flex flex-col items-start">
+                    <span className="font-medium">{job.name}</span>
+                    {job.address && (
+                      <span className="text-xs text-muted-foreground">{job.address}</span>
+                    )}
+                  </div>
                 </Button>
-                <Button type="submit" disabled={createMutation.isPending} data-testid="button-submit-log">
-                  {createMutation.isPending ? (
-                    <>
-                      <Clock className="h-4 w-4 mr-2 animate-spin" />
-                      Creating...
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="h-4 w-4 mr-2" />
-                      Create Log
-                    </>
-                  )}
-                </Button>
-              </DialogFooter>
-            </form>
-          </Form>
+              ))
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setJobSelectDialogOpen(false)}>
+              Cancel
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
+      
+      {/* Daily Log Drawer with full form */}
+      {selectedJobForLog && (
+        <DailyLogDrawer
+          open={logDrawerOpen}
+          onOpenChange={handleDrawerClose}
+          jobId={selectedJobForLog.id}
+          jobName={selectedJobForLog.name}
+          jobAddress={selectedJobForLog.address}
+        />
+      )}
     </div>
   );
 }

@@ -52,40 +52,49 @@ function updateUserSession(
 }
 
 async function upsertUser(claims: any) {
-  await authStorage.upsertUser({
-    id: claims["sub"],
-    email: claims["email"],
-    firstName: claims["first_name"],
-    lastName: claims["last_name"],
-    profileImageUrl: claims["profile_image_url"],
-  });
-  
-  // Create or update user profile on login
   const userId = claims["sub"];
-  const displayName = [claims["first_name"], claims["last_name"]].filter(Boolean).join(" ") || claims["email"];
+  const email = claims["email"];
+  const displayName = [claims["first_name"], claims["last_name"]].filter(Boolean).join(" ") || email;
   
-  // Check if profile exists
-  const existingProfile = await storage.getUserProfile(userId);
-  
-  if (existingProfile) {
-    // Update last login time
-    await storage.updateUserProfile(userId, {
-      lastLoginAt: new Date(),
-      displayName: displayName || existingProfile.displayName,
-      email: claims["email"] || existingProfile.email,
+  try {
+    // First, ensure the user exists in the users table
+    const user = await authStorage.upsertUser({
+      id: userId,
+      email: email,
+      firstName: claims["first_name"],
+      lastName: claims["last_name"],
+      profileImageUrl: claims["profile_image_url"],
     });
-  } else {
-    // Create new profile with default viewer role
-    const viewerRole = await storage.getRoleByName("viewer");
-    await storage.createOrUpdateUserProfile({
-      userId,
-      displayName,
-      email: claims["email"],
-      roleId: viewerRole?.id ?? null,
-      isActive: true,
-      lastLoginAt: new Date(),
-    });
-    console.log(`[Auth] Created user profile for new user: ${displayName}`);
+    
+    console.log(`[Auth] User upserted: ${user.id} (${user.email})`);
+    
+    // Now create or update user profile using the actual user ID from the database
+    // This ensures the FK constraint is satisfied
+    const existingProfile = await storage.getUserProfile(user.id);
+    
+    if (existingProfile) {
+      // Update last login time
+      await storage.updateUserProfile(user.id, {
+        lastLoginAt: new Date(),
+        displayName: displayName || existingProfile.displayName,
+        email: email || existingProfile.email,
+      });
+    } else {
+      // Create new profile with default viewer role
+      const viewerRole = await storage.getRoleByName("viewer");
+      await storage.createOrUpdateUserProfile({
+        userId: user.id, // Use the actual user ID from the upserted user
+        displayName,
+        email: email,
+        roleId: viewerRole?.id ?? null,
+        isActive: true,
+        lastLoginAt: new Date(),
+      });
+      console.log(`[Auth] Created user profile for new user: ${displayName}`);
+    }
+  } catch (error) {
+    console.error(`[Auth] Error upserting user ${userId}:`, error);
+    throw error;
   }
 }
 
