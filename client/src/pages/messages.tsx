@@ -24,13 +24,9 @@ import {
   Loader2,
   Inbox,
   ArrowLeft,
-  Plus,
   X,
 } from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Label } from "@/components/ui/label";
-import type { JobMessage, Employee, Contact, JobtreadVendorCached } from "@shared/schema";
+import type { JobMessage } from "@shared/schema";
 
 interface CachedJob {
   id: number;
@@ -122,11 +118,6 @@ export default function MessagesPage() {
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [newMessage, setNewMessage] = useState("");
   const [messageChannel, setMessageChannel] = useState("internal");
-  const [composeOpen, setComposeOpen] = useState(false);
-  const [composeJobId, setComposeJobId] = useState<string>("");
-  const [composeChannel, setComposeChannel] = useState("internal");
-  const [composeMessage, setComposeMessage] = useState("");
-  const [composeRecipientId, setComposeRecipientId] = useState<string>("");
 
   const isDirector = user?.role === "director";
 
@@ -146,21 +137,6 @@ export default function MessagesPage() {
 
   const { data: jobs = [], isLoading: jobsLoading } = useQuery<CachedJob[]>({
     queryKey: ["/api/jobtread/cached-jobs"],
-  });
-
-  const { data: employees = [] } = useQuery<Employee[]>({
-    queryKey: ["/api/employees"],
-    enabled: composeOpen && composeChannel === "internal",
-  });
-
-  const { data: contacts = [] } = useQuery<Contact[]>({
-    queryKey: ["/api/contacts"],
-    enabled: composeOpen && composeChannel === "client",
-  });
-
-  const { data: vendors = [] } = useQuery<JobtreadVendorCached[]>({
-    queryKey: ["/api/jobtread/cached-vendors"],
-    enabled: composeOpen && composeChannel === "vendor",
   });
 
   const { data: allMessages = [], isLoading: messagesLoading } = useQuery<JobMessage[]>({
@@ -228,89 +204,6 @@ export default function MessagesPage() {
       jobId: selectedJobId,
       channel: messageChannel,
       body: newMessage.trim(),
-    });
-  };
-
-  const composeMutation = useMutation({
-    mutationFn: async (data: { jobId: string; channel: string; body: string }) => {
-      return apiRequest("POST", `/api/jobs/${encodeURIComponent(data.jobId)}/messages`, {
-        channel: data.channel,
-        body: data.body,
-        postedByType: "user",
-        postedById: user?.id || "system",
-        postedByName: user?.firstName && user?.lastName 
-          ? `${user.firstName} ${user.lastName}` 
-          : user?.email || "Staff",
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/messages/all"] });
-      setComposeOpen(false);
-      setComposeJobId("");
-      setComposeMessage("");
-      setComposeChannel("internal");
-      setComposeRecipientId("");
-      toast({ title: "Message sent", description: "Your conversation has been started." });
-    },
-    onError: (error: Error) => {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to send message.",
-        variant: "destructive",
-      });
-    },
-  });
-
-  const getRecipientName = () => {
-    if (!composeRecipientId) return null;
-    if (composeChannel === "internal") {
-      const emp = employees.find(e => String(e.id) === composeRecipientId);
-      return emp ? `${emp.firstName} ${emp.lastName}` : null;
-    }
-    if (composeChannel === "client") {
-      const contact = contacts.find(c => String(c.id) === composeRecipientId);
-      return contact?.name || null;
-    }
-    if (composeChannel === "vendor") {
-      const vendor = vendors.find(v => String(v.id) === composeRecipientId);
-      return vendor?.name || null;
-    }
-    return null;
-  };
-
-  const handleCompose = () => {
-    if (!composeJobId) {
-      toast({
-        title: "Select a job",
-        description: "Please select a job to start a conversation.",
-        variant: "destructive",
-      });
-      return;
-    }
-    if (!composeRecipientId) {
-      toast({
-        title: "Select a recipient",
-        description: `Please select ${composeChannel === "internal" ? "an employee" : composeChannel === "client" ? "a customer" : "a vendor"} to send to.`,
-        variant: "destructive",
-      });
-      return;
-    }
-    if (!composeMessage.trim()) {
-      toast({
-        title: "Enter a message",
-        description: "Please type a message to send.",
-        variant: "destructive",
-      });
-      return;
-    }
-    
-    const recipientName = getRecipientName();
-    composeMutation.mutate({
-      jobId: composeJobId,
-      channel: composeChannel,
-      body: recipientName 
-        ? `@${recipientName}: ${composeMessage.trim()}`
-        : composeMessage.trim(),
     });
   };
 
@@ -583,157 +476,11 @@ export default function MessagesPage() {
               ? "Communicate with team, clients, and vendors"
               : "Internal team communication"}
           </p>
+          <p className="text-xs text-muted-foreground mt-1">
+            Select a job below to view or send messages
+          </p>
         </div>
-        <Button 
-          onClick={() => setComposeOpen(true)}
-          className="neon-glow"
-          data-testid="button-compose-message"
-        >
-          <Plus className="h-4 w-4 mr-2" />
-          Compose
-        </Button>
       </div>
-
-      <Dialog open={composeOpen} onOpenChange={setComposeOpen}>
-        <DialogContent className="sm:max-w-[500px]">
-          <DialogHeader>
-            <DialogTitle>New Message</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="compose-job">Select Job</Label>
-              <Select value={composeJobId} onValueChange={setComposeJobId}>
-                <SelectTrigger id="compose-job" data-testid="select-compose-job">
-                  <SelectValue placeholder="Choose a job..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {jobs.map(job => (
-                    <SelectItem key={job.id} value={job.jobtreadId}>
-                      <div className="flex items-center gap-2">
-                        <Briefcase className="h-4 w-4 text-muted-foreground" />
-                        <span>{job.name}</span>
-                        {job.number && <span className="text-muted-foreground">#{job.number}</span>}
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label>Channel</Label>
-              <div className="flex gap-2 flex-wrap">
-                {SEND_CHANNELS.map(ch => (
-                  <Button
-                    key={ch.value}
-                    type="button"
-                    variant={composeChannel === ch.value ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => {
-                      setComposeChannel(ch.value);
-                      setComposeRecipientId("");
-                    }}
-                    data-testid={`button-compose-channel-${ch.value}`}
-                  >
-                    <ch.icon className="h-4 w-4 mr-1" />
-                    {ch.label}
-                  </Button>
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {composeChannel === "internal" && "Only visible to team members"}
-                {composeChannel === "client" && "Visible to the job's client"}
-                {composeChannel === "vendor" && "Visible to assigned vendors"}
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label>
-                {composeChannel === "internal" && "Send to Employee"}
-                {composeChannel === "client" && "Send to Customer"}
-                {composeChannel === "vendor" && "Send to Vendor"}
-              </Label>
-              <Select value={composeRecipientId} onValueChange={setComposeRecipientId}>
-                <SelectTrigger data-testid="select-compose-recipient">
-                  <SelectValue placeholder={
-                    composeChannel === "internal" ? "Select an employee..." :
-                    composeChannel === "client" ? "Select a customer..." :
-                    "Select a vendor..."
-                  } />
-                </SelectTrigger>
-                <SelectContent>
-                  {composeChannel === "internal" && employees.filter(e => e.status === "active").map(emp => (
-                    <SelectItem key={emp.id} value={String(emp.id)}>
-                      <div className="flex items-center gap-2">
-                        <Users className="h-4 w-4 text-blue-500" />
-                        <span>{emp.firstName} {emp.lastName}</span>
-                        {emp.role && (
-                          <span className="text-xs text-muted-foreground capitalize">({emp.role.replace("_", " ")})</span>
-                        )}
-                      </div>
-                    </SelectItem>
-                  ))}
-                  {composeChannel === "client" && contacts.map(contact => (
-                    <SelectItem key={contact.id} value={String(contact.id)}>
-                      <div className="flex items-center gap-2">
-                        <Building2 className="h-4 w-4 text-emerald-500" />
-                        <span>{contact.name}</span>
-                        {contact.email && (
-                          <span className="text-xs text-muted-foreground">({contact.email})</span>
-                        )}
-                      </div>
-                    </SelectItem>
-                  ))}
-                  {composeChannel === "vendor" && vendors.map(vendor => (
-                    <SelectItem key={vendor.id} value={String(vendor.id)}>
-                      <div className="flex items-center gap-2">
-                        <Truck className="h-4 w-4 text-amber-500" />
-                        <span>{vendor.name}</span>
-                        {vendor.vendorType && (
-                          <span className="text-xs text-muted-foreground capitalize">({vendor.vendorType.replace("_", " ")})</span>
-                        )}
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="compose-message">Message</Label>
-              <Textarea
-                id="compose-message"
-                value={composeMessage}
-                onChange={(e) => setComposeMessage(e.target.value)}
-                placeholder="Type your message..."
-                rows={4}
-                data-testid="input-compose-message"
-              />
-            </div>
-          </div>
-          <DialogFooter className="gap-2">
-            <Button 
-              variant="outline" 
-              onClick={() => setComposeOpen(false)}
-              data-testid="button-cancel-compose"
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={handleCompose}
-              disabled={composeMutation.isPending || !composeJobId || !composeRecipientId || !composeMessage.trim()}
-              data-testid="button-send-compose"
-            >
-              {composeMutation.isPending ? (
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-              ) : (
-                <Send className="h-4 w-4 mr-2" />
-              )}
-              Send Message
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
         <div className="relative flex-1 max-w-md w-full">
