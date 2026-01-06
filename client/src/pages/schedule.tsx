@@ -1016,8 +1016,8 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                                         draggable={!isBeingResized}
                                         onDragStart={(e) => !isBeingResized && handleDragStart(e, assignment)}
                                         onClick={(e) => handleAssignmentClick(e, assignment)}
-                                        className={`group relative rounded border px-1 py-0.5 cursor-pointer transition-all duration-200 hover:shadow-sm ${colors.bg} ${colors.border} ${isBeingResized ? "ring-1 ring-primary" : ""} ${isMultiDay && visibleDuration > 1 ? "z-10" : ""}`}
-                                        style={isMultiDay && visibleDuration > 1 ? { width: spanWidth, position: 'relative' } : undefined}
+                                        className={`group relative rounded border px-1 py-0.5 cursor-pointer transition-all duration-200 hover:shadow-sm overflow-hidden ${colors.bg} ${colors.border} ${isBeingResized ? "ring-1 ring-primary" : ""} ${isMultiDay && visibleDuration > 1 ? "z-10" : ""}`}
+                                        style={isMultiDay && visibleDuration > 1 ? { width: spanWidth, position: 'relative' } : { width: '100%' }}
                                         data-testid={`assignment-card-${assignment.id}`}
                                       >
                                         <div className="flex items-center gap-0.5">
@@ -1062,8 +1062,8 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                                       draggable={!isBeingResized}
                                       onDragStart={(e) => !isBeingResized && handleDragStart(e, assignment)}
                                       onClick={(e) => handleAssignmentClick(e, assignment)}
-                                      className={`group relative rounded-md border p-2 cursor-pointer active:cursor-grabbing transition-all duration-200 hover:shadow-md ${colors.bg} ${colors.border} ${isBeingResized ? "ring-2 ring-primary" : ""} ${isMultiDay && visibleDuration > 1 ? "z-10" : ""}`}
-                                      style={isMultiDay && visibleDuration > 1 ? { width: spanWidth, position: 'relative' } : undefined}
+                                      className={`group relative rounded-md border p-2 cursor-pointer active:cursor-grabbing transition-all duration-200 hover:shadow-md overflow-hidden ${colors.bg} ${colors.border} ${isBeingResized ? "ring-2 ring-primary" : ""} ${isMultiDay && visibleDuration > 1 ? "z-10" : ""}`}
+                                      style={isMultiDay && visibleDuration > 1 ? { width: spanWidth, position: 'relative' } : { width: '100%' }}
                                       data-testid={`assignment-card-${assignment.id}`}
                                     >
                                       <div className="flex items-start gap-1.5">
