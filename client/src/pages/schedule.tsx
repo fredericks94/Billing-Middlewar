@@ -276,16 +276,23 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
   const getJobInfo = (jobId: string) => {
     if (!jobId) return null;
     
-    // Try to match by jobtreadId first (direct match)
-    let job = jobs.find(j => j.jobtreadId === jobId);
+    // Note: API returns jobs where `id` field IS the jobtreadId string
+    // Try to match by id field (API format) or jobtreadId field (database format)
+    let job = jobs.find(j => 
+      (j as any).id === jobId || 
+      j.jobtreadId === jobId
+    );
     if (job) return job;
     
     // If jobId starts with "job-", extract the ID portion and try multiple matches
     if (jobId.startsWith("job-")) {
       const idPart = jobId.slice(4); // Remove "job-" prefix
       
-      // Try as jobtreadId (most common case - e.g., "job-22PPiVn64Qna" -> "22PPiVn64Qna")
-      job = jobs.find(j => j.jobtreadId === idPart);
+      // Try as jobtreadId/id (most common case - e.g., "job-22PPiVn64Qna" -> "22PPiVn64Qna")
+      job = jobs.find(j => 
+        (j as any).id === idPart || 
+        j.jobtreadId === idPart
+      );
       if (job) return job;
       
       // Try as numeric local database id (e.g., "job-123" -> 123)
