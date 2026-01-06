@@ -102,6 +102,33 @@ interface ScheduleProps {
   initialView?: "company" | "jobs" | "crew";
 }
 
+// Interface for Jobs Gantt view data
+interface JobScheduleData {
+  id: string;
+  name: string;
+  address: string;
+  customerName: string | null;
+  status: string | null;
+  baselineStart: string | null;
+  baselineEnd: string | null;
+  percentComplete: number;
+  scheduledTaskCount: number;
+  unscheduledTaskCount: number;
+  tasks: {
+    id: number;
+    name: string;
+    taskType: string;
+    status: string;
+    scheduledStartDate: string | null;
+    scheduledEndDate: string | null;
+    estimatedDays: number | null;
+    percentComplete: number;
+    sortOrder: number;
+  }[];
+}
+
+type ScheduleTabType = "company" | "jobs";
+
 export default function Schedule({ initialView = "company" }: ScheduleProps) {
   const { toast } = useToast();
   const [viewMode, setViewMode] = useState<ViewMode>("week");
@@ -109,6 +136,8 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
   const [currentWeekStart, setCurrentWeekStart] = useState(() => 
     startOfWeek(new Date(), { weekStartsOn: 1 })
   );
+  const [scheduleTab, setScheduleTab] = useState<ScheduleTabType>(initialView === "jobs" ? "jobs" : "company");
+  const [expandedJobs, setExpandedJobs] = useState<Set<string>>(new Set());
   const [draggedAssignment, setDraggedAssignment] = useState<ScheduleAssignment | null>(null);
   const [draggedTask, setDraggedTask] = useState<JobTask | null>(null);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
@@ -213,6 +242,55 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
     queryKey: ["/api/job-tasks", { jobId: newAssignment.jobId }],
     enabled: !!newAssignment.jobId,
   });
+
+  // Jobs Schedule Gantt data
+  const { data: jobsScheduleData = [], isLoading: loadingJobsSchedule } = useQuery<JobScheduleData[]>({
+    queryKey: ["/api/schedule/jobs"],
+    enabled: scheduleTab === "jobs",
+  });
+
+  // Toggle job expansion in Gantt view
+  const toggleJobExpand = useCallback((jobId: string) => {
+    setExpandedJobs(prev => {
+      const next = new Set(prev);
+      if (next.has(jobId)) {
+        next.delete(jobId);
+      } else {
+        next.add(jobId);
+      }
+      return next;
+    });
+  }, []);
+
+  // Calculate Gantt bar position and width for a task
+  const calculateGanttBar = useCallback((task: JobScheduleData['tasks'][0]) => {
+    if (!task.scheduledStartDate) return null;
+    
+    const rangeStart = parseISO(dateRange.start);
+    const rangeEnd = parseISO(dateRange.end);
+    const taskStart = parseISO(task.scheduledStartDate);
+    const taskEnd = task.scheduledEndDate ? parseISO(task.scheduledEndDate) : taskStart;
+    
+    // Check if task overlaps with current view range
+    if (taskEnd < rangeStart || taskStart > rangeEnd) return null;
+    
+    // Calculate position and width
+    const totalDays = differenceInDays(rangeEnd, rangeStart) + 1;
+    const startOffset = Math.max(0, differenceInDays(taskStart, rangeStart));
+    const endOffset = Math.min(totalDays - 1, differenceInDays(taskEnd, rangeStart));
+    const duration = endOffset - startOffset + 1;
+    
+    // Calculate percentages
+    const leftPct = (startOffset / totalDays) * 100;
+    const widthPct = (duration / totalDays) * 100;
+    
+    return {
+      left: `${leftPct}%`,
+      width: `${widthPct}%`,
+      isPartialStart: taskStart < rangeStart,
+      isPartialEnd: taskEnd > rangeEnd,
+    };
+  }, [dateRange]);
 
   const createMutation = useMutation({
     mutationFn: async (data: { 
@@ -690,8 +768,32 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                 <div>
                   <h1 className="text-lg font-semibold" data-testid="text-schedule-title">Schedule</h1>
                   <p className="text-xs text-muted-foreground hidden sm:block">
-                    Manage crew assignments
+                    {scheduleTab === "jobs" ? "Jobs Gantt view" : "Manage crew assignments"}
                   </p>
+                </div>
+                
+                {/* Schedule Tab Toggle - Company vs Jobs */}
+                <div className="flex items-center bg-muted/50 rounded-lg p-0.5 ml-2">
+                  <Button
+                    variant={scheduleTab === "company" ? "secondary" : "ghost"}
+                    size="sm"
+                    className="h-7 px-2.5 text-xs gap-1.5"
+                    onClick={() => setScheduleTab("company")}
+                    data-testid="button-tab-company"
+                  >
+                    <User className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Company</span>
+                  </Button>
+                  <Button
+                    variant={scheduleTab === "jobs" ? "secondary" : "ghost"}
+                    size="sm"
+                    className="h-7 px-2.5 text-xs gap-1.5"
+                    onClick={() => setScheduleTab("jobs")}
+                    data-testid="button-tab-jobs"
+                  >
+                    <Briefcase className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Jobs</span>
+                  </Button>
                 </div>
               </div>
               
@@ -856,7 +958,319 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
 
         {/* Calendar Content */}
         <div className="flex-1 overflow-auto">
-          {(viewMode === "week" || viewMode === "2weeks") ? (
+          {/* Jobs Gantt View */}
+          {scheduleTab === "jobs" ? (
+            <div className="min-w-[800px]">
+              {/* Gantt Timeline Header */}
+              <div 
+                className="sticky top-0 z-10 bg-muted/80 backdrop-blur-sm border-b"
+                style={{ 
+                  display: 'grid', 
+                  gridTemplateColumns: `280px 1fr`
+                }}
+              >
+                <div className="p-3 font-medium text-xs text-muted-foreground uppercase tracking-wider flex items-center gap-2 border-r">
+                  <Briefcase className="h-3.5 w-3.5" />
+                  <span>Jobs / Tasks</span>
+                </div>
+                <div 
+                  className="grid"
+                  style={{ gridTemplateColumns: `repeat(${displayDays.length}, 1fr)` }}
+                >
+                  {displayDays.map((day, i) => {
+                    const isToday = isSameDay(day, new Date());
+                    const dayOfWeek = day.getDay();
+                    const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+                    const isMonday = dayOfWeek === 1;
+                    return (
+                      <div 
+                        key={i}
+                        className={`p-2 text-center transition-colors border-r border-border/30 ${
+                          isToday 
+                            ? "bg-primary/10" 
+                            : isWeekend 
+                              ? "bg-muted/50" 
+                              : ""
+                        } ${isMonday && i > 0 ? "border-l border-primary/30" : ""}`}
+                      >
+                        <div className="text-[10px] uppercase tracking-wider font-medium text-muted-foreground">
+                          {format(day, "EEE")}
+                        </div>
+                        <div className={`text-sm font-semibold mt-0.5 ${
+                          isToday 
+                            ? "bg-primary text-primary-foreground rounded-full w-6 h-6 flex items-center justify-center mx-auto text-xs" 
+                            : ""
+                        }`}>
+                          {format(day, "d")}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Jobs Rows */}
+              {loadingJobsSchedule ? (
+                <div className="p-4 space-y-2">
+                  {[1, 2, 3, 4, 5].map(i => (
+                    <Skeleton key={i} className="h-16 w-full rounded-lg" />
+                  ))}
+                </div>
+              ) : jobsScheduleData.length === 0 ? (
+                <div className="p-12 text-center">
+                  <Briefcase className="h-12 w-12 mx-auto mb-3 text-muted-foreground/40" />
+                  <p className="text-muted-foreground">No jobs with tasks found</p>
+                  <p className="text-xs text-muted-foreground mt-1">Create job tasks to see them in the Gantt view</p>
+                </div>
+              ) : (
+                jobsScheduleData.map((job) => {
+                  const isExpanded = expandedJobs.has(job.id);
+                  const scheduledTasks = job.tasks.filter(t => t.scheduledStartDate);
+                  const hasScheduledTasks = scheduledTasks.length > 0;
+                  
+                  return (
+                    <Collapsible 
+                      key={job.id} 
+                      open={isExpanded} 
+                      onOpenChange={() => toggleJobExpand(job.id)}
+                    >
+                      {/* Job Row (collapsed header) */}
+                      <div 
+                        className="border-b border-border/50 hover:bg-muted/20 transition-colors"
+                        style={{ 
+                          display: 'grid', 
+                          gridTemplateColumns: `280px 1fr`
+                        }}
+                      >
+                        {/* Job Info Cell */}
+                        <CollapsibleTrigger asChild>
+                          <div className="p-3 flex items-center gap-2 border-r cursor-pointer hover:bg-muted/30 transition-colors">
+                            {isExpanded ? (
+                              <ChevronDown className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+                            ) : (
+                              <ChevronRight className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+                            )}
+                            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center flex-shrink-0 ring-1 ring-background">
+                              <Building className="h-4 w-4 text-primary" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="font-medium text-sm truncate" data-testid={`job-name-${job.id}`}>
+                                {job.address || job.name}
+                              </div>
+                              <div className="flex items-center gap-2 mt-0.5">
+                                {job.percentComplete > 0 && (
+                                  <div className="flex items-center gap-1">
+                                    <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden">
+                                      <div 
+                                        className="h-full bg-primary rounded-full transition-all"
+                                        style={{ width: `${job.percentComplete}%` }}
+                                      />
+                                    </div>
+                                    <span className="text-[10px] text-muted-foreground">{job.percentComplete}%</span>
+                                  </div>
+                                )}
+                                {job.unscheduledTaskCount > 0 && (
+                                  <Badge variant="secondary" className="text-[9px] px-1.5 py-0">
+                                    {job.unscheduledTaskCount} unscheduled
+                                  </Badge>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </CollapsibleTrigger>
+                        
+                        {/* Gantt Timeline Cell (collapsed - show job baseline) */}
+                        <div className="relative min-h-[56px]">
+                          <div 
+                            className="grid h-full"
+                            style={{ gridTemplateColumns: `repeat(${displayDays.length}, 1fr)` }}
+                          >
+                            {displayDays.map((day, i) => {
+                              const isToday = isSameDay(day, new Date());
+                              const isWeekend = day.getDay() === 0 || day.getDay() === 6;
+                              return (
+                                <div 
+                                  key={i} 
+                                  className={`border-r border-border/20 ${
+                                    isToday ? "bg-primary/5" : isWeekend ? "bg-muted/20" : ""
+                                  }`}
+                                />
+                              );
+                            })}
+                          </div>
+                          
+                          {/* Job baseline bar (when collapsed) */}
+                          {!isExpanded && job.baselineStart && job.baselineEnd && (
+                            (() => {
+                              const barStyle = calculateGanttBar({
+                                id: 0,
+                                name: job.name,
+                                taskType: "General",
+                                status: job.status || "",
+                                scheduledStartDate: job.baselineStart,
+                                scheduledEndDate: job.baselineEnd,
+                                estimatedDays: null,
+                                percentComplete: job.percentComplete,
+                                sortOrder: 0,
+                              });
+                              
+                              if (!barStyle) return null;
+                              
+                              return (
+                                <div 
+                                  className="absolute top-1/2 -translate-y-1/2 h-6 bg-primary/20 border border-primary/40 rounded-md flex items-center px-2 overflow-hidden"
+                                  style={{ 
+                                    left: barStyle.left, 
+                                    width: barStyle.width,
+                                    minWidth: "20px"
+                                  }}
+                                  data-testid={`job-baseline-${job.id}`}
+                                >
+                                  <span className="text-[10px] font-medium text-primary truncate">
+                                    {job.scheduledTaskCount} task{job.scheduledTaskCount !== 1 ? 's' : ''}
+                                  </span>
+                                  {job.percentComplete > 0 && (
+                                    <div 
+                                      className="absolute left-0 top-0 bottom-0 bg-primary/30 rounded-l-md"
+                                      style={{ width: `${job.percentComplete}%` }}
+                                    />
+                                  )}
+                                </div>
+                              );
+                            })()
+                          )}
+                        </div>
+                      </div>
+                      
+                      {/* Expanded Task Rows */}
+                      <CollapsibleContent>
+                        {job.tasks.map((task) => {
+                          const colors = getTaskColor(task.taskType || "General");
+                          const barStyle = calculateGanttBar(task);
+                          
+                          return (
+                            <div 
+                              key={task.id}
+                              className="border-b border-border/30 hover:bg-muted/10 transition-colors"
+                              style={{ 
+                                display: 'grid', 
+                                gridTemplateColumns: `280px 1fr`
+                              }}
+                            >
+                              {/* Task Info Cell */}
+                              <div className="p-2 pl-10 flex items-center gap-2 border-r bg-card/30">
+                                <div className={`w-2 h-2 rounded-full ${colors.dot} flex-shrink-0`} />
+                                <div className="min-w-0 flex-1">
+                                  <div className={`text-xs font-medium truncate ${colors.text}`}>
+                                    {task.name}
+                                  </div>
+                                  <div className="flex items-center gap-2 mt-0.5">
+                                    <span className="text-[10px] text-muted-foreground">
+                                      {task.taskType}
+                                    </span>
+                                    {task.percentComplete > 0 && (
+                                      <div className="flex items-center gap-1">
+                                        <div className="w-10 h-1 bg-muted rounded-full overflow-hidden">
+                                          <div 
+                                            className={`h-full rounded-full ${colors.dot}`}
+                                            style={{ width: `${task.percentComplete}%` }}
+                                          />
+                                        </div>
+                                        <span className="text-[9px] text-muted-foreground">{task.percentComplete}%</span>
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                              
+                              {/* Gantt Timeline Cell for Task */}
+                              <div className="relative min-h-[44px]">
+                                <div 
+                                  className="grid h-full"
+                                  style={{ gridTemplateColumns: `repeat(${displayDays.length}, 1fr)` }}
+                                >
+                                  {displayDays.map((day, i) => {
+                                    const isToday = isSameDay(day, new Date());
+                                    const isWeekend = day.getDay() === 0 || day.getDay() === 6;
+                                    return (
+                                      <div 
+                                        key={i} 
+                                        className={`border-r border-border/10 ${
+                                          isToday ? "bg-primary/5" : isWeekend ? "bg-muted/10" : ""
+                                        }`}
+                                      />
+                                    );
+                                  })}
+                                </div>
+                                
+                                {/* Task Gantt Bar */}
+                                {barStyle && (
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <div 
+                                        className={`absolute top-1/2 -translate-y-1/2 h-5 ${colors.bg} border ${colors.border} rounded flex items-center px-1.5 overflow-hidden cursor-pointer hover:shadow-md transition-shadow`}
+                                        style={{ 
+                                          left: barStyle.left, 
+                                          width: barStyle.width,
+                                          minWidth: "16px"
+                                        }}
+                                        data-testid={`task-bar-${task.id}`}
+                                      >
+                                        {task.percentComplete > 0 && (
+                                          <div 
+                                            className={`absolute left-0 top-0 bottom-0 ${colors.dot} opacity-30 rounded-l`}
+                                            style={{ width: `${task.percentComplete}%` }}
+                                          />
+                                        )}
+                                        <span className={`text-[9px] font-medium truncate relative z-10 ${colors.text}`}>
+                                          {task.name}
+                                        </span>
+                                      </div>
+                                    </TooltipTrigger>
+                                    <TooltipContent side="top" className="max-w-xs">
+                                      <div className="space-y-1">
+                                        <div className="font-medium">{task.name}</div>
+                                        <div className="flex items-center gap-1">
+                                          <div className={`w-2 h-2 rounded-full ${colors.dot}`} />
+                                          <span className="text-xs">{task.taskType}</span>
+                                        </div>
+                                        {task.scheduledStartDate && (
+                                          <div className="text-xs text-muted-foreground">
+                                            {format(parseISO(task.scheduledStartDate), "MMM d")}
+                                            {task.scheduledEndDate && task.scheduledEndDate !== task.scheduledStartDate && (
+                                              <> - {format(parseISO(task.scheduledEndDate), "MMM d")}</>
+                                            )}
+                                          </div>
+                                        )}
+                                        {task.percentComplete > 0 && (
+                                          <div className="text-xs text-muted-foreground">
+                                            {task.percentComplete}% complete
+                                          </div>
+                                        )}
+                                      </div>
+                                    </TooltipContent>
+                                  </Tooltip>
+                                )}
+                                
+                                {/* Show indicator for unscheduled tasks */}
+                                {!task.scheduledStartDate && (
+                                  <div className="absolute left-2 top-1/2 -translate-y-1/2">
+                                    <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-background">
+                                      Not scheduled
+                                    </Badge>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </CollapsibleContent>
+                    </Collapsible>
+                  );
+                })
+              )}
+            </div>
+          ) : (viewMode === "week" || viewMode === "2weeks") ? (
             <div ref={gridRef} className={viewMode === "2weeks" ? "min-w-[1600px]" : "min-w-[800px]"}>
               {/* Week/4-Week Header */}
               <div 

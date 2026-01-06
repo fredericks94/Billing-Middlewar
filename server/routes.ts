@@ -12100,7 +12100,7 @@ Generate the scope text only, without any additional commentary.`;
   app.get("/api/schedule/jobs", async (req, res) => {
     try {
       // Get all jobs from jobtread
-      const jobs = await storage.getJobtreadJobs();
+      const jobs = await storage.getCachedJobtreadJobs();
       // Get all job tasks
       const allTasks = await storage.getJobTasks();
       
