@@ -1306,142 +1306,165 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                   <p className="text-xs text-muted-foreground mt-1">Add employees to start scheduling work</p>
                 </div>
               ) : (
-                activeEmployees.map((employee, empIdx) => (
-                  <div 
-                    key={employee.id}
-                    className={`border-b border-border group/row ${empIdx % 2 === 0 ? "bg-background" : "bg-muted/10"}`}
-                    style={{ 
-                      display: 'grid', 
-                      gridTemplateColumns: `100px repeat(${displayDays.length}, 1fr)` 
-                    }}
-                  >
-                    {/* Employee Info Cell */}
-                    <div className="p-2 flex items-center gap-2 border-r border-border bg-card/50">
-                      <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                        <User className="h-3 w-3 text-primary" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="font-medium text-xs truncate">
-                          {employee.firstName}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Day Cells */}
-                    {displayDays.map((day, dayIndex) => {
-                      const cellAssignments = getAssignmentsForCell(employee.id, day);
-                      const isToday = isSameDay(day, new Date());
-                      const dayOfWeek = day.getDay();
-                      const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
-                      const isDragging = draggedTask || draggedAssignment;
-                      const isResizeTarget = resizingAssignment && resizeTargetDate && isSameDay(resizeTargetDate, day);
-                      
-                      return (
-                        <div
-                          key={dayIndex}
-                          data-day-index={dayIndex}
-                          className={`relative p-1 min-h-[56px] transition-all duration-200 border-r border-border overflow-visible ${
-                            isToday 
-                              ? "bg-primary/5" 
-                              : isWeekend 
-                                ? "bg-muted/20" 
-                                : ""
-                          } ${isDragging ? "hover:bg-primary/10" : ""}
-                          ${isResizeTarget ? "bg-primary/10" : ""}`}
-                          onDragOver={handleDragOver}
-                          onDrop={(e) => handleDrop(e, employee.id, day)}
-                          data-testid={`cell-${employee.id}-${format(day, "yyyy-MM-dd")}`}
-                        >
-                          <div className="space-y-0.5 overflow-visible">
-                            {cellAssignments.map((assignment) => {
-                              const job = getJobInfo(assignment.jobId);
-                              const colors = getTaskColor(assignment.taskType || "General");
-                              const isStart = isAssignmentStart(assignment, day);
-                              const duration = getAssignmentDuration(assignment);
-                              const isMultiDay = duration > 1;
-                              const isBeingResized = resizingAssignment?.id === assignment.id;
-                              
-                              // Calculate how many days this assignment spans within the visible view
-                              const startColIndex = getColumnIndexForDate(assignment.assignedDate);
-                              const endColIndex = assignment.endDate ? getColumnIndexForDate(assignment.endDate) : startColIndex;
-                              const visibleDuration = isMultiDay 
-                                ? Math.min(endColIndex - startColIndex + 1, displayDays.length - dayIndex) 
-                                : 1;
-                              
-                              // Skip rendering on non-start days for multi-day assignments (GANTT style)
-                              if (!isStart && isMultiDay) {
-                                return null; // The spanning card from start day covers this
-                              }
-                              
-                              // Calculate width percentage for GANTT-style spanning
-                              // Each cell is 1fr, so spanning N days = N * 100% with gap adjustments
-                              const spanWidth = isMultiDay && visibleDuration > 1
-                                ? `calc(${visibleDuration * 100}% + ${(visibleDuration - 1) * 2}px)`
-                                : "100%";
-                              
-                              // Grid-style assignment bar - compact horizontal bar
-                              return (
-                                <div 
-                                  key={assignment.id}
-                                  className={`relative ${isMultiDay && visibleDuration > 1 ? "overflow-visible z-10" : ""}`}
-                                  style={isMultiDay && visibleDuration > 1 ? { width: spanWidth } : {}}
-                                >
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <div
-                                        draggable={!isBeingResized}
-                                        onDragStart={(e) => !isBeingResized && handleDragStart(e, assignment)}
-                                        onClick={(e) => handleAssignmentClick(e, assignment)}
-                                        className={`group relative rounded border px-1.5 py-1 cursor-pointer transition-all hover:shadow-sm ${colors.bg} ${colors.border}`}
-                                        data-testid={`assignment-card-${assignment.id}`}
-                                      >
-                                        <div className="flex items-center gap-1">
-                                          <div className={`w-1 h-4 rounded-full ${colors.dot} flex-shrink-0`} />
-                                          <span className={`text-[10px] font-medium truncate ${colors.text}`}>
-                                            {(job as any)?.locationAddress || job?.address || job?.name || "Job"}
-                                          </span>
-                                          <Button
-                                            size="icon"
-                                            variant="ghost"
-                                            className="h-4 w-4 opacity-0 group-hover:opacity-100 ml-auto flex-shrink-0"
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              deleteMutation.mutate(assignment.id);
-                                            }}
-                                            data-testid={`button-delete-assignment-${assignment.id}`}
-                                          >
-                                            <X className="h-2.5 w-2.5" />
-                                          </Button>
-                                        </div>
-                                      </div>
-                                    </TooltipTrigger>
-                                    <TooltipContent side="top" className="max-w-xs">
-                                      <div className="space-y-1">
-                                        <div className="font-medium">{(job as any)?.locationAddress || job?.address || job?.name || assignment.jobId}</div>
-                                        {job?.customerName && (
-                                          <div className="text-xs text-muted-foreground">{job.customerName}</div>
-                                        )}
-                                        <div className="flex items-center gap-1">
-                                          <div className={`w-2 h-2 rounded-full ${colors.dot}`} />
-                                          <span className="text-xs">{assignment.taskType || "General"}</span>
-                                        </div>
-                                        {isMultiDay && (
-                                          <div className="text-xs text-muted-foreground">
-                                            {format(parseISO(assignment.assignedDate), "MMM d")} - {format(parseISO(assignment.endDate!), "MMM d")} ({duration}d)
-                                          </div>
-                                        )}
-                                      </div>
-                                    </TooltipContent>
-                                  </Tooltip>
-                                </div>
-                              );
-                            })}
+                activeEmployees.map((employee, empIdx) => {
+                  // Get all unique assignments for this employee (for the overlay)
+                  const employeeAssignments = filteredAssignments.filter(a => a.employeeId === employee.id);
+                  const uniqueAssignments = employeeAssignments.filter((a, idx, arr) => 
+                    arr.findIndex(b => b.id === a.id) === idx
+                  );
+                  
+                  return (
+                    <div 
+                      key={employee.id}
+                      className={`relative border-b border-border group/row ${empIdx % 2 === 0 ? "bg-background" : "bg-muted/10"}`}
+                    >
+                      {/* Background Grid Layer - handles cell backgrounds, borders, and drop targets */}
+                      <div 
+                        style={{ 
+                          display: 'grid', 
+                          gridTemplateColumns: `100px repeat(${displayDays.length}, 1fr)` 
+                        }}
+                      >
+                        {/* Employee Info Cell */}
+                        <div className="p-2 flex items-center gap-2 border-r border-border bg-card/50 min-h-[56px]">
+                          <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                            <User className="h-3 w-3 text-primary" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="font-medium text-xs truncate">
+                              {employee.firstName}
+                            </div>
                           </div>
                         </div>
-                      );
-                    })}
-                  </div>
-                ))
+
+                        {/* Day Cell Backgrounds */}
+                        {displayDays.map((day, dayIndex) => {
+                          const isToday = isSameDay(day, new Date());
+                          const dayOfWeek = day.getDay();
+                          const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+                          const isDragging = draggedTask || draggedAssignment;
+                          const isResizeTarget = resizingAssignment && resizeTargetDate && isSameDay(resizeTargetDate, day);
+                          
+                          return (
+                            <div
+                              key={dayIndex}
+                              data-day-index={dayIndex}
+                              className={`min-h-[56px] border-r border-border transition-colors ${
+                                isToday 
+                                  ? "bg-primary/5" 
+                                  : isWeekend 
+                                    ? "bg-muted/20" 
+                                    : ""
+                              } ${isDragging ? "hover:bg-primary/10" : ""}
+                              ${isResizeTarget ? "bg-primary/10" : ""}`}
+                              onDragOver={handleDragOver}
+                              onDrop={(e) => handleDrop(e, employee.id, day)}
+                              data-testid={`cell-${employee.id}-${format(day, "yyyy-MM-dd")}`}
+                            />
+                          );
+                        })}
+                      </div>
+
+                      {/* Assignment Overlay Layer - uses same grid to position assignments */}
+                      <div 
+                        className="absolute inset-0 pointer-events-none"
+                        style={{ 
+                          display: 'grid', 
+                          gridTemplateColumns: `100px repeat(${displayDays.length}, 1fr)`,
+                          alignItems: 'start',
+                          paddingTop: '8px'
+                        }}
+                      >
+                        {/* Empty cell for crew column */}
+                        <div />
+                        
+                        {/* Render assignments positioned by gridColumn */}
+                        {uniqueAssignments.map((assignment) => {
+                          const job = getJobInfo(assignment.jobId);
+                          const colors = getTaskColor(assignment.taskType || "General");
+                          const duration = getAssignmentDuration(assignment);
+                          const isMultiDay = duration > 1;
+                          const isBeingResized = resizingAssignment?.id === assignment.id;
+                          
+                          // Calculate grid column positions (1-indexed, offset by 1 for crew column)
+                          const startColIndex = getColumnIndexForDate(assignment.assignedDate);
+                          const endColIndex = assignment.endDate ? getColumnIndexForDate(assignment.endDate) : startColIndex;
+                          
+                          // Skip if assignment is outside visible range
+                          if (startColIndex < 0 && endColIndex < 0) return null;
+                          
+                          // Clamp to visible range
+                          const visibleStart = Math.max(0, startColIndex);
+                          const visibleEnd = Math.min(displayDays.length - 1, endColIndex);
+                          const spanCount = visibleEnd - visibleStart + 1;
+                          
+                          // Grid columns are 1-indexed, add 2 (1 for 0-index, 1 for crew column)
+                          const gridColStart = visibleStart + 2;
+                          const gridColEnd = gridColStart + spanCount;
+                          
+                          return (
+                            <div 
+                              key={assignment.id}
+                              className="pointer-events-auto px-1"
+                              style={{ 
+                                gridColumn: `${gridColStart} / ${gridColEnd}`,
+                                gridRow: 1
+                              }}
+                            >
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <div
+                                    draggable={!isBeingResized}
+                                    onDragStart={(e) => !isBeingResized && handleDragStart(e, assignment)}
+                                    onClick={(e) => handleAssignmentClick(e, assignment)}
+                                    className={`group relative rounded border px-1.5 py-1 cursor-pointer transition-all hover:shadow-sm ${colors.bg} ${colors.border}`}
+                                    data-testid={`assignment-card-${assignment.id}`}
+                                  >
+                                    <div className="flex items-center gap-1">
+                                      <div className={`w-1 h-4 rounded-full ${colors.dot} flex-shrink-0`} />
+                                      <span className={`text-[10px] font-medium truncate ${colors.text}`}>
+                                        {(job as any)?.locationAddress || job?.address || job?.name || "Job"}
+                                      </span>
+                                      <Button
+                                        size="icon"
+                                        variant="ghost"
+                                        className="h-4 w-4 opacity-0 group-hover:opacity-100 ml-auto flex-shrink-0"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          deleteMutation.mutate(assignment.id);
+                                        }}
+                                        data-testid={`button-delete-assignment-${assignment.id}`}
+                                      >
+                                        <X className="h-2.5 w-2.5" />
+                                      </Button>
+                                    </div>
+                                  </div>
+                                </TooltipTrigger>
+                                <TooltipContent side="top" className="max-w-xs">
+                                  <div className="space-y-1">
+                                    <div className="font-medium">{(job as any)?.locationAddress || job?.address || job?.name || assignment.jobId}</div>
+                                    {job?.customerName && (
+                                      <div className="text-xs text-muted-foreground">{job.customerName}</div>
+                                    )}
+                                    <div className="flex items-center gap-1">
+                                      <div className={`w-2 h-2 rounded-full ${colors.dot}`} />
+                                      <span className="text-xs">{assignment.taskType || "General"}</span>
+                                    </div>
+                                    {isMultiDay && (
+                                      <div className="text-xs text-muted-foreground">
+                                        {format(parseISO(assignment.assignedDate), "MMM d")} - {format(parseISO(assignment.endDate!), "MMM d")} ({duration}d)
+                                      </div>
+                                    )}
+                                  </div>
+                                </TooltipContent>
+                              </Tooltip>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })
               )}
             </div>
           ) : (
