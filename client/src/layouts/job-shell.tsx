@@ -126,10 +126,19 @@ export default function JobShell({ jobId }: JobShellProps) {
 
   useEffect(() => {
     const newTab = getTabFromPath(location);
+    const userRole = roleData?.role || "field_worker";
+    
+    if (userRole === "field_worker" && !FIELD_WORKER_ALLOWED_TABS.includes(newTab)) {
+      const defaultTab = FIELD_WORKER_ALLOWED_TABS[0];
+      setActiveTab(defaultTab);
+      setLocation(`/jobs/${jobId}/${defaultTab}`);
+      return;
+    }
+    
     if (newTab !== activeTab) {
       setActiveTab(newTab);
     }
-  }, [location, activeTab]);
+  }, [location, activeTab, roleData?.role, jobId, setLocation]);
 
   const handleTabChange = (value: string) => {
     const tab = value as JobTab;
