@@ -11271,7 +11271,16 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
       const status = req.query.status as string | undefined;
       
       const dailyLogs = await storage.getDailyLogs({ jobId, supervisorId, createdById, date, status });
-      res.json(dailyLogs);
+      
+      // Include photos for each daily log
+      const logsWithPhotos = await Promise.all(
+        dailyLogs.map(async (log) => {
+          const photos = await storage.getDailyLogPhotos(log.id);
+          return { ...log, photos };
+        })
+      );
+      
+      res.json(logsWithPhotos);
     } catch (error) {
       console.error("Error fetching daily logs:", error);
       res.status(500).json({ error: "Failed to fetch daily logs" });
@@ -11288,7 +11297,9 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
       if (!dailyLog) {
         return res.status(404).json({ error: "Daily log not found" });
       }
-      res.json(dailyLog);
+      // Include photos with the daily log
+      const photos = await storage.getDailyLogPhotos(id);
+      res.json({ ...dailyLog, photos });
     } catch (error) {
       console.error("Error fetching daily log:", error);
       res.status(500).json({ error: "Failed to fetch daily log" });
@@ -11302,7 +11313,12 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
         return res.status(400).json({ error: "Invalid time entry ID" });
       }
       const dailyLog = await storage.getDailyLogByTimeEntry(timeEntryId);
-      res.json(dailyLog || null);
+      if (!dailyLog) {
+        return res.json(null);
+      }
+      // Include photos with the daily log
+      const photos = await storage.getDailyLogPhotos(dailyLog.id);
+      res.json({ ...dailyLog, photos });
     } catch (error) {
       console.error("Error fetching daily log by time entry:", error);
       res.status(500).json({ error: "Failed to fetch daily log" });
