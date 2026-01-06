@@ -1438,6 +1438,12 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                                         <X className="h-2.5 w-2.5" />
                                       </Button>
                                     </div>
+                                    {/* Resize handle on right edge */}
+                                    <div 
+                                      className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize opacity-0 group-hover:opacity-100 hover:bg-primary/20 rounded-r"
+                                      onMouseDown={(e) => handleResizeStart(e, assignment)}
+                                      data-testid={`resize-handle-${assignment.id}`}
+                                    />
                                   </div>
                                 </TooltipTrigger>
                                 <TooltipContent side="top" className="max-w-xs">
