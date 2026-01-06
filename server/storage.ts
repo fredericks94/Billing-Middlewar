@@ -781,7 +781,20 @@ export interface IStorage {
   deleteJobVariationPhoto(id: number): Promise<void>;
   
   // Weekly Payroll Summary
-  getWeeklyPayrollSummary(weekStart: Date, weekEnd: Date): Promise<Array<{ employeeId: number; employeeName: string; hoursWorked: number; travelHours: number; allowances: Record<string, number>; fuelTotal: number; reimbursementsTotal: number }>>;
+  getWeeklyPayrollSummary(weekStart: Date, weekEnd: Date): Promise<Array<{ 
+    employeeId: number; 
+    employeeName: string; 
+    grossHours: number;
+    smokoMinutes: number;
+    netHours: number;
+    regularHours: number; 
+    overtimeHours: number; 
+    travelHours: number; 
+    allowances: Record<string, number>; 
+    fuelTotal: number; 
+    reimbursementsTotal: number;
+    hoursWorked: number; // backwards compatibility alias for netHours
+  }>>;
 
   // Daily Logs
   getDailyLogs(filters?: { jobId?: string; supervisorId?: number; createdById?: number; date?: Date; status?: string }): Promise<DailyLog[]>;
@@ -5437,7 +5450,22 @@ export class DatabaseStorage implements IStorage {
   // WEEKLY PAYROLL SUMMARY
   // ============================================
 
-  async getWeeklyPayrollSummary(weekStart: Date, weekEnd: Date): Promise<Array<{ employeeId: number; employeeName: string; hoursWorked: number; travelHours: number; allowances: Record<string, number>; fuelTotal: number; reimbursementsTotal: number }>> {
+  async getWeeklyPayrollSummary(weekStart: Date, weekEnd: Date): Promise<Array<{ 
+    employeeId: number; 
+    employeeName: string; 
+    grossHours: number;
+    smokoMinutes: number;
+    netHours: number;
+    regularHours: number; 
+    overtimeHours: number; 
+    travelHours: number; 
+    allowances: Record<string, number>; 
+    fuelTotal: number; 
+    reimbursementsTotal: number;
+    hoursWorked: number;
+  }>> {
+    const REGULAR_HOURS_THRESHOLD = 38; // Standard work week in Australia
+    
     const allEmployees = await this.getActiveEmployees();
     const allTimeEntries = await this.getTimeEntries({ startDate: weekStart, endDate: weekEnd });
     const allTravelSegments = await this.getTravelSegments({});
@@ -5445,7 +5473,20 @@ export class DatabaseStorage implements IStorage {
     const allReimbursements = await this.getReimbursements({ status: 'approved' });
     const allAllowanceTypes = await this.getAllowanceTypes();
     
-    const results: Array<{ employeeId: number; employeeName: string; hoursWorked: number; travelHours: number; allowances: Record<string, number>; fuelTotal: number; reimbursementsTotal: number }> = [];
+    const results: Array<{ 
+      employeeId: number; 
+      employeeName: string; 
+      grossHours: number;
+      smokoMinutes: number;
+      netHours: number;
+      regularHours: number; 
+      overtimeHours: number; 
+      travelHours: number; 
+      allowances: Record<string, number>; 
+      fuelTotal: number; 
+      reimbursementsTotal: number;
+      hoursWorked: number;
+    }> = [];
     
     for (const employee of allEmployees) {
       const employeeTimeEntries = allTimeEntries.filter(te => te.employeeId === employee.id);
@@ -5462,13 +5503,26 @@ export class DatabaseStorage implements IStorage {
         r.submittedAt <= weekEnd
       );
       
-      let hoursWorked = 0;
+      // Calculate gross hours and total smoko minutes
+      let grossHours = 0;
+      let totalSmokoMinutes = 0;
+      
       for (const entry of employeeTimeEntries) {
         if (entry.clockIn && entry.clockOut) {
           const hours = (new Date(entry.clockOut).getTime() - new Date(entry.clockIn).getTime()) / (1000 * 60 * 60);
-          hoursWorked += hours;
+          grossHours += hours;
+          totalSmokoMinutes += entry.breakMinutes || 0;
         }
       }
+      
+      // Calculate net hours (gross hours minus smoko/break time)
+      const smokoHours = totalSmokoMinutes / 60;
+      const netHours = Math.max(0, grossHours - smokoHours);
+      
+      // Calculate regular vs overtime hours
+      // Regular hours are up to 38 hours, overtime is anything over 38
+      const regularHours = Math.min(netHours, REGULAR_HOURS_THRESHOLD);
+      const overtimeHours = Math.max(0, netHours - REGULAR_HOURS_THRESHOLD);
       
       let travelHours = 0;
       for (const segment of employeeTravelSegments) {
@@ -5486,9 +5540,10 @@ export class DatabaseStorage implements IStorage {
           if (allowanceType) {
             let amount = 0;
             if (allowance.rateType === 'hourly') {
-              amount = allowance.rate * hoursWorked;
+              // Use net hours for hourly allowances
+              amount = allowance.rate * netHours;
             } else if (allowance.rateType === 'daily') {
-              amount = allowance.rate * Math.ceil(hoursWorked / 8);
+              amount = allowance.rate * Math.ceil(netHours / 8);
             } else if (allowance.rateType === 'weekly') {
               amount = allowance.rate;
             }
@@ -5503,11 +5558,16 @@ export class DatabaseStorage implements IStorage {
       results.push({
         employeeId: employee.id,
         employeeName: `${employee.firstName} ${employee.lastName}`,
-        hoursWorked,
+        grossHours,
+        smokoMinutes: totalSmokoMinutes,
+        netHours,
+        regularHours,
+        overtimeHours,
         travelHours,
         allowances,
         fuelTotal,
         reimbursementsTotal,
+        hoursWorked: netHours, // backwards compatibility
       });
     }
     

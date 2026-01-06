@@ -11219,32 +11219,26 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
       
       const csvHeaders = [
         "Employee Name",
-        "Employee Email",
-        "Role",
-        "Total Hours",
+        "Gross Hours",
+        "Smoko Minutes",
+        "Net Hours",
         "Regular Hours",
-        "Overtime Hours",
-        "Travel Distance (km)",
-        "Travel Allowance",
-        "Fuel Transactions",
+        "Overtime Hours (1.5x)",
+        "Travel Hours",
+        "Fuel Expenses",
         "Reimbursements",
-        "Allowances",
-        "Total Pay",
       ].join(",");
       
       const csvRows = summary.map((row: any) => [
         `"${row.employeeName || ''}"`,
-        `"${row.employeeEmail || ''}"`,
-        `"${row.role || ''}"`,
-        row.totalHours || 0,
-        row.regularHours || 0,
-        row.overtimeHours || 0,
-        row.travelDistanceKm || 0,
-        row.travelAllowance || 0,
-        row.fuelTransactions || 0,
-        row.reimbursements || 0,
-        row.allowances || 0,
-        row.totalPay || 0,
+        (row.grossHours || 0).toFixed(2),
+        row.smokoMinutes || 0,
+        (row.netHours || 0).toFixed(2),
+        (row.regularHours || 0).toFixed(2),
+        (row.overtimeHours || 0).toFixed(2),
+        (row.travelHours || 0).toFixed(2),
+        (row.fuelTotal || 0).toFixed(2),
+        (row.reimbursementsTotal || 0).toFixed(2),
       ].join(","));
       
       const csv = [csvHeaders, ...csvRows].join("\n");

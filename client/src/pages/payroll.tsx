@@ -30,14 +30,19 @@ type DateRangeMode = "weekly" | "custom";
 interface PayrollSummaryRow {
   employeeId: number;
   employeeName: string;
-  hoursWorked: number;
+  grossHours: number;
+  smokoMinutes: number;
+  netHours: number;
+  regularHours: number;
+  overtimeHours: number;
+  hoursWorked: number; // backwards compatibility
   travelHours: number;
   allowances: Record<string, number>;
   fuelTotal: number;
   reimbursementsTotal: number;
 }
 
-type SortField = "employeeName" | "hoursWorked" | "travelHours" | "fuelTotal" | "reimbursementsTotal" | "total";
+type SortField = "employeeName" | "hoursWorked" | "overtimeHours" | "travelHours" | "fuelTotal" | "reimbursementsTotal" | "total";
 type SortDirection = "asc" | "desc";
 
 function formatCurrency(amount: number): string {
@@ -187,8 +192,12 @@ export default function PayrollPage() {
           bVal = b.employeeName || "";
           break;
         case "hoursWorked":
-          aVal = a.hoursWorked || 0;
-          bVal = b.hoursWorked || 0;
+          aVal = a.regularHours || 0;
+          bVal = b.regularHours || 0;
+          break;
+        case "overtimeHours":
+          aVal = a.overtimeHours || 0;
+          bVal = b.overtimeHours || 0;
           break;
         case "travelHours":
           aVal = a.travelHours || 0;
@@ -226,6 +235,7 @@ export default function PayrollPage() {
   const totals = useMemo(() => {
     if (!summaryData) return {
       regularHours: 0,
+      overtimeHours: 0,
       travelHours: 0,
       allowances: {} as Record<string, number>,
       fuelTotal: 0,
@@ -235,12 +245,14 @@ export default function PayrollPage() {
     
     const allowances: Record<string, number> = {};
     let regularHours = 0;
+    let overtimeHours = 0;
     let travelHours = 0;
     let fuelTotal = 0;
     let reimbursementsTotal = 0;
     
     summaryData.forEach((row) => {
-      regularHours += row.hoursWorked || 0;
+      regularHours += row.regularHours || 0;
+      overtimeHours += row.overtimeHours || 0;
       travelHours += row.travelHours || 0;
       fuelTotal += row.fuelTotal || 0;
       reimbursementsTotal += row.reimbursementsTotal || 0;
@@ -255,6 +267,7 @@ export default function PayrollPage() {
     
     return {
       regularHours,
+      overtimeHours,
       travelHours,
       allowances,
       fuelTotal,
@@ -428,7 +441,7 @@ export default function PayrollPage() {
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 print:grid-cols-6 print:gap-2">
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4 print:grid-cols-7 print:gap-2">
         <Card className="stat-card stat-card-primary">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Regular Hours</CardTitle>
@@ -440,7 +453,22 @@ export default function PayrollPage() {
             <div className="kpi-value" data-testid="text-total-regular-hours">
               {isLoading ? <Skeleton className="h-8 w-16" /> : formatHours(totals.regularHours)}
             </div>
-            <p className="text-xs text-muted-foreground mt-1">Total hours worked</p>
+            <p className="text-xs text-muted-foreground mt-1">Up to 38 hrs/week</p>
+          </CardContent>
+        </Card>
+
+        <Card className="stat-card stat-card-destructive">
+          <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Overtime Hours</CardTitle>
+            <div className="icon-gradient-destructive p-2 rounded-md print:hidden">
+              <Clock className="h-4 w-4" />
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="kpi-value" data-testid="text-total-overtime-hours">
+              {isLoading ? <Skeleton className="h-8 w-16" /> : formatHours(totals.overtimeHours)}
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">Over 38 hrs @ 1.5x</p>
           </CardContent>
         </Card>
 
@@ -562,8 +590,9 @@ export default function PayrollPage() {
                   <TableHeader>
                     <TableRow>
                       <SortableHeader field="employeeName">Employee</SortableHeader>
-                      <SortableHeader field="hoursWorked">Regular Hours</SortableHeader>
-                      <SortableHeader field="travelHours">Travel Hours</SortableHeader>
+                      <SortableHeader field="hoursWorked">Regular Hrs</SortableHeader>
+                      <SortableHeader field="overtimeHours">OT Hrs (1.5x)</SortableHeader>
+                      <SortableHeader field="travelHours">Travel Hrs</SortableHeader>
                       {allAllowanceTypes.map((type) => (
                         <TableHead key={type} className="whitespace-nowrap">
                           {type}
@@ -580,7 +609,10 @@ export default function PayrollPage() {
                       return (
                         <TableRow key={row.employeeId} data-testid={`row-employee-${row.employeeId}`}>
                           <TableCell className="font-medium">{row.employeeName}</TableCell>
-                          <TableCell>{formatHours(row.hoursWorked)}</TableCell>
+                          <TableCell>{formatHours(row.regularHours || 0)}</TableCell>
+                          <TableCell className={row.overtimeHours > 0 ? "text-destructive font-medium" : ""}>
+                            {row.overtimeHours > 0 ? formatHours(row.overtimeHours) : "-"}
+                          </TableCell>
                           <TableCell>{formatHours(row.travelHours)}</TableCell>
                           {allAllowanceTypes.map((type) => (
                             <TableCell key={type}>
@@ -596,6 +628,9 @@ export default function PayrollPage() {
                     <TableRow className="bg-muted/50 font-semibold">
                       <TableCell>Totals</TableCell>
                       <TableCell>{formatHours(totals.regularHours)}</TableCell>
+                      <TableCell className={totals.overtimeHours > 0 ? "text-destructive" : ""}>
+                        {totals.overtimeHours > 0 ? formatHours(totals.overtimeHours) : "-"}
+                      </TableCell>
                       <TableCell>{formatHours(totals.travelHours)}</TableCell>
                       {allAllowanceTypes.map((type) => (
                         <TableCell key={type}>
