@@ -2746,6 +2746,9 @@ export const jobTasks = pgTable("job_tasks", {
   estimatedDays: real("estimated_days"),
   actualHours: real("actual_hours"),
   
+  // Progress tracking (0-100)
+  percentComplete: integer("percent_complete").default(0),
+  
   // Sort order
   sortOrder: integer("sort_order").default(0),
   
