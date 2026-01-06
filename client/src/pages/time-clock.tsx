@@ -347,10 +347,15 @@ export default function TimeClockPage() {
     queryKey: ["/api/employees"],
   });
 
-  // Get user's GPS position on mount for distance calculations
+  // Get user's GPS position on mount for distance calculations (silent background fetch)
+  const [isBackgroundGpsFetch, setIsBackgroundGpsFetch] = useState(false);
   useEffect(() => {
     if (!userPosition) {
-      gps.getPosition().then(setUserPosition).catch(() => {});
+      setIsBackgroundGpsFetch(true);
+      gps.getPosition()
+        .then(setUserPosition)
+        .catch(() => {})
+        .finally(() => setIsBackgroundGpsFetch(false));
     }
   }, []);
 
@@ -902,7 +907,8 @@ export default function TimeClockPage() {
   const isClockedIn = !!activeEntry;
   const isTraveling = !!activeTravel;
   const isLoading = clockInMutation.isPending || clockOutMutation.isPending || startTravelMutation.isPending || completeAndClockInMutation.isPending || endTravelMutation.isPending;
-  const isLoadingWithGps = isLoading || gps.loading;
+  // Only show GPS loading when performing an action (not during background fetch for distance calculations)
+  const isLoadingWithGps = isLoading || (gps.loading && !isBackgroundGpsFetch);
   const isJobSelected = selectedJobId && selectedJobId !== "__none__";
   const isTaskSelected = selectedTask !== "";
   const isReadyToClockIn = isJobSelected && isTaskSelected;
@@ -1020,8 +1026,8 @@ export default function TimeClockPage() {
       <div className={cn("flex justify-center", isMobile && "py-2")}>
         <div className={cn(isMobile && "bg-muted/50 px-4 py-2 rounded-full")}>
           <GPSStatusIndicator 
-            loading={gps.loading} 
-            hasPosition={!!gps.position} 
+            loading={gps.loading && !isBackgroundGpsFetch} 
+            hasPosition={!!gps.position || !!userPosition} 
             error={gps.error} 
           />
         </div>
