@@ -17,6 +17,7 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Clock, CalendarIcon, CheckCircle, XCircle, Users, Briefcase, Timer, Download, Car, MapPin, Edit, Coffee, Plus, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useViewAsRole } from "@/contexts/view-as-role-context";
+import { GpsMapModal } from "@/components/gps-map-modal";
 import type { TimeEntry, Employee, JobtreadJob, TravelSegment } from "@shared/schema";
 
 function getStatusBadgeClass(status: string): string {
@@ -109,6 +110,7 @@ export default function TimesheetsPage() {
   const [rejectionReason, setRejectionReason] = useState("");
   const [editingEntry, setEditingEntry] = useState<TimeEntry | null>(null);
   const [breakDuration, setBreakDuration] = useState(30);
+  const [mapEntry, setMapEntry] = useState<TimeEntry | null>(null);
 
   const { data: employees, isLoading: isLoadingEmployees } = useQuery<Employee[]>({
     queryKey: ["/api/employees"],
@@ -827,6 +829,16 @@ export default function TimesheetsPage() {
                         </td>
                         <td>
                           <div className="flex gap-0.5">
+                            {(workEntry.clockInLat != null && workEntry.clockInLng != null) && (
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                onClick={() => setMapEntry(workEntry)}
+                                data-testid={`button-map-${workEntry.id}`}
+                              >
+                                <MapPin className="h-4 w-4 text-blue-500" />
+                              </Button>
+                            )}
                             <Button
                               size="icon"
                               variant="ghost"
@@ -1259,6 +1271,22 @@ export default function TimesheetsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {mapEntry && (
+        <GpsMapModal
+          open={!!mapEntry}
+          onOpenChange={(open) => !open && setMapEntry(null)}
+          clockInLat={mapEntry.clockInLat}
+          clockInLng={mapEntry.clockInLng}
+          clockInAddress={mapEntry.clockInAddress}
+          jobLat={jobMap.get(mapEntry.jobId || "")?.geofenceLat || null}
+          jobLng={jobMap.get(mapEntry.jobId || "")?.geofenceLng || null}
+          jobName={mapEntry.jobName}
+          jobAddress={jobMap.get(mapEntry.jobId || "")?.locationAddress || null}
+          employeeName={getEmployeeName(mapEntry.employeeId)}
+          clockInTime={formatTimeDisplay(mapEntry.clockIn)}
+        />
+      )}
     </div>
   );
 }
