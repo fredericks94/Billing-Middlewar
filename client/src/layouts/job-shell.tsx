@@ -19,6 +19,7 @@ import {
   FileText,
   FolderOpen,
   Clock,
+  Calendar,
   MessageSquare,
   Settings
 } from "lucide-react";
@@ -32,6 +33,7 @@ const JobOrdersTab = lazy(() => import("@/components/job-tabs/job-orders-tab"));
 const JobDocumentsTab = lazy(() => import("@/components/job-tabs/job-documents-tab"));
 const JobFilesTab = lazy(() => import("@/components/job-tabs/job-files-tab"));
 const JobTimeTab = lazy(() => import("@/components/job-tabs/job-time-tab"));
+const JobScheduleTab = lazy(() => import("@/components/job-tabs/job-schedule-tab"));
 const JobMessagesTab = lazy(() => import("@/components/job-tabs/job-messages-tab"));
 const JobSettingsTab = lazy(() => import("@/components/job-tabs/job-settings-tab"));
 
@@ -43,7 +45,7 @@ function TabLoadingFallback() {
   );
 }
 
-type JobTab = "overview" | "takeoffs" | "estimating" | "budget" | "orders" | "documents" | "files" | "time" | "messages" | "settings";
+type JobTab = "overview" | "takeoffs" | "estimating" | "budget" | "orders" | "documents" | "files" | "time" | "schedule" | "messages" | "settings";
 
 const tabConfig: { id: JobTab; label: string; icon: ComponentType<{ className?: string }> }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
@@ -54,9 +56,12 @@ const tabConfig: { id: JobTab; label: string; icon: ComponentType<{ className?: 
   { id: "documents", label: "Documents", icon: FileText },
   { id: "files", label: "Files", icon: FolderOpen },
   { id: "time", label: "Time", icon: Clock },
+  { id: "schedule", label: "Schedule", icon: Calendar },
   { id: "messages", label: "Messages", icon: MessageSquare },
   { id: "settings", label: "Settings", icon: Settings },
 ];
+
+const FIELD_WORKER_ALLOWED_TABS: JobTab[] = ["overview", "files", "time", "schedule", "messages"];
 
 function getTabFromPath(pathname: string): JobTab {
   if (pathname.includes("/takeoffs")) return "takeoffs";
@@ -65,7 +70,8 @@ function getTabFromPath(pathname: string): JobTab {
   if (pathname.includes("/orders")) return "orders";
   if (pathname.includes("/documents")) return "documents";
   if (pathname.includes("/files")) return "files";
-  if (pathname.includes("/time") || pathname.includes("/schedule")) return "time";
+  if (pathname.includes("/schedule")) return "schedule";
+  if (pathname.includes("/time")) return "time";
   if (pathname.includes("/tasks")) return "overview";
   if (pathname.includes("/messages")) return "messages";
   if (pathname.includes("/settings")) return "settings";
@@ -99,6 +105,24 @@ export default function JobShell({ jobId }: JobShellProps) {
     },
     staleTime: 60000, // 1 minute
   });
+
+  const { data: roleData } = useQuery<{ role: string }>({
+    queryKey: ["/api/dashboard/role"],
+    queryFn: async () => {
+      const res = await fetch("/api/dashboard/role");
+      if (!res.ok) return { role: "field_worker" };
+      return res.json();
+    },
+    staleTime: 300000, // 5 minutes
+  });
+
+  const filteredTabConfig = useMemo(() => {
+    const userRole = roleData?.role || "field_worker";
+    if (userRole === "field_worker") {
+      return tabConfig.filter((tab) => FIELD_WORKER_ALLOWED_TABS.includes(tab.id));
+    }
+    return tabConfig;
+  }, [roleData?.role]);
 
   useEffect(() => {
     const newTab = getTabFromPath(location);
@@ -192,7 +216,7 @@ export default function JobShell({ jobId }: JobShellProps) {
 
         <Tabs value={activeTab} onValueChange={handleTabChange}>
           <TabsList className="h-auto flex-wrap gap-1 bg-muted/50 dark:bg-muted/30 p-1 rounded-lg">
-            {tabConfig.map((tab) => {
+            {filteredTabConfig.map((tab) => {
               const Icon = tab.icon;
               return (
                 <TabsTrigger
@@ -220,6 +244,7 @@ export default function JobShell({ jobId }: JobShellProps) {
           {activeTab === "documents" && <JobDocumentsTab jobId={jobId} job={job} />}
           {activeTab === "files" && <JobFilesTab jobId={jobId} job={job} />}
           {activeTab === "time" && <JobTimeTab jobId={jobId} job={job} />}
+          {activeTab === "schedule" && <JobScheduleTab jobId={jobId} job={job} />}
           {activeTab === "messages" && <JobMessagesTab jobId={jobId} job={job} />}
           {activeTab === "settings" && <JobSettingsTab jobId={jobId} job={job} />}
         </Suspense>
