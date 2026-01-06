@@ -61,7 +61,7 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "Vendor Payments", url: "/vendor-payments", icon: DollarSign, roles: ["admin", "director"], mobileMore: true },
   { title: "Upload Invoice", url: "/upload-invoice", icon: Upload, roles: ["admin", "director"], mobileMore: true },
 
-  { title: "Settings", url: "/settings", icon: Settings, mobileMore: true },
+  { title: "Settings", url: "/settings", icon: Settings, roles: ["project_manager", "admin", "director"], mobileMore: true },
   { title: "Help Desk", url: "/chat", icon: HelpCircle, mobileMore: true },
 ];
 

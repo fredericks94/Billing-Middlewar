@@ -5,7 +5,7 @@ import { db } from "./db";
 import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema } from "@shared/schema";
 import { eq, and, sql } from "drizzle-orm";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation } from "@shared/schema";
 import { z } from "zod";
 import { insertCatalogItemSchema, insertQuoteTakeoffParamSchema, insertQuoteParamValueSchema, insertQuoteScopeSectionSchema, catalogItems, quoteTakeoffParams, quoteParamValues, quoteScopeSections } from "@shared/schema";
 import { evaluateFormula } from "@shared/formula";
@@ -6917,6 +6917,169 @@ Keep the tone professional but clear.`;
     } catch (error) {
       console.error("Error deleting employee:", error);
       res.status(500).json({ error: "Failed to delete employee" });
+    }
+  });
+
+  // ============================================
+  // LEAVE REQUEST ENDPOINTS
+  // ============================================
+
+  app.get("/api/leave-requests", async (req, res) => {
+    try {
+      const employeeId = req.query.employeeId ? parseInt(req.query.employeeId as string) : undefined;
+      const leaveRequests = await storage.getLeaveRequests(employeeId);
+      res.json(leaveRequests);
+    } catch (error) {
+      console.error("Error fetching leave requests:", error);
+      res.status(500).json({ error: "Failed to fetch leave requests" });
+    }
+  });
+
+  app.get("/api/leave-requests/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid leave request ID" });
+      }
+      const leaveRequest = await storage.getLeaveRequest(id);
+      if (!leaveRequest) {
+        return res.status(404).json({ error: "Leave request not found" });
+      }
+      res.json(leaveRequest);
+    } catch (error) {
+      console.error("Error fetching leave request:", error);
+      res.status(500).json({ error: "Failed to fetch leave request" });
+    }
+  });
+
+  app.post("/api/leave-requests", async (req, res) => {
+    try {
+      const data = insertLeaveRequestSchema.parse(req.body);
+      const leaveRequest = await storage.createLeaveRequest(data);
+      await storage.createAuditLog({
+        eventType: "leave_request_created",
+        payload: { leaveRequestId: leaveRequest.id, employeeId: data.employeeId },
+      });
+      res.status(201).json(leaveRequest);
+    } catch (error) {
+      console.error("Error creating leave request:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid leave request data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create leave request" });
+    }
+  });
+
+  app.patch("/api/leave-requests/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid leave request ID" });
+      }
+      const existing = await storage.getLeaveRequest(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Leave request not found" });
+      }
+      const data = insertLeaveRequestSchema.partial().parse(req.body);
+      const leaveRequest = await storage.updateLeaveRequest(id, data);
+      await storage.createAuditLog({
+        eventType: "leave_request_updated",
+        payload: { leaveRequestId: id, updates: data },
+      });
+      res.json(leaveRequest);
+    } catch (error) {
+      console.error("Error updating leave request:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid leave request data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update leave request" });
+    }
+  });
+
+  app.delete("/api/leave-requests/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid leave request ID" });
+      }
+      const existing = await storage.getLeaveRequest(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Leave request not found" });
+      }
+      await storage.deleteLeaveRequest(id);
+      await storage.createAuditLog({
+        eventType: "leave_request_deleted",
+        payload: { leaveRequestId: id, employeeId: existing.employeeId },
+      });
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting leave request:", error);
+      res.status(500).json({ error: "Failed to delete leave request" });
+    }
+  });
+
+  // ============================================
+  // PROFILE PHOTO UPLOAD ENDPOINT
+  // ============================================
+
+  const profilePhotoUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: {
+      fileSize: 5 * 1024 * 1024, // 5MB limit for profile photos
+    },
+    fileFilter: (_req, file, cb) => {
+      const allowedMimes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+      if (allowedMimes.includes(file.mimetype)) {
+        cb(null, true);
+      } else {
+        cb(new Error('Only image files are allowed (JPEG, PNG, GIF, WebP)'));
+      }
+    },
+  });
+
+  app.post("/api/upload/profile-photo", profilePhotoUpload.single('file'), async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: "No file uploaded" });
+      }
+
+      const file = req.file;
+      
+      const objectStorageService = new ObjectStorageService();
+      const publicDirs = objectStorageService.getPublicSearchPaths();
+      const publicDir = publicDirs && publicDirs.length > 0 ? publicDirs[0] : 'public';
+      
+      const timestamp = Date.now();
+      const sanitizedName = file.originalname.replace(/[^a-zA-Z0-9.-]/g, '_');
+      const objectName = `profile-photos/${timestamp}_${sanitizedName}`;
+      const fullPath = `${publicDir}/${objectName}`;
+      
+      const pathParts = fullPath.split('/').filter(Boolean);
+      const bucketName = pathParts[0];
+      const objectPath = pathParts.slice(1).join('/');
+      
+      const bucket = objectStorageClient.bucket(bucketName);
+      const storageFile = bucket.file(objectPath);
+      await storageFile.save(file.buffer, {
+        contentType: file.mimetype,
+        metadata: {
+          originalName: file.originalname,
+          uploadedAt: new Date().toISOString(),
+        },
+      });
+      
+      const storagePath = `/objects/${objectName}`;
+      console.log(`Uploaded profile photo to: ${storagePath}`);
+      
+      await storage.createAuditLog({
+        eventType: "profile_photo_uploaded",
+        payload: { fileName: file.originalname, storagePath },
+      });
+      
+      res.json({ url: storagePath });
+    } catch (error) {
+      console.error("Error uploading profile photo:", error);
+      res.status(500).json({ error: "Failed to upload profile photo" });
     }
   });
 

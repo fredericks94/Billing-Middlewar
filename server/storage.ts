@@ -246,6 +246,9 @@ import {
   type InsertImportBatch,
   type ImportItem,
   type InsertImportItem,
+  leaveRequests,
+  type LeaveRequest,
+  type InsertLeaveRequest,
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -894,6 +897,13 @@ export interface IStorage {
   getImportItemsByGroup(batchId: number, groupName: string): Promise<ImportItem[]>;
   updateImportItem(id: number, data: Partial<ImportItem>): Promise<ImportItem | undefined>;
   updateImportItemsByGroup(batchId: number, groupName: string, data: Partial<ImportItem>): Promise<void>;
+  
+  // Leave Requests
+  getLeaveRequests(employeeId?: number): Promise<LeaveRequest[]>;
+  getLeaveRequest(id: number): Promise<LeaveRequest | undefined>;
+  createLeaveRequest(data: InsertLeaveRequest): Promise<LeaveRequest>;
+  updateLeaveRequest(id: number, data: Partial<InsertLeaveRequest>): Promise<LeaveRequest | undefined>;
+  deleteLeaveRequest(id: number): Promise<void>;
 }
 
 export class MemStorage {
@@ -6415,6 +6425,41 @@ export class DatabaseStorage implements IStorage {
         eq(importItems.batchId, batchId),
         eq(importItems.groupName, groupName)
       ));
+  }
+
+  // ============================================
+  // LEAVE REQUESTS
+  // ============================================
+
+  async getLeaveRequests(employeeId?: number): Promise<LeaveRequest[]> {
+    if (employeeId) {
+      return db.select().from(leaveRequests)
+        .where(eq(leaveRequests.employeeId, employeeId))
+        .orderBy(desc(leaveRequests.createdAt));
+    }
+    return db.select().from(leaveRequests).orderBy(desc(leaveRequests.createdAt));
+  }
+
+  async getLeaveRequest(id: number): Promise<LeaveRequest | undefined> {
+    const [result] = await db.select().from(leaveRequests).where(eq(leaveRequests.id, id));
+    return result;
+  }
+
+  async createLeaveRequest(data: InsertLeaveRequest): Promise<LeaveRequest> {
+    const [result] = await db.insert(leaveRequests).values(data).returning();
+    return result;
+  }
+
+  async updateLeaveRequest(id: number, data: Partial<InsertLeaveRequest>): Promise<LeaveRequest | undefined> {
+    const [result] = await db.update(leaveRequests)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(leaveRequests.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteLeaveRequest(id: number): Promise<void> {
+    await db.delete(leaveRequests).where(eq(leaveRequests.id, id));
   }
 }
 

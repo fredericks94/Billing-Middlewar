@@ -914,6 +914,26 @@ export const employees = pgTable("employees", {
   role: text("role").notNull().default("field_worker"), // field_worker, project_manager, admin, director
   status: text("status").notNull().default("active"), // active, inactive
   userId: text("user_id"), // Link to auth user if they have app access
+  
+  // Profile photo
+  profilePhotoUrl: text("profile_photo_url"),
+  
+  // Bank account details for payroll
+  bankAccountName: text("bank_account_name"),
+  bankBsb: text("bank_bsb"),
+  bankAccountNumber: text("bank_account_number"),
+  
+  // Superannuation details
+  superFundName: text("super_fund_name"),
+  superMemberNumber: text("super_member_number"),
+  
+  // Tax file number
+  taxFileNumber: text("tax_file_number"),
+  
+  // Emergency contact
+  emergencyContactName: text("emergency_contact_name"),
+  emergencyContactPhone: text("emergency_contact_phone"),
+  
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -4130,3 +4150,32 @@ export const insertImportItemSchema = createInsertSchema(importItems).omit({
 
 export type ImportItem = typeof importItems.$inferSelect;
 export type InsertImportItem = z.infer<typeof insertImportItemSchema>;
+
+// ============================================
+// LEAVE REQUESTS
+// ============================================
+
+export const leaveRequests = pgTable("leave_requests", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id").notNull(),
+  leaveType: text("leave_type").notNull(), // annual, sick, personal, unpaid, other
+  startDate: text("start_date").notNull(),
+  endDate: text("end_date").notNull(),
+  reason: text("reason"),
+  status: text("status").notNull().default("pending"), // pending, approved, rejected
+  approvedBy: text("approved_by"),
+  approvedAt: timestamp("approved_at"),
+  rejectionReason: text("rejection_reason"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertLeaveRequestSchema = createInsertSchema(leaveRequests).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  approvedAt: true,
+});
+
+export type LeaveRequest = typeof leaveRequests.$inferSelect;
+export type InsertLeaveRequest = z.infer<typeof insertLeaveRequestSchema>;

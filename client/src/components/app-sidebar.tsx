@@ -125,25 +125,27 @@ export function AppSidebar() {
       </SidebarContent>
       
       <SidebarFooter className="border-t border-white/10 py-2 mt-auto animate-fade-in">
-        <div className="px-4 py-2 flex items-center gap-3 transition-all duration-200 hover:bg-white/5 rounded-md mx-2">
-          <div className="relative">
-            <Avatar className="h-8 w-8 transition-all duration-300 hover:scale-105 ring-2 ring-primary/30 hover:ring-primary/50">
-              <AvatarImage src={user?.profileImageUrl || undefined} alt={getUserDisplayName()} />
-              <AvatarFallback className="bg-primary text-primary-foreground text-xs font-semibold">
-                {getUserInitials()}
-              </AvatarFallback>
-            </Avatar>
-            <div className="absolute inset-0 rounded-full bg-primary/20 blur-md opacity-50" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="text-sm font-medium text-sidebar-foreground truncate">
-              {getUserDisplayName()}
+        <Link href="/my-profile">
+          <div className="px-4 py-2 flex items-center gap-3 transition-all duration-200 hover:bg-white/5 rounded-md mx-2 cursor-pointer" data-testid="nav-my-profile">
+            <div className="relative">
+              <Avatar className="h-8 w-8 transition-all duration-300 hover:scale-105 ring-2 ring-primary/30 hover:ring-primary/50">
+                <AvatarImage src={user?.profileImageUrl || undefined} alt={getUserDisplayName()} />
+                <AvatarFallback className="bg-primary text-primary-foreground text-xs font-semibold">
+                  {getUserInitials()}
+                </AvatarFallback>
+              </Avatar>
+              <div className="absolute inset-0 rounded-full bg-primary/20 blur-md opacity-50" />
             </div>
-            <div className="text-xs text-sidebar-foreground/50 truncate">
-              {user?.email || ""}
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-medium text-sidebar-foreground truncate">
+                {getUserDisplayName()}
+              </div>
+              <div className="text-xs text-sidebar-foreground/50 truncate">
+                {user?.email || ""}
+              </div>
             </div>
           </div>
-        </div>
+        </Link>
         
         {isActualDirector && (
           <div className="px-4 py-3 mx-2 rounded-md bg-white/5 border border-white/10">

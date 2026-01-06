@@ -83,6 +83,7 @@ const ClientPortalPage = lazy(() => import("@/pages/client-portal"));
 const VendorPortalPage = lazy(() => import("@/pages/vendor-portal"));
 const JobShell = lazy(() => import("@/layouts/job-shell"));
 const DataImportPage = lazy(() => import("@/pages/data-import"));
+const MyProfilePage = lazy(() => import("@/pages/my-profile"));
 
 import { InstallAppButton } from "@/components/install-app-button";
 import { PageTransition } from "@/components/page-transition";
@@ -114,6 +115,7 @@ const routeTitles: Record<string, string> = {
   "/jobtread-data": "JobTread Data",
   "/financial-comparison": "Financial Comparison",
   "/employees": "Employees",
+  "/my-profile": "My Profile",
   "/time-clock": "Time Clock",
   "/timesheets": "Timesheets",
   "/quotes": "Quotes",
@@ -399,6 +401,7 @@ function Router() {
       <Route path="/financial-comparison" component={FinancialComparisonPage} />
       <Route path="/employees/:id" component={EmployeeDetailPage} />
       <Route path="/employees" component={EmployeesPage} />
+      <Route path="/my-profile" component={MyProfilePage} />
       <Route path="/time-clock" component={TimeClockPage} />
       <Route path="/timesheets" component={TimesheetsPage} />
       <Route path="/quote-builder/:id" component={QuoteBuilderPage} />
