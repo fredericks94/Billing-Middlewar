@@ -7542,6 +7542,61 @@ Keep the tone professional but clear.`;
     }
   });
 
+  app.post("/api/time-entries", async (req, res) => {
+    try {
+      const createTimeEntrySchema = z.object({
+        employeeId: z.number(),
+        jobId: z.string().optional(),
+        jobName: z.string().optional(),
+        task: z.string().optional(),
+        clockIn: z.string().transform((val) => new Date(val)),
+        clockOut: z.string().transform((val) => new Date(val)).optional(),
+        breakMinutes: z.number().optional().default(0),
+        notes: z.string().optional(),
+      });
+      
+      const data = createTimeEntrySchema.parse(req.body);
+      
+      const employee = await storage.getEmployee(data.employeeId);
+      if (!employee) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      
+      let totalHours: number | undefined;
+      if (data.clockOut) {
+        const breakMinutes = data.breakMinutes || 0;
+        totalHours = (data.clockOut.getTime() - data.clockIn.getTime()) / 3600000 - (breakMinutes / 60);
+        totalHours = Math.max(0, Math.round(totalHours * 100) / 100);
+      }
+      
+      const entry = await storage.createTimeEntry({
+        employeeId: data.employeeId,
+        jobId: data.jobId,
+        jobName: data.jobName,
+        task: data.task,
+        clockIn: data.clockIn,
+        clockOut: data.clockOut,
+        breakMinutes: data.breakMinutes,
+        totalHours,
+        notes: data.notes,
+        status: "pending",
+      });
+      
+      await storage.createAuditLog({
+        eventType: "time_entry_created",
+        payload: { entryId: entry.id, employeeId: data.employeeId, jobId: data.jobId },
+      });
+      
+      res.status(201).json(entry);
+    } catch (error) {
+      console.error("Error creating time entry:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid time entry data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create time entry" });
+    }
+  });
+
   app.post("/api/time-entries/clock-in", async (req, res) => {
     try {
       const clockInSchema = z.object({

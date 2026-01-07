@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 import type { JobtreadJob, DailyLog } from "@shared/schema";
 import { format } from "date-fns";
+import { DailyLogDrawer } from "@/components/job-workflows/daily-log-drawer";
 
 interface JobLogsTabProps {
   jobId: string;
@@ -41,6 +43,8 @@ function formatLogDate(date: string | Date | null): string {
 }
 
 export default function JobLogsTab({ jobId, job }: JobLogsTabProps) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
   const { data: logs, isLoading } = useQuery<DailyLog[]>({
     queryKey: ["/api/daily-logs", { jobId }],
     queryFn: async () => {
@@ -92,7 +96,7 @@ export default function JobLogsTab({ jobId, job }: JobLogsTabProps) {
             {sortedLogs.length} log{sortedLogs.length !== 1 ? "s" : ""} recorded
           </p>
         </div>
-        <Button data-testid="button-add-log">
+        <Button data-testid="button-add-log" onClick={() => setDrawerOpen(true)}>
           <Plus className="h-4 w-4 mr-2" />
           Add Log
         </Button>
@@ -106,7 +110,7 @@ export default function JobLogsTab({ jobId, job }: JobLogsTabProps) {
             <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
               Daily logs help track work performed, materials used, and issues encountered on this job.
             </p>
-            <Button variant="outline" data-testid="button-create-first-log">
+            <Button variant="outline" data-testid="button-create-first-log" onClick={() => setDrawerOpen(true)}>
               <Plus className="h-4 w-4 mr-2" />
               Create First Log
             </Button>
@@ -190,6 +194,14 @@ export default function JobLogsTab({ jobId, job }: JobLogsTabProps) {
           ))}
         </div>
       )}
+
+      <DailyLogDrawer
+        open={drawerOpen}
+        onOpenChange={setDrawerOpen}
+        jobId={jobId}
+        jobName={job.name}
+        jobAddress={job.address || undefined}
+      />
     </div>
   );
 }

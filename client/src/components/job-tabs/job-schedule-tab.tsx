@@ -2,10 +2,39 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Plus, Calendar, Clock, ChevronRight } from "lucide-react";
-import type { JobtreadJob } from "@shared/schema";
-import { useMemo } from "react";
+import type { JobtreadJob, InsertJobTask } from "@shared/schema";
+import { useMemo, useState } from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 interface JobScheduleTabProps {
   jobId: string;
@@ -21,6 +50,15 @@ interface JobTask {
   progress: number;
   status?: string;
 }
+
+const addPhaseFormSchema = z.object({
+  name: z.string().min(1, "Phase name is required"),
+  startDate: z.string().optional(),
+  endDate: z.string().optional(),
+  status: z.string().optional(),
+});
+
+type AddPhaseFormValues = z.infer<typeof addPhaseFormSchema>;
 
 function formatDate(date: Date | string | null): string {
   if (!date) return "-";
@@ -43,7 +81,7 @@ function getStatusBadgeVariant(status?: string): "default" | "secondary" | "outl
   if (!status) return "outline";
   const s = status.toLowerCase();
   if (s === "completed" || s === "done") return "default";
-  if (s === "in progress" || s === "active") return "secondary";
+  if (s === "in progress" || s === "active" || s === "in_progress") return "secondary";
   return "outline";
 }
 
@@ -55,7 +93,25 @@ function calculateDaysBetween(start: string | null, end: string | null): number 
   return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 }
 
+function formatStatusDisplay(status?: string): string {
+  if (!status) return "";
+  return status.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+}
+
 export default function JobScheduleTab({ jobId, job }: JobScheduleTabProps) {
+  const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  const { toast } = useToast();
+
+  const form = useForm<AddPhaseFormValues>({
+    resolver: zodResolver(addPhaseFormSchema),
+    defaultValues: {
+      name: "",
+      startDate: "",
+      endDate: "",
+      status: "not_started",
+    },
+  });
+
   const { data: tasksData, isLoading } = useQuery<JobTask[]>({
     queryKey: ["/api/job-tasks", jobId],
     queryFn: async () => {
@@ -64,6 +120,42 @@ export default function JobScheduleTab({ jobId, job }: JobScheduleTabProps) {
       return res.json();
     },
   });
+
+  const createTaskMutation = useMutation({
+    mutationFn: async (data: AddPhaseFormValues) => {
+      const payload: Partial<InsertJobTask> = {
+        jobId,
+        jobName: job.name,
+        name: data.name,
+        taskType: "General",
+        status: data.status || "not_started",
+        scheduledStartDate: data.startDate || null,
+        scheduledEndDate: data.endDate || null,
+        percentComplete: 0,
+      };
+      return apiRequest("POST", "/api/job-tasks", payload);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/job-tasks", jobId] });
+      toast({
+        title: "Phase created",
+        description: "The new phase has been added to the schedule.",
+      });
+      setIsAddDialogOpen(false);
+      form.reset();
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create phase",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const onSubmit = (data: AddPhaseFormValues) => {
+    createTaskMutation.mutate(data);
+  };
 
   const tasks = tasksData || [];
 
@@ -103,6 +195,16 @@ export default function JobScheduleTab({ jobId, job }: JobScheduleTabProps) {
     return { left: Math.max(0, left), width: Math.max(5, Math.min(width, 100 - left)) };
   };
 
+  const handleOpenAddDialog = () => {
+    form.reset({
+      name: "",
+      startDate: "",
+      endDate: "",
+      status: "not_started",
+    });
+    setIsAddDialogOpen(true);
+  };
+
   if (isLoading) {
     return (
       <div className="p-4">
@@ -123,7 +225,7 @@ export default function JobScheduleTab({ jobId, job }: JobScheduleTabProps) {
             {tasks.length} phase{tasks.length !== 1 ? "s" : ""} scheduled
           </p>
         </div>
-        <Button data-testid="button-add-phase">
+        <Button data-testid="button-add-phase" onClick={handleOpenAddDialog}>
           <Plus className="h-4 w-4 mr-2" />
           Add Phase
         </Button>
@@ -137,7 +239,7 @@ export default function JobScheduleTab({ jobId, job }: JobScheduleTabProps) {
             <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
               Job phases and tasks will appear here as a timeline once scheduled.
             </p>
-            <Button variant="outline" data-testid="button-create-schedule">
+            <Button variant="outline" data-testid="button-create-schedule" onClick={handleOpenAddDialog}>
               <Calendar className="h-4 w-4 mr-2" />
               Create Schedule
             </Button>
@@ -176,7 +278,7 @@ export default function JobScheduleTab({ jobId, job }: JobScheduleTabProps) {
                           className="text-xs"
                           data-testid={`schedule-task-status-${task.id}`}
                         >
-                          {task.status}
+                          {formatStatusDisplay(task.status)}
                         </Badge>
                       )}
                     </div>
@@ -253,6 +355,114 @@ export default function JobScheduleTab({ jobId, job }: JobScheduleTabProps) {
           </CardContent>
         </Card>
       )}
+
+      <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Add New Phase</DialogTitle>
+            <DialogDescription>
+              Create a new phase or milestone for this job schedule.
+            </DialogDescription>
+          </DialogHeader>
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+              <FormField
+                control={form.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Phase Name</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder="e.g., Framing, Insulation, Finishing"
+                        data-testid="input-phase-name"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <div className="grid grid-cols-2 gap-4">
+                <FormField
+                  control={form.control}
+                  name="startDate"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Start Date</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="date"
+                          data-testid="input-phase-start-date"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="endDate"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>End Date</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="date"
+                          data-testid="input-phase-end-date"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+              <FormField
+                control={form.control}
+                name="status"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Status</FormLabel>
+                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <FormControl>
+                        <SelectTrigger data-testid="select-phase-status">
+                          <SelectValue placeholder="Select status" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="not_started">Not Started</SelectItem>
+                        <SelectItem value="scheduled">Scheduled</SelectItem>
+                        <SelectItem value="in_progress">In Progress</SelectItem>
+                        <SelectItem value="completed">Completed</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsAddDialogOpen(false)}
+                  data-testid="button-cancel-phase"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={createTaskMutation.isPending}
+                  data-testid="button-save-phase"
+                >
+                  {createTaskMutation.isPending ? "Creating..." : "Create Phase"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

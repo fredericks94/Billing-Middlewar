@@ -58,7 +58,6 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "Vendors", url: "/vendors", icon: Truck, roles: ["project_manager", "admin", "director"], mobileMore: true },
   { title: "Files", url: "/files", icon: FolderOpen, mobileMore: true },
   { title: "Reports", url: "/reports", icon: BarChart3, roles: ["project_manager", "admin", "director"], mobileMore: true },
-  { title: "Costing", url: "/costing", icon: Calculator, roles: ["admin", "director"], mobileMore: true },
   { title: "Catalog", url: "/catalog-management", icon: Package, roles: ["admin", "director"], mobileMore: true },
   { title: "Scope Builder", url: "/scope-builder", icon: Layers, roles: ["admin", "director"], mobileMore: true },
 
@@ -66,7 +65,6 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "Employees", url: "/employees", icon: Users, roles: ["project_manager", "admin", "director"], mobileMore: true },
   { title: "Safety", url: "/safety", icon: Shield, mobileMore: true },
   { title: "SWMS Signatures", url: "/swms-signatures", icon: FileCheck, roles: ["project_manager", "admin", "director"], mobileMore: true },
-  { title: "Vendor Payments", url: "/vendor-payments", icon: DollarSign, roles: ["admin", "director"], mobileMore: true },
   { title: "Upload Invoice", url: "/upload-invoice", icon: Upload, roles: ["admin", "director"], mobileMore: true },
 
   { title: "Settings", url: "/settings", icon: Settings, roles: ["project_manager", "admin", "director"], mobileMore: true },
