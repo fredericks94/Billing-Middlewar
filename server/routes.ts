@@ -4844,21 +4844,40 @@ export async function registerRoutes(
         }
       }
 
-      // Sync budgets
+      // Sync budgets - create local budget records for each job
       if (dataTypes.includes("budgets")) {
         try {
-          const budgets = await service.getJobBudgets(100);
-          results.budgets = { count: budgets.length };
+          // Get all synced jobs
+          const allJobs = await storage.getCachedJobtreadJobs();
+          let budgetsCreated = 0;
+          
+          for (const job of allJobs) {
+            // Check if budget already exists for this job
+            const existingBudget = await db.select().from(budgets).where(eq(budgets.jobId, job.jobtreadId)).limit(1);
+            
+            if (existingBudget.length === 0) {
+              // Create a draft budget for this job
+              await db.insert(budgets).values({
+                jobId: job.jobtreadId,
+                status: "draft",
+                totalPlannedCost: 0,
+                totalPlannedRevenue: 0,
+              });
+              budgetsCreated++;
+            }
+          }
+          
+          results.budgets = { count: budgetsCreated, note: `Created ${budgetsCreated} new budgets for jobs` };
         } catch (e) {
           results.budgets = { count: 0, error: e instanceof Error ? e.message : "Unknown error" };
         }
       }
 
-      // Sync quotes
+      // Sync quotes from JobTread - just count them (quotes table has different schema)
       if (dataTypes.includes("quotes")) {
         try {
-          const quotes = await service.getQuotes(100);
-          results.quotes = { count: quotes.length };
+          const jtQuotes = await service.getQuotes(100);
+          results.quotes = { count: jtQuotes.length, note: `Found ${jtQuotes.length} quotes in JobTread` };
         } catch (e) {
           results.quotes = { count: 0, error: e instanceof Error ? e.message : "Unknown error" };
         }
