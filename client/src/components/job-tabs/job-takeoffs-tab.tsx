@@ -173,7 +173,7 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
     setIsUploading(true);
     try {
       const formData = new FormData();
-      formData.append('pdf', file);
+      formData.append('file', file);
       
       const res = await fetch(`/api/takeoffs/${selectedTakeoffId}/upload-plan`, {
         method: 'POST',
