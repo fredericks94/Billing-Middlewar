@@ -75,6 +75,10 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
   const [isUploading, setIsUploading] = useState(false);
   const [photoUrls, setPhotoUrls] = useState<Record<number, string>>({});
   
+  // Staged photos - allow adding photos before saving the log
+  const [stagedPhotos, setStagedPhotos] = useState<Array<{ file: File; preview: string }>>([]);
+  const MAX_PHOTOS = 15;
+  
   // Form fields matching new schema
   const [supervisorId, setSupervisorId] = useState<string>("");
   const [workPerformed, setWorkPerformed] = useState("");
@@ -146,14 +150,37 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
       const res = await apiRequest("POST", "/api/daily-logs", data);
       return res.json();
     },
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
       queryClient.invalidateQueries({ queryKey: ["/api/daily-logs"] });
-      if (!currentLogId && result?.id) {
+      const logId = currentLogId || result?.id;
+      
+      // Upload any staged photos
+      if (logId && stagedPhotos.length > 0) {
+        setIsUploading(true);
+        const uploadedCount = await uploadStagedPhotos(logId);
+        setIsUploading(false);
+        await refetchPhotos();
+        
+        if (uploadedCount > 0) {
+          toast({
+            title: "Job Log Saved",
+            description: `Log saved with ${uploadedCount} photo${uploadedCount > 1 ? 's' : ''}.`,
+          });
+        } else {
+          toast({
+            title: "Log Saved, Photos Failed",
+            description: "Log was saved but some photos failed to upload.",
+            variant: "destructive",
+          });
+        }
+        onOpenChange(false);
+      } else if (!currentLogId && result?.id) {
         setCurrentLogId(result.id);
         toast({
-          title: "Log Created",
-          description: "Job log saved. You can now add photos.",
+          title: "Job Log Saved",
+          description: `Log for ${logDate} has been saved successfully.`,
         });
+        onOpenChange(false);
       } else {
         toast({
           title: "Job Log Saved",
@@ -245,36 +272,65 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
     saveMutation.mutate(logData);
   };
 
-  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) {
+      return;
+    }
+    
+    const currentTotal = photos.length + stagedPhotos.length;
+    const remainingSlots = MAX_PHOTOS - currentTotal;
+    
+    if (remainingSlots <= 0) {
       toast({
-        title: "No Files",
-        description: "Please select at least one photo.",
+        title: "Photo Limit Reached",
+        description: `Maximum ${MAX_PHOTOS} photos allowed.`,
         variant: "destructive",
       });
       return;
     }
     
-    if (!currentLogId) {
-      toast({
-        title: "Save First",
-        description: "Please save the log first before uploading photos.",
-        variant: "destructive",
-      });
-      return;
+    // Stage the photos with previews (up to remaining slots)
+    const filesToAdd = Array.from(files).slice(0, remainingSlots);
+    const newStagedPhotos = filesToAdd.map(file => ({
+      file,
+      preview: URL.createObjectURL(file),
+    }));
+    
+    setStagedPhotos(prev => [...prev, ...newStagedPhotos]);
+    
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
     }
-
-    setIsUploading(true);
+    
+    if (filesToAdd.length < files.length) {
+      toast({
+        title: "Some Photos Skipped",
+        description: `Added ${filesToAdd.length} of ${files.length} photos (limit: ${MAX_PHOTOS} total)`,
+      });
+    }
+  };
+  
+  const removeStagedPhoto = (index: number) => {
+    setStagedPhotos(prev => {
+      const newPhotos = [...prev];
+      // Revoke the object URL to free memory
+      URL.revokeObjectURL(newPhotos[index].preview);
+      newPhotos.splice(index, 1);
+      return newPhotos;
+    });
+  };
+  
+  const uploadStagedPhotos = async (logId: number): Promise<number> => {
     let successCount = 0;
     
-    for (const file of Array.from(files)) {
+    for (const { file } of stagedPhotos) {
       const formData = new FormData();
       formData.append("file", file);
       formData.append("photoType", "progress");
       
       try {
-        const res = await fetch(`/api/daily-logs/${currentLogId}/photos/upload`, {
+        const res = await fetch(`/api/daily-logs/${logId}/photos/upload`, {
           method: "POST",
           body: formData,
           credentials: "include",
@@ -290,26 +346,12 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
         console.error("Upload error:", error);
       }
     }
-
-    setIsUploading(false);
-    await refetchPhotos();
     
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
+    // Clean up object URLs
+    stagedPhotos.forEach(({ preview }) => URL.revokeObjectURL(preview));
+    setStagedPhotos([]);
     
-    if (successCount > 0) {
-      toast({ 
-        title: "Photos Uploaded", 
-        description: `${successCount} of ${files.length} photo(s) uploaded successfully` 
-      });
-    } else {
-      toast({
-        title: "Upload Failed",
-        description: "Failed to upload photos. Please try again.",
-        variant: "destructive",
-      });
-    }
+    return successCount;
   };
 
   return (
@@ -732,6 +774,7 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
                     />
                     
                     <div className="grid grid-cols-3 gap-2">
+                      {/* Existing uploaded photos */}
                       {photos.map((photo) => (
                         <div
                           key={photo.id}
@@ -767,28 +810,71 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
                         </div>
                       ))}
                       
-                      <Button
-                        variant="outline"
-                        className="aspect-square flex flex-col items-center justify-center gap-2 border-dashed"
-                        onClick={() => fileInputRef.current?.click()}
-                        disabled={isUploading}
-                        data-testid="button-upload-photo"
-                      >
-                        {isUploading ? (
-                          <Loader2 className="h-6 w-6 animate-spin" />
-                        ) : (
-                          <>
-                            <Upload className="h-6 w-6" />
-                            <span className="text-xs">Add Photo</span>
-                          </>
-                        )}
-                      </Button>
+                      {/* Staged photos (not yet uploaded) */}
+                      {stagedPhotos.map((staged, index) => (
+                        <div
+                          key={`staged-${index}`}
+                          className="relative aspect-square rounded-md overflow-hidden bg-muted group ring-2 ring-primary/50"
+                          data-testid={`staged-photo-${index}`}
+                        >
+                          <img
+                            src={staged.preview}
+                            alt={`Staged photo ${index + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                          <Button
+                            variant="destructive"
+                            size="icon"
+                            className="absolute top-1 right-1 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+                            onClick={() => removeStagedPhoto(index)}
+                            data-testid={`button-remove-staged-${index}`}
+                          >
+                            <X className="h-3 w-3" />
+                          </Button>
+                          <Badge
+                            variant="default"
+                            className="absolute bottom-1 left-1 text-[10px] px-1 py-0"
+                          >
+                            pending
+                          </Badge>
+                        </div>
+                      ))}
+                      
+                      {/* Add photo button */}
+                      {photos.length + stagedPhotos.length < MAX_PHOTOS && (
+                        <Button
+                          variant="outline"
+                          className="aspect-square flex flex-col items-center justify-center gap-2 border-dashed"
+                          onClick={() => fileInputRef.current?.click()}
+                          disabled={isUploading}
+                          data-testid="button-upload-photo"
+                        >
+                          {isUploading ? (
+                            <Loader2 className="h-6 w-6 animate-spin" />
+                          ) : (
+                            <>
+                              <Camera className="h-6 w-6" />
+                              <span className="text-xs">Add Photos</span>
+                              <span className="text-[10px] text-muted-foreground">
+                                {photos.length + stagedPhotos.length}/{MAX_PHOTOS}
+                              </span>
+                            </>
+                          )}
+                        </Button>
+                      )}
                     </div>
 
-                    {photos.length === 0 && (
+                    {photos.length === 0 && stagedPhotos.length === 0 && (
                       <p className="text-sm text-amber-600 dark:text-amber-400 flex items-center gap-2">
                         <AlertTriangle className="h-4 w-4" />
                         At least one photo is required
+                      </p>
+                    )}
+                    
+                    {stagedPhotos.length > 0 && (
+                      <p className="text-sm text-muted-foreground flex items-center gap-2">
+                        <CheckCircle2 className="h-4 w-4 text-primary" />
+                        {stagedPhotos.length} photo{stagedPhotos.length > 1 ? 's' : ''} ready to upload when you save
                       </p>
                     )}
                   </div>
