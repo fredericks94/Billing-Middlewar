@@ -3454,14 +3454,40 @@ export const insertJobFileSchema = createInsertSchema(jobFiles).omit({
 export type JobFile = typeof jobFiles.$inferSelect;
 export type InsertJobFile = z.infer<typeof insertJobFileSchema>;
 
-// Job Messages - Messages with channel scoping
+// Message Threads - Contextualized message threads for jobs, POs, WOs
+export const messageThreads = pgTable("message_threads", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(),
+  threadType: text("thread_type").notNull(), // internal, client, vendor_po, vendor_wo
+  purchaseOrderId: integer("purchase_order_id"),
+  workOrderId: integer("work_order_id"),
+  vendorId: text("vendor_id"),
+  vendorName: text("vendor_name"),
+  contactId: integer("contact_id"),
+  contactName: text("contact_name"),
+  subject: text("subject"),
+  lastMessageAt: timestamp("last_message_at"),
+  lastMessagePreview: text("last_message_preview"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertMessageThreadSchema = createInsertSchema(messageThreads).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type MessageThread = typeof messageThreads.$inferSelect;
+export type InsertMessageThread = z.infer<typeof insertMessageThreadSchema>;
+
+// Job Messages - Messages within threads
 export const jobMessages = pgTable("job_messages", {
   id: serial("id").primaryKey(),
+  threadId: integer("thread_id").references(() => messageThreads.id),
   jobId: text("job_id").notNull(),
   channel: text("channel").notNull().default("internal"), // internal, client, vendor
   postedByType: text("posted_by_type").notNull(), // user, client, vendor
   postedById: text("posted_by_id").notNull(),
-  postedByName: text("posted_by_name"), // Display name of the poster
+  postedByName: text("posted_by_name"),
   body: text("body").notNull(),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
