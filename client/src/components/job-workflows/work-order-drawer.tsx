@@ -124,12 +124,14 @@ export function WorkOrderDrawer({
 
   const messageVendorMutation = useMutation({
     mutationFn: async (wo: WorkOrder) => {
+      const vendor = vendors?.find(v => String(v.id) === wo.vendorId || v.id === wo.vendorId);
+      const vendorDisplayName = vendor?.name || `Vendor ${wo.vendorId}`;
       const response = await apiRequest("POST", "/api/message-threads", {
         jobId: String(jobId),
         threadType: "vendor_wo",
         workOrderId: wo.id,
         vendorId: wo.vendorId,
-        vendorName: wo.vendorId,
+        vendorName: vendorDisplayName,
         subject: `WO #${wo.number}`,
       });
       return response.json();
@@ -154,7 +156,7 @@ export function WorkOrderDrawer({
 
   const { data: vendors } = useQuery<Vendor[]>({
     queryKey: ["/api/vendors"],
-    enabled: open && showForm,
+    enabled: open,
   });
 
   const form = useForm<WOFormData>({
