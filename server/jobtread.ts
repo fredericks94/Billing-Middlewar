@@ -199,6 +199,39 @@ export interface JobTreadQuote {
   }>;
 }
 
+export interface JobTreadCostItem {
+  id: string;
+  name: string;
+  description?: string;
+  quantity?: number;
+  unitCost?: number;
+  total?: number;
+  category?: string;
+}
+
+export interface JobTreadFullDetails {
+  job: {
+    id: string;
+    name: string;
+    number?: string;
+    status?: string;
+    address?: string;
+    customer?: { id: string; name: string };
+  };
+  costItems: JobTreadCostItem[];
+  documents: Array<{
+    id: string;
+    name: string;
+    number?: string;
+    type: string;
+    status: string;
+    date?: string;
+    vendorName?: string;
+    customerName?: string;
+  }>;
+  timeEntries: JobTreadTimeEntry[];
+}
+
 export class JobTreadService {
   private grantKey: string;
   private organizationId: string | null = null;
@@ -1210,6 +1243,157 @@ export class JobTreadService {
       customerId: doc.account?.id,
       customerName: doc.account?.name,
     }));
+  }
+
+  // Get comprehensive job details including cost items (budgets), documents, and time entries
+  async getJobFullDetails(jobId: string): Promise<JobTreadFullDetails | null> {
+    try {
+      console.log(`[JobTread] Fetching full details for job ${jobId}...`);
+
+      // Fetch job with cost items and documents in one query
+      const response = await this.executeQuery({
+        job: {
+          $: { id: jobId },
+          id: {},
+          name: {},
+          number: {},
+          status: {},
+          location: {
+            address: {},
+          },
+          customer: {
+            id: {},
+            name: {},
+          },
+          costItems: {
+            $: { size: 100 },
+            nodes: {
+              id: {},
+              name: {},
+              description: {},
+              quantity: {},
+              unitCost: {},
+            },
+          },
+          documents: {
+            $: { size: 100 },
+            nodes: {
+              id: {},
+              name: {},
+              number: {},
+              type: {},
+              status: {},
+              createdAt: {},
+              account: {
+                id: {},
+                name: {},
+                type: {},
+              },
+            },
+          },
+        },
+      });
+
+      const job = (response as any)?.job;
+      if (!job) {
+        console.log(`[JobTread] Job ${jobId} not found`);
+        return null;
+      }
+
+      // Fetch time entries for this job
+      const orgId = await this.getOrganizationId();
+      let timeEntries: JobTreadTimeEntry[] = [];
+      
+      if (orgId) {
+        const timeResponse = await this.executeQuery({
+          organization: {
+            $: { id: orgId },
+            id: {},
+            timeEntries: {
+              $: {
+                size: 100,
+                where: { and: [["job.id", "=", jobId]] },
+                sortBy: [{ field: "startedAt", order: "desc" }],
+              },
+              nodes: {
+                id: {},
+                startedAt: {},
+                endedAt: {},
+                user: {
+                  id: {},
+                  name: {},
+                },
+              },
+            },
+          },
+        });
+
+        const entries = ((timeResponse as any)?.organization?.timeEntries?.nodes || []) as Array<{
+          id: string;
+          startedAt: string;
+          endedAt?: string;
+          user?: { id: string; name: string };
+        }>;
+
+        timeEntries = entries.map(entry => {
+          let hours = 0;
+          if (entry.startedAt && entry.endedAt) {
+            const start = new Date(entry.startedAt);
+            const end = new Date(entry.endedAt);
+            hours = (end.getTime() - start.getTime()) / (1000 * 60 * 60);
+          }
+          return {
+            id: entry.id,
+            userId: entry.user?.id || '',
+            userName: entry.user?.name,
+            jobId: jobId,
+            date: entry.startedAt?.split('T')[0] || '',
+            hours: Math.round(hours * 100) / 100,
+          };
+        });
+      }
+
+      // Map cost items
+      const costItems = ((job.costItems?.nodes || []) as any[]).map((item: any) => ({
+        id: item.id,
+        name: item.name || 'Unnamed Item',
+        description: item.description,
+        quantity: item.quantity,
+        unitCost: item.unitCost,
+        total: (item.quantity || 1) * (item.unitCost || 0),
+      }));
+
+      // Map documents
+      const documents = ((job.documents?.nodes || []) as any[]).map((doc: any) => ({
+        id: doc.id,
+        name: doc.name,
+        number: doc.number,
+        type: doc.type,
+        status: doc.status,
+        date: doc.createdAt?.split('T')[0],
+        vendorName: doc.account?.type === 'vendor' ? doc.account.name : undefined,
+        customerName: doc.account?.type === 'customer' ? doc.account.name : undefined,
+      }));
+
+      console.log(`[JobTread] Fetched job details: ${costItems.length} cost items, ${documents.length} documents, ${timeEntries.length} time entries`);
+
+      return {
+        job: {
+          id: job.id,
+          name: job.name,
+          number: job.number,
+          status: job.status,
+          address: job.location?.address,
+          customer: job.customer ? { id: job.customer.id, name: job.customer.name } : undefined,
+        },
+        costItems,
+        documents,
+        timeEntries,
+      };
+    } catch (error) {
+      console.error(`[JobTread] Error fetching job details for ${jobId}:`, error);
+      return null;
+    }
   }
 }
 

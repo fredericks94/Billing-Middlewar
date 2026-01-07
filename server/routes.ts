@@ -4279,6 +4279,32 @@ export async function registerRoutes(
     }
   });
 
+  // Get full job details from JobTread (budgets/cost items, documents, time entries)
+  app.get("/api/jobtread/jobs/:jobId/full", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const grantKey = process.env.JOBTREAD_GRANT_KEY;
+      
+      if (!grantKey) {
+        return res.status(400).json({ error: "JobTread is not configured" });
+      }
+
+      const settings = await storage.getJobtreadSettings();
+      const service = new JobTreadService(grantKey, settings?.organizationId ?? undefined);
+      
+      const fullDetails = await service.getJobFullDetails(jobId);
+      
+      if (!fullDetails) {
+        return res.status(404).json({ error: "Job not found in JobTread" });
+      }
+      
+      res.json(fullDetails);
+    } catch (error) {
+      console.error("Error fetching full job details:", error);
+      res.status(500).json({ error: "Failed to fetch job details from JobTread" });
+    }
+  });
+
   // Get cached JobTread vendors
   app.get("/api/jobtread/cached-vendors", async (_req, res) => {
     try {
