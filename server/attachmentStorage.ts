@@ -112,6 +112,15 @@ export async function getAttachmentDownloadUrl(
 }
 
 /**
+ * Download attachment and return as Buffer
+ */
+export async function downloadAttachment(objectPath: string): Promise<Buffer> {
+  const file = await getAttachmentFile(objectPath);
+  const [contents] = await file.download();
+  return contents;
+}
+
+/**
  * Get the file object for streaming
  */
 export async function getAttachmentFile(objectPath: string) {

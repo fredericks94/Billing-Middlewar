@@ -14,7 +14,7 @@ import * as xero from "./xero";
 import { JobTreadService, getJobTreadService } from "./jobtread";
 import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 import { setupAuth, registerAuthRoutes } from "./replit_integrations/auth";
-import { saveEmailAttachment, getAttachmentDownloadUrl, getAttachmentFile } from "./attachmentStorage";
+import { saveEmailAttachment, getAttachmentDownloadUrl, getAttachmentFile, downloadAttachment } from "./attachmentStorage";
 import * as scheduler from "./scheduler";
 import { execSync } from "child_process";
 import * as fs from "fs";
@@ -695,13 +695,9 @@ Generate a professional scope of works document with all required sections.`
       takeoffId: takeoff.id,
       jobId: takeoff.jobId,
       jobName: takeoff.jobName,
-      title: `Scope of Works - ${takeoff.jobName || 'Takeoff ' + takeoff.id}`,
-      scopeText,
+      name: `Scope of Works - ${takeoff.jobName || 'Takeoff ' + takeoff.id}`,
+      content: scopeText,
       status: 'draft',
-      scopeItems: result.sections?.map((s: { title: string; content: string }) => ({
-        category: s.title,
-        description: s.content,
-      })) || [],
     });
 
     // Update takeoff
@@ -7532,7 +7528,7 @@ Keep the tone professional but clear.`;
       const file = req.file;
       
       const objectStorageService = new ObjectStorageService();
-      const publicDirs = objectStorageService.getPublicSearchPaths();
+      const publicDirs = objectStorageService.getPublicObjectSearchPaths();
       const publicDir = publicDirs && publicDirs.length > 0 ? publicDirs[0] : 'public';
       
       const timestamp = Date.now();
@@ -13027,7 +13023,7 @@ Generate the scope text only, without any additional commentary.`;
       const jobsWithTasks = jobs
         .filter(job => job.status === "Active" || job.status === "Pending")
         .map(job => {
-          const tasks = tasksByJob.get(job.id) || [];
+          const tasks = tasksByJob.get(String(job.id)) || [];
           const scheduledTasks = tasks.filter(t => t.scheduledStartDate);
           const unscheduledTasks = tasks.filter(t => !t.scheduledStartDate);
           
@@ -18417,6 +18413,67 @@ Respond in JSON format:
                 status: 'imported', 
                 importedId: invoiceId,
                 aiNotes: matchedJobId ? `Linked to job: ${matchedJobName}` : 'No matching job found',
+                importedAt: new Date(),
+              });
+              importedCount++;
+              break;
+
+            case 'quote':
+              // Import quotes/customer orders and link to jobs
+              const quoteNumber = data.Document || data.document || data.Number || data.number || data['Quote Number'] || '';
+              const quoteCustomer = data.Customer || data.customer || data.customerName || '';
+              const quoteStatus = data.Status || data.status || 'draft';
+              const quoteTotal = parseFloat(data.Total || data.total || data.Amount || data.amount || '0') || 0;
+              const quoteDate = data['Created At'] || data.createdAt || data.CreatedAt || null;
+              
+              // Extract job number from quote number (e.g., "Quote 000103-1" -> "000103")
+              const quoteJobMatch = quoteNumber.match(/Quote\s+(\d+)(?:-\d+)?/i);
+              const quoteJobNumber = quoteJobMatch ? quoteJobMatch[1] : null;
+              
+              // Try to find matching job
+              let quoteJobId: string | null = null;
+              let quoteJobName: string | null = null;
+              
+              if (quoteJobNumber) {
+                const existingJobs = await storage.getCachedJobtreadJobs();
+                const matchedJob = existingJobs.find(j => 
+                  j.number === quoteJobNumber || j.name?.includes(quoteJobNumber)
+                );
+                if (matchedJob) {
+                  quoteJobId = matchedJob.jobtreadId;
+                  quoteJobName = matchedJob.name;
+                }
+              }
+              
+              // Parse date safely
+              let parsedQuoteDate: Date | null = null;
+              if (quoteDate && quoteDate.includes('T')) {
+                try {
+                  const dateObj = new Date(quoteDate);
+                  if (!isNaN(dateObj.getTime())) {
+                    parsedQuoteDate = dateObj;
+                  }
+                } catch (e) {
+                  // Invalid date, leave as null
+                }
+              }
+              
+              // Create quote record
+              const newQuote = await storage.createQuote({
+                quoteNumber: quoteNumber.replace(/^Quote\s+/i, ''),
+                customerName: quoteCustomer || 'Unknown Customer',
+                jobId: quoteJobId,
+                jobName: quoteJobName,
+                status: quoteStatus.toLowerCase() === 'approved' ? 'approved' : 
+                        quoteStatus.toLowerCase() === 'pending' ? 'pending' : 'draft',
+                total: quoteTotal,
+                createdAt: parsedQuoteDate,
+              });
+              
+              await storage.updateImportItem(item.id, { 
+                status: 'imported', 
+                importedId: String(newQuote.id),
+                aiNotes: quoteJobId ? `Linked to job: ${quoteJobName}` : 'No matching job found',
                 importedAt: new Date(),
               });
               importedCount++;
