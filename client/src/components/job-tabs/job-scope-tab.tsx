@@ -213,46 +213,33 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
 
   const createBudgetMutation = useMutation({
     mutationFn: async () => {
-      const laborItems = editableLineItems.filter(
-        (i) => i.category.toLowerCase() === "labour" || i.category.toLowerCase() === "labor"
-      );
-      const materialItems = editableLineItems.filter(
-        (i) => i.category.toLowerCase() === "materials"
-      );
-      const otherItems = editableLineItems.filter(
-        (i) =>
-          i.category.toLowerCase() !== "labour" &&
-          i.category.toLowerCase() !== "labor" &&
-          i.category.toLowerCase() !== "materials"
-      );
-
-      const laborBudget = laborItems.reduce(
-        (sum, i) => sum + (i.quantity || 0) * (i.unitRate || 0),
-        0
-      );
-      const materialsBudget = materialItems.reduce(
-        (sum, i) => sum + (i.quantity || 0) * (i.unitRate || 0),
-        0
-      );
-      const overheadBudget = otherItems.reduce(
+      const totalCost = editableLineItems.reduce(
         (sum, i) => sum + (i.quantity || 0) * (i.unitRate || 0),
         0
       );
 
-      const response = await apiRequest("POST", "/api/budgets", {
-        jobId: jobId,
-        jobName: job.name,
-        laborBudget,
-        materialsBudget,
-        overheadBudget,
-        contingencyBudget: 0,
-        totalBudget: laborBudget + materialsBudget + overheadBudget,
-        notes: `Generated from AI scope analysis on ${new Date().toLocaleDateString()}`,
+      const response = await apiRequest("POST", `/api/jobs/${jobId}/budgets`, {
+        status: "draft",
+        totalPlannedCost: totalCost,
+        totalPlannedRevenue: totalCost * 1.2,
       });
-      return response.json();
+      const budget = await response.json();
+
+      for (const item of editableLineItems) {
+        await apiRequest("POST", `/api/budgets/${budget.id}/items`, {
+          description: item.description,
+          quantity: item.quantity || 0,
+          unit: item.unit || "sqm",
+          unitCost: item.unitRate || 0,
+          plannedCost: (item.quantity || 0) * (item.unitRate || 0),
+          category: item.category,
+        });
+      }
+
+      return budget;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/budgets", jobId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "budgets"] });
       toast({
         title: "Budget created",
         description: "A new budget has been generated from the scope analysis.",
