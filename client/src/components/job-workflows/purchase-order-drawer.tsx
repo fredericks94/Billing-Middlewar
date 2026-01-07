@@ -43,7 +43,9 @@ import {
   Building2,
   FileText,
   Send,
+  MessageCircle,
 } from "lucide-react";
+import { useLocation } from "wouter";
 import type { PurchaseOrder, Vendor } from "@shared/schema";
 
 interface PurchaseOrderDrawerProps {
@@ -117,7 +119,33 @@ export function PurchaseOrderDrawer({
   jobName,
 }: PurchaseOrderDrawerProps) {
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
   const [showForm, setShowForm] = useState(false);
+
+  const messageVendorMutation = useMutation({
+    mutationFn: async (po: PurchaseOrder) => {
+      const response = await apiRequest("POST", "/api/message-threads", {
+        jobId: String(jobId),
+        threadType: "vendor_po",
+        purchaseOrderId: po.id,
+        vendorId: po.vendorId,
+        vendorName: po.vendorName,
+        subject: `PO #${po.poNumber || po.id}`,
+      });
+      return response.json();
+    },
+    onSuccess: (thread) => {
+      onOpenChange(false);
+      setLocation(`/messages?thread=${thread.id}`);
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to start conversation.",
+        variant: "destructive",
+      });
+    },
+  });
 
   const { data: purchaseOrders, isLoading } = useQuery<PurchaseOrder[]>({
     queryKey: ["/api/jobs", jobId, "purchase-orders"],
@@ -257,12 +285,23 @@ export function PurchaseOrderDrawer({
                               )}
                             </div>
                           </div>
-                          <Link href={`/purchase-orders/${po.id}`}>
-                            <Button size="sm" variant="outline" data-testid={`button-view-po-${po.id}`}>
-                              <Eye className="h-4 w-4 mr-1" />
-                              Open
+                          <div className="flex items-center gap-2 shrink-0">
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              onClick={() => messageVendorMutation.mutate(po)}
+                              disabled={messageVendorMutation.isPending}
+                              data-testid={`button-message-po-${po.id}`}
+                            >
+                              <MessageCircle className="h-4 w-4" />
                             </Button>
-                          </Link>
+                            <Link href={`/purchase-orders/${po.id}`}>
+                              <Button size="sm" variant="outline" data-testid={`button-view-po-${po.id}`}>
+                                <Eye className="h-4 w-4 mr-1" />
+                                Open
+                              </Button>
+                            </Link>
+                          </div>
                         </div>
                       </CardContent>
                     </Card>

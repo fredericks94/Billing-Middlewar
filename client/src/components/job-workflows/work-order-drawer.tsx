@@ -43,7 +43,9 @@ import {
   Building2,
   FileText,
   Send,
+  MessageCircle,
 } from "lucide-react";
+import { useLocation } from "wouter";
 import type { WorkOrder, Vendor } from "@shared/schema";
 
 interface WorkOrderDrawerProps {
@@ -117,7 +119,33 @@ export function WorkOrderDrawer({
   jobName,
 }: WorkOrderDrawerProps) {
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
   const [showForm, setShowForm] = useState(false);
+
+  const messageVendorMutation = useMutation({
+    mutationFn: async (wo: WorkOrder) => {
+      const response = await apiRequest("POST", "/api/message-threads", {
+        jobId: String(jobId),
+        threadType: "vendor_wo",
+        workOrderId: wo.id,
+        vendorId: wo.vendorId,
+        vendorName: wo.vendorId,
+        subject: `WO #${wo.number}`,
+      });
+      return response.json();
+    },
+    onSuccess: (thread) => {
+      onOpenChange(false);
+      setLocation(`/messages?thread=${thread.id}`);
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to start conversation.",
+        variant: "destructive",
+      });
+    },
+  });
 
   const { data: workOrders, isLoading } = useQuery<WorkOrder[]>({
     queryKey: ["/api/jobs", jobId, "work-orders"],
@@ -254,12 +282,23 @@ export function WorkOrderDrawer({
                               )}
                             </div>
                           </div>
-                          <Link href={`/work-orders/${wo.id}`}>
-                            <Button size="sm" variant="outline" data-testid={`button-view-wo-${wo.id}`}>
-                              <Eye className="h-4 w-4 mr-1" />
-                              Open
+                          <div className="flex items-center gap-2 shrink-0">
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              onClick={() => messageVendorMutation.mutate(wo)}
+                              disabled={messageVendorMutation.isPending}
+                              data-testid={`button-message-wo-${wo.id}`}
+                            >
+                              <MessageCircle className="h-4 w-4" />
                             </Button>
-                          </Link>
+                            <Link href={`/work-orders/${wo.id}`}>
+                              <Button size="sm" variant="outline" data-testid={`button-view-wo-${wo.id}`}>
+                                <Eye className="h-4 w-4 mr-1" />
+                                Open
+                              </Button>
+                            </Link>
+                          </div>
                         </div>
                       </CardContent>
                     </Card>
