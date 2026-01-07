@@ -14610,6 +14610,32 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
+  // Get download URL for a specific job file
+  app.get("/api/job-files/:id/download", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid file ID" });
+      }
+      
+      const [file] = await db.select().from(jobFiles).where(eq(jobFiles.id, id));
+      
+      if (!file) {
+        return res.status(404).json({ error: "File not found" });
+      }
+      
+      if (!file.storageKey) {
+        return res.status(404).json({ error: "File has no storage key" });
+      }
+      
+      const downloadUrl = await getAttachmentDownloadUrl(file.storageKey, 3600);
+      res.json({ url: downloadUrl, fileName: file.filename, contentType: file.mimeType });
+    } catch (error) {
+      console.error("Error getting job file download URL:", error);
+      res.status(500).json({ error: "Failed to get download URL" });
+    }
+  });
+
   // ----- INVOICE ATTACHMENTS -----
   app.get("/api/invoice-attachments", async (req, res) => {
     try {
@@ -14618,6 +14644,32 @@ Generate the scope text only, without any additional commentary.`;
     } catch (error) {
       console.error("Error fetching invoice attachments:", error);
       res.status(500).json({ error: "Failed to fetch invoice attachments" });
+    }
+  });
+
+  // Get download URL for a specific invoice attachment
+  app.get("/api/invoice-attachments/:id/download", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid attachment ID" });
+      }
+      
+      const [attachment] = await db.select().from(invoiceAttachments).where(eq(invoiceAttachments.id, id));
+      
+      if (!attachment) {
+        return res.status(404).json({ error: "Attachment not found" });
+      }
+      
+      if (!attachment.filePath) {
+        return res.status(404).json({ error: "Attachment has no storage path" });
+      }
+      
+      const downloadUrl = await getAttachmentDownloadUrl(attachment.filePath, 3600);
+      res.json({ url: downloadUrl, fileName: attachment.fileName, contentType: attachment.fileType });
+    } catch (error) {
+      console.error("Error getting invoice attachment download URL:", error);
+      res.status(500).json({ error: "Failed to get download URL" });
     }
   });
 
@@ -14661,10 +14713,46 @@ Generate the scope text only, without any additional commentary.`;
   app.get("/api/general-files", async (req, res) => {
     try {
       const files = await db.select().from(generalFiles).orderBy(generalFiles.createdAt);
-      res.json(files);
+      
+      // Add download URLs for each file
+      const filesWithUrls = await Promise.all(files.map(async (file) => {
+        let downloadUrl: string | null = null;
+        if (file.storageKey) {
+          try {
+            downloadUrl = await getAttachmentDownloadUrl(file.storageKey, 3600);
+          } catch (err) {
+            console.error(`Failed to get download URL for file ${file.id}:`, err);
+          }
+        }
+        return { ...file, downloadUrl };
+      }));
+      
+      res.json(filesWithUrls);
     } catch (error) {
       console.error("Error fetching general files:", error);
       res.status(500).json({ error: "Failed to fetch general files" });
+    }
+  });
+
+  // Get download URL for a specific general file
+  app.get("/api/general-files/:id/download", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const [file] = await db.select().from(generalFiles).where(eq(generalFiles.id, id));
+      
+      if (!file) {
+        return res.status(404).json({ error: "File not found" });
+      }
+      
+      if (!file.storageKey) {
+        return res.status(404).json({ error: "File has no storage key" });
+      }
+      
+      const downloadUrl = await getAttachmentDownloadUrl(file.storageKey, 3600);
+      res.json({ url: downloadUrl, fileName: file.name, contentType: file.mimeType });
+    } catch (error) {
+      console.error("Error getting file download URL:", error);
+      res.status(500).json({ error: "Failed to get download URL" });
     }
   });
 

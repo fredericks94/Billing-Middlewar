@@ -75,6 +75,9 @@ interface FileItem {
   uploadedAt: Date;
   mimeType?: string;
   storageKey?: string;
+  downloadUrl?: string | null;
+  originalId?: number; // The original ID without offset for API calls
+  source?: "job" | "invoice" | "general";
 }
 
 const fileTypeIcons: Record<FileType, typeof Image> = {
@@ -297,6 +300,8 @@ export default function FilesPage() {
     jobFiles.forEach((file) => {
       allFiles.push({
         id: file.id,
+        originalId: file.id,
+        source: "job",
         name: file.filename,
         jobId: file.jobId,
         tags: file.category ? [file.category] : [],
@@ -311,6 +316,8 @@ export default function FilesPage() {
     invoiceAttachments.forEach((att) => {
       allFiles.push({
         id: att.id + 100000,
+        originalId: att.id,
+        source: "invoice",
         name: att.fileName,
         relatedTo: `Email #${att.emailId}`,
         tags: ["job_bills"],
@@ -322,9 +329,11 @@ export default function FilesPage() {
       });
     });
 
-    generalFilesData.forEach((file) => {
+    generalFilesData.forEach((file: any) => {
       allFiles.push({
         id: file.id + 200000,
+        originalId: file.id,
+        source: "general",
         name: file.name,
         tags: file.tags || [],
         type: getFileType(file.mimeType || undefined, file.name),
@@ -332,6 +341,7 @@ export default function FilesPage() {
         uploadedAt: new Date(file.createdAt),
         mimeType: file.mimeType || undefined,
         storageKey: file.storageKey,
+        downloadUrl: file.downloadUrl,
       });
     });
 
@@ -404,6 +414,55 @@ export default function FilesPage() {
       setSelectedFiles(new Set());
     } else {
       setSelectedFiles(new Set(filteredFiles.map((f) => f.id)));
+    }
+  };
+
+  const handleDownload = async (file: FileItem) => {
+    try {
+      let downloadUrl = file.downloadUrl;
+      
+      // If no direct URL, fetch it from the appropriate API based on source
+      if (!downloadUrl && file.originalId) {
+        let apiUrl = "";
+        
+        switch (file.source) {
+          case "general":
+            apiUrl = `/api/general-files/${file.originalId}/download`;
+            break;
+          case "job":
+            apiUrl = `/api/job-files/${file.originalId}/download`;
+            break;
+          case "invoice":
+            apiUrl = `/api/invoice-attachments/${file.originalId}/download`;
+            break;
+        }
+        
+        if (apiUrl) {
+          const response = await fetch(apiUrl);
+          if (!response.ok) throw new Error("Failed to get download URL");
+          const data = await response.json();
+          downloadUrl = data.url;
+        }
+      }
+      
+      if (!downloadUrl) {
+        toast({ title: "Download not available", variant: "destructive" });
+        return;
+      }
+      
+      // Open in new tab or trigger download
+      window.open(downloadUrl, "_blank");
+    } catch (error) {
+      console.error("Download error:", error);
+      toast({ title: "Failed to download file", variant: "destructive" });
+    }
+  };
+
+  const handleViewFile = (file: FileItem) => {
+    if (file.downloadUrl) {
+      window.open(file.downloadUrl, "_blank");
+    } else {
+      handleDownload(file);
     }
   };
 
@@ -566,8 +625,9 @@ export default function FilesPage() {
                       key={file.id}
                       className="hover-elevate cursor-pointer"
                       data-testid={`row-file-${file.id}`}
+                      onClick={() => handleViewFile(file)}
                     >
-                      <TableCell>
+                      <TableCell onClick={(e) => e.stopPropagation()}>
                         <Checkbox
                           checked={selectedFiles.has(file.id)}
                           onCheckedChange={() => handleFileSelect(file.id)}
@@ -623,7 +683,12 @@ export default function FilesPage() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuItem data-testid={`menu-download-${file.id}`}>Download</DropdownMenuItem>
+                            <DropdownMenuItem 
+                              data-testid={`menu-download-${file.id}`}
+                              onClick={(e) => { e.stopPropagation(); handleDownload(file); }}
+                            >
+                              Download
+                            </DropdownMenuItem>
                             <DropdownMenuItem data-testid={`menu-rename-${file.id}`}>Rename</DropdownMenuItem>
                             <DropdownMenuItem data-testid={`menu-move-${file.id}`}>Move to folder</DropdownMenuItem>
                             <DropdownMenuItem className="text-destructive" data-testid={`menu-delete-${file.id}`}>
@@ -646,6 +711,7 @@ export default function FilesPage() {
                     key={file.id}
                     className="border rounded-md p-3 hover-elevate cursor-pointer"
                     data-testid={`card-file-${file.id}`}
+                    onClick={() => handleViewFile(file)}
                   >
                     <div className="flex items-center justify-center h-20 bg-muted rounded-md mb-2">
                       <TypeIcon className={`h-10 w-10 ${fileTypeColors[file.type]}`} />
