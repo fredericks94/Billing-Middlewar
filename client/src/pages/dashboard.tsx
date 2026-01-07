@@ -380,7 +380,7 @@ export default function Dashboard() {
             ) : (
               <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid md:grid-cols-2 lg:grid-cols-4", gapSize)}>
                 <motion.div variants={cardVariant}>
-                  <Card className="border stat-card stat-card-primary card-lift premium-card-elevated shadow-premium gradient-card-primary dark:glass-card">
+                  <Card className="border stat-card stat-card-primary card-lift premium-card-elevated shadow-premium gradient-card-primary dark:glass-card hover:neon-border">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
                         <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Pending Review</span>
@@ -395,7 +395,7 @@ export default function Dashboard() {
                 </motion.div>
 
                 <motion.div variants={cardVariant}>
-                  <Card className="border stat-card stat-card-success card-lift premium-card-elevated shadow-premium gradient-success-subtle dark:glass-card">
+                  <Card className="border stat-card stat-card-success card-lift premium-card-elevated shadow-premium gradient-success-subtle dark:glass-card hover:neon-border">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
                         <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Approved</span>
@@ -410,7 +410,7 @@ export default function Dashboard() {
                 </motion.div>
 
                 <motion.div variants={cardVariant}>
-                  <Card className="border stat-card stat-card-warning card-lift premium-card-elevated shadow-premium gradient-warning-subtle dark:glass-card">
+                  <Card className="border stat-card stat-card-warning card-lift premium-card-elevated shadow-premium gradient-warning-subtle dark:glass-card hover:neon-border">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
                         <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Flagged</span>
@@ -425,7 +425,7 @@ export default function Dashboard() {
                 </motion.div>
 
                 <motion.div variants={cardVariant}>
-                  <Card className="border stat-card stat-card-accent card-lift premium-card-elevated shadow-premium gradient-card-accent dark:glass-card">
+                  <Card className="border stat-card stat-card-accent card-lift premium-card-elevated shadow-premium gradient-card-accent dark:glass-card hover:neon-border">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
                         <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Total Processed</span>
@@ -448,10 +448,11 @@ export default function Dashboard() {
           <div key="quick-actions" className={cn("border-t", sectionPadding)}>
             <h2 className={cn("section-header-premium", headerMargin)} data-testid="section-quick-actions">QUICK ACTIONS</h2>
             
-            <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid grid-cols-2 md:grid-cols-4", gapSize)}>
+            <div className="glass-panel rounded-md p-4">
+              <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid grid-cols-2 md:grid-cols-4", gapSize)}>
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer quick-action-card card-lift premium-card shadow-premium dark:glass-card"
+                  className="border cursor-pointer quick-action-card card-lift premium-card shadow-premium dark:glass-card hover:neon-border"
                   onClick={() => syncEmailsMutation.mutate()}
                   data-testid="button-sync-emails"
                 >
@@ -470,7 +471,7 @@ export default function Dashboard() {
 
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer quick-action-card card-lift premium-card shadow-premium dark:glass-card"
+                  className="border cursor-pointer quick-action-card card-lift premium-card shadow-premium dark:glass-card hover:neon-border neon-glow"
                   onClick={() => setLocation("/upload-invoice")}
                   data-testid="button-upload-invoice"
                 >
@@ -485,7 +486,7 @@ export default function Dashboard() {
 
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer quick-action-card card-lift premium-card shadow-premium dark:glass-card"
+                  className="border cursor-pointer quick-action-card card-lift premium-card shadow-premium dark:glass-card hover:neon-border"
                   onClick={() => setLocation("/review?status=pending")}
                   data-testid="button-view-pending"
                 >
@@ -500,7 +501,7 @@ export default function Dashboard() {
 
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer quick-action-card card-lift premium-card shadow-premium dark:glass-card"
+                  className="border cursor-pointer quick-action-card card-lift premium-card shadow-premium dark:glass-card hover:neon-border"
                   onClick={() => syncJobtreadMutation.mutate()}
                   data-testid="button-sync-jobtread"
                 >
@@ -517,6 +518,7 @@ export default function Dashboard() {
                 </Card>
               </motion.div>
             </motion.div>
+            </div>
           </div>
         );
 
@@ -549,7 +551,7 @@ export default function Dashboard() {
               <>
                 <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid md:grid-cols-2", gapSize, headerMargin)}>
                   <motion.div variants={cardVariant}>
-                    <Card className="border stat-card stat-card-destructive card-lift card-premium shadow-premium gradient-destructive-subtle">
+                    <Card className="border stat-card stat-card-destructive card-lift card-premium shadow-premium gradient-destructive-subtle hover:neon-border">
                       <CardContent className={cn(cardPadding, "space-y-3")}>
                         <div className="flex items-center justify-between gap-2">
                           <span className={cn("font-medium text-red-700 dark:text-red-400", isCompact ? "text-xs" : "text-sm")}>Overdue</span>
@@ -566,7 +568,7 @@ export default function Dashboard() {
                   </motion.div>
 
                   <motion.div variants={cardVariant}>
-                    <Card className="border stat-card stat-card-warning card-lift card-premium shadow-premium gradient-warning-subtle">
+                    <Card className="border stat-card stat-card-warning card-lift card-premium shadow-premium gradient-warning-subtle hover:neon-border">
                       <CardContent className={cn(cardPadding, "space-y-3")}>
                         <div className="flex items-center justify-between gap-2">
                           <span className={cn("font-medium text-yellow-700 dark:text-yellow-400", isCompact ? "text-xs" : "text-sm")}>Due Soon</span>
@@ -836,7 +838,7 @@ export default function Dashboard() {
             
             <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid md:grid-cols-3", gapSize)}>
               <motion.div variants={cardVariant}>
-                <Card className="border card-lift premium-card shadow-premium dark:glass-panel">
+                <Card className="border card-lift premium-card shadow-premium dark:glass-panel hover:neon-border">
                   <CardContent className={cardPadding}>
                     <div className={cn("flex items-center gap-3", isCompact ? "mb-2" : "mb-3")}>
                       <div className={cn("rounded-lg flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")} style={{ background: 'linear-gradient(135deg, #0078D4 0%, #0078D4aa 100%)', boxShadow: '0 4px 12px -2px rgba(0, 120, 212, 0.3)' }}>
@@ -855,7 +857,7 @@ export default function Dashboard() {
               </motion.div>
 
               <motion.div variants={cardVariant}>
-                <Card className="border card-lift premium-card shadow-premium dark:glass-panel">
+                <Card className="border card-lift premium-card shadow-premium dark:glass-panel hover:neon-border">
                   <CardContent className={cardPadding}>
                     <div className={cn("flex items-center gap-3", isCompact ? "mb-2" : "mb-3")}>
                       <div className={cn("rounded-lg flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")} style={{ background: 'linear-gradient(135deg, #13B5EA 0%, #13B5EAaa 100%)', boxShadow: '0 4px 12px -2px rgba(19, 181, 234, 0.3)' }}>
@@ -883,7 +885,7 @@ export default function Dashboard() {
               </motion.div>
 
               <motion.div variants={cardVariant}>
-                <Card className="border card-lift premium-card shadow-premium dark:glass-panel">
+                <Card className="border card-lift premium-card shadow-premium dark:glass-panel hover:neon-border">
                   <CardContent className={cardPadding}>
                     <div className={cn("flex items-center gap-3", isCompact ? "mb-2" : "mb-3")}>
                       <div className={cn("rounded-lg flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")} style={{ background: 'linear-gradient(135deg, #8B5CF6 0%, #8B5CF6aa 100%)', boxShadow: '0 4px 12px -2px rgba(139, 92, 246, 0.3)' }}>
@@ -919,7 +921,7 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="min-h-full gradient-mesh relative">
+    <div className="jt-page min-h-full gradient-mesh relative">
       {/* Subtle branded background pattern */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div className="absolute top-20 right-10 w-96 h-96 opacity-[0.02] dark:opacity-[0.04]">
@@ -940,13 +942,19 @@ export default function Dashboard() {
       </div>
       
       <div className="p-4 md:p-6 space-y-0 max-w-7xl mx-auto relative z-10">
-        {/* JobTread-style Header */}
-        <div className="flex items-center justify-between gap-4 flex-wrap pb-6">
+        {/* Premium Header with Gradient Text */}
+        <motion.div 
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4 }}
+          className="jt-page-header flex items-center justify-between gap-4 flex-wrap pb-6 border-0 px-0 bg-transparent"
+        >
           <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-primary" data-testid="text-home-label">HOME</span>
-            <h1 className="text-xl font-semibold tracking-tight mt-1" data-testid="text-company-name">
+            <span className="text-xs font-semibold uppercase tracking-wider text-primary neon-text" data-testid="text-home-label">HOME</span>
+            <h1 className="text-2xl md:text-3xl font-bold tracking-tight mt-1 bg-gradient-to-r from-foreground via-foreground to-primary bg-clip-text" data-testid="text-company-name">
               {jobtreadStatus?.organizationName || "CrewIQ"}
             </h1>
+            <p className="text-sm text-muted-foreground mt-1">Welcome back to your dashboard</p>
           </div>
           <div className="flex items-center gap-2">
             <Select
@@ -986,7 +994,7 @@ export default function Dashboard() {
               <Settings className="h-4 w-4" />
             </Button>
           </div>
-        </div>
+        </motion.div>
 
       {settingsLoading ? (
         <div className="space-y-4">

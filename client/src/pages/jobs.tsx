@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback, memo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
+import { motion } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -78,15 +79,15 @@ function getStatusBorderClass(status: string | null): string {
 function getStatusBadgeClass(status: string | null): string {
   const color = getStatusColor(status);
   const colorMap: Record<string, string> = {
-    red: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
-    orange: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300",
-    amber: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
-    yellow: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300",
-    green: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
-    cyan: "bg-cyan-100 text-cyan-800 dark:bg-cyan-900/30 dark:text-cyan-300",
-    gray: "bg-gray-100 text-gray-800 dark:bg-gray-900/30 dark:text-gray-300",
+    red: "jt-badge-error",
+    orange: "jt-badge-warning",
+    amber: "jt-badge-warning",
+    yellow: "jt-badge-info",
+    green: "jt-badge-success",
+    cyan: "jt-badge-teal",
+    gray: "jt-badge-neutral",
   };
-  return colorMap[color] || "bg-gray-100 text-gray-800 dark:bg-gray-900/30 dark:text-gray-300";
+  return colorMap[color] || "jt-badge-neutral";
 }
 
 function getColumnHeaderClass(color: string): string {
@@ -134,17 +135,21 @@ interface JobCardProps {
   isTogglingFavorite: boolean;
   onNavigate: (jobId: string) => void;
   onDragStart: (e: React.DragEvent, job: JobtreadJob) => void;
+  index: number;
 }
 
-const JobCard = memo(function JobCard({ job, isFavorite, onToggleFavorite, isTogglingFavorite, onNavigate, onDragStart }: JobCardProps) {
+const JobCard = memo(function JobCard({ job, isFavorite, onToggleFavorite, isTogglingFavorite, onNavigate, onDragStart, index }: JobCardProps) {
   const { user } = useAuth();
   
   return (
-    <div
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: index * 0.05, duration: 0.3 }}
       draggable
-      onDragStart={(e) => onDragStart(e, job)}
+      onDragStart={(e) => onDragStart(e as unknown as React.DragEvent, job)}
       onClick={() => onNavigate(job.jobtreadId)}
-      className={`group cursor-pointer bg-card border rounded-md p-3 transition-all duration-200 hover:shadow-md hover:-translate-y-0.5 border-l-4 ${getStatusBorderClass(job.status)}`}
+      className={`group cursor-pointer premium-card hover:neon-border p-3 border-l-4 ${getStatusBorderClass(job.status)}`}
       data-testid={`job-card-${job.id}`}
     >
       <div className="flex items-start justify-between gap-2 mb-2">
@@ -188,7 +193,7 @@ const JobCard = memo(function JobCard({ job, isFavorite, onToggleFavorite, isTog
           </span>
         </div>
       )}
-    </div>
+    </motion.div>
   );
 });
 
@@ -219,12 +224,12 @@ const KanbanColumn = memo(function KanbanColumn({
 }: KanbanColumnProps) {
   return (
     <div 
-      className={`flex-shrink-0 w-72 flex flex-col rounded-lg border bg-muted/30 transition-all duration-200 ${isDragOver ? 'ring-2 ring-primary bg-primary/5' : ''}`}
+      className={`flex-shrink-0 w-72 flex flex-col rounded-lg border bg-muted/30 shadow-premium transition-all duration-200 ${isDragOver ? 'ring-2 ring-primary bg-primary/5' : ''}`}
       onDragOver={onDragOver}
       onDrop={(e) => onDrop(e, status.key)}
       data-testid={`kanban-column-${status.key.replace(/\s+/g, '-').toLowerCase()}`}
     >
-      <div className={`p-3 rounded-t-lg border-b ${getColumnHeaderClass(status.color)}`}>
+      <div className={`p-3 rounded-t-lg border-b glass-panel ${getColumnHeaderClass(status.color)}`}>
         <div className="flex items-center justify-between gap-2">
           <h3 className="font-semibold text-sm">{status.label}</h3>
           <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${getColumnCountClass(status.color)}`} data-testid={`column-count-${status.key.replace(/\s+/g, '-').toLowerCase()}`}>
@@ -241,7 +246,7 @@ const KanbanColumn = memo(function KanbanColumn({
               No jobs in this stage
             </div>
           ) : (
-            jobs.map((job) => (
+            jobs.map((job, index) => (
               <JobCard
                 key={job.jobtreadId}
                 job={job}
@@ -250,6 +255,7 @@ const KanbanColumn = memo(function KanbanColumn({
                 isTogglingFavorite={isTogglingFavorite}
                 onNavigate={onNavigate}
                 onDragStart={onDragStart}
+                index={index}
               />
             ))
           )}
@@ -569,16 +575,16 @@ export default function JobsPage() {
   const hasFilters = searchQuery || showFavoritesOnly;
 
   return (
-    <div className="p-6 max-w-full mx-auto space-y-6 animate-fade-in gradient-mesh min-h-full">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="jt-page gradient-mesh min-h-full">
+      <div className="jt-page-header">
         <div>
-          <h1 className="text-2xl font-semibold" data-testid="text-page-title">Jobs</h1>
+          <h1 className="jt-page-title" data-testid="text-page-title">Jobs</h1>
           <p className="text-sm text-muted-foreground">Manage your construction projects</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <Button 
             onClick={() => setShowAddJobDialog(true)}
-            className="btn-primary-glow"
+            className="neon-glow"
             data-testid="button-new-job"
           >
             <Plus className="h-4 w-4 mr-2" />
@@ -595,6 +601,8 @@ export default function JobsPage() {
           </Button>
         </div>
       </div>
+
+      <div className="jt-page-content p-6 space-y-6">
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card className="premium-card-elevated dark:glass-card">
@@ -649,27 +657,23 @@ export default function JobsPage() {
       <Card className="premium-card dark:glass-card">
         <CardHeader className="pb-4">
           <div className="flex flex-col lg:flex-row lg:items-center gap-4">
-            <div className="flex items-center gap-2 p-1 bg-muted rounded-lg">
-              <Button
-                variant={viewMode === "board" ? "default" : "ghost"}
-                size="sm"
+            <div className="flex items-center gap-2">
+              <button
                 onClick={() => setViewMode("board")}
-                className="gap-2"
+                className={`jt-filter-pill ${viewMode === "board" ? "active" : ""}`}
                 data-testid="button-view-board"
               >
                 <LayoutGrid className="h-4 w-4" />
                 Board
-              </Button>
-              <Button
-                variant={viewMode === "list" ? "default" : "ghost"}
-                size="sm"
+              </button>
+              <button
                 onClick={() => setViewMode("list")}
-                className="gap-2"
+                className={`jt-filter-pill ${viewMode === "list" ? "active" : ""}`}
                 data-testid="button-view-list"
               >
                 <List className="h-4 w-4" />
                 List
-              </Button>
+              </button>
             </div>
 
             <div className="relative flex-1">
@@ -859,6 +863,7 @@ export default function JobsPage() {
           )}
         </CardContent>
       </Card>
+      </div>
 
       <Dialog open={showAddJobDialog} onOpenChange={setShowAddJobDialog}>
         <DialogContent className="sm:max-w-md">
