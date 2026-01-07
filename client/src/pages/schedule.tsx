@@ -1359,22 +1359,34 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                           const isDragging = draggedTask || draggedAssignment;
                           const isResizeTarget = resizingAssignment && resizeTargetDate && isSameDay(resizeTargetDate, day);
                           
+                          // Check if this cell has any assignments
+                          const cellAssignments = getAssignmentsForCell(employee.id, day);
+                          const hasAssignments = cellAssignments.length > 0;
+                          
                           return (
                             <div
                               key={dayIndex}
                               data-day-index={dayIndex}
-                              className={`min-h-[56px] border-r border-border transition-colors ${
+                              className={`relative min-h-[56px] border-r border-border transition-colors cursor-pointer group/cell ${
                                 isToday 
                                   ? "bg-primary/5" 
                                   : isWeekend 
                                     ? "bg-muted/20" 
                                     : ""
-                              } ${isDragging ? "hover:bg-primary/10" : ""}
+                              } ${isDragging ? "hover:bg-primary/10" : "hover:bg-muted/30"}
                               ${isResizeTarget ? "bg-primary/10" : ""}`}
                               onDragOver={handleDragOver}
                               onDrop={(e) => handleDrop(e, employee.id, day)}
+                              onClick={() => handleAddClick(employee.id, day)}
                               data-testid={`cell-${employee.id}-${format(day, "yyyy-MM-dd")}`}
-                            />
+                            >
+                              {/* Show + icon when hovering empty cells */}
+                              {!hasAssignments && (
+                                <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover/cell:opacity-100 transition-opacity pointer-events-none">
+                                  <Plus className="h-4 w-4 text-muted-foreground" />
+                                </div>
+                              )}
+                            </div>
                           );
                         })}
                       </div>
