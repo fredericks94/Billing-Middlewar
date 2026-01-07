@@ -766,30 +766,6 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                     {scheduleTab === "jobs" ? "Jobs Gantt view" : "Manage crew assignments"}
                   </p>
                 </div>
-                
-                {/* Schedule Tab Toggle - Company vs Jobs */}
-                <div className="flex items-center bg-muted/50 rounded-lg p-0.5 ml-2">
-                  <Button
-                    variant={scheduleTab === "company" ? "secondary" : "ghost"}
-                    size="sm"
-                    className="h-7 px-2.5 text-xs gap-1.5"
-                    onClick={() => setScheduleTab("company")}
-                    data-testid="button-tab-company"
-                  >
-                    <User className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Company</span>
-                  </Button>
-                  <Button
-                    variant={scheduleTab === "jobs" ? "secondary" : "ghost"}
-                    size="sm"
-                    className="h-7 px-2.5 text-xs gap-1.5"
-                    onClick={() => setScheduleTab("jobs")}
-                    data-testid="button-tab-jobs"
-                  >
-                    <Briefcase className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Jobs</span>
-                  </Button>
-                </div>
               </div>
               
               <div className="flex items-center gap-2">

@@ -32,9 +32,7 @@ import {
   X,
   Loader2,
   DollarSign,
-  ArrowRight,
 } from "lucide-react";
-import { Link } from "wouter";
 import type { Quote, InsertQuote } from "@shared/schema";
 import { QuoteDetailSheet } from "@/components/job-tabs/QuoteDetailSheet";
 
@@ -268,16 +266,6 @@ export function QuoteDrawer({
                 </Card>
               )}
 
-              {jobQuotes.length > 0 && (
-                <div className="pt-4 border-t mt-4">
-                  <Button variant="outline" className="w-full" asChild data-testid="button-view-all-quotes">
-                    <Link href="/quotes">
-                      View All Quotes
-                      <ArrowRight className="h-4 w-4 ml-2" />
-                    </Link>
-                  </Button>
-                </div>
-              )}
             </>
           ) : (
             <div className="space-y-4">

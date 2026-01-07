@@ -524,17 +524,6 @@ export function QuoteDetailSheet({ open, onOpenChange, quoteId, jobId }: QuoteDe
                       </Button>
                     )}
                   </div>
-
-                  <Button
-                    className="w-full"
-                    variant="outline"
-                    onClick={handleOpenFullView}
-                    data-testid="button-full-view-quote"
-                  >
-                    <Maximize2 className="h-4 w-4 mr-2" />
-                    Open Full View
-                    <ArrowRight className="h-4 w-4 ml-2" />
-                  </Button>
                 </div>
               </div>
             </ScrollArea>

@@ -118,6 +118,7 @@ export default function MessagesPage() {
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [newMessage, setNewMessage] = useState("");
   const [messageChannel, setMessageChannel] = useState("internal");
+  const [showNewConversation, setShowNewConversation] = useState(false);
 
   const isDirector = user?.role === "director";
 
@@ -466,6 +467,92 @@ export default function MessagesPage() {
     );
   }
 
+  // If showing new conversation picker, display all jobs
+  if (showNewConversation) {
+    const allJobsFiltered = jobs.filter(job => {
+      if (!searchQuery) return true;
+      const query = searchQuery.toLowerCase();
+      return job.name.toLowerCase().includes(query) ||
+        job.number?.toLowerCase().includes(query) ||
+        job.customerName?.toLowerCase().includes(query);
+    });
+
+    return (
+      <div className="p-6 space-y-6 gradient-mesh min-h-full">
+        <div className="flex items-center gap-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setShowNewConversation(false)}
+            data-testid="button-back-from-new"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div>
+            <h1 className="text-2xl font-bold">New Conversation</h1>
+            <p className="text-muted-foreground">Select a job to start messaging</p>
+          </div>
+        </div>
+
+        <div className="relative max-w-md">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Search jobs..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-10"
+            data-testid="input-search-all-jobs"
+          />
+        </div>
+
+        {jobsLoading ? (
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3, 4, 5, 6].map(i => (
+              <Skeleton key={i} className="h-24 w-full" />
+            ))}
+          </div>
+        ) : allJobsFiltered.length === 0 ? (
+          <Card className="premium-card">
+            <CardContent className="flex flex-col items-center justify-center py-16">
+              <Inbox className="h-16 w-16 text-muted-foreground/30 mb-4" />
+              <h3 className="text-lg font-medium mb-2">No Jobs Found</h3>
+              <p className="text-muted-foreground">No jobs match your search.</p>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {allJobsFiltered.map(job => (
+              <Card
+                key={job.id}
+                className="premium-card cursor-pointer transition-all hover:shadow-lg"
+                onClick={() => {
+                  setSelectedJobId(job.jobtreadId);
+                  setShowNewConversation(false);
+                }}
+                data-testid={`card-new-job-${job.id}`}
+              >
+                <CardContent className="p-4">
+                  <div className="flex items-center gap-3">
+                    <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                      <Briefcase className="h-5 w-5 text-primary" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-medium truncate">{job.name}</h3>
+                      <p className="text-sm text-muted-foreground truncate">
+                        {job.number && `#${job.number} · `}{job.customerName}
+                      </p>
+                    </div>
+                    <ChevronRight className="h-5 w-5 text-muted-foreground ml-auto shrink-0" />
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="p-6 space-y-6 gradient-mesh min-h-full">
       <div className="flex items-center justify-between gap-4">
@@ -476,10 +563,11 @@ export default function MessagesPage() {
               ? "Communicate with team, clients, and vendors"
               : "Internal team communication"}
           </p>
-          <p className="text-xs text-muted-foreground mt-1">
-            Select a job below to view or send messages
-          </p>
         </div>
+        <Button onClick={() => setShowNewConversation(true)} data-testid="button-new-conversation">
+          <MessageCircle className="h-4 w-4 mr-2" />
+          New Message
+        </Button>
       </div>
 
       <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">

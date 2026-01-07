@@ -22,6 +22,7 @@ import {
   BookOpen,
   MapPin,
   FileCheck,
+  Layers,
 } from "lucide-react";
 
 export type AppRole = "field_worker" | "project_manager" | "admin" | "director";
@@ -59,6 +60,7 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "Reports", url: "/reports", icon: BarChart3, roles: ["project_manager", "admin", "director"], mobileMore: true },
   { title: "Costing", url: "/costing", icon: Calculator, roles: ["admin", "director"], mobileMore: true },
   { title: "Catalog", url: "/catalog-management", icon: Package, roles: ["admin", "director"], mobileMore: true },
+  { title: "Scope Builder", url: "/scope-builder", icon: Layers, roles: ["admin", "director"], mobileMore: true },
 
   // Mobile-only extras (kept here so roles are consistent)
   { title: "Employees", url: "/employees", icon: Users, roles: ["project_manager", "admin", "director"], mobileMore: true },
