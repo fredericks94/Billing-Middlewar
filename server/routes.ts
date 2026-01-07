@@ -18461,13 +18461,14 @@ Respond in JSON format:
               // Create quote record
               const newQuote = await storage.createQuote({
                 quoteNumber: quoteNumber.replace(/^Quote\s+/i, ''),
+                title: quoteCustomer ? `Quote for ${quoteCustomer}` : 'Imported Quote',
                 customerName: quoteCustomer || 'Unknown Customer',
                 jobId: quoteJobId,
                 jobName: quoteJobName,
-                status: quoteStatus.toLowerCase() === 'approved' ? 'approved' : 
-                        quoteStatus.toLowerCase() === 'pending' ? 'pending' : 'draft',
+                status: quoteStatus.toLowerCase() === 'approved' ? 'accepted' : 
+                        quoteStatus.toLowerCase() === 'pending' ? 'sent' : 'draft',
                 total: quoteTotal,
-                createdAt: parsedQuoteDate,
+                issueDate: parsedQuoteDate,
               });
               
               await storage.updateImportItem(item.id, { 
