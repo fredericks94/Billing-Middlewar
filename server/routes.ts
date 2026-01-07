@@ -4896,10 +4896,10 @@ export async function registerRoutes(
           let jobsProcessed = 0;
           
           for (const jobBudget of budgetsToProcess) {
+            const jobId = jobBudget.jobId;
+            if (!jobId) continue;
+            
             try {
-              const jobId = jobBudget.jobId;
-              if (!jobId) continue;
-              
               jobsProcessed++;
               
               // Fetch full job details with cost items
@@ -4918,6 +4918,11 @@ export async function registerRoutes(
               jobsWithCostItems++;
               let totalPlannedCost = 0;
               
+              // Log first item for debugging
+              if (jobDetails.costItems.length > 0) {
+                console.log(`[JobTread] Sample cost item:`, JSON.stringify(jobDetails.costItems[0]));
+              }
+              
               for (const item of jobDetails.costItems) {
                 const unitCost = item.unitCost || 0;
                 const qty = item.quantity || 1;
@@ -4927,9 +4932,9 @@ export async function registerRoutes(
                   budgetId: jobBudget.id,
                   description: item.name || item.description || 'Cost Item',
                   category: item.category || 'materials',
-                  estimatedQty: qty,
-                  estimatedUnitCost: unitCost,
-                  estimatedTotal: totalCost,
+                  quantity: qty,
+                  unitCost: unitCost,
+                  plannedCost: totalCost,
                 });
                 budgetItemsCreated++;
                 totalPlannedCost += totalCost;
