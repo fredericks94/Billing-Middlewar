@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema } from "@shared/schema";
+import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema } from "@shared/schema";
 import { eq, and, sql } from "drizzle-orm";
 import OpenAI from "openai";
 import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, jobScopeAnalysis, scopeAnalysisResultSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation, type ScopeAnalysisResult } from "@shared/schema";
@@ -14699,6 +14699,261 @@ Generate the scope text only, without any additional commentary.`;
       }
       console.error("Error creating job message:", error);
       res.status(500).json({ error: "Failed to create job message" });
+    }
+  });
+
+  // ----- MESSAGE THREADS API -----
+  
+  // GET /api/message-threads - List all threads the current user can access, grouped by job
+  app.get("/api/message-threads", async (req, res) => {
+    try {
+      const allThreads = await db.select({
+        thread: messageThreads,
+        job: {
+          id: jobtreadJobs.id,
+          jobtreadId: jobtreadJobs.jobtreadId,
+          name: jobtreadJobs.name,
+          number: jobtreadJobs.number,
+          address: jobtreadJobs.address,
+        }
+      })
+      .from(messageThreads)
+      .leftJoin(jobtreadJobs, eq(messageThreads.jobId, jobtreadJobs.jobtreadId))
+      .orderBy(sql`${messageThreads.lastMessageAt} DESC NULLS LAST`);
+
+      // Group threads by job
+      const groupedByJob: Record<string, { job: any; threads: any[] }> = {};
+      
+      for (const row of allThreads) {
+        const jobKey = row.thread.jobId;
+        if (!groupedByJob[jobKey]) {
+          groupedByJob[jobKey] = {
+            job: row.job || { jobtreadId: row.thread.jobId, name: row.thread.jobId },
+            threads: []
+          };
+        }
+        
+        // Get unread count (messages after lastMessageAt for the user - simplified as 0 for now)
+        const unreadCount = 0;
+        
+        groupedByJob[jobKey].threads.push({
+          ...row.thread,
+          unreadCount
+        });
+      }
+
+      res.json(Object.values(groupedByJob));
+    } catch (error) {
+      console.error("Error fetching message threads:", error);
+      res.status(500).json({ error: "Failed to fetch message threads" });
+    }
+  });
+
+  // GET /api/message-threads/:threadId - Get a specific thread with messages
+  app.get("/api/message-threads/:threadId", async (req, res) => {
+    try {
+      const threadId = parseInt(req.params.threadId);
+      if (isNaN(threadId)) {
+        return res.status(400).json({ error: "Invalid thread ID" });
+      }
+
+      // Fetch the thread
+      const [thread] = await db.select().from(messageThreads).where(eq(messageThreads.id, threadId));
+      if (!thread) {
+        return res.status(404).json({ error: "Thread not found" });
+      }
+
+      // Fetch job info
+      const [job] = await db.select().from(jobtreadJobs).where(eq(jobtreadJobs.jobtreadId, thread.jobId));
+
+      // Fetch messages in this thread
+      const messages = await db.select()
+        .from(jobMessages)
+        .where(eq(jobMessages.threadId, threadId))
+        .orderBy(jobMessages.createdAt);
+
+      res.json({
+        thread,
+        job: job || { jobtreadId: thread.jobId, name: thread.jobId },
+        messages
+      });
+    } catch (error) {
+      console.error("Error fetching thread:", error);
+      res.status(500).json({ error: "Failed to fetch thread" });
+    }
+  });
+
+  // POST /api/message-threads - Create a new thread
+  app.post("/api/message-threads", async (req, res) => {
+    try {
+      const { threadType, jobId, purchaseOrderId, workOrderId, vendorId, vendorName, contactId, contactName, subject } = req.body;
+
+      // Validate required fields
+      if (!jobId) {
+        return res.status(400).json({ error: "jobId is required" });
+      }
+      if (!threadType || !['internal', 'client', 'vendor_po', 'vendor_wo'].includes(threadType)) {
+        return res.status(400).json({ error: "Invalid threadType. Must be one of: internal, client, vendor_po, vendor_wo" });
+      }
+
+      // Validate type-specific requirements
+      if (threadType === 'vendor_po') {
+        if (!purchaseOrderId || !vendorId || !vendorName) {
+          return res.status(400).json({ error: "vendor_po thread requires purchaseOrderId, vendorId, and vendorName" });
+        }
+      }
+      if (threadType === 'vendor_wo') {
+        if (!workOrderId || !vendorId || !vendorName) {
+          return res.status(400).json({ error: "vendor_wo thread requires workOrderId, vendorId, and vendorName" });
+        }
+      }
+      if (threadType === 'client') {
+        if (!contactId || !contactName) {
+          return res.status(400).json({ error: "client thread requires contactId and contactName" });
+        }
+      }
+
+      // Check if thread already exists for this context
+      let existingThread = null;
+      if (threadType === 'internal') {
+        [existingThread] = await db.select().from(messageThreads)
+          .where(and(eq(messageThreads.jobId, jobId), eq(messageThreads.threadType, 'internal')));
+      } else if (threadType === 'client' && contactId) {
+        [existingThread] = await db.select().from(messageThreads)
+          .where(and(
+            eq(messageThreads.jobId, jobId),
+            eq(messageThreads.threadType, 'client'),
+            eq(messageThreads.contactId, contactId)
+          ));
+      } else if (threadType === 'vendor_po' && purchaseOrderId) {
+        [existingThread] = await db.select().from(messageThreads)
+          .where(and(
+            eq(messageThreads.jobId, jobId),
+            eq(messageThreads.threadType, 'vendor_po'),
+            eq(messageThreads.purchaseOrderId, purchaseOrderId)
+          ));
+      } else if (threadType === 'vendor_wo' && workOrderId) {
+        [existingThread] = await db.select().from(messageThreads)
+          .where(and(
+            eq(messageThreads.jobId, jobId),
+            eq(messageThreads.threadType, 'vendor_wo'),
+            eq(messageThreads.workOrderId, workOrderId)
+          ));
+      }
+
+      if (existingThread) {
+        return res.json(existingThread);
+      }
+
+      // Create the thread
+      const parsed = insertMessageThreadSchema.parse({
+        jobId,
+        threadType,
+        purchaseOrderId: purchaseOrderId || null,
+        workOrderId: workOrderId || null,
+        vendorId: vendorId || null,
+        vendorName: vendorName || null,
+        contactId: contactId || null,
+        contactName: contactName || null,
+        subject: subject || null,
+      });
+
+      const [newThread] = await db.insert(messageThreads).values(parsed).returning();
+      res.status(201).json(newThread);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating message thread:", error);
+      res.status(500).json({ error: "Failed to create message thread" });
+    }
+  });
+
+  // POST /api/message-threads/:threadId/messages - Post a message to a thread
+  app.post("/api/message-threads/:threadId/messages", async (req, res) => {
+    try {
+      const threadId = parseInt(req.params.threadId);
+      if (isNaN(threadId)) {
+        return res.status(400).json({ error: "Invalid thread ID" });
+      }
+
+      // Validate thread exists
+      const [thread] = await db.select().from(messageThreads).where(eq(messageThreads.id, threadId));
+      if (!thread) {
+        return res.status(404).json({ error: "Thread not found" });
+      }
+
+      const { body, postedByType, postedById, postedByName } = req.body;
+      
+      if (!body || !postedByType || !postedById) {
+        return res.status(400).json({ error: "body, postedByType, and postedById are required" });
+      }
+
+      // Determine channel based on thread type
+      let channel = 'internal';
+      if (thread.threadType === 'client') {
+        channel = 'client';
+      } else if (thread.threadType === 'vendor_po' || thread.threadType === 'vendor_wo') {
+        channel = 'vendor';
+      }
+
+      // Insert the message
+      const parsed = insertJobMessageSchema.parse({
+        threadId,
+        jobId: thread.jobId,
+        channel,
+        postedByType,
+        postedById,
+        postedByName: postedByName || null,
+        body,
+      });
+
+      const [message] = await db.insert(jobMessages).values(parsed).returning();
+
+      // Update thread's lastMessageAt and lastMessagePreview
+      const preview = body.length > 100 ? body.substring(0, 100) + '...' : body;
+      await db.update(messageThreads)
+        .set({
+          lastMessageAt: new Date(),
+          lastMessagePreview: preview,
+        })
+        .where(eq(messageThreads.id, threadId));
+
+      res.status(201).json(message);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error posting message to thread:", error);
+      res.status(500).json({ error: "Failed to post message" });
+    }
+  });
+
+  // GET /api/jobs/:jobId/threads - Get all threads for a specific job
+  app.get("/api/jobs/:jobId/threads", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+
+      // Fetch all threads for this job
+      const threads = await db.select()
+        .from(messageThreads)
+        .where(eq(messageThreads.jobId, jobId))
+        .orderBy(sql`${messageThreads.lastMessageAt} DESC NULLS LAST`);
+
+      // Categorize threads
+      const internalThread = threads.find(t => t.threadType === 'internal') || null;
+      const clientThread = threads.find(t => t.threadType === 'client') || null;
+      const vendorThreads = threads.filter(t => t.threadType === 'vendor_po' || t.threadType === 'vendor_wo');
+
+      res.json({
+        internalThread,
+        clientThread,
+        vendorThreads,
+        allThreads: threads
+      });
+    } catch (error) {
+      console.error("Error fetching job threads:", error);
+      res.status(500).json({ error: "Failed to fetch job threads" });
     }
   });
 

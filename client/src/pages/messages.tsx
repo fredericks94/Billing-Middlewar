@@ -1,14 +1,13 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { queryClient, apiRequest } from "@/lib/queryClient";
@@ -19,30 +18,34 @@ import {
   Users,
   Building2,
   Truck,
-  Briefcase,
+  ChevronDown,
   ChevronRight,
   Loader2,
   Inbox,
-  ArrowLeft,
-  X,
+  Briefcase,
 } from "lucide-react";
-import type { JobMessage } from "@shared/schema";
+import type { MessageThread, JobMessage } from "@shared/schema";
 
-interface CachedJob {
-  id: number;
-  jobtreadId: string;
-  name: string;
-  number?: string;
-  status?: string;
-  customerName?: string;
+interface JobGroup {
+  job: {
+    id?: number;
+    jobtreadId: string;
+    name: string;
+    number?: string;
+    address?: string;
+  };
+  threads: (MessageThread & { unreadCount?: number })[];
 }
 
-const ALL_CHANNELS = [
-  { value: "all", label: "All Messages", icon: MessageCircle },
-  { value: "internal", label: "Internal", icon: Users, description: "Team messages only" },
-  { value: "client", label: "Client", icon: Building2, description: "Visible to client" },
-  { value: "vendor", label: "Vendor", icon: Truck, description: "Visible to vendors" },
-];
+interface ThreadResponse {
+  thread: MessageThread;
+  job: {
+    jobtreadId: string;
+    name: string;
+    number?: string;
+  };
+  messages: JobMessage[];
+}
 
 function formatMessageTime(date: string | Date | null | undefined): string {
   if (!date) return "";
@@ -57,7 +60,7 @@ function formatMessageTime(date: string | Date | null | undefined): string {
   if (diffMins < 60) return `${diffMins}m ago`;
   if (diffHours < 24) return `${diffHours}h ago`;
   if (diffDays < 7) return `${diffDays}d ago`;
-  
+
   return d.toLocaleDateString("en-AU", {
     day: "2-digit",
     month: "short",
@@ -73,40 +76,58 @@ function getInitials(name: string): string {
     .slice(0, 2);
 }
 
-function getChannelIcon(channel: string) {
-  switch (channel) {
-    case "internal": return Users;
-    case "client": return Building2;
-    case "vendor": return Truck;
-    default: return MessageCircle;
-  }
-}
-
-function getChannelColor(channel: string) {
-  switch (channel) {
-    case "internal": return "bg-blue-500/10 text-blue-600 dark:text-blue-400";
-    case "client": return "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400";
-    case "vendor": return "bg-amber-500/10 text-amber-600 dark:text-amber-400";
-    default: return "bg-muted text-muted-foreground";
-  }
-}
-
-function getSenderDisplayName(
-  msg: JobMessage,
-  job: CachedJob | undefined,
-  isCurrentUser: boolean
-): string {
-  if (isCurrentUser) return "You";
-  
-  switch (msg.channel) {
-    case "client":
-      return job?.customerName || "Client";
-    case "vendor":
-      return msg.postedByName || "Vendor";
+function getThreadIcon(threadType: string) {
+  switch (threadType) {
     case "internal":
-      return msg.postedByName || "Staff Member";
+      return Users;
+    case "client":
+      return Building2;
+    case "vendor_po":
+    case "vendor_wo":
+      return Truck;
     default:
-      return msg.postedByType === "user" ? (msg.postedByName || "Staff") : msg.postedByType;
+      return MessageCircle;
+  }
+}
+
+function getThreadLabel(thread: MessageThread): string {
+  switch (thread.threadType) {
+    case "internal":
+      return "Internal Team";
+    case "client":
+      return thread.contactName || "Client";
+    case "vendor_po":
+      return `Vendor - PO #${thread.purchaseOrderId}`;
+    case "vendor_wo":
+      return `Vendor - WO #${thread.workOrderId}`;
+    default:
+      return "Message";
+  }
+}
+
+function getThreadSubLabel(thread: MessageThread): string | null {
+  switch (thread.threadType) {
+    case "vendor_po":
+    case "vendor_wo":
+      return thread.vendorName || null;
+    case "client":
+      return thread.subject || null;
+    default:
+      return thread.subject || null;
+  }
+}
+
+function getThreadBadgeClass(threadType: string): string {
+  switch (threadType) {
+    case "internal":
+      return "bg-blue-500/10 text-blue-600 dark:text-blue-400";
+    case "client":
+      return "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400";
+    case "vendor_po":
+    case "vendor_wo":
+      return "bg-amber-500/10 text-amber-600 dark:text-amber-400";
+    default:
+      return "bg-muted text-muted-foreground";
   }
 }
 
@@ -114,79 +135,36 @@ export default function MessagesPage() {
   const { toast } = useToast();
   const { user } = useAuth();
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeChannel, setActiveChannel] = useState("all");
-  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+  const [selectedThreadId, setSelectedThreadId] = useState<number | null>(null);
+  const [expandedJobs, setExpandedJobs] = useState<Set<string>>(new Set());
   const [newMessage, setNewMessage] = useState("");
-  const [messageChannel, setMessageChannel] = useState("internal");
-  const [showNewConversation, setShowNewConversation] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const isDirector = user?.role === "director";
-
-  const CHANNELS = useMemo(() => {
-    if (isDirector) {
-      return ALL_CHANNELS;
-    }
-    return ALL_CHANNELS.filter(ch => ch.value === "all" || ch.value === "internal");
-  }, [isDirector]);
-
-  const SEND_CHANNELS = useMemo(() => {
-    if (isDirector) {
-      return ALL_CHANNELS.filter(ch => ch.value !== "all");
-    }
-    return ALL_CHANNELS.filter(ch => ch.value === "internal");
-  }, [isDirector]);
-
-  const { data: jobs = [], isLoading: jobsLoading } = useQuery<CachedJob[]>({
-    queryKey: ["/api/jobtread/cached-jobs"],
+  const { data: threadGroups = [], isLoading: threadsLoading } = useQuery<JobGroup[]>({
+    queryKey: ["/api/message-threads"],
   });
 
-  const { data: allMessages = [], isLoading: messagesLoading } = useQuery<JobMessage[]>({
-    queryKey: ["/api/messages/all"],
-    queryFn: async () => {
-      const allMsgs: JobMessage[] = [];
-      for (const job of jobs) {
-        try {
-          const res = await fetch(`/api/jobs/${encodeURIComponent(job.jobtreadId)}/messages`);
-          if (res.ok) {
-            const jobMsgs = await res.json();
-            allMsgs.push(...jobMsgs);
-          }
-        } catch {}
-      }
-      return allMsgs.sort((a, b) => 
-        new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
-      );
-    },
-    enabled: jobs.length > 0,
-  });
-
-  const { data: selectedJobMessages = [], isLoading: selectedJobMessagesLoading } = useQuery<JobMessage[]>({
-    queryKey: ["/api/jobs", selectedJobId, "messages"],
-    queryFn: async () => {
-      if (!selectedJobId) return [];
-      const res = await fetch(`/api/jobs/${encodeURIComponent(selectedJobId)}/messages`);
-      if (!res.ok) throw new Error("Failed to fetch messages");
-      return res.json();
-    },
-    enabled: !!selectedJobId,
+  const { data: selectedThreadData, isLoading: threadLoading } = useQuery<ThreadResponse>({
+    queryKey: ["/api/message-threads", selectedThreadId],
+    enabled: !!selectedThreadId,
     refetchInterval: 5000,
   });
 
   const sendMutation = useMutation({
-    mutationFn: async (data: { jobId: string; channel: string; body: string }) => {
-      return apiRequest("POST", `/api/jobs/${encodeURIComponent(data.jobId)}/messages`, {
-        channel: data.channel,
+    mutationFn: async (data: { threadId: number; body: string }) => {
+      return apiRequest("POST", `/api/message-threads/${data.threadId}/messages`, {
         body: data.body,
         postedByType: "user",
         postedById: user?.id || "system",
-        postedByName: user?.firstName && user?.lastName 
-          ? `${user.firstName} ${user.lastName}` 
-          : user?.email || "Staff",
+        postedByName:
+          user?.firstName && user?.lastName
+            ? `${user.firstName} ${user.lastName}`
+            : user?.email || "Staff",
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/jobs", selectedJobId, "messages"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/messages/all"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/message-threads", selectedThreadId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/message-threads"] });
       setNewMessage("");
       toast({ title: "Message sent" });
     },
@@ -200,144 +178,260 @@ export default function MessagesPage() {
   });
 
   const handleSend = () => {
-    if (!selectedJobId || !newMessage.trim()) return;
+    if (!selectedThreadId || !newMessage.trim()) return;
     sendMutation.mutate({
-      jobId: selectedJobId,
-      channel: messageChannel,
+      threadId: selectedThreadId,
       body: newMessage.trim(),
     });
   };
 
-  const getJobMessageCount = (jobId: string, channel?: string) => {
-    let msgs = allMessages.filter(m => m.jobId === jobId);
-    
-    if (!isDirector) {
-      msgs = msgs.filter(m => m.channel === "internal");
-    }
-    
-    if (channel && channel !== "all") {
-      msgs = msgs.filter(m => m.channel === channel);
-    }
-    
-    return msgs.length;
-  };
-
-  const getLatestMessage = (jobId: string, channel?: string) => {
-    let msgs = allMessages.filter(m => m.jobId === jobId);
-    
-    if (!isDirector) {
-      msgs = msgs.filter(m => m.channel === "internal");
-    }
-    
-    if (channel && channel !== "all") {
-      msgs = msgs.filter(m => m.channel === channel);
-    }
-    
-    return msgs[0];
-  };
-
-  const filteredJobs = useMemo(() => {
-    let result = jobs.filter(job => {
-      const messageCount = getJobMessageCount(job.jobtreadId, activeChannel);
-      return messageCount > 0;
+  const toggleJobExpanded = (jobId: string) => {
+    setExpandedJobs((prev) => {
+      const next = new Set(prev);
+      if (next.has(jobId)) {
+        next.delete(jobId);
+      } else {
+        next.add(jobId);
+      }
+      return next;
     });
+  };
 
-    if (searchQuery) {
-      const query = searchQuery.toLowerCase();
-      result = result.filter(job =>
-        job.name.toLowerCase().includes(query) ||
-        job.number?.toLowerCase().includes(query) ||
-        job.customerName?.toLowerCase().includes(query)
-      );
+  useEffect(() => {
+    if (threadGroups.length > 0 && expandedJobs.size === 0) {
+      const allJobIds = new Set(threadGroups.map((g) => g.job.jobtreadId));
+      setExpandedJobs(allJobIds);
     }
+  }, [threadGroups]);
 
-    return result;
-  }, [jobs, allMessages, searchQuery, activeChannel, isDirector]);
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [selectedThreadData?.messages]);
 
-  const selectedJob = jobs.find(j => j.jobtreadId === selectedJobId);
-  
-  const filteredMessages = useMemo(() => {
-    let msgs = selectedJobMessages;
-    
-    if (!isDirector) {
-      msgs = msgs.filter(m => m.channel === "internal");
-    }
-    
-    if (activeChannel !== "all") {
-      msgs = msgs.filter(m => m.channel === activeChannel);
-    }
-    
-    return msgs;
-  }, [selectedJobMessages, activeChannel, isDirector]);
+  const filteredGroups = useMemo(() => {
+    if (!searchQuery) return threadGroups;
 
-  if (selectedJobId && selectedJob) {
-    return (
-      <div className="flex flex-col h-full">
-        <div className="flex items-center gap-3 p-4 border-b bg-card">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setSelectedJobId(null)}
-            data-testid="button-back-to-jobs"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-          <div className="flex-1">
-            <h2 className="font-semibold" data-testid="text-job-name">{selectedJob.name}</h2>
-            <p className="text-sm text-muted-foreground">
-              {selectedJob.number && `#${selectedJob.number} · `}{selectedJob.customerName}
-            </p>
+    const query = searchQuery.toLowerCase();
+    return threadGroups
+      .map((group) => ({
+        ...group,
+        threads: group.threads.filter((thread) => {
+          const label = getThreadLabel(thread).toLowerCase();
+          const subLabel = getThreadSubLabel(thread)?.toLowerCase() || "";
+          const preview = thread.lastMessagePreview?.toLowerCase() || "";
+          return (
+            label.includes(query) ||
+            subLabel.includes(query) ||
+            preview.includes(query) ||
+            group.job.name.toLowerCase().includes(query) ||
+            group.job.number?.toLowerCase().includes(query)
+          );
+        }),
+      }))
+      .filter((group) => group.threads.length > 0);
+  }, [threadGroups, searchQuery]);
+
+  const selectedThread = selectedThreadData?.thread;
+  const selectedJob = selectedThreadData?.job;
+  const messages = selectedThreadData?.messages || [];
+
+  return (
+    <div className="flex h-full">
+      <div className="w-80 border-r flex flex-col bg-card">
+        <div className="p-4 border-b">
+          <h1 className="text-lg font-semibold mb-3" data-testid="text-page-title">
+            Messages
+          </h1>
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search conversations..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-10"
+              data-testid="input-search-threads"
+            />
           </div>
         </div>
 
-        <Tabs value={activeChannel} onValueChange={setActiveChannel} className="flex-1 flex flex-col">
-          <div className="border-b px-4">
-            <TabsList className="h-auto gap-1 bg-transparent p-0">
-              {CHANNELS.map(ch => (
-                <TabsTrigger
-                  key={ch.value}
-                  value={ch.value}
-                  className="data-[state=active]:bg-primary/10 data-[state=active]:text-primary rounded-none border-b-2 border-transparent data-[state=active]:border-primary px-4 py-2"
-                  data-testid={`tab-channel-${ch.value}`}
-                >
-                  <ch.icon className="h-4 w-4 mr-2" />
-                  {ch.label}
-                </TabsTrigger>
+        <ScrollArea className="flex-1">
+          {threadsLoading ? (
+            <div className="p-4 space-y-3">
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-16 w-full" />
               ))}
-            </TabsList>
-          </div>
+            </div>
+          ) : filteredGroups.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-64 p-4 text-center">
+              <Inbox className="h-12 w-12 text-muted-foreground/30 mb-3" />
+              <p className="text-muted-foreground font-medium">No conversations yet</p>
+              <p className="text-sm text-muted-foreground/70 mt-1">
+                Start conversations from Jobs, Purchase Orders, or Work Orders
+              </p>
+            </div>
+          ) : (
+            <div className="py-2">
+              {filteredGroups.map((group) => {
+                const isExpanded = expandedJobs.has(group.job.jobtreadId);
+                return (
+                  <Collapsible
+                    key={group.job.jobtreadId}
+                    open={isExpanded}
+                    onOpenChange={() => toggleJobExpanded(group.job.jobtreadId)}
+                  >
+                    <CollapsibleTrigger
+                      className="flex items-center gap-2 w-full px-4 py-2 text-left hover-elevate"
+                      data-testid={`trigger-job-${group.job.jobtreadId}`}
+                    >
+                      {isExpanded ? (
+                        <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                      )}
+                      <div className="h-8 w-8 rounded-md bg-primary/10 flex items-center justify-center shrink-0">
+                        <Briefcase className="h-4 w-4 text-primary" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium text-sm truncate">{group.job.name}</p>
+                        {group.job.number && (
+                          <p className="text-xs text-muted-foreground truncate">
+                            #{group.job.number}
+                          </p>
+                        )}
+                      </div>
+                      <Badge variant="secondary" className="shrink-0">
+                        {group.threads.length}
+                      </Badge>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent>
+                      <div className="pl-6 space-y-1">
+                        {group.threads.map((thread) => {
+                          const Icon = getThreadIcon(thread.threadType);
+                          const isSelected = selectedThreadId === thread.id;
+                          return (
+                            <button
+                              key={thread.id}
+                              onClick={() => setSelectedThreadId(thread.id)}
+                              className={`w-full flex items-start gap-3 px-4 py-3 text-left transition-colors rounded-md mx-2 mr-4 ${
+                                isSelected
+                                  ? "bg-primary/10"
+                                  : "hover-elevate"
+                              }`}
+                              data-testid={`thread-${thread.id}`}
+                            >
+                              <div
+                                className={`h-8 w-8 rounded-md flex items-center justify-center shrink-0 ${getThreadBadgeClass(
+                                  thread.threadType
+                                )}`}
+                              >
+                                <Icon className="h-4 w-4" />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="font-medium text-sm truncate">
+                                    {getThreadLabel(thread)}
+                                  </p>
+                                  {thread.lastMessageAt && (
+                                    <span className="text-xs text-muted-foreground shrink-0">
+                                      {formatMessageTime(thread.lastMessageAt)}
+                                    </span>
+                                  )}
+                                </div>
+                                {getThreadSubLabel(thread) && (
+                                  <p className="text-xs text-muted-foreground truncate">
+                                    {getThreadSubLabel(thread)}
+                                  </p>
+                                )}
+                                {thread.lastMessagePreview && (
+                                  <p className="text-xs text-muted-foreground/70 truncate mt-0.5">
+                                    {thread.lastMessagePreview}
+                                  </p>
+                                )}
+                              </div>
+                              {thread.unreadCount && thread.unreadCount > 0 && (
+                                <Badge className="shrink-0">
+                                  {thread.unreadCount}
+                                </Badge>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </CollapsibleContent>
+                  </Collapsible>
+                );
+              })}
+            </div>
+          )}
+        </ScrollArea>
+      </div>
 
-          <ScrollArea className="flex-1 p-4">
-            {selectedJobMessagesLoading ? (
-              <div className="space-y-3">
-                {[1, 2, 3].map(i => (
-                  <Skeleton key={i} className="h-20 w-full" />
-                ))}
+      <div className="flex-1 flex flex-col">
+        {!selectedThreadId ? (
+          <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
+            <div className="h-16 w-16 rounded-full bg-muted flex items-center justify-center mb-4">
+              <MessageCircle className="h-8 w-8 text-muted-foreground" />
+            </div>
+            <h2 className="text-lg font-medium mb-2" data-testid="text-no-thread-selected">
+              Select a conversation
+            </h2>
+            <p className="text-muted-foreground max-w-sm">
+              Choose a conversation from the list to view and send messages
+            </p>
+          </div>
+        ) : threadLoading ? (
+          <div className="flex-1 flex items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+          </div>
+        ) : selectedThread && selectedJob ? (
+          <>
+            <div className="flex items-center gap-4 p-4 border-b bg-card">
+              <div
+                className={`h-10 w-10 rounded-md flex items-center justify-center shrink-0 ${getThreadBadgeClass(
+                  selectedThread.threadType
+                )}`}
+              >
+                {(() => {
+                  const Icon = getThreadIcon(selectedThread.threadType);
+                  return <Icon className="h-5 w-5" />;
+                })()}
               </div>
-            ) : filteredMessages.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-48 text-center">
-                <MessageCircle className="h-12 w-12 text-muted-foreground/30 mb-3" />
-                <p className="text-muted-foreground">No messages yet</p>
-                <p className="text-sm text-muted-foreground/70">Send the first message below</p>
+              <div className="flex-1 min-w-0">
+                <h2 className="font-semibold truncate" data-testid="text-thread-title">
+                  {getThreadLabel(selectedThread)}
+                </h2>
+                <p className="text-sm text-muted-foreground truncate">
+                  {selectedJob.name}
+                  {selectedJob.number && ` • #${selectedJob.number}`}
+                </p>
               </div>
-            ) : (
-              <div className="space-y-1">
-                {filteredMessages.map((msg, index) => {
-                  const isCurrentUser = msg.postedById === String(user?.id);
-                  const isInternalChannel = msg.channel === "internal";
-                  const senderName = getSenderDisplayName(msg, selectedJob, isCurrentUser);
-                  const showSenderName = !isCurrentUser;
-                  const ChannelIcon = getChannelIcon(msg.channel);
-                  
-                  const prevMsg = index > 0 ? filteredMessages[index - 1] : null;
-                  const isSameSender = prevMsg && prevMsg.postedById === msg.postedById;
-                  const showAvatar = !isSameSender;
-                  
-                  if (isInternalChannel) {
+            </div>
+
+            <ScrollArea className="flex-1 p-4">
+              {messages.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-48 text-center">
+                  <MessageCircle className="h-12 w-12 text-muted-foreground/30 mb-3" />
+                  <p className="text-muted-foreground">No messages yet</p>
+                  <p className="text-sm text-muted-foreground/70">
+                    Send the first message below
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  {messages.map((msg, index) => {
+                    const isCurrentUser = msg.postedById === String(user?.id);
+                    const senderName = isCurrentUser ? "You" : msg.postedByName || "Unknown";
+
+                    const prevMsg = index > 0 ? messages[index - 1] : null;
+                    const isSameSender = prevMsg && prevMsg.postedById === msg.postedById;
+                    const showAvatar = !isSameSender;
+
                     return (
                       <div
                         key={msg.id}
-                        className={`flex items-end gap-2 ${isCurrentUser ? 'flex-row-reverse' : ''} ${showAvatar ? 'mt-3' : ''}`}
+                        className={`flex items-end gap-2 ${
+                          isCurrentUser ? "flex-row-reverse" : ""
+                        } ${showAvatar ? "mt-3" : ""}`}
                         data-testid={`message-${msg.id}`}
                       >
                         {showAvatar ? (
@@ -349,8 +443,12 @@ export default function MessagesPage() {
                         ) : (
                           <div className="w-7 shrink-0" />
                         )}
-                        <div className={`flex flex-col max-w-[70%] ${isCurrentUser ? 'items-end' : 'items-start'}`}>
-                          {showSenderName && showAvatar && (
+                        <div
+                          className={`flex flex-col max-w-[70%] ${
+                            isCurrentUser ? "items-end" : "items-start"
+                          }`}
+                        >
+                          {!isCurrentUser && showAvatar && (
                             <span className="text-xs text-muted-foreground mb-1 px-1">
                               {senderName}
                             </span>
@@ -358,8 +456,8 @@ export default function MessagesPage() {
                           <div
                             className={`px-4 py-2 ${
                               isCurrentUser
-                                ? 'bg-primary text-primary-foreground rounded-2xl rounded-br-md'
-                                : 'bg-muted rounded-2xl rounded-bl-md'
+                                ? "bg-primary text-primary-foreground rounded-2xl rounded-br-md"
+                                : "bg-muted rounded-2xl rounded-bl-md"
                             }`}
                           >
                             <p className="text-sm whitespace-pre-wrap">{msg.body}</p>
@@ -370,311 +468,48 @@ export default function MessagesPage() {
                         </div>
                       </div>
                     );
-                  }
+                  })}
+                  <div ref={messagesEndRef} />
+                </div>
+              )}
+            </ScrollArea>
 
-                  return (
-                    <div
-                      key={msg.id}
-                      className={`flex gap-3 ${isCurrentUser ? 'flex-row-reverse' : ''} ${showAvatar ? 'mt-4' : 'mt-1'}`}
-                      data-testid={`message-${msg.id}`}
-                    >
-                      {showAvatar ? (
-                        <Avatar className="h-8 w-8 shrink-0">
-                          <AvatarFallback className="text-xs">
-                            {getInitials(senderName)}
-                          </AvatarFallback>
-                        </Avatar>
-                      ) : (
-                        <div className="w-8 shrink-0" />
-                      )}
-                      <div className={`flex-1 max-w-[80%] ${isCurrentUser ? 'text-right' : ''}`}>
-                        {showAvatar && (
-                          <div className={`flex items-center gap-2 mb-1 ${isCurrentUser ? 'justify-end' : ''}`}>
-                            {showSenderName && (
-                              <span className="text-sm font-medium">{senderName}</span>
-                            )}
-                            <Badge variant="secondary" className={`text-xs ${getChannelColor(msg.channel)}`}>
-                              <ChannelIcon className="h-3 w-3 mr-1" />
-                              {msg.channel}
-                            </Badge>
-                            <span className="text-xs text-muted-foreground">
-                              {formatMessageTime(msg.createdAt)}
-                            </span>
-                          </div>
-                        )}
-                        <div className={`rounded-lg p-3 ${
-                          isCurrentUser 
-                            ? 'bg-primary text-primary-foreground ml-auto' 
-                            : 'bg-muted'
-                        }`}>
-                          <p className="text-sm whitespace-pre-wrap">{msg.body}</p>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+            <div className="border-t p-4 bg-card">
+              <div className="flex gap-2">
+                <Textarea
+                  value={newMessage}
+                  onChange={(e) => setNewMessage(e.target.value)}
+                  placeholder="Type a message..."
+                  className="resize-none"
+                  rows={2}
+                  data-testid="input-message"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSend();
+                    }
+                  }}
+                />
+                <Button
+                  onClick={handleSend}
+                  disabled={!newMessage.trim() || sendMutation.isPending}
+                  data-testid="button-send-message"
+                >
+                  {sendMutation.isPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4" />
+                  )}
+                </Button>
               </div>
-            )}
-          </ScrollArea>
-
-          <div className="border-t p-4 bg-card">
-            {SEND_CHANNELS.length > 1 && (
-              <div className="flex gap-2 mb-3 flex-wrap">
-                {SEND_CHANNELS.map(ch => (
-                  <Button
-                    key={ch.value}
-                    variant={messageChannel === ch.value ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setMessageChannel(ch.value)}
-                    data-testid={`button-select-channel-${ch.value}`}
-                  >
-                    <ch.icon className="h-4 w-4 mr-1" />
-                    {ch.label}
-                  </Button>
-                ))}
-              </div>
-            )}
-            <div className="flex gap-2">
-              <Textarea
-                value={newMessage}
-                onChange={(e) => setNewMessage(e.target.value)}
-                placeholder={`Send ${messageChannel} message...`}
-                className="resize-none"
-                rows={2}
-                data-testid="input-message"
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    handleSend();
-                  }
-                }}
-              />
-              <Button
-                onClick={handleSend}
-                disabled={!newMessage.trim() || sendMutation.isPending}
-                data-testid="button-send-message"
-              >
-                {sendMutation.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Send className="h-4 w-4" />
-                )}
-              </Button>
             </div>
-          </div>
-        </Tabs>
-      </div>
-    );
-  }
-
-  // If showing new conversation picker, display all jobs
-  if (showNewConversation) {
-    const allJobsFiltered = jobs.filter(job => {
-      if (!searchQuery) return true;
-      const query = searchQuery.toLowerCase();
-      return job.name.toLowerCase().includes(query) ||
-        job.number?.toLowerCase().includes(query) ||
-        job.customerName?.toLowerCase().includes(query);
-    });
-
-    return (
-      <div className="p-6 space-y-6 gradient-mesh min-h-full">
-        <div className="flex items-center gap-3">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setShowNewConversation(false)}
-            data-testid="button-back-from-new"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-          <div>
-            <h1 className="text-2xl font-bold">New Conversation</h1>
-            <p className="text-muted-foreground">Select a job to start messaging</p>
-          </div>
-        </div>
-
-        <div className="relative max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search jobs..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-10"
-            data-testid="input-search-all-jobs"
-          />
-        </div>
-
-        {jobsLoading ? (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {[1, 2, 3, 4, 5, 6].map(i => (
-              <Skeleton key={i} className="h-24 w-full" />
-            ))}
-          </div>
-        ) : allJobsFiltered.length === 0 ? (
-          <Card className="premium-card">
-            <CardContent className="flex flex-col items-center justify-center py-16">
-              <Inbox className="h-16 w-16 text-muted-foreground/30 mb-4" />
-              <h3 className="text-lg font-medium mb-2">No Jobs Found</h3>
-              <p className="text-muted-foreground">No jobs match your search.</p>
-            </CardContent>
-          </Card>
+          </>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {allJobsFiltered.map(job => (
-              <Card
-                key={job.id}
-                className="premium-card cursor-pointer transition-all hover:shadow-lg"
-                onClick={() => {
-                  setSelectedJobId(job.jobtreadId);
-                  setShowNewConversation(false);
-                }}
-                data-testid={`card-new-job-${job.id}`}
-              >
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-                      <Briefcase className="h-5 w-5 text-primary" />
-                    </div>
-                    <div className="min-w-0">
-                      <h3 className="font-medium truncate">{job.name}</h3>
-                      <p className="text-sm text-muted-foreground truncate">
-                        {job.number && `#${job.number} · `}{job.customerName}
-                      </p>
-                    </div>
-                    <ChevronRight className="h-5 w-5 text-muted-foreground ml-auto shrink-0" />
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+          <div className="flex-1 flex items-center justify-center">
+            <p className="text-muted-foreground">Thread not found</p>
           </div>
         )}
       </div>
-    );
-  }
-
-  return (
-    <div className="p-6 space-y-6 gradient-mesh min-h-full">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold" data-testid="text-page-title">Messages</h1>
-          <p className="text-muted-foreground">
-            {isDirector 
-              ? "Communicate with team, clients, and vendors"
-              : "Internal team communication"}
-          </p>
-        </div>
-        <Button onClick={() => setShowNewConversation(true)} data-testid="button-new-conversation">
-          <MessageCircle className="h-4 w-4 mr-2" />
-          New Message
-        </Button>
-      </div>
-
-      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-        <div className="relative flex-1 max-w-md w-full">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search jobs..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-10"
-            data-testid="input-search-jobs"
-          />
-        </div>
-        <Tabs value={activeChannel} onValueChange={setActiveChannel}>
-          <TabsList>
-            {CHANNELS.map(ch => (
-              <TabsTrigger key={ch.value} value={ch.value} data-testid={`filter-channel-${ch.value}`}>
-                <ch.icon className="h-4 w-4 mr-1" />
-                {ch.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-      </div>
-
-      {jobsLoading || messagesLoading ? (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {[1, 2, 3, 4, 5, 6].map(i => (
-            <Skeleton key={i} className="h-32 w-full" />
-          ))}
-        </div>
-      ) : filteredJobs.length === 0 ? (
-        <Card className="premium-card">
-          <CardContent className="flex flex-col items-center justify-center py-16">
-            <Inbox className="h-16 w-16 text-muted-foreground/30 mb-4" />
-            <h3 className="text-lg font-medium mb-2">No Messages Found</h3>
-            <p className="text-muted-foreground text-center max-w-md">
-              {searchQuery 
-                ? "No jobs with messages match your search."
-                : activeChannel !== "all"
-                  ? `No jobs have ${activeChannel} messages yet.`
-                  : "No jobs have messages yet. Messages will appear here once conversations start."}
-            </p>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {filteredJobs.map(job => {
-            const messageCount = getJobMessageCount(job.jobtreadId, activeChannel);
-            const latestMessage = getLatestMessage(job.jobtreadId, activeChannel);
-            const latestSenderName = latestMessage 
-              ? getSenderDisplayName(latestMessage, job, latestMessage.postedById === String(user?.id))
-              : null;
-            
-            return (
-              <Card
-                key={job.id}
-                className="premium-card cursor-pointer transition-all hover:shadow-lg"
-                onClick={() => setSelectedJobId(job.jobtreadId)}
-                data-testid={`card-job-${job.id}`}
-              >
-                <CardContent className="p-4">
-                  <div className="flex items-start justify-between gap-3 mb-3">
-                    <div className="flex items-center gap-3">
-                      <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-                        <Briefcase className="h-5 w-5 text-primary" />
-                      </div>
-                      <div className="min-w-0">
-                        <h3 className="font-medium truncate" data-testid={`text-job-name-${job.id}`}>
-                          {job.name}
-                        </h3>
-                        <p className="text-sm text-muted-foreground truncate">
-                          {job.number && `#${job.number} · `}{job.customerName}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Badge variant="secondary" className="bg-primary/10 text-primary">
-                        <MessageCircle className="h-3 w-3 mr-1" />
-                        {messageCount}
-                      </Badge>
-                      <ChevronRight className="h-5 w-5 text-muted-foreground" />
-                    </div>
-                  </div>
-                  
-                  {latestMessage ? (
-                    <div className="text-sm text-muted-foreground">
-                      <div className="flex items-center gap-1.5 mb-1">
-                        <span className="font-medium text-foreground/80">{latestSenderName}:</span>
-                        {latestMessage.channel !== "internal" && (
-                          <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${getChannelColor(latestMessage.channel)}`}>
-                            {latestMessage.channel}
-                          </Badge>
-                        )}
-                      </div>
-                      <p className="truncate">{latestMessage.body}</p>
-                      <p className="text-xs mt-1">{formatMessageTime(latestMessage.createdAt)}</p>
-                    </div>
-                  ) : (
-                    <p className="text-sm text-muted-foreground italic">No messages yet</p>
-                  )}
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      )}
     </div>
   );
 }
