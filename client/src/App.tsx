@@ -283,6 +283,7 @@ function Router() {
       <Route path="/jobs/:jobId/schedule" component={JobShellWrapper} />
       <Route path="/jobs/:jobId/tasks" component={JobShellWrapper} />
       <Route path="/jobs/:jobId/messages" component={JobShellWrapper} />
+      <Route path="/jobs/:jobId/logs" component={JobShellWrapper} />
       <Route path="/jobs/:jobId/settings" component={JobShellWrapper} />
       <Route path="/jobs/:jobId" component={JobShellWrapper} />
       
