@@ -34,12 +34,13 @@ Preferred communication style: Simple, everyday language.
 ### JobTread API Field Limitations
 - **Maximum Query Size**: 100 records per request (API enforced)
 - **Memberships**: Use `memberships` to fetch organization members (not `users`); returns ALL members including customers, vendors, AND employees - API provides no way to distinguish member types; user `email` field not available
-- **Time Entries**: No `hours` or `description` fields; calculate hours from `startedAt`/`endedAt` timestamps
+- **Time Entries**: No `hours` or `description` fields; calculate hours from `startedAt`/`endedAt` timestamps; filtering by `job.id` is NOT supported (must fetch all and filter locally)
 - **Documents**: Valid types are `bidRequest`, `customerInvoice`, `customerOrder`, `vendorBill`, `vendorOrder` (not `quote`, `estimate`, or `invoice`)
 - **No Pagination**: `pageInfo` doesn't exist on documents; use single queries with size limit
 - **No Financial Fields**: `total`, `price`, `cost`, `margin` fields don't exist on jobs or documents directly
+- **Job Fields**: `customer` field does NOT exist on job object; customer info comes from documents or members
 - **Dates**: Use `createdAt` for document dates (not `date`)
-- **Line Items**: Not included in bulk document queries; fetch separately when viewing individual documents
+- **Line Items/Cost Items**: Not included in bulk document queries; use `job { costItems { nodes { ... } } }` to fetch individual job budget items; sync processes 20 jobs per request to avoid rate limits
 
 ### Key Design Patterns
 - **Shared Types**: Zod schemas for database and API validation.

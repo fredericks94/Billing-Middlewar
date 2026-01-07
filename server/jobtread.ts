@@ -1183,6 +1183,7 @@ export class JobTreadService {
   }
 
   // Fetch quotes (customer orders / bid requests) from JobTread
+  // Note: Line items not available in bulk queries per JobTread API limitations
   // Valid document types: bidRequest, customerInvoice, customerOrder, vendorBill, vendorOrder
   async getQuotes(limit = 100): Promise<JobTreadQuote[]> {
     const orgId = await this.getOrganizationId();
@@ -1251,6 +1252,7 @@ export class JobTreadService {
       console.log(`[JobTread] Fetching full details for job ${jobId}...`);
 
       // Fetch job with cost items and documents in one query
+      // Note: JobTread API doesn't have 'customer' on job directly, use 'account' on documents
       const response = await this.executeQuery({
         job: {
           $: { id: jobId },
@@ -1260,10 +1262,6 @@ export class JobTreadService {
           status: {},
           location: {
             address: {},
-          },
-          customer: {
-            id: {},
-            name: {},
           },
           costItems: {
             $: { size: 100 },
@@ -1300,58 +1298,9 @@ export class JobTreadService {
         return null;
       }
 
-      // Fetch time entries for this job
-      const orgId = await this.getOrganizationId();
-      let timeEntries: JobTreadTimeEntry[] = [];
-      
-      if (orgId) {
-        const timeResponse = await this.executeQuery({
-          organization: {
-            $: { id: orgId },
-            id: {},
-            timeEntries: {
-              $: {
-                size: 100,
-                where: { and: [["job.id", "=", jobId]] },
-                sortBy: [{ field: "startedAt", order: "desc" }],
-              },
-              nodes: {
-                id: {},
-                startedAt: {},
-                endedAt: {},
-                user: {
-                  id: {},
-                  name: {},
-                },
-              },
-            },
-          },
-        });
-
-        const entries = ((timeResponse as any)?.organization?.timeEntries?.nodes || []) as Array<{
-          id: string;
-          startedAt: string;
-          endedAt?: string;
-          user?: { id: string; name: string };
-        }>;
-
-        timeEntries = entries.map(entry => {
-          let hours = 0;
-          if (entry.startedAt && entry.endedAt) {
-            const start = new Date(entry.startedAt);
-            const end = new Date(entry.endedAt);
-            hours = (end.getTime() - start.getTime()) / (1000 * 60 * 60);
-          }
-          return {
-            id: entry.id,
-            userId: entry.user?.id || '',
-            userName: entry.user?.name,
-            jobId: jobId,
-            date: entry.startedAt?.split('T')[0] || '',
-            hours: Math.round(hours * 100) / 100,
-          };
-        });
-      }
+      // Note: Time entries cannot be filtered by job.id in JobTread API
+      // We skip time entries in getJobFullDetails and use bulk sync instead
+      const timeEntries: JobTreadTimeEntry[] = [];
 
       // Map cost items
       const costItems = ((job.costItems?.nodes || []) as any[]).map((item: any) => ({

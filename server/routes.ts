@@ -4873,12 +4873,86 @@ export async function registerRoutes(
         }
       }
 
-      // Sync quotes from JobTread - just count them (quotes table has different schema)
+      // Sync cost items from JobTread jobs to populate budget items
+      // (Line items not available in bulk queries, so we fetch job details individually)
       if (dataTypes.includes("quotes")) {
         try {
-          const jtQuotes = await service.getQuotes(100);
-          results.quotes = { count: jtQuotes.length, note: `Found ${jtQuotes.length} quotes in JobTread` };
+          // Find budgets that don't have items yet
+          const allBudgets = await db.select().from(budgets);
+          const budgetsWithItems = await db.select({ budgetId: budgetItems.budgetId })
+            .from(budgetItems)
+            .groupBy(budgetItems.budgetId);
+          const budgetIdsWithItems = new Set(budgetsWithItems.map(b => b.budgetId));
+          
+          // Filter to budgets without items
+          const budgetsToProcess = allBudgets
+            .filter(b => !budgetIdsWithItems.has(b.id))
+            .slice(0, 20);
+          
+          console.log(`[JobTread] Found ${allBudgets.length} budgets, ${budgetsToProcess.length} need cost items sync`);
+          
+          let budgetItemsCreated = 0;
+          let jobsWithCostItems = 0;
+          let jobsProcessed = 0;
+          
+          for (const jobBudget of budgetsToProcess) {
+            try {
+              const jobId = jobBudget.jobId;
+              if (!jobId) continue;
+              
+              jobsProcessed++;
+              
+              // Fetch full job details with cost items
+              console.log(`[JobTread] Fetching full details for job ${jobId}...`);
+              const jobDetails = await service.getJobFullDetails(jobId);
+              
+              if (!jobDetails) {
+                console.log(`[JobTread] No job details returned for ${jobId}`);
+                continue;
+              }
+              
+              console.log(`[JobTread] Job ${jobId} has ${jobDetails.costItems?.length || 0} cost items`);
+              
+              if (!jobDetails.costItems?.length) continue;
+              
+              jobsWithCostItems++;
+              let totalPlannedCost = 0;
+              
+              for (const item of jobDetails.costItems) {
+                const unitCost = item.unitCost || 0;
+                const qty = item.quantity || 1;
+                const totalCost = item.total || (unitCost * qty);
+                
+                await db.insert(budgetItems).values({
+                  budgetId: jobBudget.id,
+                  description: item.name || item.description || 'Cost Item',
+                  category: item.category || 'materials',
+                  estimatedQty: qty,
+                  estimatedUnitCost: unitCost,
+                  estimatedTotal: totalCost,
+                });
+                budgetItemsCreated++;
+                totalPlannedCost += totalCost;
+              }
+              
+              // Update budget total
+              if (totalPlannedCost > 0) {
+                await db.update(budgets)
+                  .set({ totalPlannedCost: totalPlannedCost })
+                  .where(eq(budgets.id, jobBudget.id));
+              }
+            } catch (jobError) {
+              // Continue with other jobs if one fails
+              console.log(`[JobTread] Failed to sync cost items for job ${jobId}:`, jobError);
+            }
+          }
+          
+          results.quotes = { 
+            count: budgetsToProcess.length, 
+            note: `Synced ${budgetItemsCreated} cost items from ${jobsWithCostItems}/${jobsProcessed} jobs to budgets` 
+          };
         } catch (e) {
+          console.error("Cost items sync error:", e);
           results.quotes = { count: 0, error: e instanceof Error ? e.message : "Unknown error" };
         }
       }
