@@ -99,7 +99,7 @@ const fileTypeColors: Record<FileType, string> = {
 };
 
 const tagOptions: { id: FileTag; label: string; color: string }[] = [
-  { id: "daily_logs", label: "Daily Logs", color: "bg-blue-500" },
+  { id: "daily_logs", label: "Job Logs", color: "bg-blue-500" },
   { id: "tasks", label: "Tasks", color: "bg-purple-500" },
   { id: "changes", label: "Changes", color: "bg-orange-500" },
   { id: "completion", label: "Completion", color: "bg-green-500" },

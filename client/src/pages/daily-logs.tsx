@@ -273,7 +273,7 @@ function DailyLogDetailPanel({
     <Card className="mt-2 border-primary/20">
       <CardContent className="p-4 space-y-4">
         <div className="flex items-center justify-between">
-          <h4 className="font-medium">Daily Log Details</h4>
+          <h4 className="font-medium">Job Log Details</h4>
           <Button variant="ghost" size="icon" onClick={onClose}>
             <X className="h-4 w-4" />
           </Button>
@@ -427,9 +427,9 @@ function DailyLogDetailPanel({
         <Dialog open={reviewDialogOpen} onOpenChange={setReviewDialogOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Review Daily Log</DialogTitle>
+              <DialogTitle>Review Job Log</DialogTitle>
               <DialogDescription>
-                Mark this daily log as reviewed and add any notes.
+                Mark this job log as reviewed and add any notes.
               </DialogDescription>
             </DialogHeader>
             <div className="py-4">
@@ -437,7 +437,7 @@ function DailyLogDetailPanel({
               <Textarea
                 value={reviewNotes}
                 onChange={(e) => setReviewNotes(e.target.value)}
-                placeholder="Add any notes about this daily log..."
+                placeholder="Add any notes about this job log..."
                 className="resize-none"
                 rows={3}
                 data-testid="input-review-notes"
@@ -504,7 +504,7 @@ export default function DailyLogsPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/daily-logs"] });
       toast({
         title: "Log reviewed",
-        description: "The daily log has been marked as reviewed.",
+        description: "The job log has been marked as reviewed.",
       });
     },
     onError: (error) => {
@@ -567,8 +567,8 @@ export default function DailyLogsPage() {
     <div className="p-6 max-w-7xl mx-auto space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold" data-testid="text-page-title">Daily Logs</h1>
-          <p className="text-muted-foreground">View and review daily work logs</p>
+          <h1 className="text-2xl font-semibold" data-testid="text-page-title">Job Logs</h1>
+          <p className="text-muted-foreground">View and review job work logs</p>
         </div>
         <Button data-testid="button-create-log" onClick={() => setJobSelectDialogOpen(true)}>
           <Plus className="h-4 w-4 mr-2" />
@@ -671,11 +671,11 @@ export default function DailyLogsPage() {
         <Card>
           <CardContent className="p-8 text-center">
             <FileText className="h-12 w-12 mx-auto mb-4 text-muted-foreground opacity-50" />
-            <h3 className="font-medium mb-2">No daily logs found</h3>
+            <h3 className="font-medium mb-2">No job logs found</h3>
             <p className="text-sm text-muted-foreground mb-4">
               {searchQuery || statusFilter !== "__all__" || jobFilter !== "__all__"
                 ? "No logs match your filters."
-                : "No daily logs have been created yet."}
+                : "No job logs have been created yet."}
             </p>
           </CardContent>
         </Card>
@@ -708,7 +708,7 @@ export default function DailyLogsPage() {
           <DialogHeader>
             <DialogTitle>Select a Job</DialogTitle>
             <DialogDescription>
-              Choose which job this daily log is for.
+              Choose which job this job log is for.
             </DialogDescription>
           </DialogHeader>
           <div className="max-h-96 overflow-y-auto space-y-2">

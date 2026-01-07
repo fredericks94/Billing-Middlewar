@@ -152,11 +152,11 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
         setCurrentLogId(result.id);
         toast({
           title: "Log Created",
-          description: "Daily log saved. You can now add photos.",
+          description: "Job log saved. You can now add photos.",
         });
       } else {
         toast({
-          title: "Daily Log Saved",
+          title: "Job Log Saved",
           description: `Log for ${logDate} has been saved successfully.`,
         });
         onOpenChange(false);
@@ -165,7 +165,7 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
     onError: () => {
       toast({
         title: "Error",
-        description: "Failed to save daily log. Please try again.",
+        description: "Failed to save job log. Please try again.",
         variant: "destructive",
       });
     },

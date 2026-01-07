@@ -130,7 +130,7 @@ const routeTitles: Record<string, string> = {
   "/costing": "Business Costing",
   "/payroll": "Weekly Payroll",
   "/defects": "Defect Tracking",
-  "/daily-logs": "Daily Logs",
+  "/daily-logs": "Job Logs",
   "/swms-templates": "SWMS Templates",
   "/task-templates": "Task Templates",
   "/scope-builder": "Scope Builder",

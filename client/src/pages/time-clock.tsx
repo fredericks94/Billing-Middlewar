@@ -1620,7 +1620,7 @@ export default function TimeClockPage() {
             </DialogTitle>
             <DialogDescription>
               {currentEmployee && ['project_manager', 'admin', 'director'].includes(currentEmployee.role)
-                ? "Complete your daily log before clocking out"
+                ? "Complete your job log before clocking out"
                 : "Select your supervisor for this shift"
               }
             </DialogDescription>
