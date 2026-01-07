@@ -674,7 +674,30 @@ function BatchReviewView({ batchId, onBack }: { batchId: number; onBack: () => v
         </Alert>
       )}
 
-      {batch.status === "completed" && (
+      {batch.status === "completed" && batch.importedRecords === 0 && (
+        <Alert className="border-amber-500/30 bg-amber-500/5">
+          <AlertCircle className="h-4 w-4 text-amber-500" />
+          <AlertTitle>Import Failed - Retry Available</AlertTitle>
+          <AlertDescription className="flex items-center justify-between gap-4 flex-wrap">
+            <span>Some records failed to import. Click retry to attempt import again.</span>
+            <Button 
+              onClick={() => importMutation.mutate()}
+              disabled={importMutation.isPending}
+              className="neon-glow"
+              data-testid="button-retry-import"
+            >
+              {importMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              ) : (
+                <RefreshCw className="h-4 w-4 mr-2" />
+              )}
+              Retry Import
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {batch.status === "completed" && (batch.importedRecords ?? 0) > 0 && (
         <Alert className="border-green-500/30 bg-green-500/5">
           <CheckCircle2 className="h-4 w-4 text-green-500" />
           <AlertTitle>Import Complete</AlertTitle>

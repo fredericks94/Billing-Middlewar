@@ -18292,7 +18292,8 @@ Respond in JSON format:
       await storage.updateImportBatch(batchId, { status: 'importing' });
 
       const items = await storage.getImportItems(batchId);
-      const approvedItems = items.filter(item => item.status === 'approved');
+      // Include both approved items and error items (for retry)
+      const approvedItems = items.filter(item => item.status === 'approved' || item.status === 'error');
       
       let importedCount = 0;
       const errors: string[] = [];
@@ -18301,7 +18302,8 @@ Respond in JSON format:
         try {
           const rawData = item.rawData as Record<string, string>;
           const mappedData = item.mappedData as Record<string, string> | null;
-          const data = mappedData || rawData;
+          // Merge rawData with mappedData, preferring mappedData values when present
+          const data = { ...rawData, ...mappedData };
 
           // Import based on data type
           switch (item.dataType) {
@@ -18345,6 +18347,76 @@ Respond in JSON format:
               await storage.updateImportItem(item.id, { 
                 status: 'imported', 
                 aiNotes: 'Customer import not yet implemented - marked as imported',
+                importedAt: new Date(),
+              });
+              importedCount++;
+              break;
+
+            case 'document':
+              // Import invoices/documents and link to jobs
+              const docNumber = data.Document || data.document || data.Number || data.number || '';
+              const docCustomer = data.Customer || data.customer || data.customerName || '';
+              const docLocation = data.Location || data.location || data.Address || data.address || '';
+              const docStatus = data.Status || data.status || 'unknown';
+              const docTotal = parseFloat(data.Total || data.total || data.Amount || data.amount || '0') || 0;
+              const docSubtotal = parseFloat(data.Subtotal || data.subtotal || '0') || 0;
+              const docTax = parseFloat(data.Tax || data.tax || '0') || 0;
+              const docDueDate = data['Due Date'] || data.dueDate || data.DueDate || null;
+              const docCreatedAt = data['Created At'] || data.createdAt || data.CreatedAt || null;
+              
+              // Extract job number from invoice number (e.g., "Invoice 000106-11" -> "000106")
+              const invoiceMatch = docNumber.match(/Invoice\s+(\d+)(?:-\d+)?/i);
+              const jobNumber = invoiceMatch ? invoiceMatch[1] : null;
+              
+              // Try to find matching job by job number
+              let matchedJobId: string | null = null;
+              let matchedJobName: string | null = null;
+              
+              if (jobNumber) {
+                const existingJobs = await storage.getCachedJobtreadJobs();
+                const matchedJob = existingJobs.find(j => 
+                  j.name?.includes(jobNumber) || j.jobtreadId?.includes(jobNumber)
+                );
+                if (matchedJob) {
+                  matchedJobId = matchedJob.jobtreadId;
+                  matchedJobName = matchedJob.name;
+                }
+              }
+              
+              // Parse date safely (some CSV data may be corrupted)
+              let parsedInvoiceDate: string | null = null;
+              if (docCreatedAt && docCreatedAt.includes('T')) {
+                try {
+                  const dateObj = new Date(docCreatedAt);
+                  if (!isNaN(dateObj.getTime())) {
+                    parsedInvoiceDate = dateObj.toISOString().split('T')[0];
+                  }
+                } catch (e) {
+                  // Invalid date, leave as null
+                }
+              }
+              
+              // Create invoice record
+              const invoiceId = `import-inv-${Date.now()}-${item.id}`;
+              await storage.upsertJobtreadCustomerInvoice({
+                jobtreadId: invoiceId,
+                invoiceNumber: docNumber.replace(/^Invoice\s+/i, ''),
+                customerName: docCustomer || 'Unknown Customer',
+                jobId: matchedJobId,
+                jobName: matchedJobName,
+                jobNumber: jobNumber,
+                invoiceDate: parsedInvoiceDate,
+                dueDate: docDueDate || null,
+                total: docTotal,
+                status: docStatus.toLowerCase(),
+                amountPaid: docStatus.toLowerCase() === 'paid' ? docTotal : 0,
+                reference: docLocation,
+              });
+              
+              await storage.updateImportItem(item.id, { 
+                status: 'imported', 
+                importedId: invoiceId,
+                aiNotes: matchedJobId ? `Linked to job: ${matchedJobName}` : 'No matching job found',
                 importedAt: new Date(),
               });
               importedCount++;
