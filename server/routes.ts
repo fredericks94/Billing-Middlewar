@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema } from "@shared/schema";
+import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills } from "@shared/schema";
 import { eq, and, sql } from "drizzle-orm";
 import OpenAI from "openai";
 import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, jobScopeAnalysis, scopeAnalysisResultSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation, type ScopeAnalysisResult } from "@shared/schema";
@@ -4884,10 +4884,9 @@ export async function registerRoutes(
             .groupBy(budgetItems.budgetId);
           const budgetIdsWithItems = new Set(budgetsWithItems.map(b => b.budgetId));
           
-          // Filter to budgets without items
+          // Filter to budgets without items - process ALL of them
           const budgetsToProcess = allBudgets
-            .filter(b => !budgetIdsWithItems.has(b.id))
-            .slice(0, 20);
+            .filter(b => !budgetIdsWithItems.has(b.id));
           
           console.log(`[JobTread] Found ${allBudgets.length} budgets, ${budgetsToProcess.length} need cost items sync`);
           
@@ -4962,13 +4961,94 @@ export async function registerRoutes(
         }
       }
 
-      // Sync invoices
+      // Sync customer invoices to database
       if (dataTypes.includes("invoices")) {
         try {
           const invoices = await service.getAllCustomerInvoices(100);
-          results.invoices = { count: invoices.length };
+          let invoicesSynced = 0;
+          
+          for (const inv of invoices) {
+            try {
+              // Upsert customer invoice
+              await db.insert(jobtreadCustomerInvoices).values({
+                jobtreadId: inv.id,
+                invoiceNumber: inv.number || inv.name,
+                customerName: inv.customerName || 'Unknown Customer',
+                customerId: inv.customerId,
+                jobId: inv.jobId,
+                jobName: inv.jobName,
+                jobNumber: inv.jobNumber,
+                invoiceDate: inv.date,
+                total: inv.total || 0,
+                status: inv.status,
+                lastFetchedAt: new Date(),
+              }).onConflictDoUpdate({
+                target: jobtreadCustomerInvoices.jobtreadId,
+                set: {
+                  invoiceNumber: inv.number || inv.name,
+                  customerName: inv.customerName || 'Unknown Customer',
+                  customerId: inv.customerId,
+                  jobId: inv.jobId,
+                  jobName: inv.jobName,
+                  status: inv.status,
+                  lastFetchedAt: new Date(),
+                },
+              });
+              invoicesSynced++;
+            } catch (invError) {
+              console.log(`[JobTread] Failed to sync invoice ${inv.id}:`, invError);
+            }
+          }
+          
+          results.invoices = { count: invoicesSynced, note: `Synced ${invoicesSynced}/${invoices.length} customer invoices` };
         } catch (e) {
           results.invoices = { count: 0, error: e instanceof Error ? e.message : "Unknown error" };
+        }
+      }
+      
+      // Sync vendor bills to database
+      if (dataTypes.includes("bills") || dataTypes.includes("invoices")) {
+        try {
+          const bills = await service.getAllVendorBills(100);
+          let billsSynced = 0;
+          
+          for (const bill of bills) {
+            try {
+              // Upsert vendor bill
+              await db.insert(jobtreadVendorBills).values({
+                jobtreadId: bill.id,
+                billNumber: bill.number || bill.name,
+                vendorName: bill.vendorName || 'Unknown Vendor',
+                vendorId: bill.vendorId,
+                jobId: bill.jobId,
+                jobName: bill.jobName,
+                jobNumber: bill.jobNumber,
+                billDate: bill.date,
+                total: bill.total || 0,
+                status: bill.status,
+                lastFetchedAt: new Date(),
+              }).onConflictDoUpdate({
+                target: jobtreadVendorBills.jobtreadId,
+                set: {
+                  billNumber: bill.number || bill.name,
+                  vendorName: bill.vendorName || 'Unknown Vendor',
+                  vendorId: bill.vendorId,
+                  jobId: bill.jobId,
+                  jobName: bill.jobName,
+                  total: bill.total || 0,
+                  status: bill.status,
+                  lastFetchedAt: new Date(),
+                },
+              });
+              billsSynced++;
+            } catch (billError) {
+              console.log(`[JobTread] Failed to sync bill ${bill.id}:`, billError);
+            }
+          }
+          
+          results.bills = { count: billsSynced, note: `Synced ${billsSynced}/${bills.length} vendor bills` };
+        } catch (e) {
+          results.bills = { count: 0, error: e instanceof Error ? e.message : "Unknown error" };
         }
       }
 

@@ -37,10 +37,11 @@ Preferred communication style: Simple, everyday language.
 - **Time Entries**: No `hours` or `description` fields; calculate hours from `startedAt`/`endedAt` timestamps; filtering by `job.id` is NOT supported (must fetch all and filter locally)
 - **Documents**: Valid types are `bidRequest`, `customerInvoice`, `customerOrder`, `vendorBill`, `vendorOrder` (not `quote`, `estimate`, or `invoice`)
 - **No Pagination**: `pageInfo` doesn't exist on documents; use single queries with size limit
-- **No Financial Fields**: `total`, `price`, `cost`, `margin` fields don't exist on jobs or documents directly
-- **Job Fields**: `customer` field does NOT exist on job object; customer info comes from documents or members
+- **No Financial Fields on Documents**: Bulk document queries do NOT expose `total`, `dueDate`, or `items` fields - API error: "The field 'total' does not exist at organization.documents.nodes"
+- **Job Fields**: `customer` field does NOT exist on job object; customer info comes from documents or members; `total`, `price`, `cost`, `margin` fields don't exist on jobs directly
 - **Dates**: Use `createdAt` for document dates (not `date`)
 - **Line Items/Cost Items**: Not included in bulk document queries; use `job { costItems { nodes { ... } } }` to fetch individual job budget items; sync processes 20 jobs per request to avoid rate limits
+- **Budget Item Fields**: Use `quantity`, `unitCost`, `plannedCost` (not `estimatedQty`, `estimatedUnitCost`, `estimatedTotal`)
 
 ### Key Design Patterns
 - **Shared Types**: Zod schemas for database and API validation.

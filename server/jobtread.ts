@@ -891,6 +891,7 @@ export class JobTreadService {
   }
 
   // Fetch all vendor bills for financial comparison
+  // Note: JobTread API does not expose total/dueDate/items in bulk document queries
   async getAllVendorBills(limit = 500): Promise<JobTreadVendorBillFull[]> {
     const orgId = await this.getOrganizationId();
     if (!orgId) throw new Error("Organization ID not available");
@@ -935,6 +936,7 @@ export class JobTreadService {
       type: doc.type,
       status: doc.status,
       date: doc.createdAt?.split('T')[0],
+      total: 0,  // JobTread API limitation - total not available in bulk query
       jobId: doc.job?.id,
       jobName: doc.job?.name,
       jobNumber: doc.job?.number,
@@ -944,6 +946,7 @@ export class JobTreadService {
   }
 
   // Fetch all customer invoices for financial comparison
+  // Note: JobTread API does not expose total/dueDate/items in bulk document queries
   async getAllCustomerInvoices(limit = 500): Promise<JobTreadCustomerInvoice[]> {
     const orgId = await this.getOrganizationId();
     if (!orgId) throw new Error("Organization ID not available");
@@ -988,6 +991,7 @@ export class JobTreadService {
       type: doc.type,
       status: doc.status,
       date: doc.createdAt?.split('T')[0],
+      total: 0,  // JobTread API limitation - total not available in bulk query
       jobId: doc.job?.id,
       jobName: doc.job?.name,
       jobNumber: doc.job?.number,
