@@ -217,7 +217,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
   });
 
   const { data: jobs = [] } = useQuery<JobtreadJob[]>({
-    queryKey: ["/api/jobtread/jobs"],
+    queryKey: ["/api/jobtread/cached-jobs"],
   });
 
   const { data: assignments = [], isLoading: loadingAssignments } = useQuery<ScheduleAssignment[]>({
@@ -1711,7 +1711,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                     const displayText = (job as any).locationAddress || job.address || job.name || "Unknown Job";
                     const numberSuffix = job.number ? ` (#${job.number})` : "";
                     return (
-                      <SelectItem key={job.jobtreadId || job.id} value={job.jobtreadId || `job-${job.id}`}>
+                      <SelectItem key={job.jobtreadId} value={job.jobtreadId}>
                         {displayText}{numberSuffix}
                       </SelectItem>
                     );
@@ -1817,7 +1817,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                     const displayText = (job as any).locationAddress || job.address || job.name || "Unknown Job";
                     const numberSuffix = job.number ? ` (#${job.number})` : "";
                     return (
-                      <SelectItem key={job.jobtreadId || job.id} value={job.jobtreadId || `job-${job.id}`}>
+                      <SelectItem key={job.jobtreadId} value={job.jobtreadId}>
                         {displayText}{numberSuffix}
                       </SelectItem>
                     );
