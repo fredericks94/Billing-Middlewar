@@ -4242,3 +4242,114 @@ export const insertJobCompletionConfirmationSchema = createInsertSchema(jobCompl
 
 export type JobCompletionConfirmation = typeof jobCompletionConfirmations.$inferSelect;
 export type InsertJobCompletionConfirmation = z.infer<typeof insertJobCompletionConfirmationSchema>;
+
+// ============================================
+// JOB SCOPE ANALYSIS (AI Plan Analysis)
+// ============================================
+
+// Room/area analysis schema for AI extraction
+export const roomAnalysisSchema = z.object({
+  name: z.string(),
+  areaSqm: z.number().nullable(),
+  measurements: z.object({
+    length: z.number().nullable().optional(),
+    width: z.number().nullable().optional(),
+    height: z.number().nullable().optional(),
+    perimeter: z.number().nullable().optional(),
+    wallAreaSqm: z.number().nullable().optional(),
+    ceilingAreaSqm: z.number().nullable().optional(),
+  }).optional(),
+});
+
+// Scope line item schema
+export const scopeLineItemSchema = z.object({
+  description: z.string(),
+  quantity: z.number(),
+  unit: z.string(), // sqm, lm, ea, hrs
+  category: z.string(), // materials, labour, equipment
+  subcategory: z.string().optional(), // plasterboard, cornice, insulation, hanging, trowelling
+  unitRate: z.number().optional(),
+  totalCost: z.number().optional(),
+  room: z.string().optional(), // which room this applies to
+});
+
+// Takeoff measurement schema
+export const takeoffMeasurementItemSchema = z.object({
+  area: z.string(), // room or zone name
+  measurementType: z.string(), // wall_area, ceiling_area, linear_metres, count
+  value: z.number(),
+  unit: z.string(),
+  notes: z.string().optional(),
+});
+
+// Complete scope analysis result schema
+export const scopeAnalysisResultSchema = z.object({
+  rooms: z.array(roomAnalysisSchema),
+  lineItems: z.array(scopeLineItemSchema),
+  takeoffMeasurements: z.array(takeoffMeasurementItemSchema).optional(),
+  scopeText: z.string(),
+  totalAreaSqm: z.number().nullable(),
+  totalWallAreaSqm: z.number().nullable().optional(),
+  totalCeilingAreaSqm: z.number().nullable().optional(),
+  estimatedHours: z.number().nullable(),
+  suggestedBudgetItems: z.array(z.object({
+    category: z.string(),
+    description: z.string(),
+    estimatedCost: z.number().nullable(),
+  })).optional(),
+  confidence: z.number(),
+  notes: z.array(z.string()).optional(),
+});
+
+export type RoomAnalysis = z.infer<typeof roomAnalysisSchema>;
+export type ScopeLineItemAnalysis = z.infer<typeof scopeLineItemSchema>;
+export type TakeoffMeasurementItem = z.infer<typeof takeoffMeasurementItemSchema>;
+export type ScopeAnalysisResult = z.infer<typeof scopeAnalysisResultSchema>;
+
+// Job Scope Analysis table - stores AI analysis results for construction plans
+export const jobScopeAnalysis = pgTable("job_scope_analysis", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(),
+  
+  // Analysis results (JSON blob)
+  rooms: jsonb("rooms").$type<RoomAnalysis[]>(),
+  lineItems: jsonb("line_items").$type<ScopeLineItemAnalysis[]>(),
+  takeoffMeasurements: jsonb("takeoff_measurements").$type<TakeoffMeasurementItem[]>(),
+  scopeText: text("scope_text"),
+  
+  // Summary metrics
+  totalAreaSqm: real("total_area_sqm"),
+  totalWallAreaSqm: real("total_wall_area_sqm"),
+  totalCeilingAreaSqm: real("total_ceiling_area_sqm"),
+  estimatedHours: real("estimated_hours"),
+  
+  // Suggested budget items
+  suggestedBudgetItems: jsonb("suggested_budget_items").$type<Array<{
+    category: string;
+    description: string;
+    estimatedCost: number | null;
+  }>>(),
+  
+  // Metadata
+  confidence: real("confidence"),
+  notes: jsonb("notes").$type<string[]>(),
+  sourceFileIds: jsonb("source_file_ids").$type<number[]>(), // References to jobFiles used for analysis
+  
+  // Status tracking
+  status: text("status").notNull().default("pending"), // pending, processing, completed, failed
+  errorMessage: text("error_message"),
+  
+  // Audit
+  analyzedBy: text("analyzed_by"), // user ID who triggered analysis
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobScopeAnalysisSchema = createInsertSchema(jobScopeAnalysis).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type JobScopeAnalysis = typeof jobScopeAnalysis.$inferSelect;
+export type InsertJobScopeAnalysis = z.infer<typeof insertJobScopeAnalysisSchema>;

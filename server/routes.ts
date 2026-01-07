@@ -5,7 +5,7 @@ import { db } from "./db";
 import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema } from "@shared/schema";
 import { eq, and, sql } from "drizzle-orm";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, jobScopeAnalysis, scopeAnalysisResultSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation, type ScopeAnalysisResult } from "@shared/schema";
 import { z } from "zod";
 import { insertCatalogItemSchema, insertQuoteTakeoffParamSchema, insertQuoteParamValueSchema, insertQuoteScopeSectionSchema, catalogItems, quoteTakeoffParams, quoteParamValues, quoteScopeSections } from "@shared/schema";
 import { evaluateFormula } from "@shared/formula";
@@ -17926,6 +17926,384 @@ Respond in JSON format:
     } catch (error) {
       console.error("Error deleting import batch:", error);
       res.status(500).json({ error: "Failed to delete batch" });
+    }
+  });
+
+  // ============================================
+  // AI PLAN ANALYSIS ENDPOINTS
+  // ============================================
+
+  // System prompt for construction plan analysis
+  const PLAN_ANALYSIS_PROMPT = `You are an expert construction plan analyzer for DPS Plastering, an Australian plastering and drywall company.
+
+TASK: Analyze the provided construction plans/drawings and extract detailed takeoff information for plastering work.
+
+EXTRACTION REQUIREMENTS:
+
+1. ROOMS/AREAS - For each room or area visible in the plans:
+   - Room name (e.g., "Living Room", "Bedroom 1", "Kitchen")
+   - Floor area in square meters (calculate from dimensions if shown)
+   - Wall dimensions (length, width, height)
+   - Wall area in sqm (perimeter × ceiling height)
+   - Ceiling area in sqm
+   
+2. LINE ITEMS - Extract quantities for:
+   MATERIALS:
+   - Plasterboard sheets (10mm, 13mm, different types like standard, fire-rated, moisture-resistant)
+   - Cornice/cove (in linear metres)
+   - Insulation batts (ceiling and wall)
+   - Plaster compounds, joint tape, screws, etc.
+   - Metal framing, battens, angles if visible
+   
+   LABOUR:
+   - Wall hanging (sqm rate)
+   - Ceiling hanging (sqm rate)
+   - Trowelling/finishing (sqm)
+   - Cornice installation (linear metres)
+   - Sanding and preparation (sqm)
+   - Insulation installation (sqm)
+
+3. TAKEOFF MEASUREMENTS:
+   - Wall areas by room/zone
+   - Ceiling areas by room/zone
+   - Linear metres for cornices
+   - Count items (power points, vents, etc. for cutting allowances)
+
+4. SCOPE TEXT:
+   - Write a comprehensive scope of works description suitable for quoting
+
+5. SUGGESTED BUDGET ITEMS:
+   - Group costs into logical budget categories
+   - Include material and labour estimates where possible
+
+IMPORTANT NOTES:
+- All measurements should be in metric (sqm, lm, m)
+- Australian standard ceiling height is typically 2.4m or 2.7m unless otherwise specified
+- Include 10% waste factor for materials
+- Be specific about plasterboard types based on room use (moisture-resistant for wet areas)
+- Look for dimensions, scale bars, and annotations on the drawings
+
+Respond with valid JSON matching this schema:
+{
+  "rooms": [{ 
+    "name": "Room Name", 
+    "areaSqm": 45.5,
+    "measurements": {
+      "length": 7.0,
+      "width": 6.5,
+      "height": 2.4,
+      "perimeter": 27.0,
+      "wallAreaSqm": 64.8,
+      "ceilingAreaSqm": 45.5
+    }
+  }],
+  "lineItems": [{ 
+    "description": "10mm Standard Plasterboard Supply", 
+    "quantity": 120.5, 
+    "unit": "sqm", 
+    "category": "materials",
+    "subcategory": "plasterboard",
+    "room": "All Areas"
+  }],
+  "takeoffMeasurements": [{
+    "area": "Living Room",
+    "measurementType": "wall_area",
+    "value": 64.8,
+    "unit": "sqm",
+    "notes": "4 walls @ 2.4m height"
+  }],
+  "scopeText": "Supply and install plasterboard linings to walls and ceilings...",
+  "totalAreaSqm": 250.0,
+  "totalWallAreaSqm": 180.0,
+  "totalCeilingAreaSqm": 120.0,
+  "estimatedHours": 80,
+  "suggestedBudgetItems": [{
+    "category": "Materials - Plasterboard",
+    "description": "10mm plasterboard supply for walls and ceilings",
+    "estimatedCost": 2500.00
+  }],
+  "confidence": 0.85,
+  "notes": ["Scale not clearly visible on page 2", "Garage area excluded"]
+}`;
+
+  // POST /api/jobs/:jobId/analyze-plans - Analyze uploaded PDF construction plans
+  app.post("/api/jobs/:jobId/analyze-plans", upload.single('file'), async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      
+      if (!req.file) {
+        return res.status(400).json({ error: "No PDF file provided" });
+      }
+
+      const fileBuffer = req.file.buffer;
+      const mimeType = req.file.mimetype;
+
+      if (mimeType !== 'application/pdf') {
+        return res.status(400).json({ error: "File must be a PDF" });
+      }
+
+      console.log(`Analyzing plans for job ${jobId}, file size: ${fileBuffer.length} bytes`);
+
+      // Convert PDF to images
+      const base64Content = fileBuffer.toString('base64');
+      const images = await convertPdfToImages(base64Content);
+
+      if (images.length === 0) {
+        return res.status(400).json({ error: "Failed to convert PDF to images for analysis" });
+      }
+
+      console.log(`Converted PDF to ${images.length} images for analysis`);
+
+      // Build message content with images
+      const imageContent: Array<{ type: "image_url"; image_url: { url: string; detail: "high" | "low" | "auto" } }> = images.map(img => ({
+        type: "image_url" as const,
+        image_url: {
+          url: `data:${img.mimeType};base64,${img.base64}`,
+          detail: "high" as const,
+        },
+      }));
+
+      // Call GPT-4o vision for analysis
+      const response = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [
+          {
+            role: "system",
+            content: PLAN_ANALYSIS_PROMPT,
+          },
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: `Analyze these construction plan pages and extract detailed takeoff information for plastering work. Job ID: ${jobId}`,
+              },
+              ...imageContent,
+            ],
+          },
+        ],
+        max_tokens: 4096,
+        temperature: 0.2,
+      });
+
+      const aiContent = response.choices[0]?.message?.content || "";
+      
+      // Parse JSON from response (handle markdown code blocks)
+      let analysisResult: ScopeAnalysisResult;
+      try {
+        const jsonMatch = aiContent.match(/```(?:json)?\s*([\s\S]*?)```/) || [null, aiContent];
+        const jsonStr = jsonMatch[1] || aiContent;
+        analysisResult = scopeAnalysisResultSchema.parse(JSON.parse(jsonStr.trim()));
+      } catch (parseError) {
+        console.error("Failed to parse AI response:", parseError);
+        console.log("Raw AI response:", aiContent);
+        return res.status(500).json({ 
+          error: "Failed to parse AI analysis result",
+          rawResponse: aiContent 
+        });
+      }
+
+      console.log(`Plan analysis complete: ${analysisResult.rooms.length} rooms, ${analysisResult.lineItems.length} line items`);
+
+      res.json({
+        success: true,
+        jobId,
+        analysis: analysisResult,
+        pagesAnalyzed: images.length,
+      });
+
+    } catch (error) {
+      console.error("Error analyzing plans:", error);
+      res.status(500).json({ error: "Failed to analyze construction plans" });
+    }
+  });
+
+  // POST /api/jobs/:jobId/scope-analysis - Analyze job's existing file attachments and save results
+  app.post("/api/jobs/:jobId/scope-analysis", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      
+      // Get job files (PDFs in the 'plans' or 'documents' category)
+      const files = await db.select().from(jobFiles).where(
+        and(
+          eq(jobFiles.jobId, jobId),
+          sql`${jobFiles.mimeType} = 'application/pdf'`
+        )
+      );
+
+      if (files.length === 0) {
+        return res.status(400).json({ 
+          error: "No PDF files found for this job",
+          hint: "Upload PDF construction plans to the job first, or use POST /api/jobs/:jobId/analyze-plans with a file upload" 
+        });
+      }
+
+      console.log(`Found ${files.length} PDF files for job ${jobId}`);
+
+      // Create initial analysis record
+      const [analysisRecord] = await db.insert(jobScopeAnalysis).values({
+        jobId,
+        status: "processing",
+        sourceFileIds: files.map(f => f.id),
+      }).returning();
+
+      // Collect all images from all PDFs
+      const allImages: Array<{ base64: string; mimeType: string }> = [];
+      const objectStorageService = new ObjectStorageService();
+      
+      for (const file of files) {
+        try {
+          // Get file content from object storage
+          const objectFile = await objectStorageService.getObjectEntityFile(file.storageKey);
+          const [content] = await objectFile.download();
+          const base64Content = content.toString('base64');
+          
+          // Convert PDF to images
+          const images = await convertPdfToImages(base64Content);
+          allImages.push(...images);
+          
+          console.log(`Converted file ${file.filename} to ${images.length} images`);
+        } catch (fileError) {
+          console.error(`Error processing file ${file.filename}:`, fileError);
+        }
+      }
+
+      if (allImages.length === 0) {
+        await db.update(jobScopeAnalysis)
+          .set({ status: "failed", errorMessage: "Failed to convert any PDF files to images" })
+          .where(eq(jobScopeAnalysis.id, analysisRecord.id));
+        
+        return res.status(400).json({ error: "Failed to convert PDF files for analysis" });
+      }
+
+      // Limit to first 8 images to stay within context limits
+      const imagesToAnalyze = allImages.slice(0, 8);
+      
+      console.log(`Analyzing ${imagesToAnalyze.length} images from ${files.length} PDF files`);
+
+      // Build message content with images
+      const imageContent: Array<{ type: "image_url"; image_url: { url: string; detail: "high" | "low" | "auto" } }> = imagesToAnalyze.map(img => ({
+        type: "image_url" as const,
+        image_url: {
+          url: `data:${img.mimeType};base64,${img.base64}`,
+          detail: "high" as const,
+        },
+      }));
+
+      // Call GPT-4o vision for analysis
+      const response = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [
+          {
+            role: "system",
+            content: PLAN_ANALYSIS_PROMPT,
+          },
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: `Analyze these construction plan pages and extract detailed takeoff information for plastering work. Job ID: ${jobId}`,
+              },
+              ...imageContent,
+            ],
+          },
+        ],
+        max_tokens: 4096,
+        temperature: 0.2,
+      });
+
+      const aiContent = response.choices[0]?.message?.content || "";
+      
+      // Parse JSON from response
+      let analysisResult: ScopeAnalysisResult;
+      try {
+        const jsonMatch = aiContent.match(/```(?:json)?\s*([\s\S]*?)```/) || [null, aiContent];
+        const jsonStr = jsonMatch[1] || aiContent;
+        analysisResult = scopeAnalysisResultSchema.parse(JSON.parse(jsonStr.trim()));
+      } catch (parseError) {
+        console.error("Failed to parse AI response:", parseError);
+        
+        await db.update(jobScopeAnalysis)
+          .set({ 
+            status: "failed", 
+            errorMessage: "Failed to parse AI analysis result",
+          })
+          .where(eq(jobScopeAnalysis.id, analysisRecord.id));
+        
+        return res.status(500).json({ 
+          error: "Failed to parse AI analysis result",
+          rawResponse: aiContent 
+        });
+      }
+
+      // Update analysis record with results
+      await db.update(jobScopeAnalysis)
+        .set({
+          status: "completed",
+          rooms: analysisResult.rooms,
+          lineItems: analysisResult.lineItems,
+          takeoffMeasurements: analysisResult.takeoffMeasurements || [],
+          scopeText: analysisResult.scopeText,
+          totalAreaSqm: analysisResult.totalAreaSqm,
+          totalWallAreaSqm: analysisResult.totalWallAreaSqm || null,
+          totalCeilingAreaSqm: analysisResult.totalCeilingAreaSqm || null,
+          estimatedHours: analysisResult.estimatedHours,
+          suggestedBudgetItems: analysisResult.suggestedBudgetItems || [],
+          confidence: analysisResult.confidence,
+          notes: analysisResult.notes || [],
+          updatedAt: new Date(),
+        })
+        .where(eq(jobScopeAnalysis.id, analysisRecord.id));
+
+      console.log(`Scope analysis saved for job ${jobId}: ${analysisResult.rooms.length} rooms, ${analysisResult.lineItems.length} line items`);
+
+      res.json({
+        success: true,
+        jobId,
+        analysisId: analysisRecord.id,
+        analysis: analysisResult,
+        filesAnalyzed: files.length,
+        pagesAnalyzed: imagesToAnalyze.length,
+      });
+
+    } catch (error) {
+      console.error("Error analyzing job scope:", error);
+      res.status(500).json({ error: "Failed to analyze job scope" });
+    }
+  });
+
+  // GET /api/jobs/:jobId/scope-analysis - Get saved scope analysis for a job
+  app.get("/api/jobs/:jobId/scope-analysis", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      
+      // Get the most recent analysis for this job
+      const analyses = await db.select()
+        .from(jobScopeAnalysis)
+        .where(eq(jobScopeAnalysis.jobId, jobId))
+        .orderBy(sql`${jobScopeAnalysis.createdAt} DESC`)
+        .limit(10);
+
+      if (analyses.length === 0) {
+        return res.status(404).json({ 
+          error: "No scope analysis found for this job",
+          hint: "Use POST /api/jobs/:jobId/scope-analysis to analyze job files, or POST /api/jobs/:jobId/analyze-plans with a file upload"
+        });
+      }
+
+      // Return the most recent completed analysis, or the most recent of any status
+      const completedAnalysis = analyses.find(a => a.status === 'completed');
+      const primaryAnalysis = completedAnalysis || analyses[0];
+
+      res.json({
+        current: primaryAnalysis,
+        history: analyses,
+      });
+
+    } catch (error) {
+      console.error("Error fetching scope analysis:", error);
+      res.status(500).json({ error: "Failed to fetch scope analysis" });
     }
   });
 

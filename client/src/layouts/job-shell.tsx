@@ -22,13 +22,15 @@ import {
   Calendar,
   MessageSquare,
   Settings,
-  ClipboardCheck
+  ClipboardCheck,
+  Sparkles
 } from "lucide-react";
 import type { JobtreadJob } from "@shared/schema";
 
 const JobOverviewTab = lazy(() => import("@/components/job-tabs/job-overview-tab"));
 const JobTakeoffsTab = lazy(() => import("@/components/job-tabs/job-takeoffs-tab"));
 const JobEstimatingTab = lazy(() => import("@/components/job-tabs/job-estimating-tab"));
+const JobScopeTab = lazy(() => import("@/components/job-tabs/job-scope-tab"));
 const JobBudgetTab = lazy(() => import("@/components/job-tabs/job-budget-tab"));
 const JobOrdersTab = lazy(() => import("@/components/job-tabs/job-orders-tab"));
 const JobDocumentsTab = lazy(() => import("@/components/job-tabs/job-documents-tab"));
@@ -47,12 +49,13 @@ function TabLoadingFallback() {
   );
 }
 
-type JobTab = "overview" | "takeoffs" | "estimating" | "budget" | "orders" | "documents" | "files" | "time" | "schedule" | "logs" | "messages" | "settings";
+type JobTab = "overview" | "takeoffs" | "estimating" | "scope" | "budget" | "orders" | "documents" | "files" | "time" | "schedule" | "logs" | "messages" | "settings";
 
 const tabConfig: { id: JobTab; label: string; icon: ComponentType<{ className?: string }> }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "takeoffs", label: "Takeoffs", icon: Ruler },
   { id: "estimating", label: "Estimating", icon: Calculator },
+  { id: "scope", label: "AI Scope", icon: Sparkles },
   { id: "budget", label: "Budget", icon: DollarSign },
   { id: "orders", label: "Orders", icon: ClipboardList },
   { id: "documents", label: "Documents", icon: FileText },
@@ -68,7 +71,8 @@ const FIELD_WORKER_ALLOWED_TABS: JobTab[] = ["overview", "files", "time", "sched
 
 function getTabFromPath(pathname: string): JobTab {
   if (pathname.includes("/takeoffs")) return "takeoffs";
-  if (pathname.includes("/estimating") || pathname.includes("/scope")) return "estimating";
+  if (pathname.includes("/scope")) return "scope";
+  if (pathname.includes("/estimating")) return "estimating";
   if (pathname.includes("/budget")) return "budget";
   if (pathname.includes("/orders")) return "orders";
   if (pathname.includes("/documents")) return "documents";
@@ -295,6 +299,7 @@ export default function JobShell({ jobId }: JobShellProps) {
           {activeTab === "overview" && <JobOverviewTab jobId={jobId} job={job} />}
           {activeTab === "takeoffs" && <JobTakeoffsTab jobId={jobId} job={job} />}
           {activeTab === "estimating" && <JobEstimatingTab jobId={jobId} job={job} />}
+          {activeTab === "scope" && <JobScopeTab jobId={jobId} job={job} />}
           {activeTab === "budget" && <JobBudgetTab jobId={jobId} job={job} />}
           {activeTab === "orders" && <JobOrdersTab jobId={jobId} job={job} />}
           {activeTab === "documents" && <JobDocumentsTab jobId={jobId} job={job} />}

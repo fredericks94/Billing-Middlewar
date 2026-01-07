@@ -1,0 +1,819 @@
+import { useState, useMemo } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { motion, AnimatePresence } from "framer-motion";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { useToast } from "@/hooks/use-toast";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { staggerContainer, listItemVariant, fadeInUp } from "@/lib/motion";
+import {
+  FileText,
+  Sparkles,
+  Loader2,
+  RefreshCw,
+  FileSpreadsheet,
+  DollarSign,
+  Home,
+  Ruler,
+  Clock,
+  AlertCircle,
+  Edit2,
+  Save,
+  X,
+  Plus,
+  Trash2,
+  CheckCircle,
+  FolderOpen,
+} from "lucide-react";
+import type { JobtreadJob, JobScopeAnalysis, ScopeLineItemAnalysis, RoomAnalysis } from "@shared/schema";
+import { Link } from "wouter";
+
+interface JobScopeTabProps {
+  jobId: string;
+  job: JobtreadJob;
+}
+
+interface ScopeAnalysisResponse {
+  current: JobScopeAnalysis;
+  history: JobScopeAnalysis[];
+}
+
+interface EditableLineItem extends ScopeLineItemAnalysis {
+  id: string;
+  isEditing?: boolean;
+}
+
+function formatNumber(num: number | null | undefined): string {
+  if (num == null) return "-";
+  return num.toLocaleString("en-AU", { maximumFractionDigits: 2 });
+}
+
+function formatCurrency(amount: number | null | undefined): string {
+  if (amount == null) return "-";
+  return new Intl.NumberFormat("en-AU", {
+    style: "currency",
+    currency: "AUD",
+  }).format(amount);
+}
+
+function getStatusBadgeClass(status: string): string {
+  switch (status) {
+    case "completed":
+      return "bg-green-500/20 text-green-400 border-green-500/30";
+    case "processing":
+      return "bg-blue-500/20 text-blue-400 border-blue-500/30";
+    case "failed":
+      return "bg-red-500/20 text-red-400 border-red-500/30";
+    default:
+      return "bg-muted text-muted-foreground";
+  }
+}
+
+function getCategoryColor(category: string): string {
+  switch (category.toLowerCase()) {
+    case "materials":
+      return "bg-cyan-500/20 text-cyan-400 border-cyan-500/30";
+    case "labour":
+    case "labor":
+      return "bg-purple-500/20 text-purple-400 border-purple-500/30";
+    case "equipment":
+      return "bg-amber-500/20 text-amber-400 border-amber-500/30";
+    default:
+      return "bg-muted text-muted-foreground";
+  }
+}
+
+export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
+  const { toast } = useToast();
+  const [editableLineItems, setEditableLineItems] = useState<EditableLineItem[]>([]);
+  const [editingScopeText, setEditingScopeText] = useState(false);
+  const [scopeTextDraft, setScopeTextDraft] = useState("");
+  const [isInitialized, setIsInitialized] = useState(false);
+
+  const { data: jobFiles } = useQuery<Array<{ id: number; fileName: string; fileType: string }>>({
+    queryKey: ["/api/job-files", jobId],
+    queryFn: async () => {
+      const res = await fetch(`/api/job-files?jobId=${jobId}`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+  });
+
+  const planFiles = useMemo(() => {
+    if (!jobFiles) return [];
+    return jobFiles.filter((f) =>
+      f.fileType?.includes("pdf") || f.fileName?.toLowerCase().endsWith(".pdf")
+    );
+  }, [jobFiles]);
+
+  const {
+    data: analysisData,
+    isLoading: isLoadingAnalysis,
+    error: analysisError,
+  } = useQuery<ScopeAnalysisResponse>({
+    queryKey: ["/api/jobs", jobId, "scope-analysis"],
+    queryFn: async () => {
+      const res = await fetch(`/api/jobs/${jobId}/scope-analysis`);
+      if (!res.ok) {
+        if (res.status === 404) return null;
+        throw new Error("Failed to fetch analysis");
+      }
+      return res.json();
+    },
+  });
+
+  const analysis = analysisData?.current;
+
+  useMemo(() => {
+    if (analysis?.lineItems && !isInitialized) {
+      setEditableLineItems(
+        analysis.lineItems.map((item, idx) => ({
+          ...item,
+          id: `line-${idx}`,
+          isEditing: false,
+        }))
+      );
+      setScopeTextDraft(analysis.scopeText || "");
+      setIsInitialized(true);
+    }
+  }, [analysis, isInitialized]);
+
+  const analyzesMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", `/api/jobs/${jobId}/scope-analysis`);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "scope-analysis"] });
+      setIsInitialized(false);
+      toast({
+        title: "Analysis started",
+        description: "AI is analyzing your construction plans. This may take a minute.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Analysis failed",
+        description: error.message || "Could not start plan analysis",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const createQuoteMutation = useMutation({
+    mutationFn: async () => {
+      const lineItemsForQuote = editableLineItems.map((item) => ({
+        description: item.description,
+        category: item.category,
+        quantity: item.quantity,
+        unit: item.unit,
+        unitPrice: item.unitRate || 0,
+        amount: (item.quantity || 0) * (item.unitRate || 0),
+      }));
+
+      const response = await apiRequest("POST", "/api/quotes", {
+        customerName: job.customerName || "Customer",
+        jobId: jobId,
+        jobName: job.name,
+        jobAddress: job.address,
+        title: `Scope Quote - ${job.name}`,
+        scopeText: scopeTextDraft || analysis?.scopeText,
+        lineItems: lineItemsForQuote,
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/quotes"] });
+      toast({
+        title: "Quote created",
+        description: "A new quote has been generated from the scope analysis.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Failed to create quote",
+        description: error.message || "Could not create quote from analysis",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const createBudgetMutation = useMutation({
+    mutationFn: async () => {
+      const laborItems = editableLineItems.filter(
+        (i) => i.category.toLowerCase() === "labour" || i.category.toLowerCase() === "labor"
+      );
+      const materialItems = editableLineItems.filter(
+        (i) => i.category.toLowerCase() === "materials"
+      );
+      const otherItems = editableLineItems.filter(
+        (i) =>
+          i.category.toLowerCase() !== "labour" &&
+          i.category.toLowerCase() !== "labor" &&
+          i.category.toLowerCase() !== "materials"
+      );
+
+      const laborBudget = laborItems.reduce(
+        (sum, i) => sum + (i.quantity || 0) * (i.unitRate || 0),
+        0
+      );
+      const materialsBudget = materialItems.reduce(
+        (sum, i) => sum + (i.quantity || 0) * (i.unitRate || 0),
+        0
+      );
+      const overheadBudget = otherItems.reduce(
+        (sum, i) => sum + (i.quantity || 0) * (i.unitRate || 0),
+        0
+      );
+
+      const response = await apiRequest("POST", "/api/budgets", {
+        jobId: jobId,
+        jobName: job.name,
+        laborBudget,
+        materialsBudget,
+        overheadBudget,
+        contingencyBudget: 0,
+        totalBudget: laborBudget + materialsBudget + overheadBudget,
+        notes: `Generated from AI scope analysis on ${new Date().toLocaleDateString()}`,
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/budgets", jobId] });
+      toast({
+        title: "Budget created",
+        description: "A new budget has been generated from the scope analysis.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Failed to create budget",
+        description: error.message || "Could not create budget from analysis",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleLineItemChange = (id: string, field: keyof ScopeLineItemAnalysis, value: string | number) => {
+    setEditableLineItems((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, [field]: value } : item))
+    );
+  };
+
+  const handleDeleteLineItem = (id: string) => {
+    setEditableLineItems((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const handleAddLineItem = () => {
+    const newItem: EditableLineItem = {
+      id: `line-${Date.now()}`,
+      description: "New line item",
+      quantity: 0,
+      unit: "sqm",
+      category: "materials",
+      isEditing: true,
+    };
+    setEditableLineItems((prev) => [...prev, newItem]);
+  };
+
+  const handleSaveScopeText = () => {
+    setEditingScopeText(false);
+    toast({
+      title: "Scope text updated",
+      description: "Your changes have been saved locally. Generate a quote or budget to persist.",
+    });
+  };
+
+  if (isLoadingAnalysis) {
+    return (
+      <div className="p-4 space-y-4">
+        <Skeleton className="h-8 w-1/3" />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <Skeleton className="h-24" />
+          <Skeleton className="h-24" />
+          <Skeleton className="h-24" />
+        </div>
+        <Skeleton className="h-64" />
+      </div>
+    );
+  }
+
+  if (planFiles.length === 0 && !analysis) {
+    return (
+      <div className="p-4">
+        <Card className="premium-card">
+          <CardContent className="flex flex-col items-center justify-center py-12">
+            <div className="p-4 bg-primary/10 dark:bg-primary/20 rounded-full mb-4">
+              <FolderOpen className="h-12 w-12 text-primary" />
+            </div>
+            <h3 className="text-lg font-medium mb-2">No Plans Uploaded</h3>
+            <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
+              Upload construction plans (PDFs) in the Files tab to enable AI scope analysis.
+            </p>
+            <Link href={`/jobs/${jobId}/files`}>
+              <Button className="neon-glow" data-testid="button-go-to-files">
+                <FileText className="h-4 w-4 mr-2" />
+                Go to Files Tab
+              </Button>
+            </Link>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  const isProcessing = analysis?.status === "processing" || analysis?.status === "pending";
+  const isCompleted = analysis?.status === "completed";
+  const isFailed = analysis?.status === "failed";
+
+  return (
+    <div className="p-4 space-y-6">
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-primary">
+            AI Scope Analysis
+          </h2>
+          <p className="text-sm text-muted-foreground mt-1">
+            Analyze construction plans to extract scope of work
+          </p>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          {planFiles.length > 0 && (
+            <Badge variant="outline" className="text-xs">
+              <FileText className="h-3 w-3 mr-1" />
+              {planFiles.length} Plan{planFiles.length !== 1 ? "s" : ""}
+            </Badge>
+          )}
+          <Button
+            className="neon-glow"
+            onClick={() => analyzesMutation.mutate()}
+            disabled={analyzesMutation.isPending || isProcessing}
+            data-testid="button-analyze-plans"
+          >
+            {analyzesMutation.isPending || isProcessing ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                Analyzing...
+              </>
+            ) : analysis ? (
+              <>
+                <RefreshCw className="h-4 w-4 mr-2" />
+                Re-analyze Plans
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-4 w-4 mr-2" />
+                Analyze Plans with AI
+              </>
+            )}
+          </Button>
+        </div>
+      </div>
+
+      {isProcessing && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="gradient-mesh rounded-lg p-6"
+        >
+          <div className="flex flex-col items-center justify-center text-center">
+            <div className="relative">
+              <div className="absolute inset-0 bg-primary/20 rounded-full animate-ping" />
+              <div className="relative p-4 bg-primary/10 rounded-full">
+                <Loader2 className="h-8 w-8 text-primary animate-spin" />
+              </div>
+            </div>
+            <h3 className="text-lg font-medium mt-4">Analyzing Construction Plans</h3>
+            <p className="text-sm text-muted-foreground mt-2 max-w-md">
+              AI is extracting rooms, measurements, and generating a scope of work.
+              This typically takes 30-60 seconds.
+            </p>
+          </div>
+        </motion.div>
+      )}
+
+      {isFailed && (
+        <Card className="border-red-500/50 bg-red-500/5">
+          <CardContent className="p-4 flex items-center gap-4">
+            <AlertCircle className="h-8 w-8 text-red-400" />
+            <div>
+              <h3 className="font-medium text-red-400">Analysis Failed</h3>
+              <p className="text-sm text-muted-foreground">
+                {analysis?.errorMessage || "An error occurred during analysis. Please try again."}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              className="ml-auto"
+              onClick={() => analyzesMutation.mutate()}
+              data-testid="button-retry-analysis"
+            >
+              <RefreshCw className="h-4 w-4 mr-2" />
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {isCompleted && analysis && (
+        <AnimatePresence mode="wait">
+          <motion.div
+            key="analysis-results"
+            initial="initial"
+            animate="animate"
+            variants={staggerContainer}
+            className="space-y-6"
+          >
+            <motion.div variants={fadeInUp} className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <Card className="premium-card">
+                <CardContent className="p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                        Total Area
+                      </p>
+                      <p className="text-2xl font-bold mt-1">
+                        {formatNumber(analysis.totalAreaSqm)} <span className="text-sm font-normal text-muted-foreground">sqm</span>
+                      </p>
+                    </div>
+                    <div className="p-2.5 bg-primary/10 dark:bg-primary/20 rounded-lg shrink-0">
+                      <Ruler className="h-5 w-5 text-primary" />
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="premium-card">
+                <CardContent className="p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                        Rooms
+                      </p>
+                      <p className="text-2xl font-bold mt-1">
+                        {analysis.rooms?.length || 0}
+                      </p>
+                    </div>
+                    <div className="p-2.5 bg-cyan-500/10 dark:bg-cyan-500/20 rounded-lg shrink-0">
+                      <Home className="h-5 w-5 text-cyan-500" />
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="premium-card">
+                <CardContent className="p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                        Est. Hours
+                      </p>
+                      <p className="text-2xl font-bold mt-1">
+                        {formatNumber(analysis.estimatedHours)}
+                      </p>
+                    </div>
+                    <div className="p-2.5 bg-purple-500/10 dark:bg-purple-500/20 rounded-lg shrink-0">
+                      <Clock className="h-5 w-5 text-purple-500" />
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="premium-card">
+                <CardContent className="p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                        Confidence
+                      </p>
+                      <p className="text-2xl font-bold mt-1">
+                        {Math.round((analysis.confidence || 0) * 100)}%
+                      </p>
+                    </div>
+                    <div className="p-2.5 bg-green-500/10 dark:bg-green-500/20 rounded-lg shrink-0">
+                      <CheckCircle className="h-5 w-5 text-green-500" />
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </motion.div>
+
+            {analysis.rooms && analysis.rooms.length > 0 && (
+              <motion.div variants={fadeInUp}>
+                <Card className="premium-card">
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+                      <Home className="h-4 w-4 text-primary" />
+                      Extracted Rooms & Areas
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {analysis.rooms.map((room: RoomAnalysis, idx: number) => (
+                        <motion.div
+                          key={`room-${idx}`}
+                          variants={listItemVariant}
+                          className="glass-panel p-3 rounded-lg"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium text-sm truncate">{room.name}</span>
+                            <Badge variant="outline" className="text-xs shrink-0">
+                              {formatNumber(room.areaSqm)} sqm
+                            </Badge>
+                          </div>
+                          {room.measurements && (
+                            <div className="mt-2 flex flex-wrap gap-2 text-xs text-muted-foreground">
+                              {room.measurements.length && (
+                                <span>L: {room.measurements.length}m</span>
+                              )}
+                              {room.measurements.width && (
+                                <span>W: {room.measurements.width}m</span>
+                              )}
+                              {room.measurements.height && (
+                                <span>H: {room.measurements.height}m</span>
+                              )}
+                            </div>
+                          )}
+                        </motion.div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              </motion.div>
+            )}
+
+            <motion.div variants={fadeInUp}>
+              <Card className="premium-card">
+                <CardHeader className="pb-3">
+                  <div className="flex items-center justify-between gap-4">
+                    <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+                      <FileSpreadsheet className="h-4 w-4 text-primary" />
+                      Generated Line Items
+                    </CardTitle>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={handleAddLineItem}
+                      data-testid="button-add-line-item"
+                    >
+                      <Plus className="h-4 w-4 mr-1" />
+                      Add Item
+                    </Button>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <ScrollArea className="max-h-[400px]">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="w-[40%]">Description</TableHead>
+                          <TableHead className="text-right">Qty</TableHead>
+                          <TableHead>Unit</TableHead>
+                          <TableHead>Category</TableHead>
+                          <TableHead className="text-right">Unit Rate</TableHead>
+                          <TableHead className="text-right">Total</TableHead>
+                          <TableHead className="w-12"></TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {editableLineItems.map((item) => (
+                          <motion.tr
+                            key={item.id}
+                            variants={listItemVariant}
+                            className="group"
+                          >
+                            <TableCell>
+                              <Input
+                                value={item.description}
+                                onChange={(e) =>
+                                  handleLineItemChange(item.id, "description", e.target.value)
+                                }
+                                className="h-8 text-sm bg-transparent border-transparent hover:border-border focus:border-primary"
+                                data-testid={`input-line-description-${item.id}`}
+                              />
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Input
+                                type="number"
+                                value={item.quantity}
+                                onChange={(e) =>
+                                  handleLineItemChange(item.id, "quantity", parseFloat(e.target.value) || 0)
+                                }
+                                className="h-8 w-20 text-right text-sm bg-transparent border-transparent hover:border-border focus:border-primary"
+                                data-testid={`input-line-qty-${item.id}`}
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <Input
+                                value={item.unit}
+                                onChange={(e) =>
+                                  handleLineItemChange(item.id, "unit", e.target.value)
+                                }
+                                className="h-8 w-16 text-sm bg-transparent border-transparent hover:border-border focus:border-primary"
+                                data-testid={`input-line-unit-${item.id}`}
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <Badge className={getCategoryColor(item.category)}>
+                                {item.category}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Input
+                                type="number"
+                                value={item.unitRate || 0}
+                                onChange={(e) =>
+                                  handleLineItemChange(item.id, "unitRate", parseFloat(e.target.value) || 0)
+                                }
+                                className="h-8 w-24 text-right text-sm bg-transparent border-transparent hover:border-border focus:border-primary"
+                                data-testid={`input-line-rate-${item.id}`}
+                              />
+                            </TableCell>
+                            <TableCell className="text-right font-medium tabular-nums">
+                              {formatCurrency((item.quantity || 0) * (item.unitRate || 0))}
+                            </TableCell>
+                            <TableCell>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity"
+                                onClick={() => handleDeleteLineItem(item.id)}
+                                data-testid={`button-delete-line-${item.id}`}
+                              >
+                                <Trash2 className="h-4 w-4 text-destructive" />
+                              </Button>
+                            </TableCell>
+                          </motion.tr>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </ScrollArea>
+
+                  <div className="mt-4 flex items-center justify-between pt-4 border-t">
+                    <div className="text-sm text-muted-foreground">
+                      {editableLineItems.length} line items
+                    </div>
+                    <div className="text-lg font-bold">
+                      Total:{" "}
+                      {formatCurrency(
+                        editableLineItems.reduce(
+                          (sum, item) => sum + (item.quantity || 0) * (item.unitRate || 0),
+                          0
+                        )
+                      )}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </motion.div>
+
+            <motion.div variants={fadeInUp}>
+              <Card className="premium-card">
+                <CardHeader className="pb-3">
+                  <div className="flex items-center justify-between gap-4">
+                    <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+                      <FileText className="h-4 w-4 text-primary" />
+                      Scope of Work
+                    </CardTitle>
+                    {editingScopeText ? (
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setScopeTextDraft(analysis.scopeText || "");
+                            setEditingScopeText(false);
+                          }}
+                        >
+                          <X className="h-4 w-4 mr-1" />
+                          Cancel
+                        </Button>
+                        <Button
+                          size="sm"
+                          onClick={handleSaveScopeText}
+                          data-testid="button-save-scope-text"
+                        >
+                          <Save className="h-4 w-4 mr-1" />
+                          Save
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setEditingScopeText(true)}
+                        data-testid="button-edit-scope-text"
+                      >
+                        <Edit2 className="h-4 w-4 mr-1" />
+                        Edit
+                      </Button>
+                    )}
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="glass-panel rounded-lg p-4">
+                    {editingScopeText ? (
+                      <Textarea
+                        value={scopeTextDraft}
+                        onChange={(e) => setScopeTextDraft(e.target.value)}
+                        className="min-h-[200px] font-mono text-sm bg-transparent border-0 focus-visible:ring-0 resize-y"
+                        placeholder="Enter scope of work..."
+                        data-testid="textarea-scope-text"
+                      />
+                    ) : (
+                      <div
+                        className="prose prose-sm dark:prose-invert max-w-none whitespace-pre-wrap"
+                        data-testid="text-scope-preview"
+                      >
+                        {scopeTextDraft || analysis.scopeText || "No scope text generated."}
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            </motion.div>
+
+            <motion.div variants={fadeInUp} className="flex items-center justify-end gap-4 pt-4">
+              <Button
+                variant="outline"
+                size="lg"
+                onClick={() => createBudgetMutation.mutate()}
+                disabled={createBudgetMutation.isPending || editableLineItems.length === 0}
+                data-testid="button-generate-budget"
+              >
+                {createBudgetMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <DollarSign className="h-4 w-4 mr-2" />
+                )}
+                Generate Budget
+              </Button>
+              <Button
+                className="neon-glow"
+                size="lg"
+                onClick={() => createQuoteMutation.mutate()}
+                disabled={createQuoteMutation.isPending || editableLineItems.length === 0}
+                data-testid="button-generate-quote"
+              >
+                {createQuoteMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <FileSpreadsheet className="h-4 w-4 mr-2" />
+                )}
+                Generate Quote
+              </Button>
+            </motion.div>
+          </motion.div>
+        </AnimatePresence>
+      )}
+
+      {!analysis && !isProcessing && planFiles.length > 0 && (
+        <Card className="premium-card">
+          <CardContent className="flex flex-col items-center justify-center py-12">
+            <div className="gradient-mesh p-6 rounded-full mb-4">
+              <Sparkles className="h-12 w-12 text-primary" />
+            </div>
+            <h3 className="text-lg font-medium mb-2">Ready to Analyze</h3>
+            <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
+              {planFiles.length} plan file{planFiles.length !== 1 ? "s" : ""} available.
+              Click the button above to extract scope of work using AI.
+            </p>
+            <div className="flex flex-wrap gap-2 justify-center">
+              {planFiles.slice(0, 5).map((file) => (
+                <Badge key={file.id} variant="outline" className="text-xs">
+                  <FileText className="h-3 w-3 mr-1" />
+                  {file.fileName}
+                </Badge>
+              ))}
+              {planFiles.length > 5 && (
+                <Badge variant="outline" className="text-xs">
+                  +{planFiles.length - 5} more
+                </Badge>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {analysis?.status === "completed" && (
+        <Badge className={getStatusBadgeClass(analysis.status)} data-testid="badge-analysis-status">
+          <CheckCircle className="h-3 w-3 mr-1" />
+          Analysis Complete
+        </Badge>
+      )}
+    </div>
+  );
+}
