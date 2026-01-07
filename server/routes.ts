@@ -5771,6 +5771,159 @@ export async function registerRoutes(
       
       const isCompliant = weeklyHours >= 38 || monthlyRollingAverage >= 38;
       
+      // Get time entries for this week to calculate punctuality
+      const weeklyEntries = await storage.getTimeEntries({ 
+        employeeId, 
+        startDate: weekStart, 
+        endDate: weekEnd 
+      });
+      
+      // Calculate punctuality metrics - group by day and only consider first clock-in of each day
+      // Group entries by calendar day, keeping only the earliest clock-in per day
+      const entriesByDay = new Map<string, Date>();
+      for (const entry of weeklyEntries) {
+        const clockInTime = new Date(entry.clockIn);
+        const dateKey = clockInTime.toISOString().split('T')[0]; // YYYY-MM-DD
+        
+        const existingEntry = entriesByDay.get(dateKey);
+        if (!existingEntry || clockInTime < existingEntry) {
+          entriesByDay.set(dateKey, clockInTime);
+        }
+      }
+      
+      // Now evaluate punctuality based on earliest clock-in per day
+      let onTimeCount = 0;
+      let lateCount = 0;
+      let currentStreak = 0;
+      let streakBroken = false;
+      
+      // Sort days descending for streak calculation
+      const sortedDays = Array.from(entriesByDay.entries())
+        .sort((a, b) => b[0].localeCompare(a[0])); // Most recent first
+      
+      for (const [dateKey, firstClockIn] of sortedDays) {
+        const clockInHour = firstClockIn.getHours();
+        const clockInMinute = firstClockIn.getMinutes();
+        
+        // On time if before or at 7:00 AM (allowing up to 7:00:00)
+        const isOnTime = clockInHour < 7 || (clockInHour === 7 && clockInMinute === 0);
+        
+        if (isOnTime) {
+          onTimeCount++;
+          if (!streakBroken) {
+            currentStreak++;
+          }
+        } else {
+          lateCount++;
+          streakBroken = true;
+        }
+      }
+      
+      const totalClockIns = onTimeCount + lateCount;
+      const punctualityPercentage = totalClockIns > 0 ? Math.round((onTimeCount / totalClockIns) * 100) : 100;
+      
+      // Calculate job log quality score
+      const dailyLogs = await storage.getDailyLogs({ createdById: employeeId });
+      const weeklyLogs = dailyLogs.filter(log => {
+        const logDate = new Date(log.date);
+        return logDate >= weekStart && logDate <= weekEnd;
+      });
+      
+      const calculateLogQualityScore = (log: any): number => {
+        let score = 0;
+        
+        // workPerformed filled: +20 points
+        if (log.workPerformed && log.workPerformed.trim().length > 0) {
+          score += 20;
+        }
+        
+        // materialsUsed filled: +15 points (using materialsNeeded field)
+        if (log.materialsNeeded && log.materialsNeeded.trim().length > 0) {
+          score += 15;
+        }
+        
+        // issuesEncountered filled: +15 points (using defectsAndErrors or disruptions)
+        if ((log.defectsAndErrors && log.defectsAndErrors.trim().length > 0) ||
+            (log.disruptions && log.disruptions.trim().length > 0)) {
+          score += 15;
+        }
+        
+        // qualityChecks filled: +15 points (using scheduleStatus or workRemaining)
+        if (log.scheduleStatus || (log.workRemaining && log.workRemaining.trim().length > 0)) {
+          score += 15;
+        }
+        
+        // photos attached: +15 points
+        if (log.photosUploaded && log.photosUploaded > 0) {
+          score += 15;
+        }
+        
+        // safety fields filled: +20 points (siteCleanliness and swmsFollowed)
+        let safetyScore = 0;
+        if (log.siteCleanliness && log.siteCleanliness.trim().length > 0) {
+          safetyScore += 10;
+        }
+        if (log.swmsFollowed !== undefined && log.swmsFollowed !== null) {
+          safetyScore += 10;
+        }
+        score += safetyScore;
+        
+        return score;
+      };
+      
+      const logQualityScores = weeklyLogs.map(calculateLogQualityScore);
+      const averageLogQuality = logQualityScores.length > 0 
+        ? Math.round(logQualityScores.reduce((a, b) => a + b, 0) / logQualityScores.length)
+        : 0;
+      
+      // Get employee details for defect matching
+      const employee = await storage.getEmployee(employeeId);
+      const employeeName = employee ? `${employee.firstName} ${employee.lastName}` : '';
+      
+      // Get defect counts
+      const allDefects = await storage.getJobDefects();
+      const employeeDefects = allDefects.filter(d => 
+        d.responsibleEmployeeId === employeeId ||
+        d.assignedTo === employeeId ||
+        (d.reportedBy && d.reportedBy.toLowerCase().includes(employeeName.toLowerCase()))
+      );
+      
+      const openDefects = employeeDefects.filter(d => 
+        ['reported', 'assigned', 'in_progress'].includes(d.status)
+      ).length;
+      
+      const resolvedDefects = employeeDefects.filter(d => 
+        ['fixed', 'verified', 'closed'].includes(d.status)
+      ).length;
+      
+      // Calculate productivity rate
+      const productivityRate = Math.min(Math.round((weeklyHours / 38) * 100), 100);
+      
+      // Generate AI Productivity Insights
+      let aiInsight = '';
+      try {
+        const openai = new OpenAI();
+        const insightPrompt = `You are a supportive construction team manager providing a brief productivity insight. Based on these metrics for a field worker this week:
+- Hours worked: ${weeklyHours.toFixed(1)} / 38 target hours
+- Punctuality: ${punctualityPercentage}% on-time arrivals
+- Job log quality score: ${averageLogQuality}/100
+- Defects: ${openDefects} open, ${resolvedDefects} resolved
+
+Write exactly 2 short, encouraging sentences (max 30 words total) summarizing their performance. Be honest but positive. Focus on actionable encouragement.`;
+
+        const response = await openai.chat.completions.create({
+          model: "gpt-4o-mini",
+          messages: [{ role: "user", content: insightPrompt }],
+          max_tokens: 100,
+          temperature: 0.7,
+        });
+        
+        aiInsight = response.choices[0]?.message?.content?.trim() || '';
+      } catch (aiError) {
+        console.error("Error generating AI insight:", aiError);
+        aiInsight = "Keep up the great work! Your consistent effort is building a strong track record.";
+      }
+      
       res.json({
         weeklyHours: Math.round(weeklyHours * 100) / 100,
         targetHours: 38,
@@ -5780,6 +5933,29 @@ export async function registerRoutes(
         activeEntry,
         weekStart: weekStart.toISOString(),
         weekEnd: weekEnd.toISOString(),
+        // New punctuality metrics
+        punctuality: {
+          onTimeCount,
+          lateCount,
+          totalClockIns,
+          percentage: punctualityPercentage,
+          currentStreak,
+        },
+        // Job log quality
+        logQuality: {
+          score: averageLogQuality,
+          logsThisWeek: weeklyLogs.length,
+        },
+        // Defect counts
+        defects: {
+          open: openDefects,
+          resolved: resolvedDefects,
+          total: employeeDefects.length,
+        },
+        // Productivity rate
+        productivityRate,
+        // AI insights
+        aiInsight,
       });
     } catch (error) {
       console.error("Error fetching field worker dashboard:", error);

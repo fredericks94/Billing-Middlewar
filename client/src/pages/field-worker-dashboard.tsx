@@ -21,6 +21,12 @@ import {
   MapPin,
   Users,
   CalendarDays,
+  Timer,
+  ClipboardCheck,
+  Bug,
+  Sparkles,
+  Flame,
+  Target,
 } from "lucide-react";
 import { Link } from "wouter";
 import { cn } from "@/lib/utils";
@@ -36,6 +42,24 @@ interface FieldWorkerDashboardData {
   activeEntry: TimeEntry | null;
   weekStart: string | null;
   weekEnd: string | null;
+  punctuality: {
+    onTimeCount: number;
+    lateCount: number;
+    totalClockIns: number;
+    percentage: number;
+    currentStreak: number;
+  };
+  logQuality: {
+    score: number;
+    logsThisWeek: number;
+  };
+  defects: {
+    open: number;
+    resolved: number;
+    total: number;
+  };
+  productivityRate: number;
+  aiInsight: string;
 }
 
 interface WeeklyScheduleItem {
@@ -289,6 +313,165 @@ export default function FieldWorkerDashboard() {
               </CardContent>
             </Card>
           </motion.div>
+
+          {/* Punctuality Card */}
+          <motion.div variants={cardVariant}>
+            <Card className="border shadow-premium card-premium card-lift gradient-card-premium">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium flex items-center justify-between gap-2">
+                  Punctuality
+                  <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center">
+                    <Timer className="h-4 w-4 text-white" />
+                  </div>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-3xl font-bold stat-value-premium kpi-value" data-testid="text-punctuality-percentage">
+                    <AnimatedCounter value={data?.punctuality?.percentage || 0} />
+                  </span>
+                  <span className="text-muted-foreground">% on-time</span>
+                </div>
+                <div className="flex items-center gap-4 text-xs">
+                  <div className="flex items-center gap-1">
+                    <span className="text-green-600 dark:text-green-400 font-medium" data-testid="text-ontime-count">
+                      {data?.punctuality?.onTimeCount || 0}
+                    </span>
+                    <span className="text-muted-foreground">on-time</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <span className="text-red-600 dark:text-red-400 font-medium" data-testid="text-late-count">
+                      {data?.punctuality?.lateCount || 0}
+                    </span>
+                    <span className="text-muted-foreground">late</span>
+                  </div>
+                </div>
+                {(data?.punctuality?.currentStreak || 0) > 0 && (
+                  <div className="flex items-center gap-1 text-xs">
+                    <Flame className="h-3 w-3 text-orange-500" />
+                    <span className="text-muted-foreground" data-testid="text-punctuality-streak">
+                      {data?.punctuality?.currentStreak} day streak
+                    </span>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </motion.div>
+
+          {/* Job Log Quality Card */}
+          <motion.div variants={cardVariant}>
+            <Card className="border shadow-premium card-premium card-lift gradient-card-premium">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium flex items-center justify-between gap-2">
+                  Log Quality
+                  <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center">
+                    <ClipboardCheck className="h-4 w-4 text-white" />
+                  </div>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="flex items-center gap-4">
+                  <div className="relative h-16 w-16">
+                    <svg className="h-16 w-16 transform -rotate-90">
+                      <circle
+                        cx="32"
+                        cy="32"
+                        r="28"
+                        className="stroke-muted fill-none"
+                        strokeWidth="6"
+                      />
+                      <circle
+                        cx="32"
+                        cy="32"
+                        r="28"
+                        className="fill-none stroke-violet-500"
+                        strokeWidth="6"
+                        strokeDasharray={`${(data?.logQuality?.score || 0) * 1.76} 176`}
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <span className="text-lg font-bold" data-testid="text-log-quality-score">
+                        {data?.logQuality?.score || 0}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium">Quality Score</p>
+                    <p className="text-xs text-muted-foreground" data-testid="text-logs-this-week">
+                      {data?.logQuality?.logsThisWeek || 0} logs this week
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </motion.div>
+
+          {/* Defect Summary Card */}
+          <motion.div variants={cardVariant}>
+            <Card className="border shadow-premium card-premium card-lift gradient-card-premium">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium flex items-center justify-between gap-2">
+                  Defects
+                  <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-rose-500 to-red-600 flex items-center justify-center">
+                    <Bug className="h-4 w-4 text-white" />
+                  </div>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="text-center p-2 rounded-md bg-red-50 dark:bg-red-900/20">
+                    <span className="text-2xl font-bold text-red-600 dark:text-red-400" data-testid="text-open-defects">
+                      {data?.defects?.open || 0}
+                    </span>
+                    <p className="text-xs text-muted-foreground">Open</p>
+                  </div>
+                  <div className="text-center p-2 rounded-md bg-green-50 dark:bg-green-900/20">
+                    <span className="text-2xl font-bold text-green-600 dark:text-green-400" data-testid="text-resolved-defects">
+                      {data?.defects?.resolved || 0}
+                    </span>
+                    <p className="text-xs text-muted-foreground">Resolved</p>
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground text-center">
+                  {data?.defects?.total || 0} total defects tracked
+                </p>
+              </CardContent>
+            </Card>
+          </motion.div>
+        </motion.div>
+      )}
+
+      {/* AI Productivity Insights */}
+      {data?.aiInsight && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.3 }}
+        >
+          <Card className="border shadow-premium card-premium gradient-card-premium neon-border" data-testid="card-ai-insights">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium flex items-center gap-2">
+                <div className="h-6 w-6 rounded-md bg-gradient-to-br from-primary to-accent flex items-center justify-center">
+                  <Sparkles className="h-3 w-3 text-white" />
+                </div>
+                AI Productivity Insight
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm leading-relaxed" data-testid="text-ai-insight">
+                {data.aiInsight}
+              </p>
+              <div className="flex items-center gap-2 mt-3">
+                <Target className="h-4 w-4 text-muted-foreground" />
+                <Progress value={data?.productivityRate || 0} className="h-2 flex-1" />
+                <span className="text-xs font-medium" data-testid="text-productivity-rate">
+                  {data?.productivityRate || 0}%
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">Productivity Rate</p>
+            </CardContent>
+          </Card>
         </motion.div>
       )}
 
