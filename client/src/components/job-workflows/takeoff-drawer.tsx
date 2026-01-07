@@ -127,7 +127,10 @@ export function TakeoffDrawer({
       return response.json();
     },
     onSuccess: async (newTakeoff: Takeoff) => {
+      // Invalidate both the global list and job-specific query
       queryClient.invalidateQueries({ queryKey: ["/api/takeoffs"] });
+      const effectiveJobId = jobtreadId || String(jobId);
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", effectiveJobId] });
       
       if (selectedFile && newTakeoff.id) {
         await handleUploadPdf(newTakeoff.id, selectedFile);
@@ -170,7 +173,10 @@ export function TakeoffDrawer({
         throw new Error(error.error || 'Upload failed');
       }
       
+      // Invalidate both global and job-specific queries
       queryClient.invalidateQueries({ queryKey: ["/api/takeoffs"] });
+      const effectiveJobId = jobtreadId || String(jobId);
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", effectiveJobId] });
       toast({
         title: "PDF Uploaded",
         description: "Plan has been attached to the takeoff.",
