@@ -17,7 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Users, Plus, Search, Edit, Trash2, HardHat, Building2, UserCog, DollarSign, Phone, Mail, CheckCircle2, XCircle, Eye } from "lucide-react";
+import { Users, Plus, Search, Edit, Trash2, HardHat, Building2, UserCog, DollarSign, Phone, Mail, CheckCircle2, XCircle, Eye, Shield } from "lucide-react";
 import type { Employee, InsertEmployee } from "@shared/schema";
 
 const employeeFormSchema = z.object({
@@ -26,7 +26,7 @@ const employeeFormSchema = z.object({
   email: z.string().email("Invalid email").or(z.literal("")).optional(),
   phone: z.string().optional(),
   hourlyRate: z.coerce.number().min(0, "Hourly rate must be positive"),
-  role: z.enum(["field", "office", "manager"]),
+  role: z.enum(["field_worker", "project_manager", "admin", "director"]),
   status: z.enum(["active", "inactive"]),
 });
 
@@ -34,10 +34,12 @@ type EmployeeFormData = z.infer<typeof employeeFormSchema>;
 
 function getRoleBadgeClass(role: string): string {
   switch (role) {
-    case "manager":
+    case "director":
+      return "badge-gradient-success";
+    case "admin":
+      return "badge-gradient-success";
+    case "project_manager":
       return "badge-gradient-primary";
-    case "office":
-      return "badge-gradient-accent";
     default:
       return "badge-gradient-warning";
   }
@@ -45,10 +47,12 @@ function getRoleBadgeClass(role: string): string {
 
 function getRoleIcon(role: string) {
   switch (role) {
-    case "manager":
+    case "director":
+      return <Shield className="h-3 w-3" />;
+    case "admin":
+      return <Shield className="h-3 w-3" />;
+    case "project_manager":
       return <UserCog className="h-3 w-3" />;
-    case "office":
-      return <Building2 className="h-3 w-3" />;
     default:
       return <HardHat className="h-3 w-3" />;
   }
@@ -56,12 +60,14 @@ function getRoleIcon(role: string) {
 
 function getRoleLabel(role: string) {
   switch (role) {
-    case "manager":
-      return "Manager";
-    case "office":
-      return "Office";
+    case "director":
+      return "Director";
+    case "admin":
+      return "Admin";
+    case "project_manager":
+      return "Project Manager";
     default:
-      return "Field";
+      return "Field Worker";
   }
 }
 
@@ -89,7 +95,7 @@ export default function EmployeesPage() {
       email: "",
       phone: "",
       hourlyRate: 0,
-      role: "field",
+      role: "field_worker",
       status: "active",
     },
   });
@@ -171,7 +177,7 @@ export default function EmployeesPage() {
         email: employee.email || "",
         phone: employee.phone || "",
         hourlyRate: employee.hourlyRate,
-        role: employee.role as "field" | "office" | "manager",
+        role: employee.role as "field_worker" | "project_manager" | "admin" | "director",
         status: employee.status as "active" | "inactive",
       });
     } else {
@@ -182,7 +188,7 @@ export default function EmployeesPage() {
         email: "",
         phone: "",
         hourlyRate: 0,
-        role: "field",
+        role: "field_worker",
         status: "active",
       });
     }
@@ -568,22 +574,28 @@ export default function EmployeesPage() {
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          <SelectItem value="field">
+                          <SelectItem value="field_worker">
                             <span className="flex items-center gap-2">
                               <HardHat className="h-4 w-4" />
-                              Field
+                              Field Worker
                             </span>
                           </SelectItem>
-                          <SelectItem value="office">
-                            <span className="flex items-center gap-2">
-                              <Building2 className="h-4 w-4" />
-                              Office
-                            </span>
-                          </SelectItem>
-                          <SelectItem value="manager">
+                          <SelectItem value="project_manager">
                             <span className="flex items-center gap-2">
                               <UserCog className="h-4 w-4" />
-                              Manager
+                              Project Manager
+                            </span>
+                          </SelectItem>
+                          <SelectItem value="admin">
+                            <span className="flex items-center gap-2">
+                              <Shield className="h-4 w-4" />
+                              Admin
+                            </span>
+                          </SelectItem>
+                          <SelectItem value="director">
+                            <span className="flex items-center gap-2">
+                              <Shield className="h-4 w-4" />
+                              Director
                             </span>
                           </SelectItem>
                         </SelectContent>

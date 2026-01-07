@@ -82,14 +82,52 @@ function getTabFromPath(pathname: string): JobTab {
   return "overview";
 }
 
+const CONSTRUCTION_STATUSES = [
+  { key: "Lead", color: "red" },
+  { key: "Estimating", color: "orange" },
+  { key: "Needs Estimate", color: "amber" },
+  { key: "Quoted", color: "yellow" },
+  { key: "Sold", color: "green" },
+  { key: "Complete", color: "cyan" },
+] as const;
+
+const JOBTREAD_STATUS_MAP: Record<string, string> = {
+  "created": "Lead",
+  "pending": "Estimating",
+  "approved": "Sold",
+  "closed": "Complete",
+};
+
+function mapJobtreadStatus(status: string | null): string {
+  if (!status) return "Estimating";
+  const lowerStatus = status.toLowerCase();
+  if (JOBTREAD_STATUS_MAP[lowerStatus]) {
+    return JOBTREAD_STATUS_MAP[lowerStatus];
+  }
+  const matchedStatus = CONSTRUCTION_STATUSES.find(
+    s => s.key.toLowerCase() === lowerStatus
+  );
+  return matchedStatus ? matchedStatus.key : "Estimating";
+}
+
+function getStatusColor(status: string | null): string {
+  const mappedStatus = mapJobtreadStatus(status);
+  const statusConfig = CONSTRUCTION_STATUSES.find(s => s.key === mappedStatus);
+  return statusConfig?.color || "gray";
+}
+
 function getStatusBadgeClass(status: string | null): string {
-  if (!status) return "jt-badge";
-  const s = status.toLowerCase();
-  if (s === "active" || s === "in progress" || s === "approved") return "jt-badge jt-badge-success";
-  if (s === "completed" || s === "closed") return "jt-badge jt-badge-info";
-  if (s === "pending" || s === "created") return "jt-badge jt-badge-warning";
-  if (s === "estimating" || s === "quoted") return "jt-badge jt-badge-teal";
-  return "jt-badge";
+  const color = getStatusColor(status);
+  const colorMap: Record<string, string> = {
+    red: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
+    orange: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300",
+    amber: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
+    yellow: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300",
+    green: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
+    cyan: "bg-cyan-100 text-cyan-800 dark:bg-cyan-900/30 dark:text-cyan-300",
+    gray: "bg-gray-100 text-gray-800 dark:bg-gray-900/30 dark:text-gray-300",
+  };
+  return `text-xs font-medium px-2 py-0.5 rounded-full ${colorMap[color] || colorMap.gray}`;
 }
 
 interface JobShellProps {
@@ -207,7 +245,7 @@ export default function JobShell({ jobId }: JobShellProps) {
                 className={getStatusBadgeClass(job.status)}
                 data-testid="job-shell-status"
               >
-                {job.status || "No Status"}
+                {mapJobtreadStatus(job.status)}
               </span>
             </div>
             <div className="flex items-center gap-4 text-sm text-muted-foreground mt-1">

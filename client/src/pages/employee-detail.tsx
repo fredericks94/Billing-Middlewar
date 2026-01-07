@@ -54,7 +54,7 @@ const employeeFormSchema = z.object({
   email: z.string().email("Invalid email").or(z.literal("")).optional(),
   phone: z.string().optional(),
   hourlyRate: z.coerce.number().min(0, "Hourly rate must be positive"),
-  role: z.enum(["field", "office", "manager", "admin", "director"]),
+  role: z.enum(["field_worker", "project_manager", "admin", "director"]),
   status: z.enum(["active", "inactive"]),
 });
 
@@ -88,10 +88,8 @@ function getRoleBadgeClass(role: string): string {
       return "badge-gradient-success";
     case "admin":
       return "badge-gradient-success";
-    case "manager":
+    case "project_manager":
       return "badge-gradient-primary";
-    case "office":
-      return "badge-gradient-accent";
     default:
       return "badge-gradient-warning";
   }
@@ -103,10 +101,8 @@ function getRoleIcon(role: string) {
       return <Shield className="h-3 w-3" />;
     case "admin":
       return <Shield className="h-3 w-3" />;
-    case "manager":
+    case "project_manager":
       return <UserCog className="h-3 w-3" />;
-    case "office":
-      return <Building2 className="h-3 w-3" />;
     default:
       return <HardHat className="h-3 w-3" />;
   }
@@ -118,12 +114,10 @@ function getRoleLabel(role: string) {
       return "Director";
     case "admin":
       return "Admin";
-    case "manager":
-      return "Manager";
-    case "office":
-      return "Office";
+    case "project_manager":
+      return "Project Manager";
     default:
-      return "Field";
+      return "Field Worker";
   }
 }
 
@@ -256,7 +250,7 @@ export default function EmployeeDetailPage() {
       email: "",
       phone: "",
       hourlyRate: 0,
-      role: "field",
+      role: "field_worker",
       status: "active",
     },
   });
@@ -351,7 +345,7 @@ export default function EmployeeDetailPage() {
         email: employee.email || "",
         phone: employee.phone || "",
         hourlyRate: employee.hourlyRate,
-        role: employee.role as "field" | "office" | "manager" | "admin" | "director",
+        role: employee.role as "field_worker" | "project_manager" | "admin" | "director",
         status: employee.status as "active" | "inactive",
       });
     }
@@ -964,9 +958,8 @@ export default function EmployeeDetailPage() {
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          <SelectItem value="field">Field Worker</SelectItem>
-                          <SelectItem value="office">Office Staff</SelectItem>
-                          <SelectItem value="manager">Manager</SelectItem>
+                          <SelectItem value="field_worker">Field Worker</SelectItem>
+                          <SelectItem value="project_manager">Project Manager</SelectItem>
                           <SelectItem value="admin">Admin</SelectItem>
                           <SelectItem value="director">Director</SelectItem>
                         </SelectContent>
