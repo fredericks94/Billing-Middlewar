@@ -18423,8 +18423,29 @@ Respond in JSON format:
               const quoteNumber = data.Document || data.document || data.Number || data.number || data['Quote Number'] || '';
               const quoteCustomer = data.Customer || data.customer || data.customerName || '';
               const quoteStatus = data.Status || data.status || 'draft';
-              const quoteTotal = parseFloat(data.Total || data.total || data.Amount || data.amount || '0') || 0;
               const quoteDate = data['Created At'] || data.createdAt || data.CreatedAt || null;
+              
+              // Extract total from Customer field if it contains pricing data
+              // Format: "Australia,55304.60,0.1,5530.44,60835.04" where last number is total
+              let quoteTotal = parseFloat(data.Total || data.total || data.Amount || data.amount || '0') || 0;
+              let quoteSubtotal = parseFloat(data.Subtotal || data.subtotal || '0') || 0;
+              let quoteGst = parseFloat(data.Tax || data.tax || data.GST || data.gst || '0') || 0;
+              
+              // Check if Customer field contains embedded pricing (common in JobTread exports)
+              if (quoteTotal === 0 && quoteCustomer && quoteCustomer.includes(',')) {
+                const priceParts = quoteCustomer.split(',');
+                if (priceParts.length >= 4) {
+                  // Format: Country,Subtotal,TaxRate,Tax,Total
+                  const possibleSubtotal = parseFloat(priceParts[1]) || 0;
+                  const possibleTax = parseFloat(priceParts[3]) || 0;
+                  const possibleTotal = parseFloat(priceParts[4] || priceParts[3]) || 0;
+                  if (possibleTotal > 0) {
+                    quoteSubtotal = possibleSubtotal;
+                    quoteGst = possibleTax;
+                    quoteTotal = possibleTotal;
+                  }
+                }
+              }
               
               // Extract job number from quote number (e.g., "Quote 000103-1" -> "000103")
               const quoteJobMatch = quoteNumber.match(/Quote\s+(\d+)(?:-\d+)?/i);
@@ -18458,15 +18479,24 @@ Respond in JSON format:
                 }
               }
               
-              // Create quote record
+              // Create quote record - use Document field as address/title if Customer has pricing
+              const quoteTitle = (quoteCustomer && quoteCustomer.includes(',')) 
+                ? quoteNumber  // If Customer has pricing, use Document as title
+                : (quoteCustomer ? `Quote for ${quoteCustomer}` : 'Imported Quote');
+              const actualCustomer = (quoteCustomer && quoteCustomer.includes(','))
+                ? quoteNumber  // Use Document field as customer name when Customer has pricing
+                : (quoteCustomer || 'Unknown Customer');
+              
               const newQuote = await storage.createQuote({
                 quoteNumber: quoteNumber.replace(/^Quote\s+/i, ''),
-                title: quoteCustomer ? `Quote for ${quoteCustomer}` : 'Imported Quote',
-                customerName: quoteCustomer || 'Unknown Customer',
+                title: quoteTitle,
+                customerName: actualCustomer,
                 jobId: quoteJobId,
                 jobName: quoteJobName,
                 status: quoteStatus.toLowerCase() === 'approved' ? 'accepted' : 
                         quoteStatus.toLowerCase() === 'pending' ? 'sent' : 'draft',
+                subtotal: quoteSubtotal,
+                gst: quoteGst,
                 total: quoteTotal,
                 issueDate: parsedQuoteDate,
               });
