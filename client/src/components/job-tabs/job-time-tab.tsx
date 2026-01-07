@@ -196,28 +196,30 @@ export default function JobTimeTab({ jobId, job }: JobTimeTabProps) {
 
   return (
     <div className="p-4 space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-semibold">Time Tracking</h2>
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-primary">Time Tracking</h2>
           <p className="text-sm text-muted-foreground">
             {totalHours.toFixed(1)} hours logged
           </p>
         </div>
-        <Button data-testid="button-log-time" onClick={handleOpenDrawer}>
+        <Button className="neon-glow" data-testid="button-log-time" onClick={handleOpenDrawer}>
           <Plus className="h-4 w-4 mr-2" />
           Log Time
         </Button>
       </div>
 
       {timeEntries?.length === 0 ? (
-        <Card>
+        <Card className="premium-card">
           <CardContent className="flex flex-col items-center justify-center py-12">
-            <Clock className="h-12 w-12 text-muted-foreground mb-4" />
+            <div className="p-4 bg-primary/10 dark:bg-primary/20 rounded-full mb-4">
+              <Clock className="h-12 w-12 text-primary" />
+            </div>
             <h3 className="text-lg font-medium mb-2">No Time Entries</h3>
             <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
               Time entries for this job will appear here.
             </p>
-            <Button variant="outline" data-testid="button-add-time" onClick={handleOpenDrawer}>
+            <Button className="neon-glow" data-testid="button-add-time" onClick={handleOpenDrawer}>
               <Clock className="h-4 w-4 mr-2" />
               Add Time Entry
             </Button>
@@ -226,12 +228,12 @@ export default function JobTimeTab({ jobId, job }: JobTimeTabProps) {
       ) : (
         <div className="space-y-3">
           {timeEntries?.map((entry) => (
-            <Card key={entry.id} data-testid={`time-entry-${entry.id}`}>
+            <Card key={entry.id} className="premium-card" data-testid={`time-entry-${entry.id}`}>
               <CardContent className="p-4">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-4">
                   <div className="flex items-center gap-3">
-                    <div className="p-2 bg-muted rounded-full">
-                      <User className="h-4 w-4" />
+                    <div className="p-2 bg-primary/10 dark:bg-primary/20 rounded-full">
+                      <User className="h-4 w-4 text-primary" />
                     </div>
                     <div>
                       <p className="font-medium">

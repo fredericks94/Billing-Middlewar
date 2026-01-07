@@ -190,8 +190,8 @@ export default function JobShell({ jobId }: JobShellProps) {
 
   if (jobLoading) {
     return (
-      <div className="h-full flex flex-col overflow-hidden">
-        <div className="border-b bg-background px-4 py-3">
+      <div className="h-full flex flex-col overflow-hidden gradient-mesh">
+        <div className="glass-panel border-b px-4 py-3">
           <div className="flex items-center gap-3 mb-3">
             <Skeleton className="h-9 w-9" />
             <div className="space-y-2">
@@ -202,7 +202,7 @@ export default function JobShell({ jobId }: JobShellProps) {
           <Skeleton className="h-10 w-full" />
         </div>
         <div className="flex-1 flex items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <Loader2 className="h-8 w-8 animate-spin text-primary neon-pulse" />
         </div>
       </div>
     );
@@ -221,8 +221,8 @@ export default function JobShell({ jobId }: JobShellProps) {
   }
 
   return (
-    <div className="h-full flex flex-col overflow-hidden">
-      <div className="border-b bg-card/50 dark:bg-card/30 backdrop-blur-sm px-4 py-3 sticky top-0 z-10">
+    <div className="h-full flex flex-col overflow-hidden gradient-mesh">
+      <div className="glass-panel border-b px-4 py-3 sticky top-0 z-10">
         <div className="flex items-center gap-3 mb-3">
           <Button 
             variant="ghost" 
@@ -239,7 +239,7 @@ export default function JobShell({ jobId }: JobShellProps) {
                 {job.name}
               </h1>
               {job.number && (
-                <span className="text-sm text-muted-foreground font-mono">#{job.number}</span>
+                <span className="text-sm font-mono neon-text font-semibold">#{job.number}</span>
               )}
               <span 
                 className={getStatusBadgeClass(job.status)}
@@ -266,15 +266,20 @@ export default function JobShell({ jobId }: JobShellProps) {
         </div>
 
         <Tabs value={activeTab} onValueChange={handleTabChange}>
-          <TabsList className="h-auto flex-wrap gap-1 bg-muted/50 dark:bg-muted/30 p-1 rounded-lg">
+          <TabsList className="h-auto flex-wrap gap-1 glass-card p-1.5 rounded-lg">
             {filteredTabConfig.map((tab) => {
               const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
               return (
                 <TabsTrigger
                   key={tab.id}
                   value={tab.id}
                   data-testid={`tab-job-${tab.id}`}
-                  className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm gap-1.5 px-3 py-1.5 text-sm rounded-md transition-all"
+                  className={`gap-1.5 px-3 py-1.5 text-sm rounded-md transition-all hover-glow ${
+                    isActive 
+                      ? "bg-primary text-primary-foreground shadow-sm neon-glow-sm" 
+                      : "data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+                  }`}
                 >
                   <Icon className="h-4 w-4" />
                   <span className="hidden sm:inline">{tab.label}</span>

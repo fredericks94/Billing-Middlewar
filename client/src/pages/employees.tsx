@@ -4,6 +4,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useLocation } from "wouter";
+import { motion } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
@@ -32,16 +33,38 @@ const employeeFormSchema = z.object({
 
 type EmployeeFormData = z.infer<typeof employeeFormSchema>;
 
+const containerVariants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: {
+      staggerChildren: 0.05,
+    },
+  },
+};
+
+const itemVariants = {
+  hidden: { opacity: 0, y: 20 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: {
+      duration: 0.3,
+      ease: "easeOut",
+    },
+  },
+};
+
 function getRoleBadgeClass(role: string): string {
   switch (role) {
     case "director":
-      return "badge-gradient-success";
+      return "jt-badge jt-badge-teal";
     case "admin":
-      return "badge-gradient-success";
+      return "jt-badge jt-badge-teal";
     case "project_manager":
-      return "badge-gradient-primary";
+      return "jt-badge jt-badge-info";
     default:
-      return "badge-gradient-warning";
+      return "jt-badge jt-badge-warning";
   }
 }
 
@@ -219,242 +242,280 @@ export default function EmployeesPage() {
   });
 
   const activeCount = employees?.filter((e) => e.status === "active").length || 0;
-  const fieldCount = employees?.filter((e) => e.role === "field").length || 0;
-  const managerCount = employees?.filter((e) => e.role === "manager").length || 0;
+  const fieldCount = employees?.filter((e) => e.role === "field_worker").length || 0;
+  const managerCount = employees?.filter((e) => e.role === "project_manager").length || 0;
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6 animate-fade-in">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="jt-page gradient-mesh min-h-full">
+      <div className="jt-page-header">
         <div>
-          <h1 className="text-2xl font-semibold" data-testid="text-page-title">Employees</h1>
-          <p className="text-muted-foreground">Manage your team members for time tracking</p>
+          <h1 className="jt-page-title" data-testid="text-page-title">Employees</h1>
+          <p className="text-sm text-muted-foreground">Manage your team members for time tracking</p>
         </div>
-        <Button onClick={() => handleOpenDialog()} data-testid="button-add-employee">
+        <Button onClick={() => handleOpenDialog()} className="neon-glow" data-testid="button-add-employee">
           <Plus className="h-4 w-4 mr-2" />
           Add Employee
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card className="card-lift stat-card stat-card-primary">
-          <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Employees</CardTitle>
-            <div className="icon-gradient-primary h-8 w-8 rounded-md flex items-center justify-center">
-              <Users className="h-4 w-4" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="kpi-value" data-testid="text-total-employees">
-              {isLoading ? <Skeleton className="h-8 w-12" /> : employees?.length || 0}
-            </div>
-          </CardContent>
-        </Card>
+      <div className="jt-page-content p-6 space-y-6">
+        <motion.div 
+          className="grid grid-cols-1 md:grid-cols-4 gap-4"
+          variants={containerVariants}
+          initial="hidden"
+          animate="visible"
+        >
+          <motion.div variants={itemVariants}>
+            <Card className="premium-card hover:neon-border">
+              <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Total Employees</CardTitle>
+                <div className="icon-gradient-primary h-8 w-8 rounded-md flex items-center justify-center">
+                  <Users className="h-4 w-4" />
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="kpi-value" data-testid="text-total-employees">
+                  {isLoading ? <Skeleton className="h-8 w-12" /> : employees?.length || 0}
+                </div>
+              </CardContent>
+            </Card>
+          </motion.div>
 
-        <Card className="card-lift stat-card stat-card-success">
-          <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Active</CardTitle>
-            <div className="icon-gradient-success h-8 w-8 rounded-md flex items-center justify-center">
-              <CheckCircle2 className="h-4 w-4" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="kpi-value" data-testid="text-active-employees">
-              {isLoading ? <Skeleton className="h-8 w-12" /> : activeCount}
-            </div>
-          </CardContent>
-        </Card>
+          <motion.div variants={itemVariants}>
+            <Card className="premium-card hover:neon-border">
+              <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Active</CardTitle>
+                <div className="icon-gradient-success h-8 w-8 rounded-md flex items-center justify-center">
+                  <CheckCircle2 className="h-4 w-4" />
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="kpi-value" data-testid="text-active-employees">
+                  {isLoading ? <Skeleton className="h-8 w-12" /> : activeCount}
+                </div>
+              </CardContent>
+            </Card>
+          </motion.div>
 
-        <Card className="card-lift stat-card stat-card-warning">
-          <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Field Workers</CardTitle>
-            <div className="icon-gradient-warning h-8 w-8 rounded-md flex items-center justify-center">
-              <HardHat className="h-4 w-4" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="kpi-value" data-testid="text-field-employees">
-              {isLoading ? <Skeleton className="h-8 w-12" /> : fieldCount}
-            </div>
-          </CardContent>
-        </Card>
+          <motion.div variants={itemVariants}>
+            <Card className="premium-card hover:neon-border">
+              <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Field Workers</CardTitle>
+                <div className="icon-gradient-warning h-8 w-8 rounded-md flex items-center justify-center">
+                  <HardHat className="h-4 w-4" />
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="kpi-value" data-testid="text-field-employees">
+                  {isLoading ? <Skeleton className="h-8 w-12" /> : fieldCount}
+                </div>
+              </CardContent>
+            </Card>
+          </motion.div>
 
-        <Card className="card-lift stat-card stat-card-accent">
-          <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Managers</CardTitle>
-            <div className="icon-gradient-accent h-8 w-8 rounded-md flex items-center justify-center">
-              <UserCog className="h-4 w-4" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="kpi-value" data-testid="text-manager-count">
-              {isLoading ? <Skeleton className="h-8 w-12" /> : managerCount}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+          <motion.div variants={itemVariants}>
+            <Card className="premium-card hover:neon-border">
+              <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Managers</CardTitle>
+                <div className="icon-gradient-accent h-8 w-8 rounded-md flex items-center justify-center">
+                  <UserCog className="h-4 w-4" />
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="kpi-value" data-testid="text-manager-count">
+                  {isLoading ? <Skeleton className="h-8 w-12" /> : managerCount}
+                </div>
+              </CardContent>
+            </Card>
+          </motion.div>
+        </motion.div>
 
-      <Card>
-        <CardHeader>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <CardTitle>Team Members</CardTitle>
-              <CardDescription>View and manage all employees</CardDescription>
-            </div>
-            <div className="relative w-full sm:w-64">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search employees..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9"
-                data-testid="input-search-employees"
-              />
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <div className="space-y-4">
-              {[1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-16 w-full" />
-              ))}
-            </div>
-          ) : filteredEmployees && filteredEmployees.length > 0 ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Employee</TableHead>
-                  <TableHead>Contact</TableHead>
-                  <TableHead>Hourly Rate</TableHead>
-                  <TableHead>Role</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="w-24">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredEmployees.map((employee) => (
-                  <TableRow
-                    key={employee.id}
-                    className="cursor-pointer hover-elevate"
-                    data-testid={`row-employee-${employee.id}`}
-                    onClick={() => setLocation(`/employees/${employee.id}`)}
-                  >
-                    <TableCell>
-                      <div className="flex items-center gap-3">
-                        <Avatar className={employee.status === "active" ? "ring-2 ring-success/30" : "opacity-60"}>
-                          <AvatarFallback className={employee.status === "active" ? "gradient-success-subtle text-success" : "bg-muted text-muted-foreground"}>
-                            {getInitials(employee.firstName, employee.lastName)}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="font-medium" data-testid={`text-employee-name-${employee.id}`}>
-                          {employee.firstName} {employee.lastName}
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex flex-col gap-1 text-sm text-muted-foreground">
-                        {employee.email && (
-                          <div className="flex items-center gap-1">
-                            <Mail className="h-3 w-3" />
-                            <span data-testid={`text-employee-email-${employee.id}`}>{employee.email}</span>
-                          </div>
-                        )}
-                        {employee.phone && (
-                          <div className="flex items-center gap-1">
-                            <Phone className="h-3 w-3" />
-                            <span data-testid={`text-employee-phone-${employee.id}`}>{employee.phone}</span>
-                          </div>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1 kpi-value text-lg" data-testid={`text-employee-rate-${employee.id}`}>
-                        <DollarSign className="h-4 w-4 text-muted-foreground" />
-                        {employee.hourlyRate.toFixed(2)}
-                        <span className="text-xs text-muted-foreground font-normal">/hr</span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge className={`${getRoleBadgeClass(employee.role)} no-default-hover-elevate no-default-active-elevate`} data-testid={`badge-employee-role-${employee.id}`}>
-                        <span className="flex items-center gap-1">
-                          {getRoleIcon(employee.role)}
-                          {getRoleLabel(employee.role)}
-                        </span>
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      {employee.status === "active" ? (
-                        <Badge className="badge-gradient-success no-default-hover-elevate no-default-active-elevate" data-testid={`badge-employee-status-${employee.id}`}>
-                          <span className="flex items-center gap-1">
-                            <CheckCircle2 className="h-3 w-3" />
-                            Active
-                          </span>
-                        </Badge>
-                      ) : (
-                        <Badge variant="secondary" className="opacity-60" data-testid={`badge-employee-status-${employee.id}`}>
-                          <span className="flex items-center gap-1">
-                            <XCircle className="h-3 w-3" />
-                            Inactive
-                          </span>
-                        </Badge>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1">
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenDialog(employee);
-                          }}
-                          data-testid={`button-edit-employee-${employee.id}`}
-                        >
-                          <Edit className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDeletingEmployee(employee);
-                          }}
-                          data-testid={`button-delete-employee-${employee.id}`}
-                        >
-                          <Trash2 className="h-4 w-4 text-destructive" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          ) : (
-            <div className="text-center py-12 text-muted-foreground">
-              <div className="icon-gradient-muted h-16 w-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                <Users className="h-8 w-8" />
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.2, duration: 0.3 }}
+        >
+          <Card className="premium-card">
+            <CardHeader>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <span className="jt-section-header">Team Directory</span>
+                  <CardTitle className="mt-1">Team Members</CardTitle>
+                  <CardDescription>View and manage all employees</CardDescription>
+                </div>
+                <div className="glass-panel rounded-md p-1">
+                  <div className="relative w-full sm:w-64">
+                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      placeholder="Search employees..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="pl-9 border-0 bg-transparent focus-visible:ring-1"
+                      data-testid="input-search-employees"
+                    />
+                  </div>
+                </div>
               </div>
-              {searchQuery ? (
-                <>
-                  <p className="font-medium">No employees found matching "{searchQuery}"</p>
-                  <Button variant="ghost" onClick={() => setSearchQuery("")} className="mt-2" data-testid="button-clear-search">
-                    Clear search
-                  </Button>
-                </>
+            </CardHeader>
+            <CardContent>
+              {isLoading ? (
+                <div className="space-y-4">
+                  {[1, 2, 3].map((i) => (
+                    <Skeleton key={i} className="h-16 w-full" />
+                  ))}
+                </div>
+              ) : filteredEmployees && filteredEmployees.length > 0 ? (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Employee</TableHead>
+                      <TableHead>Contact</TableHead>
+                      <TableHead>Hourly Rate</TableHead>
+                      <TableHead>Role</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="w-24">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    <motion.tbody
+                      variants={containerVariants}
+                      initial="hidden"
+                      animate="visible"
+                      className="contents"
+                    >
+                      {filteredEmployees.map((employee, index) => (
+                        <motion.tr
+                          key={employee.id}
+                          variants={itemVariants}
+                          className="cursor-pointer border-b border-border/50 transition-all duration-200 hover:bg-muted/30 hover:shadow-[0_0_20px_rgba(0,217,165,0.1)]"
+                          data-testid={`row-employee-${employee.id}`}
+                          onClick={() => setLocation(`/employees/${employee.id}`)}
+                        >
+                          <TableCell>
+                            <div className="flex items-center gap-3">
+                              <Avatar className={employee.status === "active" 
+                                ? "ring-2 ring-primary/40 shadow-[0_0_12px_rgba(0,217,165,0.3)]" 
+                                : "opacity-60 ring-1 ring-muted"
+                              }>
+                                <AvatarFallback className={employee.status === "active" 
+                                  ? "bg-primary/10 text-primary font-medium" 
+                                  : "bg-muted text-muted-foreground"
+                                }>
+                                  {getInitials(employee.firstName, employee.lastName)}
+                                </AvatarFallback>
+                              </Avatar>
+                              <div className="font-medium" data-testid={`text-employee-name-${employee.id}`}>
+                                {employee.firstName} {employee.lastName}
+                              </div>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+                              {employee.email && (
+                                <div className="flex items-center gap-1">
+                                  <Mail className="h-3 w-3" />
+                                  <span data-testid={`text-employee-email-${employee.id}`}>{employee.email}</span>
+                                </div>
+                              )}
+                              {employee.phone && (
+                                <div className="flex items-center gap-1">
+                                  <Phone className="h-3 w-3" />
+                                  <span data-testid={`text-employee-phone-${employee.id}`}>{employee.phone}</span>
+                                </div>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1 kpi-value text-lg" data-testid={`text-employee-rate-${employee.id}`}>
+                              <DollarSign className="h-4 w-4 text-muted-foreground" />
+                              {employee.hourlyRate.toFixed(2)}
+                              <span className="text-xs text-muted-foreground font-normal">/hr</span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <span className={getRoleBadgeClass(employee.role)} data-testid={`badge-employee-role-${employee.id}`}>
+                              <span className="flex items-center gap-1">
+                                {getRoleIcon(employee.role)}
+                                {getRoleLabel(employee.role)}
+                              </span>
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            {employee.status === "active" ? (
+                              <span className="jt-badge jt-badge-success" data-testid={`badge-employee-status-${employee.id}`}>
+                                <span className="flex items-center gap-1">
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  Active
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="jt-badge jt-badge-neutral" data-testid={`badge-employee-status-${employee.id}`}>
+                                <span className="flex items-center gap-1">
+                                  <XCircle className="h-3 w-3" />
+                                  Inactive
+                                </span>
+                              </span>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1">
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenDialog(employee);
+                                }}
+                                data-testid={`button-edit-employee-${employee.id}`}
+                              >
+                                <Edit className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setDeletingEmployee(employee);
+                                }}
+                                data-testid={`button-delete-employee-${employee.id}`}
+                              >
+                                <Trash2 className="h-4 w-4 text-destructive" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </motion.tr>
+                      ))}
+                    </motion.tbody>
+                  </TableBody>
+                </Table>
               ) : (
-                <>
-                  <p className="font-medium">No employees yet</p>
-                  <p className="text-sm mt-1">Add your first employee to get started</p>
-                  <Button onClick={() => handleOpenDialog()} className="mt-4" data-testid="button-add-first-employee">
-                    <Plus className="h-4 w-4 mr-2" />
-                    Add Employee
-                  </Button>
-                </>
+                <div className="text-center py-12 text-muted-foreground">
+                  <div className="icon-gradient-muted h-16 w-16 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <Users className="h-8 w-8" />
+                  </div>
+                  {searchQuery ? (
+                    <>
+                      <p className="font-medium">No employees found matching "{searchQuery}"</p>
+                      <Button variant="ghost" onClick={() => setSearchQuery("")} className="mt-2" data-testid="button-clear-search">
+                        Clear search
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <p className="font-medium">No employees yet</p>
+                      <p className="text-sm mt-1">Add your first employee to get started</p>
+                      <Button onClick={() => handleOpenDialog()} className="mt-4 neon-glow" data-testid="button-add-first-employee">
+                        <Plus className="h-4 w-4 mr-2" />
+                        Add Employee
+                      </Button>
+                    </>
+                  )}
+                </div>
               )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+            </CardContent>
+          </Card>
+        </motion.div>
+      </div>
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
         <DialogContent className="max-w-md">
@@ -650,6 +711,7 @@ export default function EmployeesPage() {
                 <Button
                   type="submit"
                   disabled={createMutation.isPending || updateMutation.isPending}
+                  className="neon-glow"
                   data-testid="button-submit"
                 >
                   {createMutation.isPending || updateMutation.isPending

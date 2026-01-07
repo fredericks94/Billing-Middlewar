@@ -218,37 +218,39 @@ export default function JobScheduleTab({ jobId, job }: JobScheduleTabProps) {
 
   return (
     <div className="p-4 space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-semibold" data-testid="schedule-tab-title">Schedule</h2>
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-primary" data-testid="schedule-tab-title">Schedule</h2>
           <p className="text-sm text-muted-foreground">
             {tasks.length} phase{tasks.length !== 1 ? "s" : ""} scheduled
           </p>
         </div>
-        <Button data-testid="button-add-phase" onClick={handleOpenAddDialog}>
+        <Button className="neon-glow" data-testid="button-add-phase" onClick={handleOpenAddDialog}>
           <Plus className="h-4 w-4 mr-2" />
           Add Phase
         </Button>
       </div>
 
       {tasks.length === 0 ? (
-        <Card>
+        <Card className="premium-card">
           <CardContent className="flex flex-col items-center justify-center py-12">
-            <Calendar className="h-12 w-12 text-muted-foreground mb-4" />
+            <div className="p-4 bg-primary/10 dark:bg-primary/20 rounded-full mb-4">
+              <Calendar className="h-12 w-12 text-primary" />
+            </div>
             <h3 className="text-lg font-medium mb-2" data-testid="schedule-empty-title">No Schedule Data</h3>
             <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
               Job phases and tasks will appear here as a timeline once scheduled.
             </p>
-            <Button variant="outline" data-testid="button-create-schedule" onClick={handleOpenAddDialog}>
+            <Button className="neon-glow" data-testid="button-create-schedule" onClick={handleOpenAddDialog}>
               <Calendar className="h-4 w-4 mr-2" />
               Create Schedule
             </Button>
           </CardContent>
         </Card>
       ) : (
-        <Card>
+        <Card className="premium-card">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium flex items-center gap-2">
+            <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
               <Calendar className="h-4 w-4 text-primary" />
               Project Timeline
             </CardTitle>
@@ -319,9 +321,9 @@ export default function JobScheduleTab({ jobId, job }: JobScheduleTabProps) {
       )}
 
       {tasks.length > 0 && (
-        <Card>
+        <Card className="premium-card">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">Phase Details</CardTitle>
+            <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Phase Details</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-2">

@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef, useCallback, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { format, startOfWeek, startOfMonth, endOfMonth, addDays, addWeeks, subWeeks, addMonths, subMonths, isSameDay, isSameMonth, parseISO, eachDayOfInterval, endOfWeek, differenceInDays } from "date-fns";
+import { motion, AnimatePresence } from "framer-motion";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -37,6 +38,7 @@ import {
 } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { staggerContainer, cardVariant, listItemVariant } from "@/lib/motion";
 import type { Employee, ScheduleAssignment, JobTask } from "@shared/schema";
 
 type ViewMode = "2weeks" | "month";
@@ -688,16 +690,25 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
   };
 
   const UnscheduledTasksContent = () => (
-    <div className="p-4 space-y-4">
+    <motion.div 
+      className="p-4 space-y-4"
+      variants={staggerContainer}
+      initial="initial"
+      animate="animate"
+    >
       {Object.keys(groupedUnscheduledTasks).length === 0 ? (
         <div className="text-center py-8 text-sm text-muted-foreground">
           <ClipboardList className="h-8 w-8 mx-auto mb-2 opacity-40" />
           No unscheduled tasks
         </div>
       ) : (
-        Object.entries(groupedUnscheduledTasks).map(([jobId, { job, tasks }]) => (
-          <div key={jobId} className="space-y-2">
-            <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+        Object.entries(groupedUnscheduledTasks).map(([jobId, { job, tasks }], groupIdx) => (
+          <motion.div 
+            key={jobId} 
+            className="space-y-2"
+            variants={listItemVariant}
+          >
+            <div className="jt-section-header flex items-center gap-2">
               <Building className="h-3 w-3" />
               <span className="truncate">{(job as any)?.locationAddress || job?.address || job?.name || jobId}</span>
               {job?.number && (
@@ -707,16 +718,21 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
               )}
             </div>
             <div className="space-y-1.5">
-              {tasks.map((task) => {
+              {tasks.map((task, taskIdx) => {
                 const colors = getTaskColor(task.taskType);
                 return (
-                  <div
+                  <motion.div
                     key={task.id}
-                    draggable
-                    onDragStart={(e) => handleTaskDragStart(e, task)}
-                    className={`group rounded-md border p-2.5 cursor-grab active:cursor-grabbing transition-all duration-200 hover:shadow-md ${colors.bg} ${colors.border}`}
-                    data-testid={`unscheduled-task-${task.id}`}
+                    initial={{ opacity: 0, x: -10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: taskIdx * 0.05 }}
                   >
+                    <div
+                      draggable
+                      onDragStart={(e) => handleTaskDragStart(e, task)}
+                      className={`group premium-card rounded-md border p-2.5 cursor-grab active:cursor-grabbing transition-all duration-200 hover:neon-border ${colors.bg} ${colors.border}`}
+                      data-testid={`unscheduled-task-${task.id}`}
+                    >
                     <div className="flex items-center gap-2">
                       <GripVertical className="h-3.5 w-3.5 text-muted-foreground opacity-40 group-hover:opacity-100 transition-opacity" />
                       <div className="flex-1 min-w-0">
@@ -738,30 +754,36 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                         </div>
                       </div>
                     </div>
-                  </div>
+                    </div>
+                  </motion.div>
                 );
               })}
             </div>
-          </div>
+          </motion.div>
         ))
       )}
-    </div>
+    </motion.div>
   );
 
   return (
-    <div className="flex h-full flex-col md:flex-row">
-      <div className="flex flex-col flex-1 min-w-0">
-        {/* Clockify-style Header Toolbar */}
-        <div className="glass-panel border-b sticky top-0 z-20">
-          <div className="flex flex-col gap-3 p-3 md:p-4">
+    <div className="jt-page gradient-mesh">
+      <motion.div 
+        className="flex flex-col flex-1 min-w-0"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.3 }}
+      >
+        {/* Premium Header Toolbar */}
+        <div className="jt-page-header glass-panel">
+          <div className="flex flex-col gap-3 w-full">
             {/* Top row - Title and Quick Actions */}
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="p-2 rounded-lg bg-primary/10 dark:bg-primary/20">
+                <div className="p-2 rounded-lg bg-primary/10 dark:bg-primary/20 neon-border">
                   <CalendarDays className="h-5 w-5 text-primary" />
                 </div>
                 <div>
-                  <h1 className="text-lg font-semibold" data-testid="text-schedule-title">Schedule</h1>
+                  <h1 className="jt-page-title" data-testid="text-schedule-title">Schedule</h1>
                   <p className="text-xs text-muted-foreground hidden sm:block">
                     {scheduleTab === "jobs" ? "Jobs Gantt view" : "Manage crew assignments"}
                   </p>
@@ -918,13 +940,13 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
             <div className="min-w-[800px]">
               {/* Gantt Timeline Header */}
               <div 
-                className="sticky top-0 z-10 bg-muted/80 backdrop-blur-sm border-b"
+                className="sticky top-0 z-10 glass-panel border-b"
                 style={{ 
                   display: 'grid', 
                   gridTemplateColumns: `280px 1fr`
                 }}
               >
-                <div className="p-3 font-medium text-xs text-muted-foreground uppercase tracking-wider flex items-center gap-2 border-r">
+                <div className="p-3 jt-section-header flex items-center gap-2 border-r">
                   <Briefcase className="h-3.5 w-3.5" />
                   <span>Jobs / Tasks</span>
                 </div>
@@ -978,14 +1000,22 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                   <p className="text-xs text-muted-foreground mt-1">Create job tasks to see them in the Gantt view</p>
                 </div>
               ) : (
-                jobsScheduleData.map((job) => {
+                <motion.div
+                  variants={staggerContainer}
+                  initial="initial"
+                  animate="animate"
+                >
+                {jobsScheduleData.map((job, jobIdx) => {
                   const isExpanded = expandedJobs.has(job.id);
                   const scheduledTasks = job.tasks.filter(t => t.scheduledStartDate);
                   const hasScheduledTasks = scheduledTasks.length > 0;
                   
                   return (
+                    <motion.div
+                      key={job.id}
+                      variants={listItemVariant}
+                    >
                     <Collapsible 
-                      key={job.id} 
                       open={isExpanded} 
                       onOpenChange={() => toggleJobExpand(job.id)}
                     >
@@ -1221,21 +1251,23 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                         })}
                       </CollapsibleContent>
                     </Collapsible>
+                    </motion.div>
                   );
-                })
+                })}
+                </motion.div>
               )}
             </div>
           ) : viewMode === "2weeks" ? (
             <div ref={gridRef} className="min-w-[1200px]">
               {/* Grid-Style Header */}
               <div 
-                className="sticky top-0 z-10 bg-background border-b border-border"
+                className="sticky top-0 z-10 glass-panel border-b border-border"
                 style={{ 
                   display: 'grid', 
                   gridTemplateColumns: `100px repeat(${displayDays.length}, 1fr)` 
                 }}
               >
-                <div className="p-2 font-medium text-xs text-muted-foreground uppercase tracking-wider flex items-center gap-1.5 border-r border-border">
+                <div className="p-2 jt-section-header flex items-center gap-1.5 border-r border-border">
                   <User className="h-3.5 w-3.5" />
                   <span>Crew</span>
                 </div>
@@ -1282,7 +1314,12 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                   <p className="text-xs text-muted-foreground mt-1">Add employees to start scheduling work</p>
                 </div>
               ) : (
-                activeEmployees.map((employee, empIdx) => {
+                <motion.div
+                  variants={staggerContainer}
+                  initial="initial"
+                  animate="animate"
+                >
+                {activeEmployees.map((employee, empIdx) => {
                   // Get all unique assignments for this employee (for the overlay)
                   const employeeAssignments = filteredAssignments.filter(a => a.employeeId === employee.id);
                   const uniqueAssignments = employeeAssignments.filter((a, idx, arr) => 
@@ -1290,8 +1327,9 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                   );
                   
                   return (
-                    <div 
+                    <motion.div 
                       key={employee.id}
+                      variants={listItemVariant}
                       className={`relative border-b border-border group/row ${empIdx % 2 === 0 ? "bg-background" : "bg-muted/10"}`}
                     >
                       {/* Background Grid Layer - handles cell backgrounds, borders, and drop targets */}
@@ -1355,7 +1393,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                         <div style={{ gridColumn: '1', gridRow: 1 }} />
                         
                         {/* Render assignments positioned by gridColumn */}
-                        {uniqueAssignments.map((assignment) => {
+                        {uniqueAssignments.map((assignment, assignIdx) => {
                           const job = getJobInfo(assignment.jobId);
                           const colors = getTaskColor(assignment.taskType || "General");
                           const duration = getAssignmentDuration(assignment);
@@ -1379,8 +1417,11 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                           const gridColEnd = gridColStart + spanCount;
                           
                           return (
-                            <div 
+                            <motion.div 
                               key={assignment.id}
+                              initial={{ opacity: 0, y: 5 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ delay: assignIdx * 0.03, duration: 0.2 }}
                               className="pointer-events-auto px-1 overflow-hidden"
                               style={{ 
                                 gridColumn: `${gridColStart} / ${gridColEnd}`,
@@ -1393,7 +1434,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                                     draggable={!isBeingResized}
                                     onDragStart={(e) => !isBeingResized && handleDragStart(e, assignment)}
                                     onClick={(e) => handleAssignmentClick(e, assignment)}
-                                    className={`group relative rounded border px-1.5 py-1 cursor-pointer transition-all hover:shadow-sm w-full ${colors.bg} ${colors.border}`}
+                                    className={`group premium-card relative rounded-md border px-1.5 py-1 cursor-pointer transition-all hover:neon-border w-full ${colors.bg} ${colors.border}`}
                                     data-testid={`assignment-card-${assignment.id}`}
                                   >
                                     <div className="flex items-center gap-1">
@@ -1440,27 +1481,33 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                                   </div>
                                 </TooltipContent>
                               </Tooltip>
-                            </div>
+                            </motion.div>
                           );
                         })}
                       </div>
-                    </div>
+                    </motion.div>
                   );
-                })
+                })}
+                </motion.div>
               )}
             </div>
           ) : (
             /* Month View */
             <div className="p-4" data-testid="month-view">
-              <div className="grid grid-cols-7 gap-1 mb-2">
+              <div className="grid grid-cols-7 gap-1 mb-2 glass-panel rounded-lg p-2">
                 {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day, idx) => (
-                  <div key={idx} className="p-2 text-center text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                  <div key={idx} className="p-2 text-center jt-section-header">
                     {day}
                   </div>
                 ))}
               </div>
-              <div className="grid grid-cols-7 gap-1">
-                {monthDays.map((day) => {
+              <motion.div 
+                className="grid grid-cols-7 gap-1"
+                variants={staggerContainer}
+                initial="initial"
+                animate="animate"
+              >
+                {monthDays.map((day, dayIdx) => {
                   const dayAssignments = filteredAssignments.filter(
                     a => a.assignedDate === format(day, "yyyy-MM-dd")
                   );
@@ -1468,13 +1515,14 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                   const isToday = isSameDay(day, new Date());
 
                   return (
-                    <div
+                    <motion.div
                       key={day.toISOString()}
-                      className={`min-h-[100px] p-2 rounded-lg border cursor-pointer transition-all duration-200 hover:shadow-md ${
+                      variants={cardVariant}
+                      className={`premium-card min-h-[100px] p-2 rounded-md cursor-pointer transition-all duration-200 hover:neon-border ${
                         isCurrentMonth 
-                          ? "bg-card hover:bg-card/80" 
+                          ? "bg-card" 
                           : "bg-muted/20 opacity-60"
-                      } ${isToday ? "ring-2 ring-primary ring-offset-2 ring-offset-background" : "border-border/50"}`}
+                      } ${isToday ? "ring-2 ring-primary ring-offset-2 ring-offset-background neon-glow-sm" : "border-border/50"}`}
                       onClick={() => {
                         setCurrentWeekStart(startOfWeek(day, { weekStartsOn: 1 }));
                         setViewMode("2weeks");
@@ -1526,17 +1574,17 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                           </div>
                         )}
                       </div>
-                    </div>
+                    </motion.div>
                   );
                 })}
-              </div>
+              </motion.div>
             </div>
           )}
         </div>
-      </div>
+      </motion.div>
 
       {/* Desktop Right Panel - Unscheduled Tasks */}
-      <div className="hidden md:flex w-80 border-l bg-card/50 flex-col">
+      <div className="hidden md:flex w-80 border-l glass-panel flex-col">
         <Collapsible open={isUnscheduledPanelOpen} onOpenChange={setIsUnscheduledPanelOpen} className="flex flex-col h-full">
           <CollapsibleTrigger asChild>
             <Button

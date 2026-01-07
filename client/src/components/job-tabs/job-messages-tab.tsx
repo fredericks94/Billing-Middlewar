@@ -141,15 +141,19 @@ export default function JobMessagesTab({ jobId, job }: JobMessagesTabProps) {
 
     if (channelMessages.length === 0) {
       return (
-        <Card>
+        <Card className="premium-card">
           <CardContent className="flex flex-col items-center justify-center py-12">
-            {emptyState.icon}
+            <div className="p-4 bg-primary/10 dark:bg-primary/20 rounded-full mb-4">
+              {channel === "internal" && <Users className="h-12 w-12 text-primary" />}
+              {channel === "client" && <Building2 className="h-12 w-12 text-primary" />}
+              {channel === "vendor" && <Truck className="h-12 w-12 text-primary" />}
+            </div>
             <h3 className="text-lg font-medium mb-2">{emptyState.title}</h3>
             <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
               {emptyState.description}
             </p>
             <Button 
-              variant="outline" 
+              className="neon-glow" 
               onClick={() => openComposer(channel)}
               data-testid={`button-start-${channel}`}
             >
@@ -162,14 +166,14 @@ export default function JobMessagesTab({ jobId, job }: JobMessagesTabProps) {
     }
 
     return (
-      <Card>
+      <Card className="premium-card">
         <CardContent className="p-4">
           <ScrollArea className="h-[400px]">
             <div className="space-y-4">
               {channelMessages.map((message) => (
                 <div key={message.id} className="flex gap-3" data-testid={`message-${message.id}`}>
                   <Avatar className="h-8 w-8 flex-shrink-0">
-                    <AvatarFallback className="text-xs">
+                    <AvatarFallback className="text-xs bg-primary/10 text-primary">
                       {message.postedByName?.split(" ").map(n => n[0]).join("").toUpperCase() || "U"}
                     </AvatarFallback>
                   </Avatar>
@@ -187,7 +191,7 @@ export default function JobMessagesTab({ jobId, job }: JobMessagesTabProps) {
             </div>
           </ScrollArea>
           <div className="mt-4 pt-4 border-t">
-            <Button onClick={() => openComposer(channel)} data-testid={`button-reply-${channel}`}>
+            <Button className="neon-glow" onClick={() => openComposer(channel)} data-testid={`button-reply-${channel}`}>
               <MessageSquare className="h-4 w-4 mr-2" />
               Reply
             </Button>
@@ -199,9 +203,9 @@ export default function JobMessagesTab({ jobId, job }: JobMessagesTabProps) {
 
   return (
     <div className="p-4 space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Messages</h2>
-        <Button onClick={() => openComposer(activeChannel)} data-testid="button-new-message">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-primary">Messages</h2>
+        <Button className="neon-glow" onClick={() => openComposer(activeChannel)} data-testid="button-new-message">
           <Plus className="h-4 w-4 mr-2" />
           New Message
         </Button>
@@ -211,16 +215,16 @@ export default function JobMessagesTab({ jobId, job }: JobMessagesTabProps) {
         value={activeChannel} 
         onValueChange={(v) => setActiveChannel(v as Channel)}
       >
-        <TabsList>
-          <TabsTrigger value="internal" data-testid="tab-msg-internal">
+        <TabsList className="glass-card">
+          <TabsTrigger value="internal" data-testid="tab-msg-internal" className="hover-glow data-[state=active]:neon-glow-sm">
             <Users className="h-4 w-4 mr-2" />
             Internal
           </TabsTrigger>
-          <TabsTrigger value="client" data-testid="tab-msg-client">
+          <TabsTrigger value="client" data-testid="tab-msg-client" className="hover-glow data-[state=active]:neon-glow-sm">
             <Building2 className="h-4 w-4 mr-2" />
             Client
           </TabsTrigger>
-          <TabsTrigger value="vendor" data-testid="tab-msg-vendor">
+          <TabsTrigger value="vendor" data-testid="tab-msg-vendor" className="hover-glow data-[state=active]:neon-glow-sm">
             <Truck className="h-4 w-4 mr-2" />
             Vendor
           </TabsTrigger>

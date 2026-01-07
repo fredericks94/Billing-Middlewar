@@ -16,39 +16,41 @@ export default function JobFilesTab({ jobId, job }: JobFilesTabProps) {
 
   return (
     <div className="p-4 space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">Files</h2>
-        <Button onClick={() => setDrawerOpen(true)} data-testid="button-upload-file">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-primary">Files</h2>
+        <Button className="neon-glow" onClick={() => setDrawerOpen(true)} data-testid="button-upload-file">
           <Upload className="h-4 w-4 mr-2" />
           Upload
         </Button>
       </div>
 
       <Tabs defaultValue="all">
-        <TabsList>
-          <TabsTrigger value="all" data-testid="tab-files-all">
+        <TabsList className="glass-card">
+          <TabsTrigger value="all" data-testid="tab-files-all" className="hover-glow data-[state=active]:neon-glow-sm">
             <FolderOpen className="h-4 w-4 mr-2" />
             All Files
           </TabsTrigger>
-          <TabsTrigger value="photos" data-testid="tab-files-photos">
+          <TabsTrigger value="photos" data-testid="tab-files-photos" className="hover-glow data-[state=active]:neon-glow-sm">
             <Image className="h-4 w-4 mr-2" />
             Photos
           </TabsTrigger>
-          <TabsTrigger value="plans" data-testid="tab-files-plans">
+          <TabsTrigger value="plans" data-testid="tab-files-plans" className="hover-glow data-[state=active]:neon-glow-sm">
             <FileText className="h-4 w-4 mr-2" />
             Plans
           </TabsTrigger>
         </TabsList>
 
         <TabsContent value="all" className="mt-4">
-          <Card>
+          <Card className="premium-card">
             <CardContent className="flex flex-col items-center justify-center py-12">
-              <FolderOpen className="h-12 w-12 text-muted-foreground mb-4" />
+              <div className="p-4 bg-primary/10 dark:bg-primary/20 rounded-full mb-4">
+                <FolderOpen className="h-12 w-12 text-primary" />
+              </div>
               <h3 className="text-lg font-medium mb-2">No Files</h3>
               <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
                 Upload photos, plans, and documents for this job.
               </p>
-              <Button variant="outline" onClick={() => setDrawerOpen(true)} data-testid="button-upload-files">
+              <Button className="neon-glow" onClick={() => setDrawerOpen(true)} data-testid="button-upload-files">
                 <Upload className="h-4 w-4 mr-2" />
                 Upload Files
               </Button>
@@ -57,9 +59,11 @@ export default function JobFilesTab({ jobId, job }: JobFilesTabProps) {
         </TabsContent>
 
         <TabsContent value="photos" className="mt-4">
-          <Card>
+          <Card className="premium-card">
             <CardContent className="flex flex-col items-center justify-center py-12">
-              <Image className="h-12 w-12 text-muted-foreground mb-4" />
+              <div className="p-4 bg-primary/10 dark:bg-primary/20 rounded-full mb-4">
+                <Image className="h-12 w-12 text-primary" />
+              </div>
               <h3 className="text-lg font-medium mb-2">No Photos</h3>
               <p className="text-sm text-muted-foreground text-center max-w-md">
                 Job photos will appear here.
@@ -69,9 +73,11 @@ export default function JobFilesTab({ jobId, job }: JobFilesTabProps) {
         </TabsContent>
 
         <TabsContent value="plans" className="mt-4">
-          <Card>
+          <Card className="premium-card">
             <CardContent className="flex flex-col items-center justify-center py-12">
-              <FileText className="h-12 w-12 text-muted-foreground mb-4" />
+              <div className="p-4 bg-primary/10 dark:bg-primary/20 rounded-full mb-4">
+                <FileText className="h-12 w-12 text-primary" />
+              </div>
               <h3 className="text-lg font-medium mb-2">No Plans</h3>
               <p className="text-sm text-muted-foreground text-center max-w-md">
                 Upload plans to create takeoffs.
