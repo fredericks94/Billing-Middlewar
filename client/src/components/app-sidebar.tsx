@@ -125,54 +125,37 @@ export function AppSidebar() {
         </SidebarGroup>
       </SidebarContent>
       
-      <SidebarFooter className="mt-auto animate-fade-in glass-panel-dark border-t-0">
-        <div className="jt-toolbar-divider w-full h-px mx-0 my-0" />
+      <SidebarFooter className="mt-auto border-t border-white/10 pt-2 pb-2 px-2">
         <Link href="/my-profile">
-          <div className="px-4 py-3 flex items-center gap-3 transition-all duration-200 hover:bg-white/5 rounded-md mx-3 mt-3 cursor-pointer group" data-testid="nav-my-profile">
-            <div className="relative">
-              <Avatar className="h-9 w-9 transition-all duration-300 group-hover:scale-105 ring-2 ring-primary/40 group-hover:ring-primary/60 group-hover:shadow-[0_0_12px_rgba(0,217,165,0.3)]">
-                <AvatarImage src={user?.profileImageUrl || undefined} alt={getUserDisplayName()} />
-                <AvatarFallback className="bg-primary text-primary-foreground text-xs font-semibold">
-                  {getUserInitials()}
-                </AvatarFallback>
-              </Avatar>
-              <div className="absolute inset-0 rounded-full bg-primary/25 blur-lg opacity-60 group-hover:opacity-80 transition-opacity duration-300" />
-            </div>
+          <div className="px-2 py-1.5 flex items-center gap-2 hover:bg-white/5 rounded-md cursor-pointer group" data-testid="nav-my-profile">
+            <Avatar className="h-7 w-7 ring-1 ring-primary/30">
+              <AvatarImage src={user?.profileImageUrl || undefined} alt={getUserDisplayName()} />
+              <AvatarFallback className="bg-primary text-primary-foreground text-[10px] font-semibold">
+                {getUserInitials()}
+              </AvatarFallback>
+            </Avatar>
             <div className="flex-1 min-w-0">
-              <div className="text-sm font-medium text-sidebar-foreground truncate group-hover:text-primary/90 transition-colors duration-200">
+              <div className="text-xs font-medium text-sidebar-foreground truncate">
                 {getUserDisplayName()}
-              </div>
-              <div className="text-xs text-sidebar-foreground/50 truncate">
-                {user?.email || ""}
               </div>
             </div>
           </div>
         </Link>
         
         {isActualDirector && (
-          <div className="px-4 py-3 mx-3 rounded-md bg-white/5 border border-white/10 backdrop-blur-sm">
-            <div className="flex items-center gap-2 mb-2">
-              <Eye className="h-3.5 w-3.5 text-primary/80" />
-              <span className="text-xs text-sidebar-foreground/80 font-medium">View as Role</span>
+          <div className="px-2 py-1.5 rounded-md bg-white/5">
+            <div className="flex items-center gap-1.5 mb-1">
+              <Eye className="h-3 w-3 text-primary/70" />
+              <span className="text-[10px] text-sidebar-foreground/70">View as</span>
               {isViewingAsOther && (
-                <Badge 
-                  variant="secondary" 
-                  className="text-[10px] px-1.5 py-0 h-4 bg-primary/30 text-primary border border-primary/40 neon-glow-sm"
-                  data-testid="badge-viewing-as"
-                >
+                <Badge variant="secondary" className="text-[9px] px-1 py-0 h-3.5 bg-primary/20 text-primary border-0" data-testid="badge-viewing-as">
                   Active
                 </Badge>
               )}
             </div>
-            <Select
-              value={viewAsRole}
-              onValueChange={(value) => setViewAsRole(value as UserRole)}
-            >
-              <SelectTrigger 
-                className="w-full h-8 text-xs bg-white/5 border-white/20 text-sidebar-foreground hover:bg-white/10 hover:border-primary/30 transition-all duration-200"
-                data-testid="select-view-as-role"
-              >
-                <SelectValue placeholder="Select role" />
+            <Select value={viewAsRole} onValueChange={(value) => setViewAsRole(value as UserRole)}>
+              <SelectTrigger className="w-full h-7 text-[11px] bg-white/5 border-white/10 text-sidebar-foreground" data-testid="select-view-as-role">
+                <SelectValue placeholder="Role" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="director">Director</SelectItem>
@@ -184,44 +167,23 @@ export function AppSidebar() {
           </div>
         )}
         
-        <div className="jt-toolbar-divider w-[calc(100%-1.5rem)] h-px mx-3 my-2 bg-white/10" />
-        
-        <SidebarMenu className="gap-1 px-3 pb-3">
-          <SidebarMenuItem className="animate-fade-in-up opacity-0 stagger-1">
-            <SidebarMenuButton
-              asChild
-              className="w-full justify-start gap-3 pl-3 pr-4 py-2.5 text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-white/5 rounded-md transition-all duration-200 group"
-              data-testid="nav-help"
-            >
-              <Link href="/chat">
-                <HelpCircle className="h-4 w-4 shrink-0 transition-all duration-200 group-hover:text-primary/80" />
-                <span className="text-sm font-normal">Help Desk</span>
-              </Link>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-          <SidebarMenuItem className="animate-fade-in-up opacity-0 stagger-2">
-            <SidebarMenuButton
-              asChild
-              className="w-full justify-start gap-3 pl-3 pr-4 py-2.5 text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-white/5 rounded-md transition-all duration-200 group"
-              data-testid="nav-logout"
-            >
-              <a href="/api/logout">
-                <LogOut className="h-4 w-4 shrink-0 transition-all duration-200 group-hover:text-primary/80" />
-                <span className="text-sm font-normal">Log Out</span>
-              </a>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-          <SidebarMenuItem className="animate-fade-in-up opacity-0 stagger-3">
-            <SidebarMenuButton
-              onClick={toggleSidebar}
-              className="w-full justify-start gap-3 pl-3 pr-4 py-2.5 text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-white/5 rounded-md transition-all duration-200 group"
-              data-testid="nav-collapse"
-            >
-              <ChevronLeft className="h-4 w-4 shrink-0 transition-all duration-200 group-hover:text-primary/80" />
-              <span className="text-sm font-normal">Collapse</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
+        <div className="flex items-center gap-1 px-1">
+          <SidebarMenuButton asChild className="flex-1 justify-center gap-1.5 py-1.5 text-sidebar-foreground/50 hover:text-sidebar-foreground hover:bg-white/5 rounded-md text-[11px]" data-testid="nav-help">
+            <Link href="/chat">
+              <HelpCircle className="h-3.5 w-3.5" />
+              <span>Help</span>
+            </Link>
+          </SidebarMenuButton>
+          <SidebarMenuButton asChild className="flex-1 justify-center gap-1.5 py-1.5 text-sidebar-foreground/50 hover:text-sidebar-foreground hover:bg-white/5 rounded-md text-[11px]" data-testid="nav-logout">
+            <a href="/api/logout">
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Logout</span>
+            </a>
+          </SidebarMenuButton>
+          <SidebarMenuButton onClick={toggleSidebar} className="px-2 py-1.5 text-sidebar-foreground/50 hover:text-sidebar-foreground hover:bg-white/5 rounded-md" data-testid="nav-collapse">
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </SidebarMenuButton>
+        </div>
       </SidebarFooter>
     </Sidebar>
   );

@@ -821,6 +821,15 @@
   background-color: hsl(var(--muted-foreground) / 0.5);
 }
 
+.sidebar-scrollbar {
+  scrollbar-width: none;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar {
+  width: 0;
+  display: none;
+}
+
 /* ===== MOBILE OPTIMIZATIONS ===== */
 @media (max-width: 640px) {
   .jt-table th,
