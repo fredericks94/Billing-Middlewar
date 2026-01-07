@@ -12,12 +12,14 @@ import {
   RefreshCw, 
   FileText, 
   ArrowRight,
+  ArrowLeft,
   Building2,
   Calendar,
   DollarSign,
   Briefcase,
   Check
 } from "lucide-react";
+import { Link } from "wouter";
 import { SiXero } from "react-icons/si";
 
 interface CustomerInvoice {
@@ -132,11 +134,18 @@ export default function CustomerInvoicesPage() {
 
   return (
     <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto overflow-hidden">
-      <div>
-        <h1 className="text-2xl font-semibold">Customer Invoices</h1>
-        <p className="text-muted-foreground text-sm mt-1">
-          Sales invoices from JobTread — push to Xero when ready
-        </p>
+      <div className="flex items-center gap-3">
+        <Link href="/financial">
+          <Button variant="ghost" size="icon" data-testid="button-back-to-financial">
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+        </Link>
+        <div>
+          <h1 className="text-2xl font-semibold">Client Invoicing</h1>
+          <p className="text-muted-foreground text-sm">
+            Sales invoices from JobTread — push to Xero when ready
+          </p>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-4">

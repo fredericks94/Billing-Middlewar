@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AlertTriangle, Clock, CalendarClock, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, Clock, CalendarClock, CheckCircle2, ArrowLeft } from "lucide-react";
+import { Link, useLocation } from "wouter";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -170,11 +172,18 @@ export default function InvoiceAgingPage() {
   return (
     <div className="p-6 space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">Invoice Aging</h1>
-          <p className="text-sm text-muted-foreground">
-            Track overdue and upcoming payment deadlines
-          </p>
+        <div className="flex items-center gap-3">
+          <Link href="/financial">
+            <Button variant="ghost" size="icon" data-testid="button-back-to-financial">
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+          </Link>
+          <div>
+            <h1 className="text-2xl font-semibold">Invoice Aging</h1>
+            <p className="text-sm text-muted-foreground">
+              Track overdue and upcoming payment deadlines
+            </p>
+          </div>
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
           <SelectTrigger className="w-[180px]" data-testid="select-status-filter">

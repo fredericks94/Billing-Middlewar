@@ -33,8 +33,10 @@ import {
   Clock,
   TrendingUp,
   Settings,
-  Target
+  Target,
+  ArrowLeft
 } from "lucide-react";
+import { Link, useLocation } from "wouter";
 import type { BusinessCostingSettings, OverheadItem, InsertOverheadItem, Employee } from "@shared/schema";
 
 const formatCurrency = (amount: number) => {
@@ -306,9 +308,16 @@ export default function CostingPage() {
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6 animate-fade-in gradient-mesh min-h-full">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold" data-testid="text-page-title">Business Costing</h1>
-          <p className="text-sm text-muted-foreground">Calculate your true costs and charge-out rates</p>
+        <div className="flex items-center gap-3">
+          <Link href="/financial">
+            <Button variant="ghost" size="icon" data-testid="button-back-to-financial">
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+          </Link>
+          <div>
+            <h1 className="text-2xl font-semibold" data-testid="text-page-title">Profitability</h1>
+            <p className="text-sm text-muted-foreground">Calculate your true costs and charge-out rates</p>
+          </div>
         </div>
       </div>
 

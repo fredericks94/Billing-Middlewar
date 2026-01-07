@@ -11049,7 +11049,13 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
         filters.responsibleEmployeeId = parseInt(req.query.responsibleEmployeeId as string);
       }
       const defects = await storage.getJobDefects(filters);
-      res.json(defects);
+      const defectsWithPhotos = await Promise.all(
+        defects.map(async (defect) => {
+          const photos = await storage.getDefectPhotos(defect.id);
+          return { ...defect, photos };
+        })
+      );
+      res.json(defectsWithPhotos);
     } catch (error) {
       console.error("Error fetching defects:", error);
       res.status(500).json({ error: "Failed to fetch defects" });

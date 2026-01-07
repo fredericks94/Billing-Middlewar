@@ -37,8 +37,10 @@ import {
   Ban,
   Trash2,
   Minus,
-  Receipt
+  Receipt,
+  ArrowLeft
 } from "lucide-react";
+import { Link, useLocation } from "wouter";
 import type { VendorPayment, InsertVendorPayment, VendorPaymentAllocation, VendorBill, VendorRemittance, JobtreadVendorCached, JobtreadVendorBill } from "@shared/schema";
 
 interface Deduction {
@@ -570,9 +572,16 @@ export default function VendorPaymentsPage() {
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold" data-testid="text-page-title">Vendor Payments</h1>
-          <p className="text-sm text-muted-foreground">Manage payments to vendors</p>
+        <div className="flex items-center gap-3">
+          <Link href="/financial">
+            <Button variant="ghost" size="icon" data-testid="button-back-to-financial">
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+          </Link>
+          <div>
+            <h1 className="text-2xl font-semibold" data-testid="text-page-title">Vendor Payments</h1>
+            <p className="text-sm text-muted-foreground">Manage payments to vendors</p>
+          </div>
         </div>
         <Button onClick={() => handleOpenDialog()} data-testid="button-new-payment">
           <Plus className="h-4 w-4 mr-2" />

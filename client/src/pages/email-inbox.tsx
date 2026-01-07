@@ -24,8 +24,10 @@ import {
   Inbox,
   FolderOpen,
   Loader2,
-  FileText
+  FileText,
+  ArrowLeft
 } from "lucide-react";
+import { Link, useLocation } from "wouter";
 
 interface OutlookEmail {
   id: string;
@@ -169,12 +171,19 @@ export default function EmailInbox() {
   return (
     <div className="p-4 md:p-6 space-y-6 overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold" data-testid="text-page-title">Email Inbox</h1>
-          <p className="text-sm text-muted-foreground flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-green-500" />
-            Connected as {connectionStatus.email}
-          </p>
+        <div className="flex items-center gap-3">
+          <Link href="/financial">
+            <Button variant="ghost" size="icon" data-testid="button-back-to-financial">
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+          </Link>
+          <div>
+            <h1 className="text-2xl font-semibold" data-testid="text-page-title">Email Inbox</h1>
+            <p className="text-sm text-muted-foreground flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-green-500" />
+              Connected as {connectionStatus.email}
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {!loadingFolders && folders && (

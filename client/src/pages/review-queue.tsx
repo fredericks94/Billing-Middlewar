@@ -33,7 +33,8 @@ import {
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Search, Filter, RefreshCw, FileText, CheckCircle2, Check, X, XCircle, Download, ChevronDown, ChevronUp, CalendarIcon, SlidersHorizontal, CalendarClock, Clock, Trash2 } from "lucide-react";
+import { Search, Filter, RefreshCw, FileText, CheckCircle2, Check, X, XCircle, Download, ChevronDown, ChevronUp, CalendarIcon, SlidersHorizontal, CalendarClock, Clock, Trash2, ArrowLeft } from "lucide-react";
+import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
@@ -376,10 +377,19 @@ export default function ReviewQueue() {
         initial="initial"
         animate="animate"
       >
-        <h1 className="text-2xl font-semibold tracking-tight">Review Queue</h1>
-        <p className="text-muted-foreground text-sm mt-1">
-          Review and approve vendor bills processed by AI
-        </p>
+        <div className="flex items-center gap-3">
+          <Link href="/financial">
+            <Button variant="ghost" size="icon" data-testid="button-back-to-financial">
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+          </Link>
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">Vendor Bills</h1>
+            <p className="text-muted-foreground text-sm">
+              Review and approve vendor bills processed by AI
+            </p>
+          </div>
+        </div>
       </motion.div>
 
       {/* Status Tabs */}
