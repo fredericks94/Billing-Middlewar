@@ -5001,7 +5001,7 @@ export async function registerRoutes(
         }
       }
 
-      // Sync customer invoices to database
+      // Sync customer invoices to database (metadata only - JobTread API doesn't expose totals)
       if (dataTypes.includes("invoices")) {
         try {
           const invoices = await service.getAllCustomerInvoices(100);
@@ -5009,7 +5009,6 @@ export async function registerRoutes(
           
           for (const inv of invoices) {
             try {
-              // Upsert customer invoice
               await db.insert(jobtreadCustomerInvoices).values({
                 jobtreadId: inv.id,
                 invoiceNumber: inv.number || inv.name,
@@ -5019,7 +5018,7 @@ export async function registerRoutes(
                 jobName: inv.jobName,
                 jobNumber: inv.jobNumber,
                 invoiceDate: inv.date,
-                total: inv.total || 0,
+                total: 0, // JobTread API does not expose totals for documents
                 status: inv.status,
                 lastFetchedAt: new Date(),
               }).onConflictDoUpdate({
@@ -5040,13 +5039,13 @@ export async function registerRoutes(
             }
           }
           
-          results.invoices = { count: invoicesSynced, note: `Synced ${invoicesSynced}/${invoices.length} customer invoices` };
+          results.invoices = { count: invoicesSynced, note: `Synced ${invoicesSynced}/${invoices.length} invoices (metadata only - API limitation)` };
         } catch (e) {
           results.invoices = { count: 0, error: e instanceof Error ? e.message : "Unknown error" };
         }
       }
       
-      // Sync vendor bills to database
+      // Sync vendor bills to database (metadata only - JobTread API doesn't expose totals)
       if (dataTypes.includes("bills") || dataTypes.includes("invoices")) {
         try {
           const bills = await service.getAllVendorBills(100);
@@ -5054,7 +5053,6 @@ export async function registerRoutes(
           
           for (const bill of bills) {
             try {
-              // Upsert vendor bill
               await db.insert(jobtreadVendorBills).values({
                 jobtreadId: bill.id,
                 billNumber: bill.number || bill.name,
@@ -5064,7 +5062,7 @@ export async function registerRoutes(
                 jobName: bill.jobName,
                 jobNumber: bill.jobNumber,
                 billDate: bill.date,
-                total: bill.total || 0,
+                total: 0, // JobTread API does not expose totals for documents
                 status: bill.status,
                 lastFetchedAt: new Date(),
               }).onConflictDoUpdate({
@@ -5075,7 +5073,6 @@ export async function registerRoutes(
                   vendorId: bill.vendorId,
                   jobId: bill.jobId,
                   jobName: bill.jobName,
-                  total: bill.total || 0,
                   status: bill.status,
                   lastFetchedAt: new Date(),
                 },
@@ -5086,7 +5083,7 @@ export async function registerRoutes(
             }
           }
           
-          results.bills = { count: billsSynced, note: `Synced ${billsSynced}/${bills.length} vendor bills` };
+          results.bills = { count: billsSynced, note: `Synced ${billsSynced}/${bills.length} bills (metadata only - API limitation)` };
         } catch (e) {
           results.bills = { count: 0, error: e instanceof Error ? e.message : "Unknown error" };
         }

@@ -890,8 +890,23 @@ export class JobTreadService {
     }
   }
 
+  // ============================================================================
+  // JOBTREAD API FINANCIAL DATA LIMITATION (CONFIRMED)
+  // ============================================================================
+  // The JobTread GraphQL API does NOT expose financial data for documents:
+  // - 'total' field: Does not exist on document (bulk or individual)
+  // - 'lineItems' field: Does not exist on document (bulk or individual)
+  // - 'dueDate' field: Does not exist on document (bulk or individual)
+  // 
+  // The ONLY way to get financial data is through job.costItems which represent
+  // budget items - this is why budget sync works with totals.
+  //
+  // Vendor bills and customer invoices can only sync metadata (number, status, dates)
+  // without actual dollar amounts unless JobTread adds these fields in the future.
+  // ============================================================================
+
   // Fetch all vendor bills for financial comparison
-  // Note: JobTread API does not expose total/dueDate/items in bulk document queries
+  // Note: JobTread API does not expose total/dueDate/items - only metadata syncs
   async getAllVendorBills(limit = 500): Promise<JobTreadVendorBillFull[]> {
     const orgId = await this.getOrganizationId();
     if (!orgId) throw new Error("Organization ID not available");
