@@ -885,6 +885,31 @@ export const insertJobtreadCustomerInvoiceSchema = createInsertSchema(jobtreadCu
 export type JobtreadCustomerInvoice = typeof jobtreadCustomerInvoices.$inferSelect;
 export type InsertJobtreadCustomerInvoice = z.infer<typeof insertJobtreadCustomerInvoiceSchema>;
 
+// Cached JobTread Time Entries (synced from JobTread)
+export const jobtreadTimeEntries = pgTable("jobtread_time_entries", {
+  id: serial("id").primaryKey(),
+  jobtreadId: text("jobtread_id").notNull().unique(),
+  userId: text("user_id").notNull(),
+  userName: text("user_name"),
+  jobId: text("job_id"),
+  jobName: text("job_name"),
+  jobNumber: text("job_number"),
+  startedAt: timestamp("started_at"),
+  endedAt: timestamp("ended_at"),
+  totalHours: real("total_hours"),
+  notes: text("notes"),
+  lastFetchedAt: timestamp("last_fetched_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertJobtreadTimeEntrySchema = createInsertSchema(jobtreadTimeEntries).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type JobtreadTimeEntry = typeof jobtreadTimeEntries.$inferSelect;
+export type InsertJobtreadTimeEntry = z.infer<typeof insertJobtreadTimeEntrySchema>;
+
 // Financial Sync Status - Track when each system was last synced
 export const financialSyncStatus = pgTable("financial_sync_status", {
   id: serial("id").primaryKey(),

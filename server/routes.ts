@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills } from "@shared/schema";
+import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries } from "@shared/schema";
 import { eq, and, sql } from "drizzle-orm";
 import OpenAI from "openai";
 import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, jobScopeAnalysis, scopeAnalysisResultSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation, type ScopeAnalysisResult } from "@shared/schema";
@@ -4746,6 +4746,9 @@ export async function registerRoutes(
       // JobTread API limits to 100 per query, so we query multiple periods
       let timeEntryUserIds = new Set<string>();
       let totalTimeEntries = 0;
+      let savedTimeEntries = 0;
+      const allTimeEntries: any[] = [];
+      
       if (dataTypes.includes("timeEntries") || dataTypes.includes("employees") || dataTypes.includes("members")) {
         try {
           // Query multiple 6-month periods to find all employees who have ever logged time
@@ -4760,6 +4763,7 @@ export async function registerRoutes(
             try {
               const entries = await service.getTimeEntries(period.start, period.end, 100);
               totalTimeEntries += entries.length;
+              allTimeEntries.push(...entries);
               entries.forEach(entry => {
                 if (entry.userId) timeEntryUserIds.add(entry.userId);
               });
@@ -4769,7 +4773,43 @@ export async function registerRoutes(
             }
           }
           
-          results.timeEntries = { count: totalTimeEntries, note: `Queried 4 periods, found ${timeEntryUserIds.size} unique users` };
+          // Save time entries to database
+          // Note: JobTread API only returns date (YYYY-MM-DD), hours are calculated from startedAt/endedAt
+          for (const entry of allTimeEntries) {
+            try {
+              // Create a date from the date string for startedAt (use start of day)
+              const entryDate = entry.date ? new Date(entry.date + 'T00:00:00') : null;
+              
+              await db.insert(jobtreadTimeEntries).values({
+                jobtreadId: entry.id,
+                userId: entry.userId,
+                userName: entry.userName,
+                jobId: entry.jobId,
+                jobName: entry.jobName,
+                jobNumber: entry.jobNumber,
+                startedAt: entryDate,
+                endedAt: null, // JobTread API doesn't return raw timestamps in mapped response
+                totalHours: entry.hours || 0,
+                notes: null,
+                lastFetchedAt: new Date(),
+              }).onConflictDoUpdate({
+                target: jobtreadTimeEntries.jobtreadId,
+                set: {
+                  userName: entry.userName,
+                  jobId: entry.jobId,
+                  jobName: entry.jobName,
+                  startedAt: entryDate,
+                  totalHours: entry.hours || 0,
+                  lastFetchedAt: new Date(),
+                },
+              });
+              savedTimeEntries++;
+            } catch (entryError) {
+              console.log(`[JobTread] Failed to save time entry ${entry.id}:`, entryError);
+            }
+          }
+          
+          results.timeEntries = { count: savedTimeEntries, note: `Queried 4 periods, saved ${savedTimeEntries}/${totalTimeEntries} entries from ${timeEntryUserIds.size} users` };
         } catch (e) {
           results.timeEntries = { count: 0, error: e instanceof Error ? e.message : "Unknown error" };
         }
