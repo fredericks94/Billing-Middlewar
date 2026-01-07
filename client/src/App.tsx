@@ -8,6 +8,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { MobileNav } from "@/components/mobile-nav";
+import { MobileQuickActionToolbar } from "@/components/mobile-quick-action-sheets";
 import { BarChart3, Bell, Briefcase, Calculator, Calendar, Camera, ChevronRight, ClipboardList, Clock, DollarSign, FileText, FolderOpen, HelpCircle, Home, Loader2, LogOut, Menu, MessageSquare, Receipt, Settings as SettingsIcon, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -566,69 +567,8 @@ function AuthenticatedApp() {
               </div>
             </div>
             <div className="flex items-center gap-1 md:gap-1">
-              {/* Mobile Quick Action Toolbar - JobTread Style */}
-              <div className="flex items-center gap-1.5 md:hidden">
-                <Button 
-                  size="icon" 
-                  className="h-9 w-9 rounded-full bg-primary text-primary-foreground neon-glow-sm hover:scale-105 transition-transform active:scale-95"
-                  asChild
-                  data-testid="mobile-quick-clock"
-                >
-                  <Link href="/time-clock">
-                    <Clock className="h-5 w-5" />
-                  </Link>
-                </Button>
-                <Button 
-                  size="icon" 
-                  className="h-9 w-9 rounded-full bg-primary text-primary-foreground neon-glow-sm hover:scale-105 transition-transform active:scale-95"
-                  asChild
-                  data-testid="mobile-quick-upload"
-                >
-                  <Link href="/upload-invoice">
-                    <Camera className="h-5 w-5" />
-                  </Link>
-                </Button>
-                <Button 
-                  size="icon" 
-                  className="h-9 w-9 rounded-full bg-primary text-primary-foreground neon-glow-sm hover:scale-105 transition-transform active:scale-95"
-                  asChild
-                  data-testid="mobile-quick-receipts"
-                >
-                  <Link href="/financial/receipts">
-                    <Receipt className="h-5 w-5" />
-                  </Link>
-                </Button>
-                <Button 
-                  size="icon" 
-                  className="h-9 w-9 rounded-full bg-primary text-primary-foreground neon-glow-sm hover:scale-105 transition-transform active:scale-95"
-                  asChild
-                  data-testid="mobile-quick-dailylog"
-                >
-                  <Link href="/daily-logs">
-                    <ClipboardList className="h-5 w-5" />
-                  </Link>
-                </Button>
-                <Button 
-                  size="icon" 
-                  className="h-9 w-9 rounded-full bg-primary text-primary-foreground neon-glow-sm hover:scale-105 transition-transform active:scale-95"
-                  asChild
-                  data-testid="mobile-quick-notifications"
-                >
-                  <Link href="/review">
-                    <Bell className="h-5 w-5" />
-                  </Link>
-                </Button>
-                <Button 
-                  size="icon" 
-                  className="h-9 w-9 rounded-full bg-primary text-primary-foreground neon-glow-sm hover:scale-105 transition-transform active:scale-95"
-                  asChild
-                  data-testid="mobile-quick-help"
-                >
-                  <Link href="/chat">
-                    <HelpCircle className="h-5 w-5" />
-                  </Link>
-                </Button>
-              </div>
+              {/* Mobile Quick Action Toolbar - Opens as sliding sheets */}
+              <MobileQuickActionToolbar />
               <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
                 <SheetTrigger asChild>
                   <Button 
