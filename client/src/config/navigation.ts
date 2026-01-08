@@ -1,27 +1,18 @@
 import type { ComponentType } from "react";
 import {
   Home,
-  MessageSquare,
   Calendar,
   Clock,
   ClipboardList,
-  Banknote,
   DollarSign,
-  Briefcase,
   FileText,
   Truck,
-  FolderOpen,
   BarChart3,
-  Calculator,
   Settings,
   Users,
-  Shield,
   Upload,
   HelpCircle,
   Package,
-  BookOpen,
-  MapPin,
-  Layers,
 } from "lucide-react";
 
 export type AppRole = "field_worker" | "project_manager" | "admin" | "director";
@@ -43,28 +34,17 @@ export interface NavItem {
  */
 export const NAV_ITEMS: NavItem[] = [
   { title: "Home", url: "/", icon: Home, mobilePrimary: true },
-  { title: "Messages", url: "/messages", icon: MessageSquare, mobilePrimary: true },
   { title: "Schedule", url: "/schedule", icon: Calendar, mobilePrimary: true },
-  { title: "Jobs", url: "/jobs", icon: Briefcase, mobilePrimary: true },
   { title: "Time", url: "/time-clock", icon: Clock, mobilePrimary: true },
-  { title: "Job Logs", url: "/daily-logs", icon: BookOpen, mobileMore: true },
-
-  { title: "Timesheets", url: "/timesheets", icon: ClipboardList, roles: ["project_manager", "admin", "director"], mobileMore: true },
-  { title: "GPS Tracking", url: "/gps-tracking", icon: MapPin, roles: ["project_manager", "admin", "director"], mobileMore: true },
-  { title: "Payroll", url: "/payroll", icon: Banknote, roles: ["admin", "director"], mobileMore: true },
-  { title: "Financial", url: "/financial", icon: DollarSign, roles: ["project_manager", "admin", "director"], mobileMore: true },
-  { title: "Documents", url: "/documents", icon: FileText, roles: ["project_manager", "admin", "director"], mobileMore: true },
+  { title: "Timesheets", url: "/timesheets", icon: ClipboardList, roles: ["project_manager", "admin", "director"], mobilePrimary: true },
+  { title: "Financial", url: "/financial", icon: DollarSign, roles: ["project_manager", "admin", "director"], mobilePrimary: true },
+  
   { title: "Vendors", url: "/vendors", icon: Truck, roles: ["project_manager", "admin", "director"], mobileMore: true },
-  { title: "Files", url: "/files", icon: FolderOpen, mobileMore: true },
-  { title: "Reports", url: "/reports", icon: BarChart3, roles: ["project_manager", "admin", "director"], mobileMore: true },
   { title: "Catalog", url: "/catalog-management", icon: Package, roles: ["admin", "director"], mobileMore: true },
-  { title: "Scope Builder", url: "/scope-builder", icon: Layers, roles: ["admin", "director"], mobileMore: true },
-
-  // Mobile-only extras (kept here so roles are consistent)
+  { title: "Documents", url: "/documents", icon: FileText, roles: ["project_manager", "admin", "director"], mobileMore: true },
+  { title: "Reports", url: "/reports", icon: BarChart3, roles: ["project_manager", "admin", "director"], mobileMore: true },
   { title: "Employees", url: "/employees", icon: Users, roles: ["project_manager", "admin", "director"], mobileMore: true },
-  { title: "Safety", url: "/safety", icon: Shield, mobileMore: true },
   { title: "Upload Invoice", url: "/upload-invoice", icon: Upload, roles: ["admin", "director"], mobileMore: true },
-
   { title: "Settings", url: "/settings", icon: Settings, roles: ["project_manager", "admin", "director"], mobileMore: true },
   { title: "Help Desk", url: "/chat", icon: HelpCircle, mobileMore: true },
 ];

@@ -4277,11 +4277,14 @@ export const importItems = pgTable("import_items", {
   dataType: text("data_type").notNull(), // job, customer, vendor, document, contact
   rawData: jsonb("raw_data").notNull(), // Original CSV row as JSON
   mappedData: jsonb("mapped_data"), // AI-mapped data ready for import
-  status: text("status").default("pending").notNull(), // pending, approved, rejected, imported, error
+  editedData: jsonb("edited_data"), // User-edited version of mappedData
+  status: text("status").default("pending").notNull(), // pending, approved, declined, imported, error
   aiConfidence: real("ai_confidence").default(0),
   aiNotes: text("ai_notes"), // AI explanation of classification
   errorMessage: text("error_message"),
+  declineReason: text("decline_reason"), // Why the item was declined
   importedId: text("imported_id"), // ID of the created record after import
+  reviewedBy: text("reviewed_by"), // Who reviewed this item
   reviewedAt: timestamp("reviewed_at"),
   importedAt: timestamp("imported_at"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
