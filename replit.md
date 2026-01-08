@@ -61,7 +61,7 @@ The platform includes a universal AI-powered import system accessible from entit
 - **Shared Types**: Zod schemas for database and API validation.
 - **Component Structure**: Feature-based organization for React components.
 
-### Navigation Structure (JobTread-Style)
+### Navigation Structure
 The sidebar is organized into 10 top-level collapsible modules with role-based access control:
 1. **Home** - Dashboard, Action Required, My Work (`/`, `/home/*`)
 2. **Messages** - Job-scoped messaging with Internal/Client/Vendor channels (`/messages`)

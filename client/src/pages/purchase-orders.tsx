@@ -521,7 +521,7 @@ export default function PurchaseOrdersPage() {
                           ))
                         ) : (
                           <SelectItem value="__no_vendors__" disabled>
-                            No vendors available - sync from JobTread first
+                            No vendors available - sync first
                           </SelectItem>
                         )}
                       </SelectContent>

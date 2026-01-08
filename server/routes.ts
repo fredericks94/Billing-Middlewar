@@ -317,7 +317,7 @@ async function getAvailableJobsForMatching(): Promise<string> {
   try {
     // Get cached jobs from storage
     const jobs = await storage.getCachedJobtreadJobs();
-    if (jobs.length === 0) return "No jobs available - please sync JobTread first";
+    if (jobs.length === 0) return "No jobs available - please sync first";
     
     // Format jobs for AI matching - include multiple identifiers
     const jobList = jobs.slice(0, 100).map((j) => {
@@ -365,7 +365,7 @@ ${payload.body}
 ATTACHMENTS/PDF CONTENT:
 ${payload.attachments || "No attachments"}
 
-=== AVAILABLE JOBTREAD JOBS FOR MATCHING ===
+=== AVAILABLE JOBS FOR MATCHING ===
 Match the invoice to one of these jobs using reference numbers, addresses, job numbers, or PO numbers.
 Use FLEXIBLE matching - partial address matches, similar reference numbers, etc.
 
@@ -1766,7 +1766,7 @@ export async function registerRoutes(
     }
   });
 
-  // Approve email/bill - sends to both JobTread and Xero
+  // Approve email/bill - syncs to integrations
   app.post("/api/emails/:id/approve", async (req, res) => {
     try {
       const id = parseInt(req.params.id);
@@ -3667,7 +3667,7 @@ export async function registerRoutes(
 
 // ============== LOCAL JOBS ROUTES ==============
   
-  // Create a new local job (not synced from JobTread)
+  // Create a new local job
   app.post("/api/jobs", async (req, res) => {
     try {
       const { name, customerName, customerEmail, customerPhone, address, status } = req.body;
@@ -16294,7 +16294,7 @@ Accounts Payable
         });
       }
 
-      // JobTread-specific column name mappings
+      // CSV column name mappings for construction management data
       const jobtreadColumnMappings: Record<string, string> = {
         // Core job fields
         'Job Number': 'number',
@@ -16336,7 +16336,7 @@ Accounts Payable
       };
 
       // AI-powered analysis
-      const analysisPrompt = `Analyze this CSV data from JobTread (construction project management software) and classify each record.
+      const analysisPrompt = `Analyze this CSV data from construction project management software and classify each record.
 
 Headers: ${headers.join(', ')}
 
@@ -16348,7 +16348,7 @@ ${sampleItems.map((item, i) => {
 
 Total records in file: ${items.length}
 
-This is likely a JobTread export. Common JobTread columns include:
+Common construction management columns include:
 - Job Number, Account Name, Location Address (site address), Budget Cost, Actual Cost
 - Custom Field: Status, Custom Field: Job Type
 - Pending Orders, Approved Orders, Open Invoices, Paid Invoices
@@ -16356,7 +16356,7 @@ This is likely a JobTread export. Common JobTread columns include:
 Classify this data:
 1. Identify the data type for all records: job, customer, vendor, document, or contact
 2. Group by Status field value (e.g., "Active Jobs - In Progress", "Closed Jobs")
-3. Map JobTread columns to standard fields
+3. Map columns to standard fields
 
 Respond in JSON format:
 {
@@ -16415,7 +16415,7 @@ Respond in JSON format:
             }
           }
 
-          // Merge AI field mappings with our known JobTread mappings
+          // Merge AI field mappings with our known column mappings
           const aiMappings = (aiResponse.fieldMappings || {}) as Record<string, string>;
           const effectiveMappings: Record<string, string> = { ...jobtreadColumnMappings, ...aiMappings };
           
@@ -16729,7 +16729,7 @@ Respond in JSON format:
               let quoteSubtotal = parseFloat(data.Subtotal || data.subtotal || '0') || 0;
               let quoteGst = parseFloat(data.Tax || data.tax || data.GST || data.gst || '0') || 0;
               
-              // Check if Customer field contains embedded pricing (common in JobTread exports)
+              // Check if Customer field contains embedded pricing (common in some exports)
               if (quoteTotal === 0 && quoteCustomer && quoteCustomer.includes(',')) {
                 const priceParts = quoteCustomer.split(',');
                 if (priceParts.length >= 4) {

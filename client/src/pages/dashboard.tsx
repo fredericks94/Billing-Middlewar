@@ -68,7 +68,7 @@ interface DashboardStats {
   flagged: number;
 }
 
-interface JobTreadStatus {
+interface IntegrationStatus {
   configured: boolean;
   connected: boolean;
   organizationName: string | null;
@@ -149,7 +149,7 @@ export default function Dashboard() {
     staleTime: 60000,
   });
 
-  const { data: jobtreadStatus } = useQuery<JobTreadStatus>({
+  const { data: jobtreadStatus } = useQuery<IntegrationStatus>({
     queryKey: ["/api/jobtread/status"],
   });
 
@@ -176,7 +176,7 @@ export default function Dashboard() {
       return await apiRequest("POST", "/api/scheduler/sync-jobtread");
     },
     onSuccess: () => {
-      toast({ title: "JobTread sync started", description: "Syncing JobTread data in the background" });
+      toast({ title: "Data sync started", description: "Syncing data in the background" });
       queryClient.invalidateQueries({ queryKey: ["/api/jobtread"] });
     },
     onError: (error: Error) => {
@@ -503,7 +503,7 @@ export default function Dashboard() {
                 <Card 
                   className="border cursor-pointer quick-action-card card-lift premium-card shadow-premium dark:glass-card hover:neon-border"
                   onClick={() => syncJobtreadMutation.mutate()}
-                  data-testid="button-sync-jobtread"
+                  data-testid="button-sync-data"
                 >
                   <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-2" : "gap-3")}>
                     <div className={cn("rounded-lg icon-gradient-warning flex items-center justify-center transition-transform duration-200", isCompact ? "h-10 w-10" : "h-12 w-12")} style={{boxShadow: '0 0 10px rgba(245, 158, 11, 0.3)'}}>
@@ -513,7 +513,7 @@ export default function Dashboard() {
                         <RefreshCw className={cn("text-white", isCompact ? "h-5 w-5" : "h-6 w-6")} />
                       )}
                     </div>
-                    <span className={cn("font-semibold", isCompact ? "text-xs" : "text-sm")}>Sync JobTread</span>
+                    <span className={cn("font-semibold", isCompact ? "text-xs" : "text-sm")}>Sync Data</span>
                   </CardContent>
                 </Card>
               </motion.div>
@@ -892,7 +892,7 @@ export default function Dashboard() {
                         <Briefcase className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                       </div>
                       <div>
-                        <p className={cn("font-semibold", isCompact && "text-sm")}>JobTread</p>
+                        <p className={cn("font-semibold", isCompact && "text-sm")}>CrewIQ</p>
                         {!isCompact && <p className="text-xs text-muted-foreground">
                           {jobtreadStatus?.connected ? jobtreadStatus.organizationName || "Jobs" : "Project management"}
                         </p>}

@@ -361,7 +361,7 @@ export default function LandingPage() {
               </div>
               <h3 className="text-xl font-bold mb-3 text-on-dark">Connect Your Systems</h3>
               <p className="text-on-dark-muted leading-relaxed">
-                Integrate with JobTread, Xero, Microsoft 365, and other tools you already use
+                Integrate with Xero, Microsoft 365, and other tools you already use
               </p>
             </motion.div>
             

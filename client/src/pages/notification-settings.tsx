@@ -383,7 +383,7 @@ export default function NotificationSettingsPage() {
                 <div className="space-y-1">
                   <Label className="text-sm font-medium">Sync Failed</Label>
                   <p className="text-xs text-muted-foreground">
-                    Notify when syncing to JobTread or Xero fails
+                    Notify when syncing to Xero fails
                   </p>
                 </div>
               </div>

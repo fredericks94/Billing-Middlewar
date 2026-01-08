@@ -19,7 +19,7 @@ interface EmailStatus {
   error?: string;
 }
 
-interface JobTreadStatus {
+interface IntegrationStatus {
   configured: boolean;
   connected: boolean;
   organizationId?: string;
@@ -143,7 +143,7 @@ export default function GettingStartedPage() {
     queryKey: ["/api/email/status"],
   });
 
-  const { data: jobtreadStatus, isLoading: jobtreadLoading } = useQuery<JobTreadStatus>({
+  const { data: jobtreadStatus, isLoading: jobtreadLoading } = useQuery<IntegrationStatus>({
     queryKey: ["/api/jobtread/status"],
   });
 
@@ -203,13 +203,13 @@ export default function GettingStartedPage() {
 
         <OnboardingStep
           stepNumber={2}
-          title="Connect JobTread"
+          title="Connect CrewIQ"
           description="Sync jobs and match invoices to projects automatically"
           icon={<Briefcase className="h-5 w-5" />}
           isConnected={jobtreadStatus?.connected || false}
           isLoading={jobtreadLoading}
           connectionLabel={jobtreadStatus?.organizationName}
-          actionLabel="Connect JobTread"
+          actionLabel="Connect CrewIQ"
           actionUrl="/jobtread"
         />
 

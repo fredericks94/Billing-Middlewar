@@ -892,7 +892,7 @@ export function InvoiceDetailDialog({
                     <div className="flex items-center gap-3 p-3 bg-muted/30 rounded-md">
                       <Briefcase className="h-5 w-5 text-primary" />
                       <div className="flex-1">
-                        <p className="text-sm font-medium">JobTread</p>
+                        <p className="text-sm font-medium">CrewIQ</p>
                         <p className="text-xs text-muted-foreground">
                           {(email as Record<string, unknown>).jobtreadSynced ? "Synced" : "Pending"}
                         </p>

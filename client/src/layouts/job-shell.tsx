@@ -95,18 +95,18 @@ const CONSTRUCTION_STATUSES = [
   { key: "Complete", color: "cyan" },
 ] as const;
 
-const JOBTREAD_STATUS_MAP: Record<string, string> = {
+const STATUS_MAP: Record<string, string> = {
   "created": "Lead",
   "pending": "Estimating",
   "approved": "Sold",
   "closed": "Complete",
 };
 
-function mapJobtreadStatus(status: string | null): string {
+function mapJobStatus(status: string | null): string {
   if (!status) return "Estimating";
   const lowerStatus = status.toLowerCase();
-  if (JOBTREAD_STATUS_MAP[lowerStatus]) {
-    return JOBTREAD_STATUS_MAP[lowerStatus];
+  if (STATUS_MAP[lowerStatus]) {
+    return STATUS_MAP[lowerStatus];
   }
   const matchedStatus = CONSTRUCTION_STATUSES.find(
     s => s.key.toLowerCase() === lowerStatus
@@ -115,7 +115,7 @@ function mapJobtreadStatus(status: string | null): string {
 }
 
 function getStatusColor(status: string | null): string {
-  const mappedStatus = mapJobtreadStatus(status);
+  const mappedStatus = mapJobStatus(status);
   const statusConfig = CONSTRUCTION_STATUSES.find(s => s.key === mappedStatus);
   return statusConfig?.color || "gray";
 }
@@ -249,7 +249,7 @@ export default function JobShell({ jobId }: JobShellProps) {
                 className={getStatusBadgeClass(job.status)}
                 data-testid="job-shell-status"
               >
-                {mapJobtreadStatus(job.status)}
+                {mapJobStatus(job.status)}
               </span>
             </div>
             <div className="flex items-center gap-4 text-sm text-muted-foreground mt-1">

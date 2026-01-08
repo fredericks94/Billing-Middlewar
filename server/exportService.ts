@@ -10,7 +10,7 @@ export function generateInvoicesCSV(invoices: ProcessedEmail[]): string {
     'Amount',
     'Status',
     'Job',
-    'Synced to JobTread',
+    'Synced to CrewIQ',
     'Synced to Xero'
   ];
 

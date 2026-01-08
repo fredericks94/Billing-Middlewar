@@ -115,7 +115,7 @@ export default function ReviewQueue() {
     onSuccess: (data) => {
       invalidateAllEmailQueries();
       const syncDetails: string[] = [];
-      if (data.jobtreadResult?.success) syncDetails.push("JobTread");
+      if (data.jobtreadResult?.success) syncDetails.push("CrewIQ");
       if (data.xeroResult?.success) syncDetails.push("Xero");
       
       // Show success animation

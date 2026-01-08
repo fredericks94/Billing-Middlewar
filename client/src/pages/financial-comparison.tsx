@@ -124,7 +124,7 @@ export default function FinancialComparisonPage() {
         <div>
           <h1 className="text-2xl font-semibold">Financial Comparison</h1>
           <p className="text-muted-foreground text-sm mt-1">
-            Compare invoices across Bridge, JobTread, and Xero to identify discrepancies
+            Compare invoices across Bridge, CrewIQ, and Xero to identify discrepancies
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -178,7 +178,7 @@ export default function FinancialComparisonPage() {
 
         <Card data-testid="card-jobtread-count">
           <CardHeader className="flex flex-row items-center justify-between gap-4 pb-2">
-            <CardTitle className="text-sm font-medium">JobTread Bills</CardTitle>
+            <CardTitle className="text-sm font-medium">CrewIQ Bills</CardTitle>
             <Building2 className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
@@ -260,7 +260,7 @@ export default function FinancialComparisonPage() {
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <TabsList className="grid w-full max-w-2xl grid-cols-4" data-testid="tabs-discrepancy-type">
             <TabsTrigger value="missing-jobtread" className="flex items-center gap-2" data-testid="tab-missing-jobtread">
-              Missing in JobTread
+              Missing in CrewIQ
               {comparisonResult.discrepancies.missingInJobtread.length > 0 && (
                 <Badge variant="secondary">
                   {comparisonResult.discrepancies.missingInJobtread.length}
@@ -296,7 +296,7 @@ export default function FinancialComparisonPage() {
           <TabsContent value="missing-jobtread" className="mt-6">
             <Card>
               <CardHeader>
-                <CardTitle className="text-lg">Invoices Missing in JobTread</CardTitle>
+                <CardTitle className="text-lg">Invoices Missing in CrewIQ</CardTitle>
               </CardHeader>
               <CardContent className="p-0">
                 {comparisonResult.discrepancies.missingInJobtread.length > 0 ? (
@@ -336,7 +336,7 @@ export default function FinancialComparisonPage() {
                   </Table>
                 ) : (
                   <div className="p-12 text-center text-muted-foreground">
-                    All Bridge invoices are in JobTread
+                    All Bridge invoices are in CrewIQ
                   </div>
                 )}
               </CardContent>
@@ -420,7 +420,7 @@ export default function FinancialComparisonPage() {
                           <TableCell>{formatDate(item.date)}</TableCell>
                           <TableCell>
                             <Badge variant="outline">
-                              {item.source === 'xero' ? 'Xero' : 'JobTread'}
+                              {item.source === 'xero' ? 'Xero' : 'CrewIQ'}
                             </Badge>
                           </TableCell>
                           <TableCell>
@@ -455,7 +455,7 @@ export default function FinancialComparisonPage() {
                         <TableHead>Vendor</TableHead>
                         <TableHead className="text-right">Bridge</TableHead>
                         <TableHead className="text-right">Xero</TableHead>
-                        <TableHead className="text-right">JobTread</TableHead>
+                        <TableHead className="text-right">CrewIQ</TableHead>
                         <TableHead>Date</TableHead>
                         <TableHead className="w-[50px]"></TableHead>
                       </TableRow>
@@ -513,7 +513,7 @@ export default function FinancialComparisonPage() {
             <Sparkles className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
             <h3 className="text-lg font-semibold mb-2">Ready to Compare</h3>
             <p className="text-muted-foreground mb-4">
-              Click "Run AI Comparison" to analyze invoices across Bridge, JobTread, and Xero.
+              Click "Run AI Comparison" to analyze invoices across Bridge, CrewIQ, and Xero.
             </p>
             <Button onClick={() => compareMutation.mutate()} data-testid="button-run-comparison-empty">
               <Sparkles className="h-4 w-4 mr-2" />

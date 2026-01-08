@@ -359,13 +359,13 @@ export interface IStorage {
   updateExpenseCategory(id: number, category: Partial<InsertExpenseCategory>): Promise<ExpenseCategory | undefined>;
   deleteExpenseCategory(id: number): Promise<boolean>;
   
-  // JobTread Settings
+  // Settings
   getJobtreadSettings(): Promise<JobtreadSettings | undefined>;
   saveJobtreadSettings(settings: InsertJobtreadSettings): Promise<JobtreadSettings>;
   updateJobtreadSettings(settings: Partial<InsertJobtreadSettings>): Promise<JobtreadSettings | undefined>;
   disconnectJobtread(): Promise<void>;
   
-  // Cached JobTread Jobs
+  // Cached Jobs
   getCachedJobtreadJobs(): Promise<JobtreadJob[]>;
   upsertJobtreadJob(job: InsertJobtreadJob): Promise<JobtreadJob>;
   clearCachedJobtreadJobs(): Promise<void>;
@@ -377,7 +377,7 @@ export interface IStorage {
     geofenceLng?: number;
   }): Promise<JobtreadJob | undefined>;
   
-  // Cached JobTread Vendors
+  // Cached Vendors
   getCachedJobtreadVendors(): Promise<JobtreadVendorCached[]>;
   upsertJobtreadVendor(vendor: InsertJobtreadVendor): Promise<JobtreadVendorCached>;
   clearCachedJobtreadVendors(): Promise<void>;
@@ -493,13 +493,13 @@ export interface IStorage {
   getXeroSalesInvoicesByYear(year: number): Promise<XeroSalesInvoice[]>;
   clearXeroSalesInvoices(): Promise<void>;
   
-  // Financial Comparison - JobTread Vendor Bills
+  // Financial Comparison - Vendor Bills
   upsertJobtreadVendorBill(bill: InsertJobtreadVendorBill): Promise<JobtreadVendorBill>;
   getJobtreadVendorBills(): Promise<JobtreadVendorBill[]>;
   getJobtreadVendorBillsByYear(year: number): Promise<JobtreadVendorBill[]>;
   clearJobtreadVendorBills(): Promise<void>;
   
-  // Financial Comparison - JobTread Customer Invoices
+  // Financial Comparison - Customer Invoices
   upsertJobtreadCustomerInvoice(invoice: InsertJobtreadCustomerInvoice): Promise<JobtreadCustomerInvoice>;
   getJobtreadCustomerInvoices(): Promise<JobtreadCustomerInvoice[]>;
   getJobtreadCustomerInvoicesByYear(year: number): Promise<JobtreadCustomerInvoice[]>;
@@ -1612,7 +1612,7 @@ export class MemStorage {
     return this.expenseCategories.delete(id);
   }
 
-  // JobTread Settings - using database for persistence
+  // Settings - using database for persistence
   async getJobtreadSettings(): Promise<JobtreadSettings | undefined> {
     const results = await db.select().from(jobtreadSettings).orderBy(desc(jobtreadSettings.updatedAt)).limit(1);
     return results[0];
@@ -1665,7 +1665,7 @@ export class MemStorage {
     await db.delete(jobtreadVendors);
   }
 
-  // Cached JobTread Jobs - using database for persistence
+  // Cached Jobs - using database for persistence
   async getCachedJobtreadJobs(): Promise<JobtreadJob[]> {
     return db.select().from(jobtreadJobs).orderBy(jobtreadJobs.name);
   }
@@ -1732,7 +1732,7 @@ export class MemStorage {
     return result;
   }
 
-  // Cached JobTread Vendors - using database for persistence
+  // Cached Vendors - using database for persistence
   async getCachedJobtreadVendors(): Promise<JobtreadVendorCached[]> {
     return db.select().from(jobtreadVendors).orderBy(jobtreadVendors.name);
   }
@@ -2813,7 +2813,7 @@ export class DatabaseStorage implements IStorage {
     return true;
   }
 
-  // JobTread Settings - database backed
+  // Settings - database backed
   async getJobtreadSettings(): Promise<JobtreadSettings | undefined> {
     const results = await db.select().from(jobtreadSettings).orderBy(desc(jobtreadSettings.updatedAt)).limit(1);
     return results[0];
@@ -2866,7 +2866,7 @@ export class DatabaseStorage implements IStorage {
     await db.delete(jobtreadVendors);
   }
 
-  // Cached JobTread Jobs - database backed
+  // Cached Jobs - database backed
   async getCachedJobtreadJobs(): Promise<JobtreadJob[]> {
     return db.select().from(jobtreadJobs).orderBy(jobtreadJobs.name);
   }
@@ -2933,7 +2933,7 @@ export class DatabaseStorage implements IStorage {
     return result;
   }
 
-  // Cached JobTread Vendors - database backed
+  // Cached Vendors - database backed
   async getCachedJobtreadVendors(): Promise<JobtreadVendorCached[]> {
     return db.select().from(jobtreadVendors).orderBy(jobtreadVendors.name);
   }
@@ -3906,7 +3906,7 @@ export class DatabaseStorage implements IStorage {
     await db.delete(xeroSalesInvoices);
   }
 
-  // Financial Comparison - JobTread Vendor Bills
+  // Financial Comparison - Vendor Bills
   async upsertJobtreadVendorBill(bill: InsertJobtreadVendorBill): Promise<JobtreadVendorBill> {
     const existing = await db.select().from(jobtreadVendorBills)
       .where(eq(jobtreadVendorBills.jobtreadId, bill.jobtreadId))
@@ -3959,7 +3959,7 @@ export class DatabaseStorage implements IStorage {
     await db.delete(jobtreadVendorBills);
   }
 
-  // Financial Comparison - JobTread Customer Invoices
+  // Financial Comparison - Customer Invoices
   async upsertJobtreadCustomerInvoice(invoice: InsertJobtreadCustomerInvoice): Promise<JobtreadCustomerInvoice> {
     const existing = await db.select().from(jobtreadCustomerInvoices)
       .where(eq(jobtreadCustomerInvoices.jobtreadId, invoice.jobtreadId))

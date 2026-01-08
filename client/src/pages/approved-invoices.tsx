@@ -104,7 +104,7 @@ export default function ApprovedInvoicesPage() {
             <div className="text-3xl font-bold kpi-value" data-testid="text-approved-count">
               {isLoading ? <Skeleton className="h-9 w-16" /> : filteredInvoices.length}
             </div>
-            <p className="text-xs text-muted-foreground mt-1">Synced to JobTread/Xero</p>
+            <p className="text-xs text-muted-foreground mt-1">Synced to Xero</p>
           </CardContent>
         </Card>
 

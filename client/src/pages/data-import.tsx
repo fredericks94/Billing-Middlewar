@@ -169,7 +169,7 @@ function UploadSection({ onUploadComplete }: { onUploadComplete: () => void }) {
           Upload Data File
         </CardTitle>
         <CardDescription>
-          Upload a CSV file to import data from JobTread or other systems
+          Upload a CSV file to import data from external systems
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -208,7 +208,7 @@ function UploadSection({ onUploadComplete }: { onUploadComplete: () => void }) {
                 </Button>
               </label>
               <p className="text-xs text-muted-foreground mt-3">
-                Supported format: .csv (export from JobTread)
+                Supported format: .csv
               </p>
             </>
           )}
@@ -734,7 +734,7 @@ export default function DataImportPage() {
       <div className="border-b bg-background px-4 py-3">
         <h1 className="text-xl font-semibold">AI Data Import</h1>
         <p className="text-muted-foreground text-sm">
-          Import and migrate data from JobTread, CSV files, or other systems
+          Import and migrate data from CSV files or other systems
         </p>
       </div>
 

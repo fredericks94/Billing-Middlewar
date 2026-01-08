@@ -370,7 +370,7 @@ function VendorRuleForm({
               <FormLabel>Default Job ID (Optional)</FormLabel>
               <FormControl>
                 <Input
-                  placeholder="JobTread Job ID"
+                  placeholder="Job ID"
                   {...field}
                   data-testid="input-default-job-id"
                 />

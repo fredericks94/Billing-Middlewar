@@ -462,8 +462,8 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
                       </TooltipTrigger>
                       <TooltipContent>
                         {isPaymentSyncedToJobtread 
-                          ? "Payment synced from Xero to JobTread" 
-                          : "Payment not yet synced to JobTread"}
+                          ? "Payment synced from Xero to CrewIQ" 
+                          : "Payment not yet synced to CrewIQ"}
                       </TooltipContent>
                     </Tooltip>
                   )}
@@ -485,7 +485,7 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
                       </TooltipTrigger>
                       <TooltipContent>
                         {isPaymentSyncedToXero 
-                          ? "Payment synced from JobTread to Xero" 
+                          ? "Payment synced from CrewIQ to Xero" 
                           : "Payment not yet synced to Xero"}
                       </TooltipContent>
                     </Tooltip>

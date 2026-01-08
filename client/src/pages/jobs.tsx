@@ -50,7 +50,7 @@ const CONSTRUCTION_STATUSES = [
   { key: "Complete", label: "Complete", color: "cyan", description: "Job finished" },
 ] as const;
 
-const JOBTREAD_STATUS_MAP: Record<string, string> = {
+const STATUS_MAP: Record<string, string> = {
   "created": "Lead",
   "pending": "Estimating",
   "approved": "Sold",
@@ -118,11 +118,11 @@ function getColumnCountClass(color: string): string {
   return colorMap[color] || "bg-gray-500 text-white";
 }
 
-function mapJobtreadStatus(status: string | null): string {
+function mapJobStatus(status: string | null): string {
   if (!status) return "Estimating";
   const lowerStatus = status.toLowerCase();
-  if (JOBTREAD_STATUS_MAP[lowerStatus]) {
-    return JOBTREAD_STATUS_MAP[lowerStatus];
+  if (STATUS_MAP[lowerStatus]) {
+    return STATUS_MAP[lowerStatus];
   }
   const matchedStatus = CONSTRUCTION_STATUSES.find(
     s => s.key.toLowerCase() === lowerStatus
@@ -309,13 +309,13 @@ export default function JobsPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/jobtread/cached-jobs"] });
       toast({
         title: "Sync Started",
-        description: "JobTread data is being synced.",
+        description: "Data is being synced.",
       });
     },
     onError: (error) => {
       toast({
         title: "Sync Failed",
-        description: error.message || "Failed to sync JobTread data.",
+        description: error.message || "Failed to sync data.",
         variant: "destructive",
       });
     },
@@ -500,7 +500,7 @@ export default function JobsPage() {
     });
     
     filteredJobs.forEach(job => {
-      const statusKey = mapJobtreadStatus(job.status);
+      const statusKey = mapJobStatus(job.status);
       if (statusMap[statusKey]) {
         statusMap[statusKey].push(job);
       }
@@ -605,10 +605,10 @@ export default function JobsPage() {
             variant="outline"
             onClick={() => syncMutation.mutate()}
             disabled={syncMutation.isPending}
-            data-testid="button-sync-jobtread"
+            data-testid="button-sync-data"
           >
             <RefreshCw className={`h-4 w-4 mr-2 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
-            Sync JobTread
+            Sync Data
           </Button>
         </div>
       </div>
@@ -738,7 +738,7 @@ export default function JobsPage() {
               <p className="text-muted-foreground max-w-md mb-4" data-testid="text-empty-description">
                 {hasFilters 
                   ? "Try adjusting your search or filters." 
-                  : "Click Sync JobTread to sync jobs or create a new job."
+                  : "Click Sync to sync jobs or create a new job."
                 }
               </p>
               {hasFilters && (

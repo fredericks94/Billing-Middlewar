@@ -84,7 +84,7 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
     },
     onSuccess: () => {
       refetchJobs();
-      toast({ title: "Jobs synced from JobTread" });
+      toast({ title: "Jobs synced" });
     },
     onError: () => {
       toast({ title: "Failed to sync jobs", variant: "destructive" });
@@ -97,7 +97,7 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
     },
     onSuccess: () => {
       refetchVendors();
-      toast({ title: "Vendors synced from JobTread" });
+      toast({ title: "Vendors synced" });
     },
     onError: () => {
       toast({ title: "Failed to sync vendors", variant: "destructive" });
@@ -232,7 +232,7 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
           <div className="space-y-6">
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <Label>JobTread Vendor</Label>
+                <Label>Vendor</Label>
                 <Button
                   type="button"
                   variant="ghost"
@@ -247,7 +247,7 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
               </div>
               <Select value={jobtreadVendorId} onValueChange={handleVendorSelect}>
                 <SelectTrigger data-testid="select-jobtread-vendor">
-                  <SelectValue placeholder={isLoadingVendors ? "Loading..." : "Select vendor from JobTread"} />
+                  <SelectValue placeholder={isLoadingVendors ? "Loading..." : "Select a vendor"} />
                 </SelectTrigger>
                 <SelectContent>
                   {cachedVendors?.map((vendor) => (
@@ -257,7 +257,7 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
                   ))}
                   {(!cachedVendors || cachedVendors.length === 0) && (
                     <div className="px-2 py-4 text-center text-sm text-muted-foreground">
-                      No vendors cached. Click Sync to fetch from JobTread.
+                      No vendors cached. Click Sync to fetch.
                     </div>
                   )}
                 </SelectContent>
@@ -274,7 +274,7 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
 
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <Label>JobTread Job</Label>
+                <Label>Job</Label>
                 <Button
                   type="button"
                   variant="ghost"
@@ -289,7 +289,7 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
               </div>
               <Select value={jobtreadJobId} onValueChange={handleJobSelect}>
                 <SelectTrigger data-testid="select-jobtread-job">
-                  <SelectValue placeholder={isLoadingJobs ? "Loading..." : "Select job from JobTread"} />
+                  <SelectValue placeholder={isLoadingJobs ? "Loading..." : "Select a job"} />
                 </SelectTrigger>
                 <SelectContent>
                   {cachedJobs?.map((job) => (
@@ -299,7 +299,7 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
                   ))}
                   {(!cachedJobs || cachedJobs.length === 0) && (
                     <div className="px-2 py-4 text-center text-sm text-muted-foreground">
-                      No jobs cached. Click Sync to fetch from JobTread.
+                      No jobs cached. Click Sync to fetch.
                     </div>
                   )}
                 </SelectContent>

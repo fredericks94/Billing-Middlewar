@@ -177,7 +177,7 @@ export default function VendorAliasesPage() {
                   <TableHead>Alias Name</TableHead>
                   <TableHead className="w-[50px]"></TableHead>
                   <TableHead>Canonical Name</TableHead>
-                  <TableHead>JobTread Vendor ID</TableHead>
+                  <TableHead>Vendor ID</TableHead>
                   <TableHead className="w-[80px]">Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -305,16 +305,16 @@ function VendorAliasForm({
           name="jobtreadVendorId"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>JobTread Vendor ID (Optional)</FormLabel>
+              <FormLabel>Vendor ID (Optional)</FormLabel>
               <FormControl>
                 <Input
-                  placeholder="JobTread Vendor ID"
+                  placeholder="Vendor ID"
                   {...field}
                   data-testid="input-jobtread-vendor-id"
                 />
               </FormControl>
               <FormDescription>
-                Link to a specific JobTread vendor for auto-matching
+                Link to a specific vendor for auto-matching
               </FormDescription>
               <FormMessage />
             </FormItem>

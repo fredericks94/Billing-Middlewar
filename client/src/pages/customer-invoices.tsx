@@ -143,7 +143,7 @@ export default function CustomerInvoicesPage() {
         <div>
           <h1 className="text-2xl font-semibold">Client Invoicing</h1>
           <p className="text-muted-foreground text-sm">
-            Sales invoices from JobTread — push to Xero when ready
+            Sales invoices — push to Xero when ready
           </p>
         </div>
       </div>
@@ -220,7 +220,7 @@ export default function CustomerInvoicesPage() {
             <p className="text-sm text-muted-foreground mt-1">
               {searchQuery 
                 ? "No invoices match your search criteria"
-                : "No customer invoices found in JobTread"}
+                : "No customer invoices found"}
             </p>
           </CardContent>
         </Card>

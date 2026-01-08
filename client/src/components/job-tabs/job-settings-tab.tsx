@@ -336,10 +336,10 @@ export default function JobSettingsTab({ jobId, job }: JobSettingsTabProps) {
             <div className="text-center py-8 text-muted-foreground">
               <Users className="h-12 w-12 mx-auto mb-4 opacity-50" />
               <p className="text-sm">
-                Team access management is synced with JobTread.
+                Team access management is synced with CrewIQ.
               </p>
               <p className="text-sm mt-2">
-                To manage team members, use your JobTread admin settings.
+                To manage team members, use your admin settings.
               </p>
             </div>
           </div>
