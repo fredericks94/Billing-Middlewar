@@ -24,7 +24,7 @@ import multer from "multer";
 import { approvalService } from "./approvalService";
 import { notificationService } from "./notificationService";
 import { insertNotificationSettingsSchema } from "@shared/schema";
-import { generatePurchaseOrderPDF, generateInvoicePDF, generateQuotePDF, generateRemittancePDF } from './pdfTemplates';
+import { generatePurchaseOrderPDF, generateInvoicePDF, generateQuotePDF, generateRemittancePDF, generateSwmsPDF } from './pdfTemplates';
 import { objectStorageClient, ObjectStorageService } from './replit_integrations/object_storage/objectStorage';
 import bcrypt from 'bcryptjs';
 import * as aiImportService from './aiImportService';
@@ -10746,6 +10746,196 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
     } catch (error) {
       console.error("Error checking SWMS signatures:", error);
       res.status(500).json({ error: "Failed to check SWMS signatures" });
+    }
+  });
+
+  // Download SWMS PDF with signatures
+  app.get("/api/job-swms/:id/pdf", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid job SWMS ID" });
+      }
+      
+      const document = await storage.getJobSwmsDocument(id);
+      if (!document) {
+        return res.status(404).json({ error: "Job SWMS document not found" });
+      }
+      
+      const template = await storage.getSwmsTemplate(document.templateId);
+      if (!template) {
+        return res.status(404).json({ error: "SWMS template not found" });
+      }
+      
+      const signatures = await storage.getSwmsSignatures(id);
+      
+      const pdfBuffer = await generateSwmsPDF({
+        template,
+        document,
+        signatures: signatures.map(sig => ({
+          employeeName: sig.employeeName,
+          signatureData: sig.signatureData,
+          signedAt: sig.signedAt,
+          lat: sig.lat,
+          lng: sig.lng,
+        })),
+      });
+      
+      const filename = `SWMS-${template.taskType}-${document.jobId}.pdf`;
+      
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('Content-Length', pdfBuffer.length);
+      res.send(pdfBuffer);
+    } catch (error) {
+      console.error("Error generating SWMS PDF:", error);
+      res.status(500).json({ error: "Failed to generate SWMS PDF" });
+    }
+  });
+
+  // Send SWMS PDF via email
+  app.post("/api/job-swms/:id/send", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid job SWMS ID" });
+      }
+      
+      // Validate email using Zod
+      const emailSchema = z.object({
+        email: z.string().email("Invalid email address"),
+      });
+      
+      const validationResult = emailSchema.safeParse(req.body);
+      if (!validationResult.success) {
+        return res.status(400).json({ 
+          error: "Invalid email address", 
+          details: validationResult.error.errors 
+        });
+      }
+      
+      const { email } = validationResult.data;
+      
+      const document = await storage.getJobSwmsDocument(id);
+      if (!document) {
+        return res.status(404).json({ error: "Job SWMS document not found" });
+      }
+      
+      const template = await storage.getSwmsTemplate(document.templateId);
+      if (!template) {
+        return res.status(404).json({ error: "SWMS template not found" });
+      }
+      
+      const signatures = await storage.getSwmsSignatures(id);
+      
+      // Generate PDF
+      const pdfBuffer = await generateSwmsPDF({
+        template,
+        document,
+        signatures: signatures.map(sig => ({
+          employeeName: sig.employeeName,
+          signatureData: sig.signatureData,
+          signedAt: sig.signedAt,
+          lat: sig.lat,
+          lng: sig.lng,
+        })),
+      });
+      
+      const pdfBase64 = pdfBuffer.toString('base64');
+      const filename = `SWMS-${template.taskType}-${document.jobName || document.jobId}.pdf`;
+      
+      // Build email content
+      const signatureCount = signatures.length;
+      const signedBy = signatures.map(s => s.employeeName).join(', ');
+      
+      const emailBody = `
+Safe Work Method Statement (SWMS) Document
+
+Job: ${document.jobName || document.jobId}
+Task Type: ${template.taskType}
+Template: ${template.name}
+Signatures: ${signatureCount}
+Signed By: ${signedBy || 'No signatures yet'}
+
+Please find attached the signed SWMS document for your records.
+
+This document contains:
+- Work activity details and scope
+- Identified hazards and risk assessments
+- Control measures and safe work procedures
+- Required PPE (Personal Protective Equipment)
+- Employee signatures with GPS verification
+
+Best regards,
+DPS Plastering PTY LTD
+      `.trim();
+
+      // Send the email
+      const result = await outlook.sendEmail({
+        to: [email],
+        subject: `SWMS Document - ${template.name} - ${document.jobName || document.jobId}`,
+        body: emailBody,
+        isHtml: false,
+        attachments: [{
+          name: filename,
+          contentType: 'application/pdf',
+          contentBytes: pdfBase64,
+        }],
+      });
+
+      if (!result.success) {
+        return res.status(500).json({ error: result.error || "Failed to send email" });
+      }
+
+      res.json({
+        success: true,
+        message: `SWMS document sent to ${email}`,
+      });
+    } catch (error) {
+      console.error("Error sending SWMS email:", error);
+      res.status(500).json({ error: "Failed to send SWMS email" });
+    }
+  });
+
+  // Get all SWMS signatures with document and template details
+  app.get("/api/swms-signatures", async (req, res) => {
+    try {
+      const allDocuments = await storage.getJobSwmsDocuments({});
+      const signaturesWithDetails = [];
+      
+      for (const doc of allDocuments) {
+        const template = await storage.getSwmsTemplate(doc.templateId);
+        const signatures = await storage.getSwmsSignatures(doc.id);
+        
+        for (const sig of signatures) {
+          signaturesWithDetails.push({
+            id: sig.id,
+            jobSwmsId: doc.id,
+            jobId: doc.jobId,
+            jobName: doc.jobName,
+            templateName: template?.name || null,
+            taskType: template?.taskType || null,
+            employeeId: sig.employeeId,
+            employeeName: sig.employeeName,
+            signatureData: sig.signatureData,
+            signedAt: sig.signedAt,
+            lat: sig.lat,
+            lng: sig.lng,
+            ipAddress: sig.ipAddress,
+          });
+        }
+      }
+      
+      // Sort by signed date descending
+      signaturesWithDetails.sort((a, b) => 
+        new Date(b.signedAt).getTime() - new Date(a.signedAt).getTime()
+      );
+      
+      res.json(signaturesWithDetails);
+    } catch (error) {
+      console.error("Error fetching SWMS signatures:", error);
+      res.status(500).json({ error: "Failed to fetch SWMS signatures" });
     }
   });
 

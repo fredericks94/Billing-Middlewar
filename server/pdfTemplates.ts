@@ -1,5 +1,5 @@
 import PDFDocument from 'pdfkit';
-import type { PurchaseOrder, PurchaseOrderItem, Quote, QuoteLineItem, QuoteGroup, VendorPayment, VendorPaymentAllocation, VendorBill } from '@shared/schema';
+import type { PurchaseOrder, PurchaseOrderItem, Quote, QuoteLineItem, QuoteGroup, VendorPayment, VendorPaymentAllocation, VendorBill, SwmsTemplate, JobSwmsDocument, SwmsSignature } from '@shared/schema';
 
 const COMPANY_INFO = {
   name: 'DPS Plastering PTY LTD',
@@ -802,6 +802,293 @@ export function generateRemittancePDF(data: RemittanceData): Promise<Buffer> {
       
       y = drawFooterSection(doc, y, 'Contact',
         `For any queries regarding this payment, please contact ${COMPANY_INFO.contact} at ${COMPANY_INFO.email} or ${COMPANY_INFO.phone}.`);
+      
+      const pages = doc.bufferedPageRange();
+      for (let i = 0; i < pages.count; i++) {
+        doc.switchToPage(i);
+        drawPageFooter(doc, i + 1, pages.count);
+      }
+      
+      doc.end();
+    } catch (error) {
+      reject(error);
+    }
+  });
+}
+
+// ==================== SWMS PDF GENERATION ====================
+
+interface SwmsSignatureData {
+  employeeName: string;
+  signatureData: string;
+  signedAt: Date | string;
+  lat?: number | null;
+  lng?: number | null;
+}
+
+interface SwmsPdfData {
+  template: SwmsTemplate;
+  document: JobSwmsDocument;
+  signatures: SwmsSignatureData[];
+}
+
+const RISK_COLORS: Record<string, string> = {
+  'high': '#EF4444',
+  'medium': '#F59E0B', 
+  'low': '#10B981',
+};
+
+function drawSwmsHeader(doc: PDFKit.PDFDocument, template: SwmsTemplate, document: JobSwmsDocument): number {
+  const margin = 50;
+  const pageWidth = doc.page.width;
+  let y = 40;
+  
+  doc.fillColor('#DC2626')
+    .fontSize(10)
+    .font('Helvetica-Bold')
+    .text('SAFE WORK METHOD STATEMENT', margin, y, { align: 'center', width: pageWidth - margin * 2 });
+  
+  y += 25;
+  
+  doc.fillColor(DARK_GRAY)
+    .fontSize(18)
+    .font('Helvetica-Bold')
+    .text(template.name, margin, y, { align: 'center', width: pageWidth - margin * 2 });
+  
+  y += 30;
+  
+  doc.rect(margin, y, pageWidth - margin * 2, 60)
+    .fill('#F3F4F6');
+  
+  const boxY = y + 12;
+  const col1 = margin + 15;
+  const col2 = margin + 200;
+  const col3 = margin + 380;
+  
+  doc.fillColor(MEDIUM_GRAY).fontSize(8).font('Helvetica-Bold');
+  doc.text('JOB NAME', col1, boxY);
+  doc.text('JOB ADDRESS', col2, boxY);
+  doc.text('TASK TYPE', col3, boxY);
+  
+  doc.fillColor(DARK_GRAY).fontSize(10).font('Helvetica');
+  doc.text(document.jobName || document.jobId, col1, boxY + 14, { width: 170 });
+  doc.text(document.jobAddress || 'Not specified', col2, boxY + 14, { width: 170 });
+  doc.text(template.taskType.charAt(0).toUpperCase() + template.taskType.slice(1), col3, boxY + 14, { width: 100 });
+  
+  return y + 75;
+}
+
+function drawHazardsTable(doc: PDFKit.PDFDocument, startY: number, hazards: Array<{ hazard: string; risk: string; controls: string[] }>): number {
+  const margin = 50;
+  const pageWidth = doc.page.width;
+  const tableWidth = pageWidth - margin * 2;
+  let y = startY;
+  
+  doc.fillColor(DARK_GRAY).fontSize(12).font('Helvetica-Bold');
+  doc.text('HAZARDS & CONTROL MEASURES', margin, y);
+  y += 20;
+  
+  const colWidths = {
+    hazard: tableWidth * 0.25,
+    risk: tableWidth * 0.12,
+    controls: tableWidth * 0.63,
+  };
+  
+  doc.rect(margin, y, tableWidth, 22).fill('#374151');
+  y += 6;
+  
+  doc.fillColor('#FFFFFF').fontSize(9).font('Helvetica-Bold');
+  doc.text('HAZARD', margin + 8, y);
+  doc.text('RISK', margin + colWidths.hazard + 8, y);
+  doc.text('CONTROL MEASURES', margin + colWidths.hazard + colWidths.risk + 8, y);
+  
+  y += 22;
+  
+  hazards.forEach((hazard, index) => {
+    const controlsText = hazard.controls.map((c, i) => `${i + 1}. ${c}`).join('\n');
+    const rowHeight = Math.max(40, doc.heightOfString(controlsText, { width: colWidths.controls - 16 }) + 16);
+    
+    if (y + rowHeight > doc.page.height - 100) {
+      doc.addPage();
+      y = 50;
+    }
+    
+    if (index % 2 === 0) {
+      doc.rect(margin, y - 4, tableWidth, rowHeight).fill('#F9FAFB');
+    }
+    
+    doc.fillColor(DARK_GRAY).fontSize(9).font('Helvetica');
+    doc.text(hazard.hazard, margin + 8, y, { width: colWidths.hazard - 16 });
+    
+    const riskColor = RISK_COLORS[hazard.risk.toLowerCase()] || MEDIUM_GRAY;
+    const riskWidth = 50;
+    doc.roundedRect(margin + colWidths.hazard + 8, y - 2, riskWidth, 18, 3).fill(riskColor);
+    doc.fillColor('#FFFFFF').fontSize(8).font('Helvetica-Bold');
+    doc.text(hazard.risk.toUpperCase(), margin + colWidths.hazard + 8, y + 2, { width: riskWidth, align: 'center' });
+    
+    doc.fillColor(DARK_GRAY).fontSize(9).font('Helvetica');
+    doc.text(controlsText, margin + colWidths.hazard + colWidths.risk + 8, y, { width: colWidths.controls - 16 });
+    
+    y += rowHeight;
+  });
+  
+  return y + 15;
+}
+
+function drawPpeSection(doc: PDFKit.PDFDocument, startY: number, ppeRequired: string[]): number {
+  const margin = 50;
+  const pageWidth = doc.page.width;
+  let y = startY;
+  
+  if (y > doc.page.height - 150) {
+    doc.addPage();
+    y = 50;
+  }
+  
+  doc.fillColor(DARK_GRAY).fontSize(12).font('Helvetica-Bold');
+  doc.text('REQUIRED PPE (Personal Protective Equipment)', margin, y);
+  y += 20;
+  
+  const colWidth = (pageWidth - margin * 2) / 3;
+  let col = 0;
+  
+  ppeRequired.forEach((ppe) => {
+    const x = margin + (col * colWidth);
+    
+    doc.rect(x, y, colWidth - 10, 28).stroke(VERY_LIGHT_GRAY);
+    doc.fillColor(DARK_GRAY).fontSize(9).font('Helvetica');
+    doc.text(`• ${ppe}`, x + 8, y + 8, { width: colWidth - 26 });
+    
+    col++;
+    if (col >= 3) {
+      col = 0;
+      y += 32;
+    }
+  });
+  
+  if (col !== 0) y += 32;
+  
+  return y + 15;
+}
+
+function drawSignaturesSection(doc: PDFKit.PDFDocument, startY: number, signatures: SwmsSignatureData[]): number {
+  const margin = 50;
+  const pageWidth = doc.page.width;
+  let y = startY;
+  
+  if (y > doc.page.height - 200) {
+    doc.addPage();
+    y = 50;
+  }
+  
+  doc.fillColor(DARK_GRAY).fontSize(12).font('Helvetica-Bold');
+  doc.text('WORKER SIGN-ON', margin, y);
+  y += 8;
+  
+  doc.fillColor(MEDIUM_GRAY).fontSize(9).font('Helvetica');
+  doc.text('By signing below, I confirm that I have read, understood, and agree to follow all safety procedures outlined in this SWMS.', margin, y, { width: pageWidth - margin * 2 });
+  y += 25;
+  
+  const tableWidth = pageWidth - margin * 2;
+  const colWidths = {
+    name: tableWidth * 0.25,
+    signature: tableWidth * 0.45,
+    date: tableWidth * 0.30,
+  };
+  
+  doc.rect(margin, y, tableWidth, 22).fill('#374151');
+  y += 6;
+  
+  doc.fillColor('#FFFFFF').fontSize(9).font('Helvetica-Bold');
+  doc.text('NAME', margin + 8, y);
+  doc.text('SIGNATURE', margin + colWidths.name + 8, y);
+  doc.text('DATE & TIME', margin + colWidths.name + colWidths.signature + 8, y);
+  
+  y += 22;
+  
+  signatures.forEach((sig, index) => {
+    const rowHeight = 60;
+    
+    if (y + rowHeight > doc.page.height - 50) {
+      doc.addPage();
+      y = 50;
+    }
+    
+    if (index % 2 === 0) {
+      doc.rect(margin, y - 4, tableWidth, rowHeight).fill('#F9FAFB');
+    }
+    
+    doc.fillColor(DARK_GRAY).fontSize(10).font('Helvetica-Bold');
+    doc.text(sig.employeeName, margin + 8, y + 20);
+    
+    try {
+      if (sig.signatureData && sig.signatureData.startsWith('data:image')) {
+        const base64Data = sig.signatureData.split(',')[1];
+        const imageBuffer = Buffer.from(base64Data, 'base64');
+        doc.image(imageBuffer, margin + colWidths.name + 8, y + 2, { height: 50, fit: [colWidths.signature - 16, 50] });
+      }
+    } catch (e) {
+      doc.fillColor(LIGHT_GRAY).fontSize(9).font('Helvetica-Oblique');
+      doc.text('[Signature on file]', margin + colWidths.name + 8, y + 20);
+    }
+    
+    const signedDate = typeof sig.signedAt === 'string' ? new Date(sig.signedAt) : sig.signedAt;
+    doc.fillColor(DARK_GRAY).fontSize(9).font('Helvetica');
+    doc.text(formatDate(signedDate), margin + colWidths.name + colWidths.signature + 8, y + 15);
+    
+    const timeStr = signedDate.toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' });
+    doc.fillColor(MEDIUM_GRAY).fontSize(8);
+    doc.text(timeStr, margin + colWidths.name + colWidths.signature + 8, y + 30);
+    
+    if (sig.lat && sig.lng) {
+      doc.fillColor(LIGHT_GRAY).fontSize(7);
+      doc.text(`GPS: ${sig.lat.toFixed(4)}, ${sig.lng.toFixed(4)}`, margin + colWidths.name + colWidths.signature + 8, y + 42);
+    }
+    
+    y += rowHeight;
+  });
+  
+  const emptyRows = Math.max(0, 3 - signatures.length);
+  for (let i = 0; i < emptyRows; i++) {
+    if (y + 50 > doc.page.height - 50) break;
+    
+    doc.rect(margin, y, colWidths.name, 50).stroke(VERY_LIGHT_GRAY);
+    doc.rect(margin + colWidths.name, y, colWidths.signature, 50).stroke(VERY_LIGHT_GRAY);
+    doc.rect(margin + colWidths.name + colWidths.signature, y, colWidths.date, 50).stroke(VERY_LIGHT_GRAY);
+    
+    y += 50;
+  }
+  
+  return y + 15;
+}
+
+export function generateSwmsPDF(data: SwmsPdfData): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    try {
+      const doc = new PDFDocument({ margin: 50, size: 'A4', bufferPages: true });
+      const chunks: Buffer[] = [];
+      
+      doc.on('data', (chunk) => chunks.push(chunk));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+      
+      let y = drawSwmsHeader(doc, data.template, data.document);
+      
+      if (data.template.description) {
+        doc.fillColor(MEDIUM_GRAY).fontSize(10).font('Helvetica');
+        doc.text(data.template.description, 50, y, { width: doc.page.width - 100 });
+        y += doc.heightOfString(data.template.description, { width: doc.page.width - 100 }) + 20;
+      }
+      
+      if (data.template.hazards && data.template.hazards.length > 0) {
+        y = drawHazardsTable(doc, y, data.template.hazards);
+      }
+      
+      if (data.template.ppeRequired && data.template.ppeRequired.length > 0) {
+        y = drawPpeSection(doc, y, data.template.ppeRequired);
+      }
+      
+      y = drawSignaturesSection(doc, y, data.signatures);
       
       const pages = doc.bufferedPageRange();
       for (let i = 0; i < pages.count; i++) {
