@@ -55,11 +55,11 @@ const financialSections = [
     path: "/financial/receipts" 
   },
   { 
-    id: "profitability", 
-    label: "Profitability", 
-    description: "Analyze job profitability and costs",
+    id: "charge-out-calculator", 
+    label: "Charge Out Rate Calculator", 
+    description: "Calculate employee charge out rates and margins",
     icon: PiggyBank, 
-    path: "/financial/profitability" 
+    path: "/financial/charge-out-calculator" 
   },
   { 
     id: "invoice-aging", 

@@ -156,7 +156,7 @@ const routeTitles: Record<string, string> = {
   "/financial/vendor-payments/new": "New Payment",
   "/financial/client-invoicing": "Client Invoicing",
   "/financial/receipts": "Receipts",
-  "/financial/profitability": "Profitability",
+  "/financial/charge-out-calculator": "Charge Out Rate Calculator",
   "/financial/integrations": "Integrations",
   "/financial/receipt-reader": "Receipt Reader",
   "/financial/invoice-aging": "Invoice Aging",
@@ -301,7 +301,7 @@ function Router() {
       <Route path="/financial/vendor-payments" component={VendorPaymentsPage} />
       <Route path="/financial/client-invoicing" component={CustomerInvoicesPage} />
       <Route path="/financial/receipts" component={UploadInvoicePage} />
-      <Route path="/financial/profitability" component={CostingPage} />
+      <Route path="/financial/charge-out-calculator" component={CostingPage} />
       <Route path="/financial/integrations" component={Settings} />
       <Route path="/financial/receipt-reader" component={UploadInvoicePage} />
       <Route path="/financial/invoice-aging" component={InvoiceAgingPage} />
