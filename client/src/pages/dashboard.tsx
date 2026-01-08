@@ -379,12 +379,12 @@ export default function Dashboard() {
               </div>
             ) : (
               <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid md:grid-cols-2 lg:grid-cols-4", gapSize)}>
-                <motion.div variants={cardVariant}>
-                  <Card className="border stat-card stat-card-primary card-lift premium-card-elevated shadow-premium gradient-card-primary dark:glass-card hover:neon-border">
+                <motion.div variants={cardVariant} whileHover={{ scale: 1.02 }} transition={{ type: "spring", stiffness: 400 }}>
+                  <Card className="border stat-card stat-card-primary card-lift premium-card-elevated shadow-premium gradient-card-primary dark:glass-card hover:neon-border group">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
-                        <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Pending Review</span>
-                        <div className={cn("rounded-lg icon-gradient-primary flex items-center justify-center neon-glow-sm", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                        <span className={cn("font-medium text-muted-foreground group-hover:text-foreground transition-colors", isCompact ? "text-xs" : "text-sm")}>Pending Review</span>
+                        <div className={cn("rounded-lg icon-gradient-primary flex items-center justify-center neon-glow-sm group-hover:animate-glow-pulse", isCompact ? "h-8 w-8" : "h-10 w-10")}>
                           <Clock className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                         </div>
                       </div>
@@ -394,12 +394,12 @@ export default function Dashboard() {
                   </Card>
                 </motion.div>
 
-                <motion.div variants={cardVariant}>
-                  <Card className="border stat-card stat-card-success card-lift premium-card-elevated shadow-premium gradient-success-subtle dark:glass-card hover:neon-border">
+                <motion.div variants={cardVariant} whileHover={{ scale: 1.02 }} transition={{ type: "spring", stiffness: 400 }}>
+                  <Card className="border stat-card stat-card-success card-lift premium-card-elevated shadow-premium gradient-success-subtle dark:glass-card hover:neon-border group">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
-                        <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Approved</span>
-                        <div className={cn("rounded-lg icon-gradient-success flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")} style={{boxShadow: '0 0 12px rgba(34, 197, 94, 0.4)'}}>
+                        <span className={cn("font-medium text-muted-foreground group-hover:text-foreground transition-colors", isCompact ? "text-xs" : "text-sm")}>Approved</span>
+                        <div className={cn("rounded-lg icon-gradient-success flex items-center justify-center transition-all group-hover:scale-110", isCompact ? "h-8 w-8" : "h-10 w-10")} style={{boxShadow: '0 0 12px rgba(34, 197, 94, 0.4)'}}>
                           <CheckCircle2 className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                         </div>
                       </div>
@@ -409,12 +409,12 @@ export default function Dashboard() {
                   </Card>
                 </motion.div>
 
-                <motion.div variants={cardVariant}>
-                  <Card className="border stat-card stat-card-warning card-lift premium-card-elevated shadow-premium gradient-warning-subtle dark:glass-card hover:neon-border">
+                <motion.div variants={cardVariant} whileHover={{ scale: 1.02 }} transition={{ type: "spring", stiffness: 400 }}>
+                  <Card className="border stat-card stat-card-warning card-lift premium-card-elevated shadow-premium gradient-warning-subtle dark:glass-card hover:neon-border group">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
-                        <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Flagged</span>
-                        <div className={cn("rounded-lg icon-gradient-warning flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")} style={{boxShadow: '0 0 12px rgba(245, 158, 11, 0.4)'}}>
+                        <span className={cn("font-medium text-muted-foreground group-hover:text-foreground transition-colors", isCompact ? "text-xs" : "text-sm")}>Flagged</span>
+                        <div className={cn("rounded-lg icon-gradient-warning flex items-center justify-center transition-all group-hover:scale-110 group-hover:animate-coral-glow-pulse", isCompact ? "h-8 w-8" : "h-10 w-10")} style={{boxShadow: '0 0 12px rgba(245, 158, 11, 0.4)'}}>
                           <AlertTriangle className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                         </div>
                       </div>
@@ -424,12 +424,12 @@ export default function Dashboard() {
                   </Card>
                 </motion.div>
 
-                <motion.div variants={cardVariant}>
-                  <Card className="border stat-card stat-card-accent card-lift premium-card-elevated shadow-premium gradient-card-accent dark:glass-card hover:neon-border">
+                <motion.div variants={cardVariant} whileHover={{ scale: 1.02 }} transition={{ type: "spring", stiffness: 400 }}>
+                  <Card className="border stat-card stat-card-accent card-lift premium-card-elevated shadow-premium gradient-card-accent dark:glass-card hover:neon-border group">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
-                        <span className={cn("font-medium text-muted-foreground", isCompact ? "text-xs" : "text-sm")}>Total Processed</span>
-                        <div className={cn("rounded-lg icon-gradient-accent flex items-center justify-center neon-glow-sm", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                        <span className={cn("font-medium text-muted-foreground group-hover:text-foreground transition-colors", isCompact ? "text-xs" : "text-sm")}>Total Processed</span>
+                        <div className={cn("rounded-lg icon-gradient-accent flex items-center justify-center neon-glow-sm group-hover:animate-glow-pulse", isCompact ? "h-8 w-8" : "h-10 w-10")}>
                           <Receipt className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                         </div>
                       </div>

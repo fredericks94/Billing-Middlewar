@@ -48,15 +48,18 @@ function FeatureCard({
   description: string;
 }) {
   return (
-    <motion.div variants={fadeInUp}>
-      <Card className="glass-card border-0 h-full group transition-all duration-300 hover:scale-[1.02]">
+    <motion.div 
+      variants={fadeInUp}
+      whileHover={{ y: -8, transition: { duration: 0.3 } }}
+    >
+      <Card className="glass-card border-0 h-full group transition-all duration-300 hover:neon-border">
         <CardContent className="p-6">
-          <div className="mb-4 inline-flex items-center justify-center w-12 h-12 rounded-xl premium-gradient group-hover:emerald-glow-subtle transition-all duration-300">
+          <div className="mb-4 inline-flex items-center justify-center w-12 h-12 rounded-xl premium-gradient group-hover:animate-glow-pulse transition-all duration-300 neon-glow-sm">
             <div className="text-white">
               {icon}
             </div>
           </div>
-          <h3 className="text-lg font-semibold mb-2 text-foreground">{title}</h3>
+          <h3 className="text-lg font-semibold mb-2 text-foreground group-hover:text-primary transition-colors">{title}</h3>
           <p className="text-muted-foreground text-sm leading-relaxed">{description}</p>
         </CardContent>
       </Card>
@@ -69,14 +72,16 @@ function StatCard({ value, label, icon }: { value: string; label: string; icon: 
     <motion.div 
       variants={fadeInUp}
       className="text-center group"
+      whileHover={{ scale: 1.05 }}
+      transition={{ type: "spring", stiffness: 300 }}
     >
-      <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl premium-gradient-subtle mb-4 group-hover:scale-110 transition-transform duration-300">
+      <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl premium-gradient mb-4 group-hover:scale-110 transition-all duration-300 neon-glow-sm group-hover:animate-glow-pulse">
         {icon}
       </div>
-      <div className="text-4xl font-bold text-gradient-hero mb-1">
+      <div className="text-4xl font-bold text-gradient-animated mb-1">
         {value}
       </div>
-      <div className="text-sm text-on-dark-muted font-medium">{label}</div>
+      <div className="text-sm text-on-dark-muted font-medium group-hover:text-on-dark transition-colors">{label}</div>
     </motion.div>
   );
 }
@@ -191,7 +196,7 @@ export default function LandingPage() {
             data-testid="text-hero-title"
           >
             Smart Construction.
-            <span className="block mt-2 text-gradient-hero">
+            <span className="block mt-2 text-gradient-animated animate-float">
               Powered by AI.
             </span>
           </motion.h1>
@@ -214,7 +219,7 @@ export default function LandingPage() {
           >
             <Button 
               size="lg" 
-              className="gap-2 text-lg px-10 py-7 button-emerald-glow premium-gradient text-white border-0 font-semibold"
+              className="gap-2 text-lg px-10 py-7 button-emerald-glow premium-gradient text-white border-0 font-semibold sparkle-on-hover relative overflow-visible"
               onClick={() => window.location.href = "/api/login"}
               data-testid="button-hero-cta"
             >
@@ -281,7 +286,7 @@ export default function LandingPage() {
             <Badge className="mb-4 premium-gradient text-white border-0 px-4 py-1">Features</Badge>
             <h2 className="text-4xl md:text-5xl font-bold mb-6 text-on-dark" data-testid="text-features-title">
               Everything You Need to
-              <span className="block text-gradient-hero">Build Smarter</span>
+              <span className="block text-gradient-animated">Build Smarter</span>
             </h2>
             <p className="text-xl text-on-dark-muted max-w-2xl mx-auto">
               A complete suite of tools designed for modern construction companies
@@ -340,7 +345,7 @@ export default function LandingPage() {
             <Badge className="mb-4 bg-accent text-white border-0 px-4 py-1">How It Works</Badge>
             <h2 className="text-4xl md:text-5xl font-bold mb-6 text-on-dark" data-testid="text-how-it-works-title">
               Three Steps to
-              <span className="block text-gradient-hero">Construction Excellence</span>
+              <span className="block text-gradient-animated">Construction Excellence</span>
             </h2>
           </motion.div>
           
