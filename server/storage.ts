@@ -252,6 +252,9 @@ import {
   jobCompletionConfirmations,
   type JobCompletionConfirmation,
   type InsertJobCompletionConfirmation,
+  activityEvents,
+  type ActivityEvent,
+  type InsertActivityEvent,
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -921,6 +924,10 @@ export interface IStorage {
   createLeaveRequest(data: InsertLeaveRequest): Promise<LeaveRequest>;
   updateLeaveRequest(id: number, data: Partial<InsertLeaveRequest>): Promise<LeaveRequest | undefined>;
   deleteLeaveRequest(id: number): Promise<void>;
+  
+  // Activity Events (Live Feed)
+  getActivityEvents(limit?: number): Promise<ActivityEvent[]>;
+  createActivityEvent(data: InsertActivityEvent): Promise<ActivityEvent>;
 }
 
 export class MemStorage {
@@ -6559,6 +6566,21 @@ export class DatabaseStorage implements IStorage {
     }
     
     return false;
+  }
+
+  // ============================================
+  // ACTIVITY EVENTS (LIVE FEED)
+  // ============================================
+
+  async getActivityEvents(limit: number = 20): Promise<ActivityEvent[]> {
+    return db.select().from(activityEvents)
+      .orderBy(desc(activityEvents.createdAt))
+      .limit(limit);
+  }
+
+  async createActivityEvent(data: InsertActivityEvent): Promise<ActivityEvent> {
+    const [result] = await db.insert(activityEvents).values(data).returning();
+    return result;
   }
 }
 

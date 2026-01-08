@@ -4496,3 +4496,40 @@ export const insertAiImportItemSchema = createInsertSchema(aiImportItems).omit({
 
 export type AiImportItem = typeof aiImportItems.$inferSelect;
 export type InsertAiImportItem = z.infer<typeof insertAiImportItemSchema>;
+
+// Activity Events for Live Feed
+export const activityEvents = pgTable("activity_events", {
+  id: serial("id").primaryKey(),
+  eventType: text("event_type").notNull(), // clock_in, clock_out, invoice_submitted, invoice_approved, timesheet_approved, swms_signed, message_sent, job_created, job_updated
+  title: text("title").notNull(),
+  description: text("description"),
+  
+  // Actor (who performed the action)
+  actorId: text("actor_id"), // employee or user ID
+  actorName: text("actor_name"),
+  actorType: text("actor_type"), // employee, user, system
+  
+  // Related entities
+  jobId: text("job_id"),
+  jobName: text("job_name"),
+  employeeId: integer("employee_id"),
+  invoiceId: integer("invoice_id"),
+  timesheetId: integer("timesheet_id"),
+  
+  // Metadata
+  metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+  
+  // Visual styling hints
+  iconType: text("icon_type"), // clock, file, check, message, alert, user
+  colorHint: text("color_hint"), // green, amber, blue, red, coral
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertActivityEventSchema = createInsertSchema(activityEvents).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type ActivityEvent = typeof activityEvents.$inferSelect;
+export type InsertActivityEvent = z.infer<typeof insertActivityEventSchema>;
