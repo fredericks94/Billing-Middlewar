@@ -51,6 +51,7 @@ import {
   LayoutGrid,
   List,
   Minimize2,
+  Brain,
 } from "lucide-react";
 import { SiXero } from "react-icons/si";
 import { Button } from "@/components/ui/button";
@@ -922,23 +923,9 @@ export default function Dashboard() {
 
   return (
     <div className="jt-page min-h-full gradient-mesh relative">
-      {/* Subtle branded background pattern */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-20 right-10 w-96 h-96 opacity-[0.02] dark:opacity-[0.04]">
-          <svg viewBox="0 0 200 200" className="w-full h-full text-primary">
-            <circle cx="100" cy="100" r="80" fill="none" stroke="currentColor" strokeWidth="1"/>
-            <circle cx="100" cy="100" r="60" fill="none" stroke="currentColor" strokeWidth="0.5"/>
-            <path d="M100 20 L100 180 M20 100 L180 100" stroke="currentColor" strokeWidth="0.5"/>
-            <text x="100" y="105" textAnchor="middle" fontSize="24" fontWeight="bold" fill="currentColor">CIQ</text>
-          </svg>
-        </div>
-        <div className="absolute bottom-10 left-10 w-64 h-64 opacity-[0.015] dark:opacity-[0.03]">
-          <svg viewBox="0 0 100 100" className="w-full h-full text-primary">
-            <rect x="10" y="10" width="80" height="80" fill="none" stroke="currentColor" strokeWidth="0.5"/>
-            <line x1="10" y1="50" x2="90" y2="50" stroke="currentColor" strokeWidth="0.3"/>
-            <line x1="50" y1="10" x2="50" y2="90" stroke="currentColor" strokeWidth="0.3"/>
-          </svg>
-        </div>
+      {/* Brain watermark background */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none flex items-center justify-center">
+        <Brain className="w-[600px] h-[600px] text-primary opacity-[0.03] dark:opacity-[0.05]" strokeWidth={0.5} />
       </div>
       
       <div className="p-4 md:p-6 space-y-0 max-w-7xl mx-auto relative z-10">
