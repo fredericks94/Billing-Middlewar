@@ -193,6 +193,27 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     },
   });
 
+  const deletePlanMutation = useMutation({
+    mutationFn: async (fileId: number) => {
+      const response = await apiRequest("DELETE", `/api/job-files/${fileId}`);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "files"] });
+      toast({
+        title: "Plan removed",
+        description: "The plan file has been deleted.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Delete failed",
+        description: error.message || "Could not delete the plan",
+        variant: "destructive",
+      });
+    },
+  });
+
   const createQuoteMutation = useMutation({
     mutationFn: async () => {
       const lineItemsForQuote = editableLineItems.map((item) => ({
@@ -534,10 +555,19 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                 <p className="text-sm font-medium truncate">{file.filename}</p>
                                 <p className="text-xs text-muted-foreground">PDF Document</p>
                               </div>
-                              <Button size="icon" variant="ghost" asChild>
+                              <Button size="icon" variant="ghost" asChild data-testid={`button-view-plan-${file.id}`}>
                                 <a href={file.filePath} target="_blank" rel="noopener noreferrer">
                                   <Eye className="h-4 w-4" />
                                 </a>
+                              </Button>
+                              <Button 
+                                size="icon" 
+                                variant="ghost" 
+                                onClick={() => deletePlanMutation.mutate(file.id)}
+                                disabled={deletePlanMutation.isPending}
+                                data-testid={`button-delete-plan-${file.id}`}
+                              >
+                                <Trash2 className="h-4 w-4 text-destructive" />
                               </Button>
                             </motion.div>
                           ))}
