@@ -14076,6 +14076,146 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
+  // ----- DOCUMENT TEMPLATES CRUD -----
+  app.get("/api/document-templates", async (_req, res) => {
+    try {
+      const { documentTemplates } = await import("@shared/schema");
+      const templates = await db.select().from(documentTemplates);
+      res.json(templates);
+    } catch (error) {
+      console.error("Error fetching document templates:", error);
+      res.status(500).json({ error: "Failed to fetch document templates" });
+    }
+  });
+
+  app.get("/api/document-templates/:id", async (req, res) => {
+    try {
+      const { documentTemplates } = await import("@shared/schema");
+      const id = parseInt(req.params.id);
+      const [template] = await db.select().from(documentTemplates).where(eq(documentTemplates.id, id));
+      if (!template) {
+        return res.status(404).json({ error: "Template not found" });
+      }
+      res.json(template);
+    } catch (error) {
+      console.error("Error fetching document template:", error);
+      res.status(500).json({ error: "Failed to fetch document template" });
+    }
+  });
+
+  app.post("/api/document-templates", async (req, res) => {
+    try {
+      const { documentTemplates, insertDocumentTemplateSchema } = await import("@shared/schema");
+      const parsed = insertDocumentTemplateSchema.parse(req.body);
+      
+      // If setting as default, unset other defaults for same document type
+      if (parsed.isDefault) {
+        await db.update(documentTemplates)
+          .set({ isDefault: false })
+          .where(and(
+            eq(documentTemplates.documentType, parsed.documentType),
+            eq(documentTemplates.isDefault, true)
+          ));
+      }
+      
+      const [template] = await db.insert(documentTemplates).values(parsed).returning();
+      res.status(201).json(template);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating document template:", error);
+      res.status(500).json({ error: "Failed to create document template" });
+    }
+  });
+
+  app.patch("/api/document-templates/:id", async (req, res) => {
+    try {
+      const { documentTemplates, insertDocumentTemplateSchema } = await import("@shared/schema");
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(documentTemplates).where(eq(documentTemplates.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Template not found" });
+      }
+      
+      // Validate request body with partial schema (allows partial updates)
+      const updateSchema = insertDocumentTemplateSchema.partial();
+      const parsed = updateSchema.parse(req.body);
+      
+      // Remove immutable fields that should never be updated via PATCH
+      const { ...updateData } = parsed;
+      delete (updateData as any).id;
+      delete (updateData as any).createdAt;
+      
+      // If setting as default, unset other defaults for same document type
+      if (updateData.isDefault === true) {
+        await db.update(documentTemplates)
+          .set({ isDefault: false })
+          .where(and(
+            eq(documentTemplates.documentType, existing.documentType),
+            eq(documentTemplates.isDefault, true)
+          ));
+      }
+      
+      const [updated] = await db.update(documentTemplates)
+        .set({ ...updateData, updatedAt: new Date() })
+        .where(eq(documentTemplates.id, id))
+        .returning();
+      res.json(updated);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error updating document template:", error);
+      res.status(500).json({ error: "Failed to update document template" });
+    }
+  });
+
+  app.delete("/api/document-templates/:id", async (req, res) => {
+    try {
+      const { documentTemplates } = await import("@shared/schema");
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(documentTemplates).where(eq(documentTemplates.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Template not found" });
+      }
+      await db.delete(documentTemplates).where(eq(documentTemplates.id, id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting document template:", error);
+      res.status(500).json({ error: "Failed to delete document template" });
+    }
+  });
+
+  app.post("/api/document-templates/:id/set-default", async (req, res) => {
+    try {
+      const { documentTemplates } = await import("@shared/schema");
+      const id = parseInt(req.params.id);
+      const [existing] = await db.select().from(documentTemplates).where(eq(documentTemplates.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Template not found" });
+      }
+      
+      // Unset other defaults for same document type
+      await db.update(documentTemplates)
+        .set({ isDefault: false })
+        .where(and(
+          eq(documentTemplates.documentType, existing.documentType),
+          eq(documentTemplates.isDefault, true)
+        ));
+      
+      // Set this one as default
+      const [updated] = await db.update(documentTemplates)
+        .set({ isDefault: true, updatedAt: new Date() })
+        .where(eq(documentTemplates.id, id))
+        .returning();
+      res.json(updated);
+    } catch (error) {
+      console.error("Error setting default document template:", error);
+      res.status(500).json({ error: "Failed to set default document template" });
+    }
+  });
+
   // ----- TASKS CRUD -----
   app.get("/api/jobs/:jobId/tasks", async (req, res) => {
     try {

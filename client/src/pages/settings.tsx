@@ -34,7 +34,8 @@ import {
   Plug,
   Upload,
   ChevronLeft,
-  Palette
+  Palette,
+  FileText
 } from "lucide-react";
 
 const EmployeesPage = lazy(() => import("@/pages/employees"));
@@ -52,6 +53,7 @@ const BinPage = lazy(() => import("@/pages/bin"));
 const XeroFinancialsPage = lazy(() => import("@/pages/xero-financials"));
 const FinancialComparisonPage = lazy(() => import("@/pages/financial-comparison"));
 const CompanyBrandingPage = lazy(() => import("@/pages/company-branding"));
+const DocumentTemplatesPage = lazy(() => import("@/pages/document-templates"));
 
 interface XeroStatus {
   connected: boolean;
@@ -74,6 +76,7 @@ const subPageRoutes: Record<string, { title: string; parentTab: string }> = {
   "/settings/swms-templates": { title: "SWMS Templates", parentTab: "templates" },
   "/settings/task-templates": { title: "Task Templates", parentTab: "templates" },
   "/settings/scope-builder": { title: "Scope Builder", parentTab: "templates" },
+  "/settings/document-templates": { title: "Document Templates", parentTab: "templates" },
   "/settings/approval-settings": { title: "Approval Settings", parentTab: "approvals" },
   "/settings/audit": { title: "Audit Log", parentTab: "approvals" },
   "/settings/vendor-rules": { title: "Vendor Rules", parentTab: "users" },
@@ -261,6 +264,25 @@ function TemplatesTab() {
             <p className="text-muted-foreground mb-4">Build interactive scope templates</p>
             <Button variant="outline" onClick={() => setLocation("/settings/scope-builder")} data-testid="button-scope-builder">
               Scope Builder
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-4">
+          <CardTitle className="text-lg flex items-center gap-2">
+            <FileText className="h-5 w-5 text-primary" />
+            Document Templates
+          </CardTitle>
+          <CardDescription>Customize headers, footers, and formatting for quotes, invoices, and orders</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="text-center py-8">
+            <FileText className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+            <p className="text-muted-foreground mb-4">Create branded document templates</p>
+            <Button variant="outline" onClick={() => setLocation("/settings/document-templates")} data-testid="button-document-templates">
+              Manage Templates
             </Button>
           </div>
         </CardContent>
@@ -491,6 +513,12 @@ export default function Settings() {
         return (
           <SubPageWrapper title="Scope Builder" parentPath="/settings/templates">
             <ScopeBuilderPage />
+          </SubPageWrapper>
+        );
+      case "/settings/document-templates":
+        return (
+          <SubPageWrapper title="Document Templates" parentPath="/settings/templates">
+            <DocumentTemplatesPage />
           </SubPageWrapper>
         );
       case "/settings/approval-settings":

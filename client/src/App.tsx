@@ -363,6 +363,7 @@ function Router() {
       <Route path="/settings/swms-templates" component={Settings} />
       <Route path="/settings/task-templates" component={Settings} />
       <Route path="/settings/scope-builder" component={Settings} />
+      <Route path="/settings/document-templates" component={Settings} />
       <Route path="/settings/approval-settings" component={Settings} />
       <Route path="/settings/audit" component={Settings} />
       <Route path="/settings/vendor-rules" component={Settings} />

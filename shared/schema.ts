@@ -4617,3 +4617,67 @@ export const insertActivityEventSchema = createInsertSchema(activityEvents).omit
 
 export type ActivityEvent = typeof activityEvents.$inferSelect;
 export type InsertActivityEvent = z.infer<typeof insertActivityEventSchema>;
+
+// ============================================
+// DOCUMENT TEMPLATES - Customizable document styling
+// ============================================
+
+export const documentTemplates = pgTable("document_templates", {
+  id: serial("id").primaryKey(),
+  
+  // Template identification
+  name: text("name").notNull(), // "Standard Quote", "Premium Quote", etc.
+  documentType: text("document_type").notNull(), // quote, work_order, purchase_order, invoice
+  isDefault: boolean("is_default").default(false),
+  isActive: boolean("is_active").default(true),
+  
+  // Header content
+  headerHtml: text("header_html"), // Rich text HTML for header
+  showLogo: boolean("show_logo").default(true),
+  logoPosition: text("logo_position").default("left"), // left, center, right
+  
+  // Prepared By section
+  showPreparedBy: boolean("show_prepared_by").default(true),
+  preparedByName: text("prepared_by_name"),
+  preparedByOrganization: text("prepared_by_organization"),
+  preparedByPhone: text("prepared_by_phone"),
+  preparedByEmail: text("prepared_by_email"),
+  preparedByAddress: text("prepared_by_address"),
+  
+  // Footer content
+  footerHtml: text("footer_html"), // Rich text HTML for footer
+  showPageNumbers: boolean("show_page_numbers").default(true),
+  
+  // Display options
+  showLineItems: boolean("show_line_items").default(true),
+  showAmounts: boolean("show_amounts").default(true),
+  showQuantities: boolean("show_quantities").default(true),
+  showUnitPrices: boolean("show_unit_prices").default(true),
+  showDescriptions: boolean("show_descriptions").default(true),
+  showImages: boolean("show_images").default(false),
+  
+  // Signature options
+  requireSignature: boolean("require_signature").default(false),
+  signatureDisclaimer: text("signature_disclaimer"),
+  
+  // Payment terms
+  dueDays: integer("due_days").default(14),
+  paymentTermsText: text("payment_terms_text"),
+  
+  // Colors and styling
+  primaryColor: text("primary_color").default("#3b82f6"),
+  accentColor: text("accent_color").default("#f59e0b"),
+  
+  // Timestamps
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertDocumentTemplateSchema = createInsertSchema(documentTemplates).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type DocumentTemplate = typeof documentTemplates.$inferSelect;
+export type InsertDocumentTemplate = z.infer<typeof insertDocumentTemplateSchema>;
