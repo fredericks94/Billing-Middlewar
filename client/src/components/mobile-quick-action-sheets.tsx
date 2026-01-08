@@ -6,7 +6,7 @@ import { Loader2, Clock, Camera, Receipt, ClipboardList, Bell, HelpCircle, X } f
 const TimeClockPage = lazy(() => import("@/pages/time-clock"));
 const UploadInvoicePage = lazy(() => import("@/pages/upload-invoice"));
 const DailyLogsPage = lazy(() => import("@/pages/daily-logs"));
-const ReviewQueue = lazy(() => import("@/pages/review-queue"));
+const NotificationsPage = lazy(() => import("@/pages/notifications"));
 const MessagesPage = lazy(() => import("@/pages/messages"));
 
 function SheetLoader() {
@@ -91,10 +91,10 @@ export function MobileQuickActionToolbar() {
         </Suspense>
       </QuickActionSheet>
 
-      <QuickActionSheet icon={Bell} testId="mobile-quick-notifications" title="Review Queue">
+      <QuickActionSheet icon={Bell} testId="mobile-quick-notifications" title="Notifications">
         <Suspense fallback={<SheetLoader />}>
           <div className="mobile-sheet-content">
-            <ReviewQueue />
+            <NotificationsPage />
           </div>
         </Suspense>
       </QuickActionSheet>
