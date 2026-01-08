@@ -5,7 +5,7 @@ import { db } from "./db";
 import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries } from "@shared/schema";
 import { eq, and, sql } from "drizzle-orm";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, updateCompanyBrandingSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, insertActivityEventSchema, jobScopeAnalysis, scopeAnalysisResultSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation, type ScopeAnalysisResult } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, updateCompanyBrandingSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, insertActivityEventSchema, jobScopeAnalysis, scopeAnalysisResultSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation, type ScopeAnalysisResult, type ImportItem } from "@shared/schema";
 import { z } from "zod";
 import { insertCatalogItemSchema, insertQuoteTakeoffParamSchema, insertQuoteParamValueSchema, insertQuoteScopeSectionSchema, catalogItems, quoteTakeoffParams, quoteParamValues, quoteScopeSections } from "@shared/schema";
 import { evaluateFormula } from "@shared/formula";
@@ -17428,6 +17428,138 @@ Respond in JSON format:
     }
   });
 
+  // Approve a single import item
+  app.post("/api/import-items/:itemId/approve", async (req, res) => {
+    try {
+      const itemId = parseInt(req.params.itemId);
+      const { reviewedBy } = req.body;
+      
+      const updated = await storage.updateImportItem(itemId, {
+        status: 'approved',
+        reviewedBy: reviewedBy || null,
+        reviewedAt: new Date(),
+      });
+
+      if (!updated) {
+        return res.status(404).json({ error: "Item not found" });
+      }
+
+      res.json({ success: true, item: updated });
+    } catch (error) {
+      console.error("Error approving item:", error);
+      res.status(500).json({ error: "Failed to approve item" });
+    }
+  });
+
+  // Decline a single import item
+  app.post("/api/import-items/:itemId/decline", async (req, res) => {
+    try {
+      const itemId = parseInt(req.params.itemId);
+      const { reviewedBy, reason } = req.body;
+      
+      const updated = await storage.updateImportItem(itemId, {
+        status: 'declined',
+        reviewedBy: reviewedBy || null,
+        declineReason: reason || null,
+        reviewedAt: new Date(),
+      });
+
+      if (!updated) {
+        return res.status(404).json({ error: "Item not found" });
+      }
+
+      res.json({ success: true, item: updated });
+    } catch (error) {
+      console.error("Error declining item:", error);
+      res.status(500).json({ error: "Failed to decline item" });
+    }
+  });
+
+  // Edit a single import item's data
+  app.patch("/api/import-items/:itemId", async (req, res) => {
+    try {
+      const itemId = parseInt(req.params.itemId);
+      const { editedData, reviewedBy } = req.body;
+      
+      const updated = await storage.updateImportItem(itemId, {
+        editedData: editedData,
+        reviewedBy: reviewedBy || null,
+        reviewedAt: new Date(),
+      });
+
+      if (!updated) {
+        return res.status(404).json({ error: "Item not found" });
+      }
+
+      res.json({ success: true, item: updated });
+    } catch (error) {
+      console.error("Error editing item:", error);
+      res.status(500).json({ error: "Failed to edit item" });
+    }
+  });
+
+  // Edit and approve a single import item
+  app.post("/api/import-items/:itemId/edit-approve", async (req, res) => {
+    try {
+      const itemId = parseInt(req.params.itemId);
+      const { editedData, reviewedBy } = req.body;
+      
+      const updated = await storage.updateImportItem(itemId, {
+        editedData: editedData,
+        status: 'approved',
+        reviewedBy: reviewedBy || null,
+        reviewedAt: new Date(),
+      });
+
+      if (!updated) {
+        return res.status(404).json({ error: "Item not found" });
+      }
+
+      res.json({ success: true, item: updated });
+    } catch (error) {
+      console.error("Error editing/approving item:", error);
+      res.status(500).json({ error: "Failed to edit and approve item" });
+    }
+  });
+
+  // Bulk approve/decline multiple items
+  app.post("/api/import-items/bulk-action", async (req, res) => {
+    try {
+      const { itemIds, action, reviewedBy, reason } = req.body;
+      
+      if (!itemIds || !Array.isArray(itemIds) || itemIds.length === 0) {
+        return res.status(400).json({ error: "itemIds array required" });
+      }
+      
+      if (!['approve', 'decline'].includes(action)) {
+        return res.status(400).json({ error: "action must be 'approve' or 'decline'" });
+      }
+
+      const updateData: Partial<ImportItem> = {
+        status: action === 'approve' ? 'approved' : 'declined',
+        reviewedBy: reviewedBy || null,
+        reviewedAt: new Date(),
+      };
+      
+      if (action === 'decline' && reason) {
+        updateData.declineReason = reason;
+      }
+
+      const results = await Promise.all(
+        itemIds.map((id: number) => storage.updateImportItem(id, updateData))
+      );
+
+      res.json({ 
+        success: true, 
+        updated: results.filter(Boolean).length,
+        total: itemIds.length 
+      });
+    } catch (error) {
+      console.error("Error bulk updating items:", error);
+      res.status(500).json({ error: "Failed to bulk update items" });
+    }
+  });
+
   // Import approved items to actual tables
   app.post("/api/import-batches/:id/import", async (req, res) => {
     try {
@@ -17451,8 +17583,9 @@ Respond in JSON format:
         try {
           const rawData = item.rawData as Record<string, string>;
           const mappedData = item.mappedData as Record<string, string> | null;
-          // Merge rawData with mappedData, preferring mappedData values when present
-          const data = { ...rawData, ...mappedData };
+          const editedData = (item as any).editedData as Record<string, string> | null;
+          // Merge rawData with mappedData, preferring editedData (user edits) over mappedData
+          const data = { ...rawData, ...mappedData, ...editedData };
 
           // Import based on data type
           switch (item.dataType) {
