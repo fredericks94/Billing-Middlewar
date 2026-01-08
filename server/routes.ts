@@ -3682,6 +3682,34 @@ export async function registerRoutes(
     }
   });
 
+// ============== JOBTREAD JOBS ROUTES ==============
+
+  // Get all cached jobs
+  app.get("/api/jobtread/cached-jobs", async (req, res) => {
+    try {
+      const jobs = await storage.getCachedJobtreadJobs();
+      res.json(jobs);
+    } catch (error) {
+      console.error("Error fetching cached jobs:", error);
+      res.status(500).json({ error: "Failed to fetch jobs" });
+    }
+  });
+
+  // Get a single job by jobtreadId
+  app.get("/api/jobtread/jobs/:jobId", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const job = await storage.getJobById(jobId);
+      if (!job) {
+        return res.status(404).json({ error: "Job not found" });
+      }
+      res.json(job);
+    } catch (error) {
+      console.error("Error fetching job:", error);
+      res.status(500).json({ error: "Failed to fetch job" });
+    }
+  });
+
 // ============== LOCAL JOBS ROUTES ==============
   
   // Create a new local job
@@ -12159,6 +12187,80 @@ Generate the scope text only, without any additional commentary.`;
     } catch (error) {
       console.error("Error deleting material:", error);
       res.status(500).json({ error: "Failed to delete material" });
+    }
+  });
+
+  // Add line items from invoice to materials catalog
+  app.post("/api/materials/from-invoice", async (req, res) => {
+    try {
+      const { items, vendorName, invoiceNumber, invoiceId } = req.body;
+      if (!Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ error: "Items array is required" });
+      }
+      
+      // Validate and filter items
+      const validItems = items.filter((item: any) => {
+        const description = typeof item.description === "string" && item.description.trim().length > 0;
+        const amount = typeof item.amount === "number" && !isNaN(item.amount) && item.amount >= 0;
+        return description && amount;
+      });
+      
+      if (validItems.length === 0) {
+        return res.status(400).json({ error: "No valid line items to add (items must have description and valid amount)" });
+      }
+      
+      const createdMaterials = [];
+      const skipped = [];
+      const safeVendor = vendorName || "Unknown Vendor";
+      
+      for (const item of validItems) {
+        try {
+          const materialData = {
+            name: item.description.trim(),
+            description: `From invoice ${invoiceNumber || "unknown"} - ${safeVendor}`,
+            category: (item.category && typeof item.category === "string") ? item.category.trim() : safeVendor,
+            unitCost: item.amount,
+            unit: "Each",
+            source: "invoice",
+            notes: `Added from vendor invoice. Vendor: ${safeVendor}${invoiceNumber ? `, Invoice #: ${invoiceNumber}` : ""}`,
+            isActive: true,
+            isTaxable: true,
+          };
+          
+          const material = await storage.createMaterial(materialData);
+          createdMaterials.push(material);
+        } catch (itemError) {
+          console.error("Error creating material item:", itemError);
+          skipped.push({ description: item.description, reason: "Failed to create" });
+        }
+      }
+      
+      // Create audit log (don't fail the whole request if this fails)
+      try {
+        await storage.createAuditLog({
+          eventType: "materials_added_from_invoice",
+          payload: { 
+            invoiceId,
+            invoiceNumber,
+            vendorName: safeVendor,
+            itemCount: createdMaterials.length,
+            skippedCount: skipped.length,
+            materialIds: createdMaterials.map(m => m.id),
+          },
+        });
+      } catch (auditError) {
+        console.error("Error creating audit log for materials import:", auditError);
+      }
+      
+      res.status(201).json({ 
+        success: true, 
+        count: createdMaterials.length, 
+        skipped: skipped.length,
+        materials: createdMaterials 
+      });
+    } catch (error) {
+      console.error("Error adding materials from invoice:", error);
+      res.status(500).json({ error: "Failed to add materials from invoice" });
     }
   });
 

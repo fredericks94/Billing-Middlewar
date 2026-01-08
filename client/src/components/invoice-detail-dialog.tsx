@@ -41,6 +41,7 @@ import {
   Split,
   Plus,
   Percent,
+  PackagePlus,
 } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -93,7 +94,7 @@ export function InvoiceDetailDialog({
 
   // Fetch cached jobs for the job selector
   const { data: cachedJobs = [] } = useQuery<JobtreadJob[]>({
-    queryKey: ['/api/jobtread/jobs'],
+    queryKey: ['/api/jobtread/cached-jobs'],
     enabled: open,
   });
 
@@ -148,6 +149,29 @@ export function InvoiceDetailDialog({
     },
     onError: () => {
       toast({ title: "Failed to clear splits", variant: "destructive" });
+    },
+  });
+
+  // Add line items to material catalog mutation
+  const addToCatalogMutation = useMutation({
+    mutationFn: async (items: Array<{ description: string; amount: number; category?: string }>) => {
+      const vendorName = email?.vendorName || "Unknown Vendor";
+      await apiRequest('POST', '/api/materials/from-invoice', { 
+        items, 
+        vendorName,
+        invoiceNumber: email?.invoiceNumber,
+        invoiceId: email?.id
+      });
+    },
+    onSuccess: (_, variables) => {
+      toast({ 
+        title: "Added to Catalog", 
+        description: `${variables.length} item(s) added to material catalog under ${email?.vendorName || "Unknown Vendor"}` 
+      });
+      queryClient.invalidateQueries({ queryKey: ['/api/materials'] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to add to catalog", description: error.message, variant: "destructive" });
     },
   });
 
@@ -719,8 +743,24 @@ export function InvoiceDetailDialog({
               <>
                 <Separator />
                 <div>
-                  <div className="text-sm font-medium text-muted-foreground mb-3">
-                    Line Items ({lineItems.length})
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="text-sm font-medium text-muted-foreground">
+                      Line Items ({lineItems.length})
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => addToCatalogMutation.mutate(lineItems)}
+                      disabled={addToCatalogMutation.isPending}
+                      data-testid="button-add-to-catalog"
+                    >
+                      {addToCatalogMutation.isPending ? (
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      ) : (
+                        <PackagePlus className="h-4 w-4 mr-2" />
+                      )}
+                      Add to Catalog
+                    </Button>
                   </div>
                   <div className="border rounded-md overflow-hidden">
                     <table className="w-full text-sm">
