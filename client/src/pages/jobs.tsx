@@ -227,12 +227,12 @@ const KanbanColumn = memo(function KanbanColumn({
 }: KanbanColumnProps) {
   return (
     <div 
-      className={`flex-shrink-0 w-72 flex flex-col rounded-lg border bg-muted/30 shadow-premium transition-all duration-200 ${isDragOver ? 'ring-2 ring-primary bg-primary/5' : ''}`}
+      className={`flex-shrink-0 w-72 flex flex-col rounded-lg border bg-muted/30 shadow-premium transition-all duration-200 max-h-[calc(100vh-220px)] ${isDragOver ? 'ring-2 ring-primary bg-primary/5' : ''}`}
       onDragOver={onDragOver}
       onDrop={(e) => onDrop(e, status.key)}
       data-testid={`kanban-column-${status.key.replace(/\s+/g, '-').toLowerCase()}`}
     >
-      <div className={`p-3 rounded-t-lg border-b glass-panel ${getColumnHeaderClass(status.color)}`}>
+      <div className={`p-3 rounded-t-lg border-b glass-panel flex-shrink-0 ${getColumnHeaderClass(status.color)}`}>
         <div className="flex items-center justify-between gap-2">
           <h3 className="font-semibold text-sm">{status.label}</h3>
           <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${getColumnCountClass(status.color)}`} data-testid={`column-count-${status.key.replace(/\s+/g, '-').toLowerCase()}`}>
@@ -242,8 +242,8 @@ const KanbanColumn = memo(function KanbanColumn({
         <p className="text-xs text-muted-foreground mt-0.5">{status.description}</p>
       </div>
       
-      <ScrollArea className="flex-1 p-2">
-        <div className="space-y-2 min-h-[200px]">
+      <ScrollArea className="flex-1 min-h-0">
+        <div className="space-y-2 p-2 min-h-[200px]">
           {jobs.length === 0 ? (
             <div className="flex items-center justify-center h-32 text-xs text-muted-foreground">
               No jobs in this stage
