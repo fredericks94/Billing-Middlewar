@@ -1,12 +1,11 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { useLocation } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Upload, FileText, CheckCircle, AlertCircle, Loader2, ArrowRight, ArrowLeft, X } from "lucide-react";
-import { Link } from "wouter";
+import { Upload, FileText, CheckCircle, AlertCircle, Loader2, ArrowRight, X } from "lucide-react";
 import { queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -173,20 +172,13 @@ export default function UploadInvoicePage() {
 
   return (
     <div className="container max-w-4xl mx-auto px-6 py-8 space-y-6">
-      <div className="flex items-center gap-3">
-        <Link href="/financial">
-          <Button variant="ghost" size="icon" data-testid="button-back-to-financial">
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-        </Link>
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight" data-testid="heading-upload-invoice">
-            Receipts
-          </h1>
-          <p className="text-muted-foreground">
-            Manually upload invoices that weren't received via email. The invoice will be processed by AI and added to the review queue.
-          </p>
-        </div>
+      <div className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight" data-testid="heading-upload-invoice">
+          Receipts
+        </h1>
+        <p className="text-muted-foreground">
+          Manually upload invoices that weren't received via email. The invoice will be processed by AI and added to the review queue.
+        </p>
       </div>
 
       <Card>

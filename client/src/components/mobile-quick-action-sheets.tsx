@@ -75,15 +75,7 @@ export function MobileQuickActionToolbar() {
         </Suspense>
       </QuickActionSheet>
 
-      <QuickActionSheet icon={Camera} testId="mobile-quick-upload" title="Upload Invoice">
-        <Suspense fallback={<SheetLoader />}>
-          <div className="mobile-sheet-content">
-            <UploadInvoicePage />
-          </div>
-        </Suspense>
-      </QuickActionSheet>
-
-      <QuickActionSheet icon={Receipt} testId="mobile-quick-receipts" title="Record Expense">
+      <QuickActionSheet icon={Receipt} testId="mobile-quick-receipts" title="Receipts">
         <Suspense fallback={<SheetLoader />}>
           <div className="mobile-sheet-content">
             <UploadInvoicePage />
