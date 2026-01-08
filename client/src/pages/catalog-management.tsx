@@ -742,7 +742,7 @@ export default function CatalogManagementPage() {
       </Dialog>
 
       <Dialog open={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen}>
-        <DialogContent className="sm:max-w-[500px]">
+        <DialogContent className="sm:max-w-md w-[calc(100%-2rem)] max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle data-testid="text-upload-dialog-title">Upload CSV</DialogTitle>
             <DialogDescription>
@@ -751,16 +751,16 @@ export default function CatalogManagementPage() {
           </DialogHeader>
 
           <div className="space-y-4 py-4">
-            <div className="glass-panel p-4 rounded-lg space-y-2">
+            <div className="bg-muted/50 p-4 rounded-lg space-y-2">
               <h4 className="text-sm font-medium">Expected CSV Format</h4>
               <p className="text-xs text-muted-foreground">
                 Your CSV should include the following columns:
               </p>
-              <code className="block text-xs bg-muted p-2 rounded font-mono">
+              <code className="block text-xs bg-muted p-2 rounded font-mono overflow-x-auto whitespace-nowrap">
                 name,category,unit,unitCost,unitPrice,quantityFormula,costType
               </code>
-              <p className="text-xs text-muted-foreground">
-                Example row: "Plasterboard 13mm,Plastering,m²,12.50,18.75,&#123;Walls&#125;,Materials"
+              <p className="text-xs text-muted-foreground break-words">
+                Example: "Plasterboard 13mm,Plastering,m2,12.50,18.75,Walls,Materials"
               </p>
             </div>
 
@@ -775,7 +775,7 @@ export default function CatalogManagementPage() {
                 accept=".csv"
                 onChange={handleUploadCSV}
                 disabled={isUploading}
-                className="max-w-[280px] mx-auto"
+                className="max-w-full mx-auto"
                 data-testid="input-csv-file"
               />
             </div>
