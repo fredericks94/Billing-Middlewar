@@ -850,6 +850,22 @@ const csvUpload = multer({
   },
 });
 
+// Configure multer for general asset uploads (images, logos, etc)
+const assetUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 5 * 1024 * 1024, // 5MB limit for images
+  },
+  fileFilter: (_req, file, cb) => {
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml'];
+    if (allowedTypes.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only image files (JPEG, PNG, GIF, WebP, SVG) are allowed'));
+    }
+  },
+});
+
 // Seed default roles if they don't exist
 async function seedDefaultRoles(): Promise<void> {
   const defaultRoles = [
@@ -1021,6 +1037,61 @@ export async function registerRoutes(
   // Register object storage routes for file uploads
   registerObjectStorageRoutes(app);
   
+  // General file upload endpoint (for logos, assets, etc.)
+  app.post("/api/upload", assetUpload.single('file'), async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: "No file uploaded" });
+      }
+
+      const file = req.file;
+      const base64Content = file.buffer.toString('base64');
+      
+      // Save to object storage in public assets folder
+      const privateDir = process.env.PRIVATE_OBJECT_DIR || "";
+      const timestamp = Date.now();
+      const sanitizedName = file.originalname.replace(/[^a-zA-Z0-9.-]/g, "_");
+      const objectName = `assets/${timestamp}-${sanitizedName}`;
+      
+      // Import object storage client
+      const { objectStorageClient } = await import("./replit_integrations/object_storage/objectStorage");
+      
+      // Parse the full path
+      const fullPath = `${privateDir}/${objectName}`;
+      const parts = fullPath.split("/").filter(Boolean);
+      const bucketName = parts[0];
+      const objectNameParsed = parts.slice(1).join("/");
+      
+      // Convert base64 to buffer and upload
+      const buffer = Buffer.from(base64Content, "base64");
+      const bucket = objectStorageClient.bucket(bucketName);
+      const storageFile = bucket.file(objectNameParsed);
+      
+      await storageFile.save(buffer, {
+        contentType: file.mimetype,
+        metadata: {
+          originalName: file.originalname,
+          uploadedAt: new Date().toISOString(),
+        },
+      });
+      
+      // Return the URL path that can be used to access the file
+      const url = `/objects/${objectName}`;
+      
+      res.json({ 
+        success: true,
+        url,
+        path: url,
+        fileName: file.originalname,
+        contentType: file.mimetype,
+        size: file.size 
+      });
+    } catch (error) {
+      console.error("Error uploading file:", error);
+      res.status(500).json({ error: "Failed to upload file" });
+    }
+  });
+
   // Manual invoice upload endpoint
   app.post("/api/invoices/upload", upload.single('file'), async (req, res) => {
     try {
