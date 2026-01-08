@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Calculator, FileSpreadsheet, Eye, DollarSign, Clock } from "lucide-react";
+import { Plus, Calculator, FileSpreadsheet, Eye, DollarSign, Clock, ExternalLink } from "lucide-react";
 import type { JobtreadJob, Quote } from "@shared/schema";
 import { QuoteDrawer } from "@/components/job-workflows/quote-drawer";
-import { QuoteDetailSheet } from "./QuoteDetailSheet";
 
 interface JobEstimatingTabProps {
   jobId: string;
@@ -47,9 +47,8 @@ function formatDate(date: string | Date | null | undefined): string {
 }
 
 export default function JobEstimatingTab({ jobId, job }: JobEstimatingTabProps) {
+  const [, setLocation] = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [selectedQuoteId, setSelectedQuoteId] = useState<number | null>(null);
-  const [detailSheetOpen, setDetailSheetOpen] = useState(false);
 
   const { data: allQuotes, isLoading } = useQuery<Quote[]>({
     queryKey: ["/api/quotes"],
@@ -100,10 +99,7 @@ export default function JobEstimatingTab({ jobId, job }: JobEstimatingTabProps) 
             <Card 
               key={quote.id} 
               className="hover-elevate cursor-pointer"
-              onClick={() => {
-                setSelectedQuoteId(quote.id);
-                setDetailSheetOpen(true);
-              }}
+              onClick={() => setLocation(`/documents/quotes/${quote.id}`)}
               data-testid={`quote-card-${quote.id}`}
             >
               <CardContent className="p-4">
@@ -136,13 +132,12 @@ export default function JobEstimatingTab({ jobId, job }: JobEstimatingTabProps) 
                     variant="outline"
                     onClick={(e) => {
                       e.stopPropagation();
-                      setSelectedQuoteId(quote.id);
-                      setDetailSheetOpen(true);
+                      setLocation(`/documents/quotes/${quote.id}`);
                     }}
                     data-testid={`button-view-quote-${quote.id}`}
                   >
-                    <Eye className="h-4 w-4 mr-1" />
-                    Open
+                    <ExternalLink className="h-4 w-4 mr-1" />
+                    View Quote
                   </Button>
                 </div>
               </CardContent>
@@ -157,13 +152,6 @@ export default function JobEstimatingTab({ jobId, job }: JobEstimatingTabProps) 
         jobId={jobId}
         jobName={job.name}
         customerName={job.customerName || undefined}
-      />
-
-      <QuoteDetailSheet
-        open={detailSheetOpen}
-        onOpenChange={setDetailSheetOpen}
-        quoteId={selectedQuoteId}
-        jobId={jobId}
       />
     </div>
   );

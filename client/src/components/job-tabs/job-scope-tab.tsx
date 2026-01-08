@@ -103,21 +103,39 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
   const [scopeTextDraft, setScopeTextDraft] = useState("");
   const [isInitialized, setIsInitialized] = useState(false);
 
-  const { data: jobFiles } = useQuery<Array<{ id: number; fileName: string; fileType: string }>>({
-    queryKey: ["/api/job-files", jobId],
+  const { data: jobFiles } = useQuery<Array<{ id: number; filename: string; mimeType: string; category: string }>>({
+    queryKey: ["/api/jobs", jobId, "files"],
     queryFn: async () => {
-      const res = await fetch(`/api/job-files?jobId=${jobId}`);
+      const res = await fetch(`/api/jobs/${jobId}/files`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+  });
+
+  // Also check takeoffs for plans (fallback for existing data before job_files sync was added)
+  const { data: takeoffs } = useQuery<Array<{ id: number; name: string; planFilePath: string | null }>>({
+    queryKey: ["/api/takeoffs", jobId],
+    queryFn: async () => {
+      const res = await fetch(`/api/takeoffs?jobId=${jobId}`);
       if (!res.ok) return [];
       return res.json();
     },
   });
 
   const planFiles = useMemo(() => {
-    if (!jobFiles) return [];
-    return jobFiles.filter((f) =>
-      f.fileType?.includes("pdf") || f.fileName?.toLowerCase().endsWith(".pdf")
+    const jobFilePlans = (jobFiles || []).filter((f) =>
+      f.category === "plans" || 
+      f.mimeType?.includes("pdf") || 
+      f.filename?.toLowerCase().endsWith(".pdf")
     );
+    return jobFilePlans;
   }, [jobFiles]);
+
+  const takeoffPlans = useMemo(() => {
+    return (takeoffs || []).filter((t) => t.planFilePath);
+  }, [takeoffs]);
+
+  const hasAnyPlans = planFiles.length > 0 || takeoffPlans.length > 0;
 
   const {
     data: analysisData,
@@ -298,7 +316,7 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
     );
   }
 
-  if (planFiles.length === 0 && !analysis) {
+  if (!hasAnyPlans && !analysis) {
     return (
       <div className="p-4">
         <Card className="premium-card">
@@ -308,14 +326,22 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
             </div>
             <h3 className="text-lg font-medium mb-2">No Plans Uploaded</h3>
             <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
-              Upload construction plans (PDFs) in the Files tab to enable AI scope analysis.
+              Upload construction plans (PDFs) in the Takeoffs or Files tab to enable AI scope analysis.
             </p>
-            <Link href={`/jobs/${jobId}/files`}>
-              <Button className="neon-glow" data-testid="button-go-to-files">
-                <FileText className="h-4 w-4 mr-2" />
-                Go to Files Tab
-              </Button>
-            </Link>
+            <div className="flex gap-2">
+              <Link href={`/jobs/${jobId}/takeoffs`}>
+                <Button className="neon-glow" data-testid="button-go-to-takeoffs">
+                  <Ruler className="h-4 w-4 mr-2" />
+                  Go to Takeoffs
+                </Button>
+              </Link>
+              <Link href={`/jobs/${jobId}/files`}>
+                <Button variant="outline" data-testid="button-go-to-files">
+                  <FileText className="h-4 w-4 mr-2" />
+                  Go to Files
+                </Button>
+              </Link>
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -767,7 +793,7 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
         </AnimatePresence>
       )}
 
-      {!analysis && !isProcessing && planFiles.length > 0 && (
+      {!analysis && !isProcessing && hasAnyPlans && (
         <Card className="premium-card">
           <CardContent className="flex flex-col items-center justify-center py-12">
             <div className="gradient-mesh p-6 rounded-full mb-4">
@@ -775,19 +801,25 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
             </div>
             <h3 className="text-lg font-medium mb-2">Ready to Analyze</h3>
             <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
-              {planFiles.length} plan file{planFiles.length !== 1 ? "s" : ""} available.
+              {planFiles.length + takeoffPlans.length} plan file{planFiles.length + takeoffPlans.length !== 1 ? "s" : ""} available.
               Click the button above to extract scope of work using AI.
             </p>
             <div className="flex flex-wrap gap-2 justify-center">
-              {planFiles.slice(0, 5).map((file) => (
+              {planFiles.slice(0, 3).map((file) => (
                 <Badge key={file.id} variant="outline" className="text-xs">
                   <FileText className="h-3 w-3 mr-1" />
-                  {file.fileName}
+                  {file.filename}
                 </Badge>
               ))}
-              {planFiles.length > 5 && (
+              {takeoffPlans.slice(0, 3).map((t) => (
+                <Badge key={`takeoff-${t.id}`} variant="outline" className="text-xs">
+                  <Ruler className="h-3 w-3 mr-1" />
+                  {t.name}
+                </Badge>
+              ))}
+              {(planFiles.length + takeoffPlans.length) > 6 && (
                 <Badge variant="outline" className="text-xs">
-                  +{planFiles.length - 5} more
+                  +{(planFiles.length + takeoffPlans.length) - 6} more
                 </Badge>
               )}
             </div>

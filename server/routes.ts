@@ -8954,9 +8954,38 @@ Keep the tone professional but clear.`;
       // Update takeoff with planFilePath
       const takeoff = await storage.updateTakeoff(id, { planFilePath: storagePath });
       
+      // Also create a job_files record so the plan appears in Files tab and AI scope analysis can find it
+      if (existing.jobId) {
+        try {
+          // Check if a job_files record already exists for this file
+          const existingJobFile = await db.select()
+            .from(jobFiles)
+            .where(and(
+              eq(jobFiles.jobId, existing.jobId),
+              eq(jobFiles.storageKey, storagePath)
+            ))
+            .limit(1);
+          
+          if (existingJobFile.length === 0) {
+            await db.insert(jobFiles).values({
+              jobId: existing.jobId,
+              category: "plans",
+              storageKey: storagePath,
+              filename: file.originalname,
+              mimeType: file.mimetype,
+              visibility: "internal",
+            });
+            console.log(`Created job_files record for takeoff plan: ${file.originalname}`);
+          }
+        } catch (jobFileError) {
+          console.error("Error creating job_files record for takeoff plan:", jobFileError);
+          // Don't fail the upload if job_files creation fails
+        }
+      }
+      
       await storage.createAuditLog({
         eventType: "takeoff_plan_uploaded",
-        payload: { takeoffId: id, fileName: file.originalname, storagePath },
+        payload: { takeoffId: id, fileName: file.originalname, storagePath, jobId: existing.jobId },
       });
       
       res.json(takeoff);

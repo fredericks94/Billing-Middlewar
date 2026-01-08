@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, Receipt, FileSpreadsheet, AlertTriangle, Eye, DollarSign, Clock, CheckCircle, Send } from "lucide-react";
+import { Plus, Receipt, FileSpreadsheet, AlertTriangle, DollarSign, Clock, CheckCircle, Send, ExternalLink, Eye } from "lucide-react";
 import type { JobtreadJob, Quote } from "@shared/schema";
 import { QuoteDrawer } from "@/components/job-workflows/quote-drawer";
-import { QuoteDetailSheet } from "./QuoteDetailSheet";
 
 interface JobDocumentsTabProps {
   jobId: string;
@@ -59,9 +59,8 @@ function formatDate(date: string | Date | null | undefined): string {
 }
 
 export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
+  const [, setLocation] = useLocation();
   const [quoteDrawerOpen, setQuoteDrawerOpen] = useState(false);
-  const [selectedQuoteId, setSelectedQuoteId] = useState<number | null>(null);
-  const [detailSheetOpen, setDetailSheetOpen] = useState(false);
 
   const { data: allQuotes, isLoading } = useQuery<Quote[]>({
     queryKey: ["/api/quotes"],
@@ -136,8 +135,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                         key={quote.id}
                         className="hover-elevate cursor-pointer"
                         onClick={() => {
-                          setSelectedQuoteId(quote.id);
-                          setDetailSheetOpen(true);
+                          setLocation(`/documents/quotes/${quote.id}`);
                         }}
                         data-testid={`doc-quote-${quote.id}`}
                       >
@@ -171,8 +169,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                               variant="outline"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setSelectedQuoteId(quote.id);
-                                setDetailSheetOpen(true);
+                                setLocation(`/documents/quotes/${quote.id}`);
                               }}
                               data-testid={`button-view-doc-quote-${quote.id}`}
                             >
@@ -196,8 +193,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                         key={quote.id}
                         className="hover-elevate cursor-pointer"
                         onClick={() => {
-                          setSelectedQuoteId(quote.id);
-                          setDetailSheetOpen(true);
+                          setLocation(`/documents/quotes/${quote.id}`);
                         }}
                         data-testid={`doc-quote-${quote.id}`}
                       >
@@ -231,8 +227,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                               variant="outline"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setSelectedQuoteId(quote.id);
-                                setDetailSheetOpen(true);
+                                setLocation(`/documents/quotes/${quote.id}`);
                               }}
                               data-testid={`button-view-doc-quote-${quote.id}`}
                             >
@@ -256,8 +251,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                         key={quote.id}
                         className="hover-elevate cursor-pointer"
                         onClick={() => {
-                          setSelectedQuoteId(quote.id);
-                          setDetailSheetOpen(true);
+                          setLocation(`/documents/quotes/${quote.id}`);
                         }}
                         data-testid={`doc-quote-${quote.id}`}
                       >
@@ -291,8 +285,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                               variant="outline"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setSelectedQuoteId(quote.id);
-                                setDetailSheetOpen(true);
+                                setLocation(`/documents/quotes/${quote.id}`);
                               }}
                               data-testid={`button-view-doc-quote-${quote.id}`}
                             >
@@ -345,13 +338,6 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
         jobId={jobId}
         jobName={job.name}
         customerName={job.customerName || undefined}
-      />
-
-      <QuoteDetailSheet
-        open={detailSheetOpen}
-        onOpenChange={setDetailSheetOpen}
-        quoteId={selectedQuoteId}
-        jobId={jobId}
       />
     </div>
   );
