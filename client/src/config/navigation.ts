@@ -21,7 +21,6 @@ import {
   Package,
   BookOpen,
   MapPin,
-  FileCheck,
   Layers,
 } from "lucide-react";
 
@@ -64,7 +63,6 @@ export const NAV_ITEMS: NavItem[] = [
   // Mobile-only extras (kept here so roles are consistent)
   { title: "Employees", url: "/employees", icon: Users, roles: ["project_manager", "admin", "director"], mobileMore: true },
   { title: "Safety", url: "/safety", icon: Shield, mobileMore: true },
-  { title: "SWMS Signatures", url: "/swms-signatures", icon: FileCheck, roles: ["project_manager", "admin", "director"], mobileMore: true },
   { title: "Upload Invoice", url: "/upload-invoice", icon: Upload, roles: ["admin", "director"], mobileMore: true },
 
   { title: "Settings", url: "/settings", icon: Settings, roles: ["project_manager", "admin", "director"], mobileMore: true },
