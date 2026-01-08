@@ -48,18 +48,8 @@ const CostingPage = lazy(() => import("@/pages/costing"));
 const ScopeBuilderPage = lazy(() => import("@/pages/scope-builder"));
 const DataImportPage = lazy(() => import("@/pages/data-import"));
 const BinPage = lazy(() => import("@/pages/bin"));
-const JobTreadPage = lazy(() => import("@/pages/jobtread"));
-const PaymentSyncPage = lazy(() => import("@/pages/payment-sync"));
 const XeroFinancialsPage = lazy(() => import("@/pages/xero-financials"));
-const JobTreadDataPage = lazy(() => import("@/pages/jobtread-data"));
 const FinancialComparisonPage = lazy(() => import("@/pages/financial-comparison"));
-
-interface JobTreadStatus {
-  configured: boolean;
-  connected: boolean;
-  organizationId?: string;
-  organizationName?: string;
-}
 
 interface XeroStatus {
   connected: boolean;
@@ -87,11 +77,7 @@ const subPageRoutes: Record<string, { title: string; parentTab: string }> = {
   "/settings/roles": { title: "Role Management", parentTab: "users" },
   "/settings/costing": { title: "Business Costing", parentTab: "employees" },
   "/settings/data-import": { title: "AI Data Import", parentTab: "integrations" },
-  "/settings/jobtread-sync": { title: "JobTread Sync", parentTab: "integrations" },
-  "/settings/jobtread-sync/logs": { title: "Sync Logs", parentTab: "integrations" },
-  "/settings/payment-sync": { title: "Payment Sync", parentTab: "integrations" },
   "/settings/xero-financials": { title: "Xero Financials", parentTab: "integrations" },
-  "/settings/jobtread-data": { title: "JobTread Data", parentTab: "integrations" },
   "/settings/financial-data": { title: "Financial Data", parentTab: "integrations" },
   "/settings/compare-systems": { title: "Compare Systems", parentTab: "integrations" },
   "/settings/bin": { title: "Deleted Items", parentTab: "integrations" },
@@ -336,10 +322,6 @@ function NotificationsTab() {
 
 function IntegrationsTab() {
   const [, setLocation] = useLocation();
-  
-  const { data: jobtreadStatus, isLoading: jobtreadLoading } = useQuery<JobTreadStatus>({
-    queryKey: ["/api/jobtread/status"],
-  });
 
   const { data: xeroStatus, isLoading: xeroLoading } = useQuery<XeroStatus>({
     queryKey: ["/api/xero/status"],
@@ -356,40 +338,6 @@ function IntegrationsTab() {
           <CardDescription>Manage external service connections</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          <div className="flex items-center justify-between gap-4 flex-wrap">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-md bg-primary/10 flex items-center justify-center">
-                <Briefcase className="h-5 w-5 text-primary" />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-sm font-medium">JobTread API</Label>
-                <p className="text-xs text-muted-foreground">
-                  {jobtreadStatus?.connected 
-                    ? jobtreadStatus.organizationName || "Construction project management"
-                    : "Construction project management"}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              {jobtreadLoading ? (
-                <Skeleton className="h-6 w-24" />
-              ) : jobtreadStatus?.connected ? (
-                <Badge variant="outline" className="gap-1.5 bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20">
-                  <CheckCircle2 className="h-3 w-3" />
-                  Connected
-                </Badge>
-              ) : (
-                <Badge variant="outline" className="gap-1.5 bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20">
-                  <AlertCircle className="h-3 w-3" />
-                  {jobtreadStatus?.configured ? "Ready" : "Needs Setup"}
-                </Badge>
-              )}
-              <Button variant="ghost" size="icon" onClick={() => setLocation("/settings/jobtread-sync")} data-testid="button-jobtread-settings">
-                <ExternalLink className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-          <Separator />
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <div className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-md bg-primary/10 flex items-center justify-center">
@@ -452,18 +400,6 @@ function IntegrationsTab() {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Button variant="outline" className="justify-start gap-2" onClick={() => setLocation("/settings/jobtread-sync")} data-testid="button-jobtread-sync">
-              <Clock className="h-4 w-4" />
-              JobTread Sync
-            </Button>
-            <Button variant="outline" className="justify-start gap-2" onClick={() => setLocation("/settings/payment-sync")} data-testid="button-payment-sync">
-              <ArrowLeftRight className="h-4 w-4" />
-              Payment Sync
-            </Button>
-            <Button variant="outline" className="justify-start gap-2" onClick={() => setLocation("/settings/jobtread-data")} data-testid="button-jobtread-data">
-              <Database className="h-4 w-4" />
-              JobTread Data
-            </Button>
             <Button variant="outline" className="justify-start gap-2" onClick={() => setLocation("/settings/xero-financials")} data-testid="button-xero-financials">
               <SiXero className="h-4 w-4" />
               Xero Financials
@@ -590,34 +526,10 @@ export default function Settings() {
             <DataImportPage />
           </SubPageWrapper>
         );
-      case "/settings/jobtread-sync":
-        return (
-          <SubPageWrapper title="JobTread Sync" parentPath="/settings/integrations">
-            <JobTreadPage />
-          </SubPageWrapper>
-        );
-      case "/settings/jobtread-sync/logs":
-        return (
-          <SubPageWrapper title="Sync Logs" parentPath="/settings/jobtread-sync">
-            <JobTreadPage />
-          </SubPageWrapper>
-        );
-      case "/settings/payment-sync":
-        return (
-          <SubPageWrapper title="Payment Sync" parentPath="/settings/integrations">
-            <PaymentSyncPage />
-          </SubPageWrapper>
-        );
       case "/settings/xero-financials":
         return (
           <SubPageWrapper title="Xero Financials" parentPath="/settings/integrations">
             <XeroFinancialsPage />
-          </SubPageWrapper>
-        );
-      case "/settings/jobtread-data":
-        return (
-          <SubPageWrapper title="JobTread Data" parentPath="/settings/integrations">
-            <JobTreadDataPage />
           </SubPageWrapper>
         );
       case "/settings/financial-data":

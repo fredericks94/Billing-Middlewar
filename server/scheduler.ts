@@ -1,47 +1,27 @@
-// Automatic sync scheduler for emails, JobTread, Xero, and Payment Sync
+// Automatic sync scheduler for emails and cleanup
 import * as outlook from "./outlook";
-import { JobTreadService } from "./jobtread";
 import { storage } from "./storage";
-import { paymentSyncService } from "./paymentSyncService";
 
 interface SchedulerState {
   emailSyncInterval: ReturnType<typeof setInterval> | null;
-  jobtreadSyncInterval: ReturnType<typeof setInterval> | null;
-  paymentSyncInterval: ReturnType<typeof setInterval> | null;
   cleanupInterval: ReturnType<typeof setInterval> | null;
   lastEmailSync: Date | null;
-  lastJobtreadSync: Date | null;
-  lastPaymentSync: Date | null;
   lastCleanup: Date | null;
   isEmailSyncing: boolean;
-  isJobtreadSyncing: boolean;
-  isPaymentSyncing: boolean;
   isCleaningUp: boolean;
 }
 
 const state: SchedulerState = {
   emailSyncInterval: null,
-  jobtreadSyncInterval: null,
-  paymentSyncInterval: null,
   cleanupInterval: null,
   lastEmailSync: null,
-  lastJobtreadSync: null,
-  lastPaymentSync: null,
   lastCleanup: null,
   isEmailSyncing: false,
-  isJobtreadSyncing: false,
-  isPaymentSyncing: false,
   isCleaningUp: false,
 };
 
 // Email sync interval: 30 minutes
 const EMAIL_SYNC_INTERVAL_MS = 30 * 60 * 1000;
-
-// JobTread sync interval: 24 hours (daily)
-const JOBTREAD_SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000;
-
-// Payment sync interval: 1 hour
-const PAYMENT_SYNC_INTERVAL_MS = 60 * 60 * 1000;
 
 // Rejected invoice cleanup interval: 24 hours (daily)
 const CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -56,18 +36,6 @@ export function getSchedulerStatus() {
       intervalMinutes: EMAIL_SYNC_INTERVAL_MS / 60000,
       lastSync: state.lastEmailSync,
       isSyncing: state.isEmailSyncing,
-    },
-    jobtreadSync: {
-      enabled: state.jobtreadSyncInterval !== null,
-      intervalHours: JOBTREAD_SYNC_INTERVAL_MS / 3600000,
-      lastSync: state.lastJobtreadSync,
-      isSyncing: state.isJobtreadSyncing,
-    },
-    paymentSync: {
-      enabled: state.paymentSyncInterval !== null,
-      intervalHours: PAYMENT_SYNC_INTERVAL_MS / 3600000,
-      lastSync: state.lastPaymentSync,
-      isSyncing: state.isPaymentSyncing,
     },
     rejectedCleanup: {
       enabled: state.cleanupInterval !== null,
@@ -118,119 +86,6 @@ async function performEmailSync() {
     return { success: false, error: String(error) };
   } finally {
     state.isEmailSyncing = false;
-  }
-}
-
-async function performJobtreadSync() {
-  if (state.isJobtreadSyncing) {
-    console.log("[Scheduler] JobTread sync already in progress, skipping");
-    return { skipped: true, reason: "already syncing" };
-  }
-
-  state.isJobtreadSyncing = true;
-  console.log("[Scheduler] Starting automatic JobTread sync...");
-
-  try {
-    const grantKey = process.env.JOBTREAD_GRANT_KEY;
-    if (!grantKey) {
-      console.log("[Scheduler] JobTread not configured (no grant key), skipping sync");
-      return { success: false, error: "JobTread not configured" };
-    }
-
-    // Get saved settings for organization ID
-    const settings = await storage.getJobtreadSettings();
-    if (!settings?.organizationId) {
-      console.log("[Scheduler] JobTread not connected (no organization), skipping sync");
-      return { success: false, error: "JobTread not connected - please connect first via Settings" };
-    }
-
-    const jobtreadService = new JobTreadService(grantKey, settings.organizationId);
-    
-    // Test connection
-    const connectionResult = await jobtreadService.testConnection();
-    if (!connectionResult.success) {
-      console.log("[Scheduler] JobTread connection failed:", connectionResult.error);
-      return { success: false, error: connectionResult.error };
-    }
-
-    // Sync ALL jobs with pagination (no longer limited to 100)
-    const jobs = await jobtreadService.getAllJobs();
-    
-    // Sync vendors (max page size is 100 - usually sufficient)
-    const vendors = await jobtreadService.searchVendors(undefined, 100);
-
-    // Cache in storage (jobs are already filtered by searchJobs to exclude no-value and inactive statuses)
-    for (const job of jobs) {
-      await storage.upsertJobtreadJob({
-        jobtreadId: job.id,
-        name: job.name || "Unnamed Job",
-        number: job.number || null,
-        status: job.status || null,
-        customerName: null,
-        address: job.address || null,
-      });
-    }
-
-    for (const vendor of vendors) {
-      await storage.upsertJobtreadVendor({
-        jobtreadId: vendor.id,
-        name: vendor.name || "Unnamed Vendor",
-        email: null,
-        phone: null,
-      });
-    }
-
-    state.lastJobtreadSync = new Date();
-
-    await storage.createAuditLog({
-      eventType: "auto_jobtread_sync",
-      payload: { 
-        jobCount: jobs.length, 
-        vendorCount: vendors.length, 
-        timestamp: state.lastJobtreadSync.toISOString() 
-      },
-    });
-
-    console.log(`[Scheduler] JobTread sync complete: ${jobs.length} jobs, ${vendors.length} vendors`);
-    return { success: true, jobCount: jobs.length, vendorCount: vendors.length };
-  } catch (error) {
-    console.error("[Scheduler] JobTread sync error:", error);
-    return { success: false, error: String(error) };
-  } finally {
-    state.isJobtreadSyncing = false;
-  }
-}
-
-async function performPaymentSync() {
-  if (state.isPaymentSyncing) {
-    console.log("[Scheduler] Payment sync already in progress, skipping");
-    return { skipped: true, reason: "already syncing" };
-  }
-
-  state.isPaymentSyncing = true;
-  console.log("[Scheduler] Starting automatic payment sync...");
-
-  try {
-    const result = await paymentSyncService.syncPayments();
-
-    state.lastPaymentSync = new Date();
-
-    await storage.createAuditLog({
-      eventType: "auto_payment_sync",
-      payload: { 
-        xeroToJobtread: result.xeroToJobtread,
-        jobtreadToXero: result.jobtreadToXero,
-        timestamp: state.lastPaymentSync.toISOString() 
-      },
-    });
-
-    console.log(`[Scheduler] Payment sync complete: Xero->JobTread: ${result.xeroToJobtread.synced} synced, ${result.xeroToJobtread.failed} failed | JobTread->Xero: ${result.jobtreadToXero.synced} synced, ${result.jobtreadToXero.failed} failed`);
-    return { success: true, ...result };
-  } catch (error) {
-    console.error("[Scheduler] Payment sync error:", error);
-    return { success: false, error: String(error) };
-  } finally {
-    state.isPaymentSyncing = false;
   }
 }
 
@@ -288,57 +143,11 @@ export function startEmailScheduler() {
   state.emailSyncInterval = setInterval(performEmailSync, EMAIL_SYNC_INTERVAL_MS);
 }
 
-export function startJobtreadScheduler() {
-  if (state.jobtreadSyncInterval) {
-    console.log("[Scheduler] JobTread scheduler already running");
-    return;
-  }
-
-  console.log(`[Scheduler] Starting JobTread sync scheduler (every ${JOBTREAD_SYNC_INTERVAL_MS / 3600000} hours)`);
-  
-  // Run immediately on start
-  performJobtreadSync();
-
-  // Then schedule regular syncs
-  state.jobtreadSyncInterval = setInterval(performJobtreadSync, JOBTREAD_SYNC_INTERVAL_MS);
-}
-
 export function stopEmailScheduler() {
   if (state.emailSyncInterval) {
     clearInterval(state.emailSyncInterval);
     state.emailSyncInterval = null;
     console.log("[Scheduler] Email scheduler stopped");
-  }
-}
-
-export function stopJobtreadScheduler() {
-  if (state.jobtreadSyncInterval) {
-    clearInterval(state.jobtreadSyncInterval);
-    state.jobtreadSyncInterval = null;
-    console.log("[Scheduler] JobTread scheduler stopped");
-  }
-}
-
-export function startPaymentSyncScheduler() {
-  if (state.paymentSyncInterval) {
-    console.log("[Scheduler] Payment sync scheduler already running");
-    return;
-  }
-
-  console.log(`[Scheduler] Starting payment sync scheduler (every ${PAYMENT_SYNC_INTERVAL_MS / 3600000} hours)`);
-  
-  // Run immediately on start
-  performPaymentSync();
-
-  // Then schedule regular syncs
-  state.paymentSyncInterval = setInterval(performPaymentSync, PAYMENT_SYNC_INTERVAL_MS);
-}
-
-export function stopPaymentSyncScheduler() {
-  if (state.paymentSyncInterval) {
-    clearInterval(state.paymentSyncInterval);
-    state.paymentSyncInterval = null;
-    console.log("[Scheduler] Payment sync scheduler stopped");
   }
 }
 
@@ -368,15 +177,11 @@ export function stopCleanupScheduler() {
 export function startAllSchedulers() {
   console.log("[Scheduler] Starting all automatic sync schedulers...");
   startEmailScheduler();
-  startJobtreadScheduler();
-  startPaymentSyncScheduler();
   startCleanupScheduler();
 }
 
 export function stopAllSchedulers() {
   stopEmailScheduler();
-  stopJobtreadScheduler();
-  stopPaymentSyncScheduler();
   stopCleanupScheduler();
 }
 
@@ -387,12 +192,4 @@ export async function triggerEmailSync() {
 
 export async function triggerCleanup() {
   return performRejectedCleanup();
-}
-
-export async function triggerJobtreadSync() {
-  return performJobtreadSync();
-}
-
-export async function triggerPaymentSync() {
-  return performPaymentSync();
 }

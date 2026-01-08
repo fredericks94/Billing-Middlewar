@@ -32,7 +32,6 @@ import NotFound from "@/pages/not-found";
 const AuditLogPage = lazy(() => import("@/pages/audit-log"));
 const EmailInbox = lazy(() => import("@/pages/email-inbox"));
 const XeroPage = lazy(() => import("@/pages/xero"));
-const JobTreadPage = lazy(() => import("@/pages/jobtread"));
 const SafetyPage = lazy(() => import("@/pages/safety"));
 const CustomerInvoicesPage = lazy(() => import("@/pages/customer-invoices"));
 const VendorRulesPage = lazy(() => import("@/pages/vendor-rules"));
@@ -45,11 +44,9 @@ const InvoiceAgingPage = lazy(() => import("@/pages/invoice-aging"));
 const UserManagementPage = lazy(() => import("@/pages/user-management"));
 const ApprovalSettingsPage = lazy(() => import("@/pages/approval-settings"));
 const NotificationSettingsPage = lazy(() => import("@/pages/notification-settings"));
-const PaymentSyncPage = lazy(() => import("@/pages/payment-sync"));
 const BinPage = lazy(() => import("@/pages/bin"));
 const GettingStartedPage = lazy(() => import("@/pages/getting-started"));
 const XeroFinancialsPage = lazy(() => import("@/pages/xero-financials"));
-const JobTreadDataPage = lazy(() => import("@/pages/jobtread-data"));
 const FinancialComparisonPage = lazy(() => import("@/pages/financial-comparison"));
 const EmployeesPage = lazy(() => import("@/pages/employees"));
 const EmployeeDetailPage = lazy(() => import("@/pages/employee-detail"));
@@ -98,7 +95,6 @@ const routeTitles: Record<string, string> = {
   "/inbox": "Email Inbox",
   "/review": "Documents",
   "/xero": "Xero Sync",
-  "/jobtread": "JobTread Sync",
   "/customer-invoices": "Customer Invoices",
   "/safety": "Safety",
   "/chat": "Messages",
@@ -112,11 +108,9 @@ const routeTitles: Record<string, string> = {
   "/user-management": "User Management",
   "/approval-settings": "Approval Settings",
   "/notification-settings": "Notifications",
-  "/payment-sync": "Payment Sync",
   "/bin": "Bin",
   "/getting-started": "Getting Started",
   "/xero-financials": "Xero Financials",
-  "/jobtread-data": "JobTread Data",
   "/financial-comparison": "Financial Comparison",
   "/employees": "Employees",
   "/my-profile": "My Profile",
@@ -201,12 +195,8 @@ const routeTitles: Record<string, string> = {
   "/settings/approval-settings": "Approval Settings",
   "/settings/vendor-rules": "Vendor Rules",
   "/settings/notifications": "Notifications",
-  "/settings/payment-sync": "Payment Sync",
-  "/settings/jobtread-sync": "JobTread Sync",
-  "/settings/jobtread-sync/logs": "Sync Logs",
   "/settings/xero-financials": "Xero Financials",
   "/settings/financial-data": "Financial Data",
-  "/settings/jobtread-data": "JobTread Data",
   "/settings/compare-systems": "Compare Systems",
   "/settings/bin": "Bin",
   "/settings/audit": "Audit Log",
@@ -371,11 +361,7 @@ function Router() {
       <Route path="/settings/vendor-rules" component={Settings} />
       <Route path="/settings/costing" component={Settings} />
       <Route path="/settings/data-import" component={Settings} />
-      <Route path="/settings/jobtread-sync" component={Settings} />
-      <Route path="/settings/jobtread-sync/logs" component={Settings} />
-      <Route path="/settings/payment-sync" component={Settings} />
       <Route path="/settings/xero-financials" component={Settings} />
-      <Route path="/settings/jobtread-data" component={Settings} />
       <Route path="/settings/financial-data" component={Settings} />
       <Route path="/settings/compare-systems" component={Settings} />
       <Route path="/settings/bin" component={Settings} />
@@ -391,7 +377,6 @@ function Router() {
       
       <Route path="/review" component={ReviewQueue} />
       <Route path="/xero" component={XeroPage} />
-      <Route path="/jobtread" component={JobTreadPage} />
       <Route path="/customer-invoices" component={CustomerInvoicesPage} />
       <Route path="/safety" component={SafetyPage} />
       <Route path="/audit" component={AuditLogPage} />
@@ -402,11 +387,9 @@ function Router() {
       <Route path="/user-management" component={UserManagementPage} />
       <Route path="/approval-settings" component={ApprovalSettingsPage} />
       <Route path="/notification-settings" component={NotificationSettingsPage} />
-      <Route path="/payment-sync" component={PaymentSyncPage} />
       <Route path="/bin" component={BinPage} />
       <Route path="/getting-started" component={GettingStartedPage} />
       <Route path="/xero-financials" component={XeroFinancialsPage} />
-      <Route path="/jobtread-data" component={JobTreadDataPage} />
       <Route path="/financial-comparison" component={FinancialComparisonPage} />
       <Route path="/employees/:id" component={EmployeeDetailPage} />
       <Route path="/employees" component={EmployeesPage} />

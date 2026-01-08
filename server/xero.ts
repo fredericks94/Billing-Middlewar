@@ -555,7 +555,7 @@ export async function getConnectionStatus(): Promise<{
   };
 }
 
-// Create sales invoice (ACCREC) in Xero for customer invoices from JobTread
+// Create sales invoice (ACCREC) in Xero for customer invoices
 export interface XeroSalesInvoicePayload {
   customerName: string;
   invoiceNumber?: string;
