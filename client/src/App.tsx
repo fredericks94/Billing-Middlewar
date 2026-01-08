@@ -89,6 +89,7 @@ const GpsTrackingPage = lazy(() => import("@/pages/gps-tracking"));
 const SwmsSignaturesPage = lazy(() => import("@/pages/swms-signatures"));
 const FieldWorkerDashboard = lazy(() => import("@/pages/field-worker-dashboard"));
 const CompanyBrandingPage = lazy(() => import("@/pages/company-branding"));
+const BuildersPage = lazy(() => import("@/pages/builders"));
 
 import { InstallAppButton } from "@/components/install-app-button";
 import { PageTransition } from "@/components/page-transition";
@@ -409,6 +410,7 @@ function Router() {
       <Route path="/quotes/:id" component={QuoteDetailsPage} />
       <Route path="/quotes" component={QuotesPage} />
       <Route path="/catalog-management" component={CatalogManagementPage} />
+      <Route path="/builders" component={BuildersPage} />
       <Route path="/takeoffs/:id" component={TakeoffDetailsPage} />
       <Route path="/takeoffs" component={TakeoffsPage} />
       <Route path="/parameters" component={ParametersPage} />

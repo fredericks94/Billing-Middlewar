@@ -1,6 +1,7 @@
 import { useState, useCallback } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { Upload, FileSpreadsheet, Wand2, Eye, CheckCircle, AlertTriangle, XCircle, ChevronRight, ChevronLeft, X, Loader2 } from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Upload, FileSpreadsheet, Wand2, Eye, CheckCircle, AlertTriangle, XCircle, ChevronRight, ChevronLeft, X, Loader2, Building2 } from "lucide-react";
+import type { Builder } from "@shared/schema";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 
@@ -103,12 +104,22 @@ export function ImportWizard({ entityType, onClose, onSuccess }: ImportWizardPro
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [dragActive, setDragActive] = useState(false);
+  const [selectedBuilderId, setSelectedBuilderId] = useState<string>("");
+
+  // Fetch builders when importing jobs
+  const { data: builders = [] } = useQuery<Builder[]>({
+    queryKey: ["/api/builders"],
+    enabled: entityType === "jobs",
+  });
 
   const uploadMutation = useMutation({
     mutationFn: async (file: File) => {
       const formData = new FormData();
       formData.append("file", file);
       formData.append("entityType", entityType);
+      if (entityType === "jobs" && selectedBuilderId && selectedBuilderId !== "none") {
+        formData.append("builderId", selectedBuilderId);
+      }
       
       const response = await fetch("/api/imports", {
         method: "POST",
@@ -314,7 +325,35 @@ export function ImportWizard({ entityType, onClose, onSuccess }: ImportWizardPro
                 Drag and drop your CSV file or click to browse
               </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-6">
+              {entityType === "jobs" && (
+                <div className="space-y-2" data-testid="builder-selection">
+                  <label className="text-sm font-medium flex items-center gap-2">
+                    <Building2 className="w-4 h-4" />
+                    Assign Builder (Optional)
+                  </label>
+                  <Select
+                    value={selectedBuilderId}
+                    onValueChange={setSelectedBuilderId}
+                    data-testid="select-builder"
+                  >
+                    <SelectTrigger className="w-full" data-testid="trigger-builder">
+                      <SelectValue placeholder="Select a builder for imported jobs..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No Builder</SelectItem>
+                      {builders.map((builder) => (
+                        <SelectItem key={builder.id} value={String(builder.id)}>
+                          {builder.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    All imported jobs will be assigned to this builder
+                  </p>
+                </div>
+              )}
               {isLoading ? (
                 <div className="space-y-4" data-testid="upload-loading">
                   <Skeleton className="h-40 w-full" />
