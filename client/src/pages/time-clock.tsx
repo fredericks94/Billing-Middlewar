@@ -16,10 +16,13 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useAuth } from "@/hooks/use-auth";
+import { useOfflineSync } from "@/hooks/use-offline-sync";
 import { queryClient, apiRequest } from "@/lib/queryClient";
+import { saveOfflineEntry, updateOfflineEntry, type OfflineTimeEntry } from "@/lib/offline-storage";
 import { cn } from "@/lib/utils";
-import { Clock, MapPin, Loader2, Play, Square, Coffee, FileText, Briefcase, AlertCircle, Car, User, MessageSquare, Send, X, Navigation, UserX, ChevronDown, Wrench } from "lucide-react";
+import { Clock, MapPin, Loader2, Play, Square, Coffee, FileText, Briefcase, AlertCircle, Car, User, MessageSquare, Send, X, Navigation, UserX, ChevronDown, Wrench, WifiOff } from "lucide-react";
 import { SwmsSigningDialog } from "@/components/swms-signing-dialog";
+import { OfflineBanner } from "@/components/offline-indicator";
 import type { TimeEntry, TravelSegment, Employee } from "@shared/schema";
 
 // Job type for API response from /api/jobtread/jobs - uses 'id' not 'jobtreadId'
@@ -252,7 +255,10 @@ export default function TimeClockPage() {
   const gps = useGPS();
   const isMobile = useIsMobile();
   const { user, isLoading: isLoadingAuth } = useAuth();
+  const { isOnline, pendingEntriesCount, refreshPendingCount } = useOfflineSync();
   
+  const [offlineEntryId, setOfflineEntryId] = useState<number | null>(null);
+  const [offlineEntryData, setOfflineEntryData] = useState<{ clockIn: string; jobName?: string; task?: string } | null>(null);
   const [selectedJobId, setSelectedJobId] = useState<string>("");
   const [selectedTask, setSelectedTask] = useState<string>("");
   const [breakMinutes, setBreakMinutes] = useState<string>("");
@@ -403,6 +409,32 @@ export default function TimeClockPage() {
   const clockInMutation = useMutation({
     mutationFn: async ({ position, geofence }: { position: GPSPosition | null; geofence: GeofenceStatus }) => {
       const selectedJob = jobs?.find((j) => String(j.id) === selectedJobId);
+      
+      if (!navigator.onLine) {
+        const offlineEntry: Omit<OfflineTimeEntry, 'id' | 'createdAt' | 'updatedAt'> = {
+          employeeId: employeeId!,
+          jobId: selectedJobId && selectedJobId !== "__none__" ? selectedJobId : undefined,
+          jobName: selectedJob?.name || undefined,
+          task: selectedTask || undefined,
+          clockInTime: new Date().toISOString(),
+          gpsLocation: position ? {
+            clockInLat: position.lat,
+            clockInLng: position.lng,
+            clockInAddress: position.address,
+          } : undefined,
+          geofenceData: geofence.geofenceConfigured ? {
+            geofenceStatusIn: geofence.isWithinGeofence === null 
+              ? "unknown" 
+              : geofence.isWithinGeofence ? "inside" : "outside",
+            geofenceDistanceInMeters: geofence.distanceFromGeofence || undefined,
+          } : undefined,
+          syncStatus: 'pending',
+        };
+        
+        const id = await saveOfflineEntry(offlineEntry);
+        return { offline: true, id, clockIn: offlineEntry.clockInTime, jobName: offlineEntry.jobName, task: offlineEntry.task };
+      }
+      
       const body: Record<string, unknown> = {
         employeeId,
       };
@@ -432,7 +464,24 @@ export default function TimeClockPage() {
       const response = await apiRequest("POST", "/api/time-entries/clock-in", body);
       return response.json();
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
+      if (data.offline) {
+        setOfflineEntryId(data.id);
+        setOfflineEntryData({
+          clockIn: data.clockIn,
+          jobName: data.jobName,
+          task: data.task,
+        });
+        refreshPendingCount();
+        setSelectedJobId("");
+        setSelectedTask("");
+        toast({
+          title: "Clocked In (Offline)",
+          description: "Entry saved locally. Will sync when back online.",
+        });
+        return;
+      }
+      
       queryClient.invalidateQueries({ queryKey: ["/api/time-entries/active", employeeId] });
       queryClient.invalidateQueries({ queryKey: ["/api/time-entries"] });
       setSelectedJobId("");
@@ -452,7 +501,45 @@ export default function TimeClockPage() {
   });
 
   const clockOutMutation = useMutation({
-    mutationFn: async ({ id, position, geofence, jobId, jobName }: { id: number; position: GPSPosition | null; geofence?: GeofenceStatus; jobId?: string; jobName?: string }) => {
+    mutationFn: async ({ id, position, geofence, jobId, jobName, isOfflineEntry }: { id: number; position: GPSPosition | null; geofence?: GeofenceStatus; jobId?: string; jobName?: string; isOfflineEntry?: boolean }) => {
+      if (isOfflineEntry && offlineEntryId) {
+        const updates: Partial<OfflineTimeEntry> = {
+          clockOutTime: new Date().toISOString(),
+          breakMinutes: breakMinutes ? parseInt(breakMinutes, 10) || 0 : undefined,
+          notes: notes.trim() || undefined,
+        };
+        
+        if (position) {
+          updates.gpsLocation = {
+            clockOutLat: position.lat,
+            clockOutLng: position.lng,
+            clockOutAddress: position.address,
+          };
+        }
+        
+        if (geofence?.geofenceConfigured) {
+          updates.geofenceData = {
+            ...(updates.geofenceData || {}),
+            geofenceStatusOut: geofence.isWithinGeofence === null 
+              ? "unknown" 
+              : geofence.isWithinGeofence ? "inside" : "outside",
+            geofenceDistanceOutMeters: geofence.distanceFromGeofence || undefined,
+          };
+        }
+        
+        await updateOfflineEntry(offlineEntryId, updates);
+        return { offline: true, timeEntryId: offlineEntryId, jobId, jobName };
+      }
+      
+      if (!navigator.onLine) {
+        toast({
+          title: "Offline",
+          description: "Cannot clock out from a server entry while offline. Please wait for connection.",
+          variant: "destructive",
+        });
+        throw new Error("Cannot clock out while offline");
+      }
+      
       const body: Record<string, unknown> = {};
       
       if (position) {
@@ -481,6 +568,19 @@ export default function TimeClockPage() {
       return { ...result, timeEntryId: id, jobId, jobName };
     },
     onSuccess: async (data) => {
+      if (data.offline) {
+        setOfflineEntryId(null);
+        setOfflineEntryData(null);
+        refreshPendingCount();
+        setBreakMinutes("");
+        setNotes("");
+        toast({
+          title: "Clocked Out (Offline)",
+          description: "Entry updated locally. Will sync when back online.",
+        });
+        return;
+      }
+      
       queryClient.invalidateQueries({ queryKey: ["/api/time-entries/active", employeeId] });
       queryClient.invalidateQueries({ queryKey: ["/api/time-entries"] });
       setBreakMinutes("");
@@ -813,6 +913,23 @@ export default function TimeClockPage() {
   };
 
   const handleClockOut = async () => {
+    if (offlineEntryId) {
+      let position: GPSPosition | null = null;
+      try {
+        position = await gps.getPosition();
+      } catch {
+      }
+      
+      clockOutMutation.mutate({
+        id: offlineEntryId,
+        position,
+        isOfflineEntry: true,
+        jobId: offlineEntryData?.jobName,
+        jobName: offlineEntryData?.jobName,
+      });
+      return;
+    }
+    
     if (!activeEntry) return;
     
     let position: GPSPosition | null = null;
@@ -904,7 +1021,7 @@ export default function TimeClockPage() {
     endTravelMutation.mutate({ id: activeTravel.id, position });
   };
 
-  const isClockedIn = !!activeEntry;
+  const isClockedIn = !!activeEntry || !!offlineEntryId;
   const isTraveling = !!activeTravel;
   const isLoading = clockInMutation.isPending || clockOutMutation.isPending || startTravelMutation.isPending || completeAndClockInMutation.isPending || endTravelMutation.isPending;
   // Only show GPS loading when performing an action (not during background fetch for distance calculations)
@@ -1006,6 +1123,8 @@ export default function TimeClockPage() {
 
       <div className="jt-page-content px-4 pb-safe max-w-lg mx-auto space-y-4 overflow-y-auto">
 
+      {!isOnline && <OfflineBanner className="rounded-md" />}
+
       <Card className="premium-card-elevated animate-fade-in dark:glass-card">
         <CardContent className={cn("pt-6 pb-4", isMobile && "pt-8 pb-6")}>
           <div className="text-center space-y-1">
@@ -1039,46 +1158,53 @@ export default function TimeClockPage() {
             <Skeleton className="h-40 w-full" />
           </CardContent>
         </Card>
-      ) : isClockedIn && activeEntry ? (
+      ) : isClockedIn && (activeEntry || offlineEntryData) ? (
         <Card className="premium-card-elevated animate-fade-in dark:glass-card" data-testid="status-working">
           <CardContent className="pt-6 space-y-4">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-2">
-                <div className="w-10 h-10 rounded-md flex items-center justify-center icon-gradient-success neon-glow-sm">
-                  <Clock className="h-5 w-5" />
+                <div className={cn(
+                  "w-10 h-10 rounded-md flex items-center justify-center neon-glow-sm",
+                  offlineEntryId ? "icon-gradient-warning" : "icon-gradient-success"
+                )}>
+                  {offlineEntryId ? <WifiOff className="h-5 w-5" /> : <Clock className="h-5 w-5" />}
                 </div>
                 <div>
                   <div className="font-medium">Working</div>
-                  <div className="text-xs text-muted-foreground">On the clock</div>
+                  <div className="text-xs text-muted-foreground">
+                    {offlineEntryId ? "Saved offline" : "On the clock"}
+                  </div>
                 </div>
               </div>
-              <Badge className="badge-gradient-success">
-                Active
+              <Badge className={offlineEntryId ? "badge-gradient-warning" : "badge-gradient-success"}>
+                {offlineEntryId ? "Offline" : "Active"}
               </Badge>
             </div>
 
-            {activeEntry.jobName && (
+            {(activeEntry?.jobName || offlineEntryData?.jobName) && (
               <div className="flex items-center gap-2 px-3 py-2 rounded-md bg-muted/50">
                 <Briefcase className="h-4 w-4 text-muted-foreground shrink-0" />
-                <span className="text-sm font-medium truncate" data-testid="text-active-job">{activeEntry.jobName}</span>
+                <span className="text-sm font-medium truncate" data-testid="text-active-job">
+                  {activeEntry?.jobName || offlineEntryData?.jobName}
+                </span>
               </div>
             )}
 
-            {activeEntry.task && (
+            {(activeEntry?.task || offlineEntryData?.task) && (
               <div className="flex items-center gap-2 px-3 py-2 rounded-md bg-muted/50">
                 <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
                 <span className="text-sm font-medium" data-testid="text-active-task">
-                  Task: {WORK_TASKS.find(t => t.value === activeEntry.task)?.label || activeEntry.task}
+                  Task: {WORK_TASKS.find(t => t.value === (activeEntry?.task || offlineEntryData?.task))?.label || activeEntry?.task || offlineEntryData?.task}
                 </span>
               </div>
             )}
             
             <div className="text-center py-6">
               <div className="text-5xl font-mono font-bold neon-text" data-testid="text-elapsed-time">
-                {formatDuration(new Date(activeEntry.clockIn))}
+                {formatDuration(new Date(activeEntry?.clockIn || offlineEntryData?.clockIn || new Date()))}
               </div>
               <div className="text-sm text-muted-foreground mt-2">
-                Started at {new Date(activeEntry.clockIn).toLocaleTimeString("en-AU", {
+                Started at {new Date(activeEntry?.clockIn || offlineEntryData?.clockIn || new Date()).toLocaleTimeString("en-AU", {
                   hour: "2-digit",
                   minute: "2-digit",
                   hour12: true,
@@ -1086,7 +1212,7 @@ export default function TimeClockPage() {
               </div>
             </div>
 
-            {activeEntry.clockInAddress && (
+            {activeEntry?.clockInAddress && (
               <div className="flex items-start gap-2 text-sm text-muted-foreground px-3 py-2 rounded-md bg-muted/30">
                 <MapPin className="h-4 w-4 mt-0.5 shrink-0" />
                 <span className="line-clamp-2" data-testid="text-clock-in-address">{activeEntry.clockInAddress}</span>
@@ -1485,6 +1611,11 @@ export default function TimeClockPage() {
                   <span className="flex items-center gap-2">
                     <Loader2 className="h-5 w-5 animate-spin" />
                     {gps.loading ? "Getting Location..." : "Starting..."}
+                  </span>
+                ) : !isOnline ? (
+                  <span className="flex items-center gap-2">
+                    <WifiOff className="h-5 w-5" />
+                    Start Work (Offline)
                   </span>
                 ) : (
                   <span className="flex items-center gap-2">

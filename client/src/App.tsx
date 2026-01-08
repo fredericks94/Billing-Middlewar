@@ -94,6 +94,7 @@ const BuildersPage = lazy(() => import("@/pages/builders"));
 
 import { InstallAppButton } from "@/components/install-app-button";
 import { PageTransition } from "@/components/page-transition";
+import { OfflineIndicator } from "@/components/offline-indicator";
 
 const routeTitles: Record<string, string> = {
   "/": "Home",
@@ -591,6 +592,7 @@ function AuthenticatedApp() {
               <SidebarTrigger data-testid="button-sidebar-toggle" className="h-8 w-8 text-muted-foreground hover:text-foreground" />
             </div>
             <div className="flex items-center gap-2">
+              <OfflineIndicator compact />
               {/* Desktop Quick Actions */}
               <Button 
                 size="icon" 
