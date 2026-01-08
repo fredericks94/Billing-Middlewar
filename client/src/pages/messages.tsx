@@ -98,11 +98,14 @@ function getInitials(name: string): string {
 function getThreadIcon(threadType: string) {
   switch (threadType) {
     case "internal":
+    case "direct":
       return Users;
     case "client":
+    case "direct_customer":
       return Building2;
     case "vendor_po":
     case "vendor_wo":
+    case "direct_vendor":
       return Truck;
     default:
       return MessageCircle;
@@ -113,12 +116,18 @@ function getThreadLabel(thread: MessageThread): string {
   switch (thread.threadType) {
     case "internal":
       return "Internal Team";
+    case "direct":
+      return thread.contactName || "Direct Message";
     case "client":
       return thread.contactName || "Client";
+    case "direct_customer":
+      return thread.contactName || "Customer";
     case "vendor_po":
       return `Vendor - PO #${thread.purchaseOrderId}`;
     case "vendor_wo":
       return `Vendor - WO #${thread.workOrderId}`;
+    case "direct_vendor":
+      return thread.vendorName || "Vendor";
     default:
       return "Message";
   }
@@ -139,11 +148,14 @@ function getThreadSubLabel(thread: MessageThread): string | null {
 function getThreadBadgeClass(threadType: string): string {
   switch (threadType) {
     case "internal":
+    case "direct":
       return "bg-blue-500/10 text-blue-600 dark:text-blue-400";
     case "client":
+    case "direct_customer":
       return "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400";
     case "vendor_po":
     case "vendor_wo":
+    case "direct_vendor":
       return "bg-amber-500/10 text-amber-600 dark:text-amber-400";
     default:
       return "bg-muted text-muted-foreground";

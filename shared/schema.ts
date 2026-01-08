@@ -3479,17 +3479,19 @@ export const insertJobFileSchema = createInsertSchema(jobFiles).omit({
 export type JobFile = typeof jobFiles.$inferSelect;
 export type InsertJobFile = z.infer<typeof insertJobFileSchema>;
 
-// Message Threads - Contextualized message threads for jobs, POs, WOs
+// Message Threads - Contextualized message threads for jobs, POs, WOs, or direct messages
 export const messageThreads = pgTable("message_threads", {
   id: serial("id").primaryKey(),
-  jobId: text("job_id").notNull(),
-  threadType: text("thread_type").notNull(), // internal, client, vendor_po, vendor_wo
+  jobId: text("job_id"), // Nullable for direct messages (non-job-scoped)
+  threadType: text("thread_type").notNull(), // internal, client, vendor_po, vendor_wo, direct, direct_vendor, direct_customer
   purchaseOrderId: integer("purchase_order_id"),
   workOrderId: integer("work_order_id"),
   vendorId: text("vendor_id"),
   vendorName: text("vendor_name"),
   contactId: integer("contact_id"),
   contactName: text("contact_name"),
+  // Direct message participant fields (used only for direct/direct_vendor/direct_customer thread types)
+  directParticipantId: text("direct_participant_id"), // Composite: "type:id" e.g., "internal:5", "vendor:abc-123"
   subject: text("subject"),
   lastMessageAt: timestamp("last_message_at"),
   lastMessagePreview: text("last_message_preview"),
@@ -3508,7 +3510,7 @@ export type InsertMessageThread = z.infer<typeof insertMessageThreadSchema>;
 export const jobMessages = pgTable("job_messages", {
   id: serial("id").primaryKey(),
   threadId: integer("thread_id").references(() => messageThreads.id),
-  jobId: text("job_id").notNull(),
+  jobId: text("job_id"), // Nullable for direct messages
   channel: text("channel").notNull().default("internal"), // internal, client, vendor
   postedByType: text("posted_by_type").notNull(), // user, client, vendor
   postedById: text("posted_by_id").notNull(),

@@ -13738,31 +13738,57 @@ Generate the scope text only, without any additional commentary.`;
       const createdMessages = [];
 
       for (const recipient of recipients) {
-        // For direct messages, we create a thread with the first job (or null) 
-        // and mark it as a direct message type
-        let threadType = "internal";
+        // Use dedicated direct thread types to distinguish from job-scoped conversations
+        let threadType: string;
+        let channel: string;
+        
         if (recipient.type === "vendor") {
-          threadType = "vendor_po"; // Using vendor_po as a general vendor thread type
+          threadType = "direct_vendor";
+          channel = "vendor";
         } else if (recipient.type === "customer") {
-          threadType = "client";
+          threadType = "direct_customer";
+          channel = "client";
+        } else {
+          threadType = "direct";
+          channel = "internal";
         }
 
-        // Check if a direct thread already exists between sender and recipient
-        // For simplicity, we'll create a new thread for each conversation
-        const [newThread] = await db.insert(messageThreads).values({
-          jobId: null, // Direct messages may not be job-scoped
-          threadType,
-          subject: subject || `Direct message`,
-          contactName: recipient.name,
-          vendorName: recipient.type === "vendor" ? recipient.name : null,
-        }).returning();
+        // Check if a direct thread already exists for this recipient
+        // Use dedicated directParticipantId column to avoid overloading vendorId
+        const participantId = `${recipient.type}:${recipient.id}`;
+        
+        const existingThreads = await db.select()
+          .from(messageThreads)
+          .where(
+            and(
+              eq(messageThreads.threadType, threadType),
+              isNull(messageThreads.jobId),
+              eq(messageThreads.directParticipantId, participantId)
+            )
+          )
+          .limit(1);
+
+        let thread = existingThreads[0];
+
+        if (!thread) {
+          // Create a new thread for this recipient
+          const [newThread] = await db.insert(messageThreads).values({
+            jobId: null,
+            threadType,
+            subject: subject || `Direct message with ${recipient.name}`,
+            contactName: recipient.name,
+            directParticipantId: participantId, // Store composite ID: "type:id"
+            vendorName: recipient.type === "vendor" ? recipient.name : null,
+          }).returning();
+          thread = newThread;
+        }
 
         // Insert the message
         const preview = body.length > 100 ? body.substring(0, 100) + '...' : body;
         const [message] = await db.insert(jobMessages).values({
-          threadId: newThread.id,
+          threadId: thread.id,
           jobId: null,
-          channel: threadType === "internal" ? "internal" : threadType === "client" ? "client" : "vendor",
+          channel,
           postedByType: senderType || "user",
           postedById: senderId || "system",
           postedByName: senderName || null,
@@ -13775,9 +13801,9 @@ Generate the scope text only, without any additional commentary.`;
             lastMessageAt: new Date(),
             lastMessagePreview: preview,
           })
-          .where(eq(messageThreads.id, newThread.id));
+          .where(eq(messageThreads.id, thread.id));
 
-        createdMessages.push({ thread: newThread, message });
+        createdMessages.push({ thread, message });
       }
 
       await storage.createActivityEvent({
