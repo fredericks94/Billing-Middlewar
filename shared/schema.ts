@@ -325,6 +325,30 @@ export const insertExpenseCategorySchema = createInsertSchema(expenseCategories)
 export type ExpenseCategory = typeof expenseCategories.$inferSelect;
 export type InsertExpenseCategory = z.infer<typeof insertExpenseCategorySchema>;
 
+// Builders - Construction companies/builders that jobs belong to
+export const builders = pgTable("builders", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  contactName: text("contact_name"),
+  email: text("email"),
+  phone: text("phone"),
+  address: text("address"),
+  abn: text("abn"),
+  notes: text("notes"),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertBuilderSchema = createInsertSchema(builders).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type Builder = typeof builders.$inferSelect;
+export type InsertBuilder = z.infer<typeof insertBuilderSchema>;
+
 // Cached JobTread Jobs - synced from JobTread for matching (also supports local jobs)
 export const jobtreadJobs = pgTable("jobtread_jobs", {
   id: serial("id").primaryKey(),
@@ -367,6 +391,9 @@ export const jobtreadJobs = pgTable("jobtread_jobs", {
   
   // Client reference (Phase 1 - single client per job)
   clientContactId: integer("client_contact_id"), // References contacts.id
+  
+  // Builder reference - which builder/company this job belongs to
+  builderId: integer("builder_id").references(() => builders.id),
   
   lastFetchedAt: timestamp("last_fetched_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),

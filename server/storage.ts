@@ -6,6 +6,8 @@ import {
   type InvoiceEditInput,
   type ExpenseCategory,
   type InsertExpenseCategory,
+  type Builder,
+  type InsertBuilder,
   type JobtreadSettings,
   type InsertJobtreadSettings,
   type JobtreadJob,
@@ -164,6 +166,7 @@ import {
   auditLogs,
   processedEmails,
   expenseCategories,
+  builders,
   jobtreadSettings,
   jobtreadJobs,
   jobtreadVendors,
@@ -364,6 +367,13 @@ export interface IStorage {
   createExpenseCategory(category: InsertExpenseCategory): Promise<ExpenseCategory>;
   updateExpenseCategory(id: number, category: Partial<InsertExpenseCategory>): Promise<ExpenseCategory | undefined>;
   deleteExpenseCategory(id: number): Promise<boolean>;
+  
+  // Builders
+  getBuilders(): Promise<Builder[]>;
+  getBuilderById(id: number): Promise<Builder | undefined>;
+  createBuilder(builder: InsertBuilder): Promise<Builder>;
+  updateBuilder(id: number, builder: Partial<InsertBuilder>): Promise<Builder | undefined>;
+  deleteBuilder(id: number): Promise<boolean>;
   
   // Settings
   getJobtreadSettings(): Promise<JobtreadSettings | undefined>;
@@ -1626,6 +1636,52 @@ export class MemStorage {
     return this.expenseCategories.delete(id);
   }
 
+  // Builders
+  private builders: Map<number, Builder> = new Map();
+  private builderIdCounter = 1;
+
+  async getBuilders(): Promise<Builder[]> {
+    return Array.from(this.builders.values())
+      .filter(b => b.isActive !== false)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async getBuilderById(id: number): Promise<Builder | undefined> {
+    return this.builders.get(id);
+  }
+
+  async createBuilder(builder: InsertBuilder): Promise<Builder> {
+    const id = this.builderIdCounter++;
+    const now = new Date();
+    const newBuilder: Builder = {
+      id,
+      name: builder.name,
+      contactName: builder.contactName ?? null,
+      email: builder.email ?? null,
+      phone: builder.phone ?? null,
+      address: builder.address ?? null,
+      abn: builder.abn ?? null,
+      notes: builder.notes ?? null,
+      isActive: builder.isActive ?? true,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.builders.set(id, newBuilder);
+    return newBuilder;
+  }
+
+  async updateBuilder(id: number, builder: Partial<InsertBuilder>): Promise<Builder | undefined> {
+    const existing = this.builders.get(id);
+    if (!existing) return undefined;
+    const updated: Builder = { ...existing, ...builder, updatedAt: new Date() };
+    this.builders.set(id, updated);
+    return updated;
+  }
+
+  async deleteBuilder(id: number): Promise<boolean> {
+    return this.builders.delete(id);
+  }
+
   // Settings - using database for persistence
   async getJobtreadSettings(): Promise<JobtreadSettings | undefined> {
     const results = await db.select().from(jobtreadSettings).orderBy(desc(jobtreadSettings.updatedAt)).limit(1);
@@ -2873,6 +2929,38 @@ export class DatabaseStorage implements IStorage {
 
   async deleteExpenseCategory(id: number): Promise<boolean> {
     const result = await db.delete(expenseCategories).where(eq(expenseCategories.id, id));
+    return true;
+  }
+
+  // Builders - database backed
+  async getBuilders(): Promise<Builder[]> {
+    return db.select().from(builders)
+      .where(eq(builders.isActive, true))
+      .orderBy(builders.name);
+  }
+
+  async getBuilderById(id: number): Promise<Builder | undefined> {
+    const results = await db.select().from(builders).where(eq(builders.id, id)).limit(1);
+    return results[0];
+  }
+
+  async createBuilder(builder: InsertBuilder): Promise<Builder> {
+    const [result] = await db.insert(builders).values(builder).returning();
+    return result;
+  }
+
+  async updateBuilder(id: number, builder: Partial<InsertBuilder>): Promise<Builder | undefined> {
+    const [result] = await db.update(builders)
+      .set({ ...builder, updatedAt: new Date() })
+      .where(eq(builders.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteBuilder(id: number): Promise<boolean> {
+    await db.update(builders)
+      .set({ isActive: false, updatedAt: new Date() })
+      .where(eq(builders.id, id));
     return true;
   }
 
