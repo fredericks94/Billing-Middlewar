@@ -30,7 +30,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { FileText, Plus, Edit, Trash2, Shield, AlertTriangle, HardHat, X } from "lucide-react";
+import { FileText, Plus, Edit, Trash2, Shield, AlertTriangle, HardHat, X, Sparkles, Upload, Loader2 } from "lucide-react";
 
 interface HazardItem {
   hazard: string;
@@ -286,9 +286,13 @@ export default function SwmsTemplatesPage() {
   const { toast } = useToast();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [aiImportDialogOpen, setAiImportDialogOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<SwmsTemplate | null>(null);
   const [templateToDelete, setTemplateToDelete] = useState<SwmsTemplate | null>(null);
   const [formData, setFormData] = useState<FormData>(initialFormData);
+  const [aiImportText, setAiImportText] = useState("");
+  const [aiImportFile, setAiImportFile] = useState<File | null>(null);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
 
   const { data: templates, isLoading } = useQuery<SwmsTemplate[]>({
     queryKey: ["/api/swms-templates"],
@@ -398,6 +402,65 @@ export default function SwmsTemplatesPage() {
     setFormData((prev) => ({ ...prev, ppeRequired: prev.ppeRequired.filter((_, i) => i !== index) }));
   };
 
+  const handleAiImport = async () => {
+    if (!aiImportText.trim() && !aiImportFile) {
+      toast({ title: "Missing Content", description: "Please paste your SWMS content or upload a file.", variant: "destructive" });
+      return;
+    }
+
+    setIsAnalyzing(true);
+    try {
+      const formDataPayload = new FormData();
+      if (aiImportFile) {
+        formDataPayload.append('file', aiImportFile);
+      }
+      if (aiImportText.trim()) {
+        formDataPayload.append('textContent', aiImportText);
+      }
+
+      const response = await fetch('/api/swms-templates/ai-import', {
+        method: 'POST',
+        body: formDataPayload,
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to analyze document');
+      }
+
+      const result = await response.json();
+      
+      // Pre-fill the form with extracted data
+      setFormData({
+        name: result.data.name,
+        description: result.data.description,
+        taskType: result.data.taskType,
+        templatePath: result.data.templatePath,
+        hazards: result.data.hazards,
+        ppeRequired: result.data.ppeRequired,
+        isActive: result.data.isActive,
+      });
+
+      // Close AI dialog and open edit dialog
+      setAiImportDialogOpen(false);
+      setAiImportText("");
+      setAiImportFile(null);
+      setEditingTemplate(null);
+      setDialogOpen(true);
+
+      toast({ title: "AI Analysis Complete", description: "Review the extracted data and make any adjustments before saving." });
+    } catch (error) {
+      console.error('AI import error:', error);
+      toast({ 
+        title: "Analysis Failed", 
+        description: error instanceof Error ? error.message : "Could not analyze the document.", 
+        variant: "destructive" 
+      });
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
   const activeCount = templates?.filter((t) => t.isActive).length || 0;
   const totalCount = templates?.length || 0;
 
@@ -408,10 +471,16 @@ export default function SwmsTemplatesPage() {
           <h1 className="text-2xl font-semibold">SWMS Templates</h1>
           <p className="text-muted-foreground">Manage Safe Work Method Statement templates</p>
         </div>
-        <Button onClick={openCreateDialog} data-testid="button-add-template">
-          <Plus className="h-4 w-4 mr-2" />
-          Add Template
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setAiImportDialogOpen(true)} data-testid="button-ai-import">
+            <Sparkles className="h-4 w-4 mr-2" />
+            AI Import
+          </Button>
+          <Button onClick={openCreateDialog} data-testid="button-add-template">
+            <Plus className="h-4 w-4 mr-2" />
+            Add Template
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -658,6 +727,92 @@ export default function SwmsTemplatesPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog open={aiImportDialogOpen} onOpenChange={setAiImportDialogOpen}>
+        <DialogContent className="max-w-2xl" data-testid="dialog-ai-import">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-primary" />
+              AI-Powered SWMS Import
+            </DialogTitle>
+            <DialogDescription>
+              Upload your existing SWMS document or paste the content below. AI will extract and structure the data automatically.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>Upload Document</Label>
+              <div className="border-2 border-dashed rounded-lg p-6 text-center">
+                <input
+                  type="file"
+                  accept=".pdf,.txt,.doc,.docx"
+                  onChange={(e) => setAiImportFile(e.target.files?.[0] || null)}
+                  className="hidden"
+                  id="swms-file-upload"
+                  data-testid="input-file-upload"
+                />
+                <label htmlFor="swms-file-upload" className="cursor-pointer">
+                  <Upload className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
+                  {aiImportFile ? (
+                    <p className="text-sm font-medium">{aiImportFile.name}</p>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">Click to upload PDF, TXT, or DOC file</p>
+                  )}
+                </label>
+                {aiImportFile && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="mt-2"
+                    onClick={() => setAiImportFile(null)}
+                  >
+                    <X className="h-4 w-4 mr-1" />
+                    Remove
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-4">
+              <div className="flex-1 h-px bg-border" />
+              <span className="text-xs text-muted-foreground">OR</span>
+              <div className="flex-1 h-px bg-border" />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="swms-text">Paste SWMS Content</Label>
+              <Textarea
+                id="swms-text"
+                value={aiImportText}
+                onChange={(e) => setAiImportText(e.target.value)}
+                placeholder="Paste your existing SWMS content here... Include hazards, control measures, and PPE requirements."
+                rows={8}
+                data-testid="textarea-swms-content"
+              />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAiImportDialogOpen(false)} disabled={isAnalyzing}>
+              Cancel
+            </Button>
+            <Button onClick={handleAiImport} disabled={isAnalyzing || (!aiImportText.trim() && !aiImportFile)} data-testid="button-analyze-swms">
+              {isAnalyzing ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Analyzing...
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-4 w-4 mr-2" />
+                  Analyze with AI
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

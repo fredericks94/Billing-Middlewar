@@ -10525,6 +10525,130 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
     }
   });
 
+  // AI-powered SWMS import - analyze uploaded document and extract structured data
+  app.post("/api/swms-templates/ai-import", upload.single('file'), async (req, res) => {
+    try {
+      const file = req.file;
+      const textContent = req.body.textContent;
+      
+      if (!file && !textContent) {
+        return res.status(400).json({ error: "Please provide a file or paste your SWMS content" });
+      }
+
+      let content = textContent || '';
+      
+      // If file uploaded, extract text content
+      if (file) {
+        const fileBuffer = file.buffer;
+        const fileName = file.originalname.toLowerCase();
+        
+        if (fileName.endsWith('.pdf')) {
+          // Use pdf-parse for PDF extraction
+          const pdfParse = await import('pdf-parse');
+          const pdfData = await pdfParse.default(fileBuffer);
+          content = pdfData.text;
+        } else if (fileName.endsWith('.txt') || fileName.endsWith('.doc') || fileName.endsWith('.docx')) {
+          // For text files, just convert buffer to string
+          content = fileBuffer.toString('utf-8');
+        } else {
+          // Try to read as text
+          content = fileBuffer.toString('utf-8');
+        }
+      }
+
+      if (!content || content.trim().length < 50) {
+        return res.status(400).json({ error: "Could not extract enough content from the document" });
+      }
+
+      // Use OpenAI to analyze and structure the SWMS data
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+
+      const systemPrompt = `You are an expert at analyzing Safe Work Method Statements (SWMS) documents used in the Australian construction industry. 
+Your task is to extract structured data from SWMS documents to create digital templates.
+
+Extract the following information:
+1. Template name - a clear, descriptive name for this SWMS
+2. Task type - categorize as one of: framing, plastering, insulation, ceilings, cornices, general
+3. Description - a summary of the work scope and key instructions
+4. Hazards - each hazard with its risk level (Low, Medium, High) and control measures
+5. Required PPE - personal protective equipment needed
+
+Return a JSON object with this exact structure:
+{
+  "name": "string",
+  "taskType": "framing" | "plastering" | "insulation" | "ceilings" | "cornices" | "general",
+  "description": "string",
+  "hazards": [
+    {
+      "hazard": "description of hazard",
+      "risk": "Low" | "Medium" | "High",
+      "controls": ["control measure 1", "control measure 2"]
+    }
+  ],
+  "ppeRequired": ["Hard Hat", "Safety Glasses", etc.]
+}
+
+Be thorough in extracting all hazards and their control measures. If risk levels are not specified, estimate based on typical construction industry standards.`;
+
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: `Please analyze this SWMS document and extract the structured data:\n\n${content.substring(0, 15000)}` }
+        ],
+        response_format: { type: "json_object" },
+        temperature: 0.3,
+      });
+
+      const responseText = completion.choices[0]?.message?.content;
+      if (!responseText) {
+        return res.status(500).json({ error: "AI did not return a response" });
+      }
+
+      const extractedData = JSON.parse(responseText);
+      
+      // Validate the extracted data
+      const validTaskTypes = ['framing', 'plastering', 'insulation', 'ceilings', 'cornices', 'general'];
+      if (!validTaskTypes.includes(extractedData.taskType)) {
+        extractedData.taskType = 'general';
+      }
+
+      // Ensure hazards array exists and is properly formatted
+      if (!Array.isArray(extractedData.hazards)) {
+        extractedData.hazards = [];
+      }
+      extractedData.hazards = extractedData.hazards.map((h: any) => ({
+        hazard: h.hazard || 'Unknown hazard',
+        risk: ['Low', 'Medium', 'High'].includes(h.risk) ? h.risk : 'Medium',
+        controls: Array.isArray(h.controls) ? h.controls : []
+      }));
+
+      // Ensure ppeRequired is an array
+      if (!Array.isArray(extractedData.ppeRequired)) {
+        extractedData.ppeRequired = [];
+      }
+
+      res.json({
+        success: true,
+        data: {
+          name: extractedData.name || 'Imported SWMS Template',
+          taskType: extractedData.taskType,
+          description: extractedData.description || '',
+          hazards: extractedData.hazards,
+          ppeRequired: extractedData.ppeRequired,
+          templatePath: '/templates/swms-default.pdf',
+          isActive: true
+        }
+      });
+    } catch (error) {
+      console.error("Error in AI SWMS import:", error);
+      res.status(500).json({ error: "Failed to analyze SWMS document" });
+    }
+  });
+
   // ============================================
   // JOB SWMS DOCUMENT ROUTES
   // ============================================
