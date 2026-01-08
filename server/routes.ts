@@ -13722,6 +13722,83 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
+  // POST /api/direct-messages - Send a direct message to one or more recipients
+  app.post("/api/direct-messages", async (req, res) => {
+    try {
+      const { recipients, subject, body, senderType, senderId, senderName } = req.body;
+      
+      if (!recipients || !Array.isArray(recipients) || recipients.length === 0) {
+        return res.status(400).json({ error: "At least one recipient is required" });
+      }
+      
+      if (!body || typeof body !== "string" || !body.trim()) {
+        return res.status(400).json({ error: "Message body is required" });
+      }
+
+      const createdMessages = [];
+
+      for (const recipient of recipients) {
+        // For direct messages, we create a thread with the first job (or null) 
+        // and mark it as a direct message type
+        let threadType = "internal";
+        if (recipient.type === "vendor") {
+          threadType = "vendor_po"; // Using vendor_po as a general vendor thread type
+        } else if (recipient.type === "customer") {
+          threadType = "client";
+        }
+
+        // Check if a direct thread already exists between sender and recipient
+        // For simplicity, we'll create a new thread for each conversation
+        const [newThread] = await db.insert(messageThreads).values({
+          jobId: null, // Direct messages may not be job-scoped
+          threadType,
+          subject: subject || `Direct message`,
+          contactName: recipient.name,
+          vendorName: recipient.type === "vendor" ? recipient.name : null,
+        }).returning();
+
+        // Insert the message
+        const preview = body.length > 100 ? body.substring(0, 100) + '...' : body;
+        const [message] = await db.insert(jobMessages).values({
+          threadId: newThread.id,
+          jobId: null,
+          channel: threadType === "internal" ? "internal" : threadType === "client" ? "client" : "vendor",
+          postedByType: senderType || "user",
+          postedById: senderId || "system",
+          postedByName: senderName || null,
+          body,
+        }).returning();
+
+        // Update thread's lastMessageAt and lastMessagePreview
+        await db.update(messageThreads)
+          .set({
+            lastMessageAt: new Date(),
+            lastMessagePreview: preview,
+          })
+          .where(eq(messageThreads.id, newThread.id));
+
+        createdMessages.push({ thread: newThread, message });
+      }
+
+      await storage.createActivityEvent({
+        eventType: "message_sent",
+        title: `Message sent`,
+        description: `Sent to ${recipients.length} recipient${recipients.length !== 1 ? "s" : ""}`,
+        iconType: "send",
+        colorHint: "primary",
+      });
+
+      res.status(201).json({ 
+        success: true, 
+        messageCount: createdMessages.length,
+        messages: createdMessages 
+      });
+    } catch (error) {
+      console.error("Error sending direct message:", error);
+      res.status(500).json({ error: "Failed to send direct message" });
+    }
+  });
+
   // GET /api/jobs/:jobId/threads - Get all threads for a specific job
   app.get("/api/jobs/:jobId/threads", async (req, res) => {
     try {

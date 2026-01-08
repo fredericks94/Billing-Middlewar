@@ -23,7 +23,26 @@ import {
   Loader2,
   Inbox,
   Briefcase,
+  Plus,
+  Check,
+  X,
 } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { Employee, Contact } from "@shared/schema";
 import type { MessageThread, JobMessage } from "@shared/schema";
 
 interface JobGroup {
@@ -131,6 +150,13 @@ function getThreadBadgeClass(threadType: string): string {
   }
 }
 
+interface Recipient {
+  id: string;
+  name: string;
+  email?: string;
+  type: "internal" | "vendor" | "customer";
+}
+
 export default function MessagesPage() {
   const { toast } = useToast();
   const { user } = useAuth();
@@ -139,9 +165,31 @@ export default function MessagesPage() {
   const [expandedJobs, setExpandedJobs] = useState<Set<string>>(new Set());
   const [newMessage, setNewMessage] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  
+  const [composeOpen, setComposeOpen] = useState(false);
+  const [recipientType, setRecipientType] = useState<"internal" | "vendor" | "customer">("internal");
+  const [selectedRecipients, setSelectedRecipients] = useState<Recipient[]>([]);
+  const [composeMessage, setComposeMessage] = useState("");
+  const [composeSubject, setComposeSubject] = useState("");
+  const [recipientSearch, setRecipientSearch] = useState("");
 
   const { data: threadGroups = [], isLoading: threadsLoading } = useQuery<JobGroup[]>({
     queryKey: ["/api/message-threads"],
+  });
+
+  const { data: employees = [] } = useQuery<Employee[]>({
+    queryKey: ["/api/employees"],
+    enabled: composeOpen && recipientType === "internal",
+  });
+
+  const { data: vendors = [] } = useQuery<{ id: number; name: string; email?: string }[]>({
+    queryKey: ["/api/vendors"],
+    enabled: composeOpen && recipientType === "vendor",
+  });
+
+  const { data: contacts = [] } = useQuery<Contact[]>({
+    queryKey: ["/api/contacts"],
+    enabled: composeOpen && recipientType === "customer",
   });
 
   const { data: selectedThreadData, isLoading: threadLoading } = useQuery<ThreadResponse>({
@@ -184,6 +232,88 @@ export default function MessagesPage() {
       body: newMessage.trim(),
     });
   };
+
+  const composeMutation = useMutation({
+    mutationFn: async (data: { recipients: Recipient[]; subject: string; body: string }) => {
+      return apiRequest("POST", "/api/direct-messages", {
+        recipients: data.recipients,
+        subject: data.subject,
+        body: data.body,
+        senderType: "user",
+        senderId: user?.id || "system",
+        senderName: user?.firstName && user?.lastName
+          ? `${user.firstName} ${user.lastName}`
+          : user?.email || "Staff",
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/message-threads"] });
+      setComposeOpen(false);
+      setSelectedRecipients([]);
+      setComposeMessage("");
+      setComposeSubject("");
+      toast({ title: "Message sent successfully" });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to send message.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleComposeSend = () => {
+    if (selectedRecipients.length === 0 || !composeMessage.trim()) return;
+    composeMutation.mutate({
+      recipients: selectedRecipients,
+      subject: composeSubject.trim(),
+      body: composeMessage.trim(),
+    });
+  };
+
+  const addRecipient = (recipient: Recipient) => {
+    if (!selectedRecipients.find(r => r.id === recipient.id && r.type === recipient.type)) {
+      setSelectedRecipients([...selectedRecipients, recipient]);
+    }
+    setRecipientSearch("");
+  };
+
+  const removeRecipient = (recipient: Recipient) => {
+    setSelectedRecipients(selectedRecipients.filter(r => !(r.id === recipient.id && r.type === recipient.type)));
+  };
+
+  const availableRecipients = useMemo(() => {
+    const search = recipientSearch.toLowerCase();
+    let items: Recipient[] = [];
+    
+    if (recipientType === "internal") {
+      items = employees.map(e => ({
+        id: String(e.id),
+        name: `${e.firstName} ${e.lastName}`.trim(),
+        email: e.email || undefined,
+        type: "internal" as const,
+      }));
+    } else if (recipientType === "vendor") {
+      items = vendors.map(v => ({
+        id: String(v.id),
+        name: v.name,
+        email: v.email || undefined,
+        type: "vendor" as const,
+      }));
+    } else if (recipientType === "customer") {
+      items = contacts.map(c => ({
+        id: String(c.id),
+        name: c.name,
+        email: c.email || undefined,
+        type: "customer" as const,
+      }));
+    }
+    
+    return items
+      .filter(r => !selectedRecipients.find(sr => sr.id === r.id && sr.type === r.type))
+      .filter(r => r.name.toLowerCase().includes(search) || (r.email && r.email.toLowerCase().includes(search)));
+  }, [recipientType, employees, vendors, contacts, selectedRecipients, recipientSearch]);
 
   const toggleJobExpanded = (jobId: string) => {
     setExpandedJobs((prev) => {
@@ -239,9 +369,19 @@ export default function MessagesPage() {
     <div className="flex h-full">
       <div className="w-80 border-r flex flex-col bg-card">
         <div className="p-4 border-b">
-          <h1 className="text-lg font-semibold mb-3" data-testid="text-page-title">
-            Messages
-          </h1>
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <h1 className="text-lg font-semibold" data-testid="text-page-title">
+              Messages
+            </h1>
+            <Button
+              size="sm"
+              onClick={() => setComposeOpen(true)}
+              data-testid="button-compose"
+            >
+              <Plus className="h-4 w-4 mr-1" />
+              Compose
+            </Button>
+          </div>
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
@@ -510,6 +650,121 @@ export default function MessagesPage() {
           </div>
         )}
       </div>
+
+      <Dialog open={composeOpen} onOpenChange={setComposeOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Compose Message</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <label className="text-sm font-medium mb-2 block">Recipient Type</label>
+              <Tabs value={recipientType} onValueChange={(v) => setRecipientType(v as typeof recipientType)}>
+                <TabsList className="grid w-full grid-cols-3">
+                  <TabsTrigger value="internal" data-testid="tab-internal">
+                    <Users className="h-4 w-4 mr-1" />
+                    Internal
+                  </TabsTrigger>
+                  <TabsTrigger value="vendor" data-testid="tab-vendor">
+                    <Truck className="h-4 w-4 mr-1" />
+                    Vendor
+                  </TabsTrigger>
+                  <TabsTrigger value="customer" data-testid="tab-customer">
+                    <Building2 className="h-4 w-4 mr-1" />
+                    Customer
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </div>
+
+            <div>
+              <label className="text-sm font-medium mb-2 block">Recipients</label>
+              {selectedRecipients.length > 0 && (
+                <div className="flex flex-wrap gap-1 mb-2">
+                  {selectedRecipients.map((r) => (
+                    <Badge key={`${r.type}-${r.id}`} variant="secondary" className="gap-1">
+                      {r.name}
+                      <button
+                        onClick={() => removeRecipient(r)}
+                        className="ml-1 hover:text-destructive"
+                        data-testid={`remove-recipient-${r.id}`}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </Badge>
+                  ))}
+                </div>
+              )}
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder={`Search ${recipientType === "internal" ? "employees" : recipientType === "vendor" ? "vendors" : "customers"}...`}
+                  value={recipientSearch}
+                  onChange={(e) => setRecipientSearch(e.target.value)}
+                  className="pl-10"
+                  data-testid="input-recipient-search"
+                />
+              </div>
+              {recipientSearch && availableRecipients.length > 0 && (
+                <div className="border rounded-md mt-2 max-h-40 overflow-auto">
+                  {availableRecipients.slice(0, 10).map((r) => (
+                    <button
+                      key={`${r.type}-${r.id}`}
+                      onClick={() => addRecipient(r)}
+                      className="w-full px-3 py-2 text-left hover-elevate flex items-center justify-between"
+                      data-testid={`recipient-option-${r.id}`}
+                    >
+                      <div>
+                        <p className="text-sm font-medium">{r.name}</p>
+                        {r.email && <p className="text-xs text-muted-foreground">{r.email}</p>}
+                      </div>
+                      <Plus className="h-4 w-4 text-muted-foreground" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="text-sm font-medium mb-2 block">Subject (optional)</label>
+              <Input
+                placeholder="Enter subject..."
+                value={composeSubject}
+                onChange={(e) => setComposeSubject(e.target.value)}
+                data-testid="input-compose-subject"
+              />
+            </div>
+
+            <div>
+              <label className="text-sm font-medium mb-2 block">Message</label>
+              <Textarea
+                placeholder="Type your message..."
+                value={composeMessage}
+                onChange={(e) => setComposeMessage(e.target.value)}
+                rows={4}
+                data-testid="input-compose-message"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setComposeOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleComposeSend}
+              disabled={selectedRecipients.length === 0 || !composeMessage.trim() || composeMutation.isPending}
+              data-testid="button-send-compose"
+            >
+              {composeMutation.isPending ? (
+                <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+              ) : (
+                <Send className="h-4 w-4 mr-1" />
+              )}
+              Send
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
