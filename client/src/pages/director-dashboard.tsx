@@ -1,12 +1,11 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Progress } from "@/components/ui/progress";
 import { staggerContainer, cardVariant } from "@/lib/motion";
-import { DashboardWidget } from "@/components/dashboard-widget";
 import { 
   Clock, 
   Receipt,
@@ -16,11 +15,14 @@ import {
   Users,
   TrendingUp,
   DollarSign,
-  Download,
   RefreshCw,
   ArrowRight,
   FileText,
   BarChart3,
+  Zap,
+  Target,
+  Activity,
+  Sparkles,
 } from "lucide-react";
 import { Link } from "wouter";
 import { cn } from "@/lib/utils";
@@ -64,6 +66,152 @@ interface ProjectManagerDashboardData {
     created: number;
     closed: number;
   };
+}
+
+function MetricCapsule({ 
+  label, 
+  value, 
+  subtext, 
+  icon: Icon, 
+  variant = "default",
+  delay = 0 
+}: { 
+  label: string;
+  value: string | number;
+  subtext?: string;
+  icon: any;
+  variant?: "default" | "success" | "warning" | "accent";
+  delay?: number;
+}) {
+  const variants = {
+    default: "from-primary/20 to-primary/5 border-primary/30",
+    success: "from-green-500/20 to-green-500/5 border-green-500/30",
+    warning: "from-amber-500/20 to-amber-500/5 border-amber-500/30",
+    accent: "from-coral/20 to-coral/5 border-coral/30",
+  };
+
+  const iconVariants = {
+    default: "bg-primary/20 text-primary",
+    success: "bg-green-500/20 text-green-500",
+    warning: "bg-amber-500/20 text-amber-500",
+    accent: "bg-coral/20 text-coral",
+  };
+
+  const valueVariants = {
+    default: "text-primary",
+    success: "text-green-500",
+    warning: "text-amber-500",
+    accent: "text-coral",
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 20, scale: 0.95 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ delay, duration: 0.4, type: "spring", stiffness: 300 }}
+      whileHover={{ scale: 1.02, y: -2 }}
+      className={cn(
+        "relative group flex-1 min-w-[200px] p-4 rounded-xl border bg-gradient-to-br backdrop-blur-sm",
+        variants[variant]
+      )}
+    >
+      <div className="absolute inset-0 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-gradient-to-br from-white/5 to-transparent" />
+      
+      <div className="relative flex items-start justify-between gap-3">
+        <div className="flex-1 min-w-0">
+          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">{label}</p>
+          <motion.p 
+            className={cn("text-2xl font-bold tracking-tight", valueVariants[variant])}
+            initial={{ scale: 0.5 }}
+            animate={{ scale: 1 }}
+            transition={{ delay: delay + 0.1, type: "spring", stiffness: 400 }}
+          >
+            {value}
+          </motion.p>
+          {subtext && (
+            <p className="text-xs text-muted-foreground mt-1">{subtext}</p>
+          )}
+        </div>
+        <div className={cn("p-2 rounded-lg", iconVariants[variant])}>
+          <Icon className="h-5 w-5" />
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+function GlassPanel({ 
+  children, 
+  className,
+  glowColor = "primary"
+}: { 
+  children: React.ReactNode;
+  className?: string;
+  glowColor?: "primary" | "success" | "warning" | "accent";
+}) {
+  const glowColors = {
+    primary: "hover:shadow-[0_0_30px_-5px_hsl(var(--primary)/0.3)]",
+    success: "hover:shadow-[0_0_30px_-5px_rgba(34,197,94,0.3)]",
+    warning: "hover:shadow-[0_0_30px_-5px_rgba(245,158,11,0.3)]",
+    accent: "hover:shadow-[0_0_30px_-5px_hsl(var(--coral)/0.3)]",
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      whileHover={{ y: -2 }}
+      transition={{ duration: 0.3 }}
+      className={cn(
+        "relative rounded-xl border bg-card/80 backdrop-blur-sm transition-all duration-300",
+        glowColors[glowColor],
+        className
+      )}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+function ActionItem({ 
+  icon: Icon, 
+  label, 
+  count, 
+  href, 
+  variant = "default" 
+}: { 
+  icon: any;
+  label: string;
+  count: number;
+  href: string;
+  variant?: "default" | "warning" | "success";
+}) {
+  const variants = {
+    default: "bg-primary/10 text-primary",
+    warning: "bg-amber-500/10 text-amber-500",
+    success: "bg-green-500/10 text-green-500",
+  };
+
+  return (
+    <Link href={href}>
+      <motion.div
+        whileHover={{ scale: 1.02, x: 4 }}
+        whileTap={{ scale: 0.98 }}
+        className="flex items-center gap-3 p-3 rounded-lg border bg-background/50 hover-elevate cursor-pointer group"
+      >
+        <div className={cn("p-2 rounded-lg", variants[variant])}>
+          <Icon className="h-4 w-4" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-medium truncate">{label}</p>
+        </div>
+        <Badge variant={count > 0 ? "default" : "secondary"} className="shrink-0">
+          {count}
+        </Badge>
+        <ArrowRight className="h-4 w-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
+      </motion.div>
+    </Link>
+  );
 }
 
 export default function DirectorDashboard() {
@@ -111,31 +259,49 @@ export default function DirectorDashboard() {
 
   const isLoading = adminLoading || pmLoading;
 
+  const totalJobs = (pmData?.jobsByStatus?.approved || 0) + (pmData?.jobsByStatus?.pending || 0) + 
+                    (pmData?.jobsByStatus?.created || 0) + (pmData?.jobsByStatus?.closed || 0);
+  const activePercent = totalJobs > 0 ? ((pmData?.totalActiveProjects || 0) / totalJobs) * 100 : 0;
+
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="text-xl font-semibold" data-testid="text-dashboard-title">Director Dashboard</h1>
-          <p className="text-sm text-muted-foreground">Complete business overview and KPIs</p>
+    <div className="p-6 space-y-6 min-h-full">
+      {/* Header */}
+      <motion.div 
+        initial={{ opacity: 0, y: -10 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="flex items-center justify-between gap-4 flex-wrap"
+      >
+        <div className="flex items-center gap-3">
+          <div className="p-2 rounded-lg bg-primary/10">
+            <Activity className="h-6 w-6 text-primary" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold flex items-center gap-2" data-testid="text-dashboard-title">
+              Command Center
+              <Sparkles className="h-4 w-4 text-primary animate-pulse" />
+            </h1>
+            <p className="text-sm text-muted-foreground">Real-time business intelligence</p>
+          </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <Button 
             variant="outline"
+            size="sm"
             onClick={() => calculateComplianceMutation.mutate()}
             disabled={calculateComplianceMutation.isPending}
             data-testid="button-calculate-compliance"
           >
             <RefreshCw className={cn("h-4 w-4 mr-2", calculateComplianceMutation.isPending && "animate-spin")} />
-            {calculateComplianceMutation.isPending ? "Calculating..." : "Calculate Compliance"}
+            Sync
           </Button>
           <Link href="/reports">
-            <Button data-testid="button-view-reports">
+            <Button size="sm" data-testid="button-view-reports">
               <BarChart3 className="h-4 w-4 mr-2" />
-              View Reports
+              Reports
             </Button>
           </Link>
         </div>
-      </div>
+      </motion.div>
 
       {hasBothErrors ? (
         <Card className="border border-destructive/50">
@@ -147,346 +313,268 @@ export default function DirectorDashboard() {
             </p>
           </CardContent>
         </Card>
-      ) : adminLoading && pmLoading ? (
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <Card key={i} className="border shadow-premium">
-              <CardContent className="p-4">
-                <Skeleton className="h-4 w-24 mb-3" />
-                <Skeleton className="h-10 w-20" />
-              </CardContent>
-            </Card>
-          ))}
+      ) : isLoading ? (
+        <div className="space-y-6">
+          <div className="flex flex-wrap gap-4">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="flex-1 min-w-[200px] p-4 rounded-xl border">
+                <Skeleton className="h-4 w-20 mb-2" />
+                <Skeleton className="h-8 w-24" />
+              </div>
+            ))}
+          </div>
+          <div className="grid lg:grid-cols-3 gap-4">
+            <Skeleton className="h-[300px] rounded-xl" />
+            <Skeleton className="h-[300px] rounded-xl lg:col-span-2" />
+          </div>
         </div>
       ) : (
-        <motion.div variants={staggerContainer} initial="initial" animate="animate" className="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <motion.div variants={cardVariant}>
-            <Card className="border shadow-premium stat-card stat-card-success gradient-success-subtle">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium flex items-center justify-between gap-2">
-                  Revenue (Approved)
-                  <div className="h-10 w-10 rounded-lg icon-gradient-success flex items-center justify-center">
-                    <TrendingUp className="h-5 w-5 text-white" />
-                  </div>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <span className="text-2xl font-bold text-green-600 dark:text-green-400" data-testid="text-revenue">{formatCurrency(totalApprovedValue)}</span>
-                <p className="text-xs text-muted-foreground mt-1">{approvedEmails?.length || 0} invoices</p>
-              </CardContent>
-            </Card>
-          </motion.div>
-
-          <motion.div variants={cardVariant}>
-            <Card className="border shadow-premium stat-card stat-card-warning gradient-warning-subtle">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium flex items-center justify-between gap-2">
-                  Pending Value
-                  <div className="h-10 w-10 rounded-lg icon-gradient-warning flex items-center justify-center">
-                    <DollarSign className="h-5 w-5 text-white" />
-                  </div>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <span className="text-2xl font-bold text-yellow-600 dark:text-yellow-400" data-testid="text-pending-value">{formatCurrency(totalPendingValue)}</span>
-                <p className="text-xs text-muted-foreground mt-1">{adminData?.pendingBillsCount || 0} bills pending</p>
-              </CardContent>
-            </Card>
-          </motion.div>
-
-          <motion.div variants={cardVariant}>
-            <Card className="border shadow-premium stat-card stat-card-primary gradient-card-primary">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium flex items-center justify-between gap-2">
-                  Active Projects
-                  <div className="h-10 w-10 rounded-lg icon-gradient-primary flex items-center justify-center">
-                    <Briefcase className="h-5 w-5 text-white" />
-                  </div>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <span className="text-3xl font-bold" data-testid="text-active-projects">{pmData?.totalActiveProjects || 0}</span>
-                <p className="text-xs text-muted-foreground mt-1">{pmData?.pendingAttention || 0} need attention</p>
-              </CardContent>
-            </Card>
-          </motion.div>
-
-          <motion.div variants={cardVariant}>
-            <Card className="border shadow-premium stat-card stat-card-accent gradient-card-accent">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium flex items-center justify-between gap-2">
-                  Flagged Items
-                  <div className="h-10 w-10 rounded-lg icon-gradient-accent flex items-center justify-center">
-                    <AlertTriangle className="h-5 w-5 text-white" />
-                  </div>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <span className="text-3xl font-bold" data-testid="text-flagged-items">{adminData?.stats?.flagged || 0}</span>
-                <p className="text-xs text-muted-foreground mt-1">Require attention</p>
-              </CardContent>
-            </Card>
-          </motion.div>
-        </motion.div>
-      )}
-
-      <Tabs defaultValue="overview" className="space-y-4">
-        <TabsList data-testid="tabs-dashboard-sections">
-          <TabsTrigger value="overview" data-testid="tab-overview">Overview</TabsTrigger>
-          <TabsTrigger value="timesheets" data-testid="tab-timesheets">Timesheets</TabsTrigger>
-          <TabsTrigger value="invoices" data-testid="tab-invoices">Invoices</TabsTrigger>
-          <TabsTrigger value="projects" data-testid="tab-projects">Projects</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="overview" className="space-y-4">
-          <div className="grid md:grid-cols-3 gap-4">
-            <DashboardWidget title="Timesheets">
-              <div className="space-y-3">
-                {adminLoading ? (
-                  <Skeleton className="h-6 w-full" />
-                ) : isAdminError ? (
-                  <p className="text-xs text-destructive">Failed to load timesheet data</p>
-                ) : (
-                  <>
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm">Pending Approval</span>
-                      <Badge className="bg-yellow-600" data-testid="badge-pending-timesheets">{adminData?.pendingTimesheetsCount || 0}</Badge>
-                    </div>
-                    <Link href="/time-tracking" className="jt-view-all" data-testid="link-timesheets">
-                      Manage Timesheets <ArrowRight className="h-3 w-3" />
-                    </Link>
-                  </>
-                )}
-              </div>
-            </DashboardWidget>
-
-            <DashboardWidget title="Bills & Invoices">
-              <div className="space-y-3">
-                {adminLoading ? (
-                  <Skeleton className="h-12 w-full" />
-                ) : isAdminError ? (
-                  <p className="text-xs text-destructive">Failed to load billing data</p>
-                ) : (
-                  <>
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm">Pending Review</span>
-                      <Badge className="bg-primary" data-testid="badge-pending-bills">{adminData?.pendingBillsCount || 0}</Badge>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm">Total Processed</span>
-                      <Badge variant="secondary" data-testid="badge-total-processed">{adminData?.stats?.totalProcessed || 0}</Badge>
-                    </div>
-                    <Link href="/review" className="jt-view-all" data-testid="link-invoices">
-                      Review Invoices <ArrowRight className="h-3 w-3" />
-                    </Link>
-                  </>
-                )}
-              </div>
-            </DashboardWidget>
-
-            <DashboardWidget title="Projects">
-              <div className="space-y-3">
-                {pmLoading ? (
-                  <Skeleton className="h-12 w-full" />
-                ) : isPmError ? (
-                  <p className="text-xs text-destructive">Failed to load project data</p>
-                ) : (
-                  <>
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm">Active</span>
-                      <Badge className="bg-green-600" data-testid="badge-active-projects">{pmData?.totalActiveProjects || 0}</Badge>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm">Closed</span>
-                      <Badge variant="secondary" data-testid="badge-closed-projects">{pmData?.jobsByStatus?.closed || 0}</Badge>
-                    </div>
-                    <Link href="/jobs" className="jt-view-all" data-testid="link-projects">
-                      View All Jobs <ArrowRight className="h-3 w-3" />
-                    </Link>
-                  </>
-                )}
-              </div>
-            </DashboardWidget>
+        <>
+          {/* Metric Capsules - Command Bar */}
+          <div className="flex flex-wrap gap-4">
+            <MetricCapsule
+              label="Revenue"
+              value={formatCurrency(totalApprovedValue)}
+              subtext={`${approvedEmails?.length || 0} approved`}
+              icon={TrendingUp}
+              variant="success"
+              delay={0}
+            />
+            <MetricCapsule
+              label="Pipeline"
+              value={formatCurrency(totalPendingValue)}
+              subtext={`${adminData?.pendingBillsCount || 0} pending`}
+              icon={DollarSign}
+              variant="warning"
+              delay={0.1}
+            />
+            <MetricCapsule
+              label="Active Jobs"
+              value={pmData?.totalActiveProjects || 0}
+              subtext={`${pmData?.pendingAttention || 0} need attention`}
+              icon={Briefcase}
+              variant="default"
+              delay={0.2}
+            />
+            <MetricCapsule
+              label="Alerts"
+              value={adminData?.stats?.flagged || 0}
+              subtext="Items flagged"
+              icon={AlertTriangle}
+              variant="accent"
+              delay={0.3}
+            />
           </div>
-        </TabsContent>
 
-        <TabsContent value="timesheets" className="space-y-4">
-          <Card className="border shadow-premium">
-            <CardHeader className="pb-2 flex flex-row items-center justify-between gap-2">
-              <CardTitle className="text-sm font-semibold uppercase tracking-wide text-primary">Pending Timesheets</CardTitle>
-              <Link href="/time-tracking" className="jt-view-all" data-testid="link-all-timesheets">
-                View All <ArrowRight className="h-3 w-3" />
-              </Link>
-            </CardHeader>
-            <CardContent>
-              {adminLoading ? (
-                <div className="space-y-2">
-                  {[1, 2, 3].map((i) => <Skeleton key={i} className="h-16 w-full" />)}
+          {/* Main Grid - Bento Style */}
+          <div className="grid lg:grid-cols-12 gap-4">
+            {/* Quick Actions Panel */}
+            <GlassPanel className="lg:col-span-4 p-4" glowColor="primary">
+              <div className="flex items-center gap-2 mb-4">
+                <Zap className="h-4 w-4 text-primary" />
+                <h3 className="font-semibold text-sm">Quick Actions</h3>
+              </div>
+              <div className="space-y-2">
+                <ActionItem
+                  icon={Clock}
+                  label="Pending Timesheets"
+                  count={adminData?.pendingTimesheetsCount || 0}
+                  href="/time-tracking"
+                  variant={adminData?.pendingTimesheetsCount ? "warning" : "default"}
+                />
+                <ActionItem
+                  icon={Receipt}
+                  label="Bills to Review"
+                  count={adminData?.pendingBillsCount || 0}
+                  href="/review"
+                  variant={adminData?.pendingBillsCount ? "warning" : "default"}
+                />
+                <ActionItem
+                  icon={FileText}
+                  label="Total Processed"
+                  count={adminData?.stats?.totalProcessed || 0}
+                  href="/review?status=approved"
+                  variant="success"
+                />
+                <ActionItem
+                  icon={AlertTriangle}
+                  label="Flagged Items"
+                  count={adminData?.stats?.flagged || 0}
+                  href="/review?status=flagged"
+                  variant={adminData?.stats?.flagged ? "warning" : "default"}
+                />
+              </div>
+            </GlassPanel>
+
+            {/* Projects Overview */}
+            <GlassPanel className="lg:col-span-5 p-4" glowColor="success">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2">
+                  <Target className="h-4 w-4 text-green-500" />
+                  <h3 className="font-semibold text-sm">Project Status</h3>
                 </div>
-              ) : isAdminError ? (
-                <div className="text-center py-8">
-                  <AlertTriangle className="h-12 w-12 mx-auto text-destructive mb-4" />
-                  <p className="text-muted-foreground">Failed to load timesheet data</p>
+                <Link href="/jobs" className="text-xs text-primary hover:underline flex items-center gap-1">
+                  View all <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+              
+              {/* Status Bars */}
+              <div className="space-y-4">
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-sm">Active Projects</span>
+                    <span className="text-sm font-semibold text-green-500">{pmData?.totalActiveProjects || 0}</span>
+                  </div>
+                  <Progress value={activePercent} className="h-2" />
                 </div>
-              ) : adminData?.pendingTimesheets && adminData.pendingTimesheets.length > 0 ? (
-                <div className="space-y-2">
-                  {adminData.pendingTimesheets.slice(0, 10).map((entry) => (
-                    <div key={entry.id} className="flex items-center justify-between gap-3 p-3 rounded-md border" data-testid={`timesheet-${entry.id}`}>
-                      <div className="flex items-center gap-3">
-                        <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center">
-                          <Users className="h-4 w-4 text-primary" />
+                
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-3 rounded-lg bg-green-500/10 border border-green-500/20">
+                    <p className="text-xs text-muted-foreground">Approved</p>
+                    <p className="text-lg font-bold text-green-500">{pmData?.jobsByStatus?.approved || 0}</p>
+                  </div>
+                  <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
+                    <p className="text-xs text-muted-foreground">Pending</p>
+                    <p className="text-lg font-bold text-amber-500">{pmData?.jobsByStatus?.pending || 0}</p>
+                  </div>
+                  <div className="p-3 rounded-lg bg-blue-500/10 border border-blue-500/20">
+                    <p className="text-xs text-muted-foreground">Created</p>
+                    <p className="text-lg font-bold text-blue-500">{pmData?.jobsByStatus?.created || 0}</p>
+                  </div>
+                  <div className="p-3 rounded-lg bg-muted/50 border">
+                    <p className="text-xs text-muted-foreground">Closed</p>
+                    <p className="text-lg font-bold text-muted-foreground">{pmData?.jobsByStatus?.closed || 0}</p>
+                  </div>
+                </div>
+              </div>
+            </GlassPanel>
+
+            {/* Recent Activity */}
+            <GlassPanel className="lg:col-span-3 p-4" glowColor="accent">
+              <div className="flex items-center gap-2 mb-4">
+                <Activity className="h-4 w-4 text-coral" />
+                <h3 className="font-semibold text-sm">Live Feed</h3>
+              </div>
+              <div className="space-y-3">
+                {pmData?.recentJobs?.slice(0, 4).map((job, i) => (
+                  <motion.div
+                    key={job.id}
+                    initial={{ opacity: 0, x: 10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: i * 0.1 }}
+                    className="flex items-center gap-2 p-2 rounded-md hover-elevate"
+                    data-testid={`job-${job.id}`}
+                  >
+                    <div className={cn(
+                      "h-2 w-2 rounded-full shrink-0",
+                      job.status === "approved" ? "bg-green-500" :
+                      job.status === "pending" ? "bg-amber-500" :
+                      job.status === "created" ? "bg-blue-500" : "bg-gray-500"
+                    )} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-medium truncate">{job.name}</p>
+                      <p className="text-[10px] text-muted-foreground truncate">{job.number}</p>
+                    </div>
+                  </motion.div>
+                )) || (
+                  <p className="text-xs text-muted-foreground text-center py-4">No recent activity</p>
+                )}
+              </div>
+            </GlassPanel>
+          </div>
+
+          {/* Bottom Section - Pending Items */}
+          <div className="grid lg:grid-cols-2 gap-4">
+            {/* Pending Timesheets */}
+            <GlassPanel className="p-4" glowColor="warning">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2">
+                  <Users className="h-4 w-4 text-amber-500" />
+                  <h3 className="font-semibold text-sm">Pending Timesheets</h3>
+                </div>
+                <Link href="/time-tracking" className="text-xs text-primary hover:underline flex items-center gap-1">
+                  Manage <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+              {adminData?.pendingTimesheets && adminData.pendingTimesheets.length > 0 ? (
+                <div className="space-y-2 max-h-[200px] overflow-y-auto">
+                  {adminData.pendingTimesheets.slice(0, 5).map((entry, i) => (
+                    <motion.div 
+                      key={entry.id}
+                      initial={{ opacity: 0, y: 5 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: i * 0.05 }}
+                      className="flex items-center justify-between gap-3 p-3 rounded-lg border bg-background/50"
+                      data-testid={`timesheet-${entry.id}`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="h-8 w-8 rounded-lg bg-amber-500/10 flex items-center justify-center shrink-0">
+                          <Clock className="h-4 w-4 text-amber-500" />
                         </div>
-                        <div>
-                          <p className="font-medium text-sm">{entry.jobName || "No job"}</p>
+                        <div className="min-w-0">
+                          <p className="font-medium text-sm truncate">{entry.jobName || "No job"}</p>
                           <p className="text-xs text-muted-foreground">
                             {entry.clockIn && format(new Date(entry.clockIn), "MMM d, h:mm a")}
                           </p>
                         </div>
                       </div>
-                      <div className="text-right">
-                        <p className="font-medium text-sm">{entry.totalHours?.toFixed(1) || 0} hrs</p>
-                        <Badge variant="secondary">{entry.status}</Badge>
-                      </div>
-                    </div>
+                      <Badge variant="secondary" className="shrink-0">{entry.totalHours?.toFixed(1) || 0}h</Badge>
+                    </motion.div>
                   ))}
                 </div>
               ) : (
                 <div className="text-center py-8">
-                  <CheckCircle2 className="h-12 w-12 mx-auto text-green-500 mb-4" />
-                  <p className="text-muted-foreground">All timesheets are approved</p>
+                  <CheckCircle2 className="h-10 w-10 mx-auto text-green-500 mb-2" />
+                  <p className="text-sm text-muted-foreground">All caught up</p>
                 </div>
               )}
-            </CardContent>
-          </Card>
-        </TabsContent>
+            </GlassPanel>
 
-        <TabsContent value="invoices" className="space-y-4">
-          <Card className="border shadow-premium">
-            <CardHeader className="pb-2 flex flex-row items-center justify-between gap-2">
-              <CardTitle className="text-sm font-semibold uppercase tracking-wide text-primary">Pending Bills</CardTitle>
-              <Link href="/review?status=pending" className="jt-view-all" data-testid="link-pending-bills">
-                View All <ArrowRight className="h-3 w-3" />
-              </Link>
-            </CardHeader>
-            <CardContent>
-              {adminLoading ? (
-                <div className="space-y-2">
-                  {[1, 2, 3].map((i) => <Skeleton key={i} className="h-16 w-full" />)}
+            {/* Pending Bills */}
+            <GlassPanel className="p-4" glowColor="primary">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2">
+                  <Receipt className="h-4 w-4 text-primary" />
+                  <h3 className="font-semibold text-sm">Pending Bills</h3>
                 </div>
-              ) : isAdminError ? (
-                <div className="text-center py-8">
-                  <AlertTriangle className="h-12 w-12 mx-auto text-destructive mb-4" />
-                  <p className="text-muted-foreground">Failed to load billing data</p>
-                </div>
-              ) : adminData?.pendingBills && adminData.pendingBills.length > 0 ? (
-                <div className="space-y-2">
-                  {adminData.pendingBills.slice(0, 10).map((bill) => (
-                    <div key={bill.id} className="flex items-center justify-between gap-3 p-3 rounded-md border" data-testid={`bill-${bill.id}`}>
-                      <div className="flex items-center gap-3">
-                        <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center">
+                <Link href="/review?status=pending" className="text-xs text-primary hover:underline flex items-center gap-1">
+                  Review <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+              {adminData?.pendingBills && adminData.pendingBills.length > 0 ? (
+                <div className="space-y-2 max-h-[200px] overflow-y-auto">
+                  {adminData.pendingBills.slice(0, 5).map((bill, i) => (
+                    <motion.div 
+                      key={bill.id}
+                      initial={{ opacity: 0, y: 5 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: i * 0.05 }}
+                      className="flex items-center justify-between gap-3 p-3 rounded-lg border bg-background/50"
+                      data-testid={`bill-${bill.id}`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
                           <FileText className="h-4 w-4 text-primary" />
                         </div>
-                        <div>
-                          <p className="font-medium text-sm">{bill.vendorName || "Unknown"}</p>
+                        <div className="min-w-0">
+                          <p className="font-medium text-sm truncate">{bill.vendorName || "Unknown"}</p>
                           <p className="text-xs text-muted-foreground">{bill.invoiceNumber || "No #"}</p>
                         </div>
                       </div>
-                      <span className="font-medium">{formatCurrency(bill.total)}</span>
-                    </div>
+                      <span className="font-semibold text-sm shrink-0">{formatCurrency(bill.total)}</span>
+                    </motion.div>
                   ))}
                 </div>
               ) : (
                 <div className="text-center py-8">
-                  <CheckCircle2 className="h-12 w-12 mx-auto text-green-500 mb-4" />
-                  <p className="text-muted-foreground">No pending bills</p>
+                  <CheckCircle2 className="h-10 w-10 mx-auto text-green-500 mb-2" />
+                  <p className="text-sm text-muted-foreground">No pending bills</p>
                 </div>
               )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="projects" className="space-y-4">
-          <div className="grid md:grid-cols-2 gap-4">
-            <DashboardWidget title="Jobs by Status">
-              <div className="space-y-3">
-                {pmLoading ? (
-                  <div className="space-y-2">
-                    {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-6 w-full" />)}
-                  </div>
-                ) : isPmError ? (
-                  <div className="text-center py-4">
-                    <AlertTriangle className="h-8 w-8 mx-auto text-destructive mb-2" />
-                    <p className="text-xs text-destructive">Failed to load project data</p>
-                  </div>
-                ) : (
-                  <>
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm">Approved</span>
-                      <Badge className="bg-green-600" data-testid="badge-jobs-approved">{pmData?.jobsByStatus?.approved || 0}</Badge>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm">Pending</span>
-                      <Badge className="bg-yellow-600" data-testid="badge-jobs-pending">{pmData?.jobsByStatus?.pending || 0}</Badge>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm">Created</span>
-                      <Badge className="bg-blue-600" data-testid="badge-jobs-created">{pmData?.jobsByStatus?.created || 0}</Badge>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm">Closed</span>
-                      <Badge variant="secondary" data-testid="badge-jobs-closed">{pmData?.jobsByStatus?.closed || 0}</Badge>
-                    </div>
-                  </>
-                )}
-              </div>
-            </DashboardWidget>
-
-            <Card className="border shadow-premium">
-              <CardHeader className="pb-2 flex flex-row items-center justify-between gap-2">
-                <CardTitle className="text-sm font-semibold uppercase tracking-wide text-primary">Recent Jobs</CardTitle>
-                <Link href="/jobs" className="jt-view-all" data-testid="link-all-jobs">
-                  View All <ArrowRight className="h-3 w-3" />
-                </Link>
-              </CardHeader>
-              <CardContent>
-                {pmLoading ? (
-                  <div className="space-y-2">
-                    {[1, 2, 3].map((i) => <Skeleton key={i} className="h-12 w-full" />)}
-                  </div>
-                ) : isPmError ? (
-                  <div className="text-center py-8">
-                    <AlertTriangle className="h-12 w-12 mx-auto text-destructive mb-4" />
-                    <p className="text-muted-foreground">Failed to load project data</p>
-                  </div>
-                ) : pmData?.recentJobs && pmData.recentJobs.length > 0 ? (
-                  <div className="space-y-2">
-                    {pmData.recentJobs.slice(0, 5).map((job) => (
-                      <div key={job.id} className="flex items-center justify-between gap-3 p-2 rounded-md hover-elevate" data-testid={`job-${job.id}`}>
-                        <div className="min-w-0">
-                          <p className="font-medium text-sm truncate">{job.name}</p>
-                          <p className="text-xs text-muted-foreground truncate">{job.address || "No address"}</p>
-                        </div>
-                        <Badge className={cn(
-                          job.status === "approved" ? "bg-green-600" :
-                          job.status === "pending" ? "bg-yellow-600" :
-                          job.status === "created" ? "bg-blue-600" : "bg-gray-600"
-                        )}>
-                          {job.status}
-                        </Badge>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center py-8">
-                    <Briefcase className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                    <p className="text-muted-foreground">No recent jobs</p>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+            </GlassPanel>
           </div>
-        </TabsContent>
-      </Tabs>
+        </>
+      )}
     </div>
   );
 }
