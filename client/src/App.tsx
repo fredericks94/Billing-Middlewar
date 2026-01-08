@@ -87,6 +87,7 @@ const MyProfilePage = lazy(() => import("@/pages/my-profile"));
 const GpsTrackingPage = lazy(() => import("@/pages/gps-tracking"));
 const SwmsSignaturesPage = lazy(() => import("@/pages/swms-signatures"));
 const FieldWorkerDashboard = lazy(() => import("@/pages/field-worker-dashboard"));
+const CompanyBrandingPage = lazy(() => import("@/pages/company-branding"));
 
 import { InstallAppButton } from "@/components/install-app-button";
 import { PageTransition } from "@/components/page-transition";
@@ -201,6 +202,7 @@ const routeTitles: Record<string, string> = {
   "/settings/financial-data": "Financial Data",
   "/settings/compare-systems": "Compare Systems",
   "/settings/bin": "Bin",
+  "/settings/branding": "Company Branding",
   "/settings/audit": "Audit Log",
   "/settings/employees": "Employees",
   "/settings/data-import": "Data Import",
@@ -367,6 +369,7 @@ function Router() {
       <Route path="/settings/financial-data" component={Settings} />
       <Route path="/settings/compare-systems" component={Settings} />
       <Route path="/settings/bin" component={Settings} />
+      <Route path="/settings/branding" component={CompanyBrandingPage} />
       <Route path="/settings/employees/:id" component={EmployeeDetailPage} />
       
       <Route path="/portal/client/:jobId" component={ClientPortalPage} />
