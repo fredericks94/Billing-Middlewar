@@ -444,7 +444,7 @@ function GroupPreview({ batchId, groupName, count }: { batchId: number; groupNam
     contact: ['Name', 'Email', 'Phone', 'Company', 'Role'],
   };
   
-  // Get columns to display - prioritize known important columns, then add remaining
+  // Get ALL columns to display - prioritize known important columns first, then add remaining
   const getDisplayColumns = (): string[] => {
     if (!sampleData) return [];
     const allColumns = Object.keys(sampleData);
@@ -462,9 +462,9 @@ function GroupPreview({ batchId, groupName, count }: { batchId: number; groupNam
       }
     }
     
-    // Add remaining columns not in priority list
+    // Add ALL remaining columns - no limit
     const remaining = allColumns.filter(c => !matchedPriority.includes(c));
-    return [...matchedPriority, ...remaining].slice(0, 7);
+    return [...matchedPriority, ...remaining];
   };
   
   const columns = getDisplayColumns();
@@ -531,39 +531,43 @@ function GroupPreview({ batchId, groupName, count }: { batchId: number; groupNam
             {isLoading ? (
               <Skeleton className="h-32 w-full" />
             ) : items && items.length > 0 ? (
-              <div className="border rounded-md overflow-hidden">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      {columns.map((col) => (
-                        <TableHead key={col} className="text-xs font-medium">
-                          {col}
-                        </TableHead>
-                      ))}
-                      <TableHead className="text-xs font-medium">Status</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {items.slice(0, 5).map((item) => {
-                      const data = item.rawData as Record<string, string>;
-                      return (
-                        <TableRow key={item.id}>
-                          {columns.map((col) => (
-                            <TableCell key={col} className="text-sm truncate max-w-[150px]">
-                              {data[col] || "-"}
+              <div className="border rounded-md">
+                <div className="overflow-x-auto">
+                  <Table className="min-w-max">
+                    <TableHeader>
+                      <TableRow>
+                        {columns.map((col) => (
+                          <TableHead key={col} className="text-xs font-medium whitespace-nowrap px-3 min-w-[120px]">
+                            {col}
+                          </TableHead>
+                        ))}
+                        <TableHead className="text-xs font-medium whitespace-nowrap px-3 sticky right-0 bg-background">Status</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {items.slice(0, 5).map((item) => {
+                        const data = item.rawData as Record<string, string>;
+                        return (
+                          <TableRow key={item.id}>
+                            {columns.map((col) => (
+                              <TableCell key={col} className="text-sm px-3 whitespace-nowrap max-w-[250px] overflow-hidden text-ellipsis" title={data[col] || ""}>
+                                {data[col] || "-"}
+                              </TableCell>
+                            ))}
+                            <TableCell className="sticky right-0 bg-background">
+                              <StatusBadge status={item.status} />
                             </TableCell>
-                          ))}
-                          <TableCell>
-                            <StatusBadge status={item.status} />
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
                 {items.length > 5 && (
-                  <div className="p-2 text-center text-sm text-muted-foreground border-t">
-                    +{items.length - 5} more records
+                  <div className="p-3 text-center border-t bg-primary/5">
+                    <Badge variant="secondary" className="text-sm">
+                      +{items.length - 5} more records
+                    </Badge>
                   </div>
                 )}
               </div>
