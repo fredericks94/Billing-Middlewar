@@ -23,13 +23,17 @@ import {
   Target,
   Activity,
   Sparkles,
+  MessageSquare,
+  ShieldCheck,
+  UserCheck,
+  Send,
 } from "lucide-react";
 import { Link } from "wouter";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import type { ProcessedEmail, TimeEntry } from "@shared/schema";
+import type { ProcessedEmail, TimeEntry, ActivityEvent } from "@shared/schema";
 
 interface DashboardStats {
   totalProcessed: number;
@@ -231,6 +235,11 @@ export default function DirectorDashboard() {
     queryKey: ["/api/emails?status=approved"],
   });
 
+  const { data: activityEvents, isLoading: activityLoading } = useQuery<ActivityEvent[]>({
+    queryKey: ["/api/activity-events"],
+    refetchInterval: 30000,
+  });
+
   const hasBothErrors = isAdminError && isPmError;
 
   const calculateComplianceMutation = useMutation({
@@ -252,6 +261,36 @@ export default function DirectorDashboard() {
       style: "currency",
       currency: "AUD",
     }).format(amount);
+  };
+
+  const getActivityIcon = (iconType: string | null) => {
+    const icons: Record<string, typeof Clock> = {
+      clock: Clock,
+      receipt: Receipt,
+      check: CheckCircle2,
+      alert: AlertTriangle,
+      briefcase: Briefcase,
+      users: Users,
+      document: FileText,
+      message: MessageSquare,
+      shield: ShieldCheck,
+      user_check: UserCheck,
+      send: Send,
+      dollar: DollarSign,
+    };
+    return icons[iconType || "activity"] || Activity;
+  };
+
+  const getActivityColor = (colorHint: string | null) => {
+    const colors: Record<string, string> = {
+      success: "bg-green-500/20 text-green-500",
+      warning: "bg-amber-500/20 text-amber-500",
+      error: "bg-red-500/20 text-red-500",
+      info: "bg-blue-500/20 text-blue-500",
+      primary: "bg-primary/20 text-primary",
+      accent: "bg-coral/20 text-coral",
+    };
+    return colors[colorHint || "info"] || "bg-muted text-muted-foreground";
   };
 
   const totalApprovedValue = approvedEmails?.reduce((sum, e) => sum + (e.total || 0), 0) || 0;
@@ -449,35 +488,58 @@ export default function DirectorDashboard() {
               </div>
             </GlassPanel>
 
-            {/* Recent Activity */}
+            {/* Live Activity Feed */}
             <GlassPanel className="lg:col-span-3 p-4" glowColor="accent">
               <div className="flex items-center gap-2 mb-4">
                 <Activity className="h-4 w-4 text-coral" />
                 <h3 className="font-semibold text-sm">Live Feed</h3>
+                <div className="ml-auto flex items-center gap-1">
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-coral opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-coral"></span>
+                  </span>
+                  <span className="text-[10px] text-muted-foreground">Live</span>
+                </div>
               </div>
-              <div className="space-y-3">
-                {pmData?.recentJobs?.slice(0, 4).map((job, i) => (
-                  <motion.div
-                    key={job.id}
-                    initial={{ opacity: 0, x: 10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: i * 0.1 }}
-                    className="flex items-center gap-2 p-2 rounded-md hover-elevate"
-                    data-testid={`job-${job.id}`}
-                  >
-                    <div className={cn(
-                      "h-2 w-2 rounded-full shrink-0",
-                      job.status === "approved" ? "bg-green-500" :
-                      job.status === "pending" ? "bg-amber-500" :
-                      job.status === "created" ? "bg-blue-500" : "bg-gray-500"
-                    )} />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-medium truncate">{job.name}</p>
-                      <p className="text-[10px] text-muted-foreground truncate">{job.number}</p>
-                    </div>
-                  </motion.div>
-                )) || (
-                  <p className="text-xs text-muted-foreground text-center py-4">No recent activity</p>
+              <div className="space-y-2 max-h-[180px] overflow-y-auto">
+                {activityLoading ? (
+                  <div className="space-y-2">
+                    {[1, 2, 3].map((i) => (
+                      <Skeleton key={i} className="h-12 w-full" />
+                    ))}
+                  </div>
+                ) : activityEvents && activityEvents.length > 0 ? (
+                  activityEvents.slice(0, 6).map((event, i) => {
+                    const IconComponent = getActivityIcon(event.iconType);
+                    return (
+                      <motion.div
+                        key={event.id}
+                        initial={{ opacity: 0, x: 10 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: i * 0.05 }}
+                        className="flex items-start gap-3 p-2 rounded-md hover-elevate"
+                        data-testid={`activity-event-${event.id}`}
+                      >
+                        <div className={cn("p-1.5 rounded-md shrink-0", getActivityColor(event.colorHint))}>
+                          <IconComponent className="h-3 w-3" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-medium truncate">{event.title}</p>
+                          <p className="text-[10px] text-muted-foreground truncate">{event.description}</p>
+                          <p className="text-[9px] text-muted-foreground/70">
+                            {event.actorName && <span>{event.actorName} • </span>}
+                            {event.createdAt && format(new Date(event.createdAt), "h:mm a")}
+                          </p>
+                        </div>
+                      </motion.div>
+                    );
+                  })
+                ) : (
+                  <div className="text-center py-6">
+                    <Activity className="h-8 w-8 mx-auto text-muted-foreground/30 mb-2" />
+                    <p className="text-xs text-muted-foreground">No recent activity</p>
+                    <p className="text-[10px] text-muted-foreground/70">Activity will appear here as it happens</p>
+                  </div>
                 )}
               </div>
             </GlassPanel>

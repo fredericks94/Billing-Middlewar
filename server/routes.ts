@@ -5,7 +5,7 @@ import { db } from "./db";
 import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries } from "@shared/schema";
 import { eq, and, sql } from "drizzle-orm";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, jobScopeAnalysis, scopeAnalysisResultSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation, type ScopeAnalysisResult } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, insertActivityEventSchema, jobScopeAnalysis, scopeAnalysisResultSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation, type ScopeAnalysisResult } from "@shared/schema";
 import { z } from "zod";
 import { insertCatalogItemSchema, insertQuoteTakeoffParamSchema, insertQuoteParamValueSchema, insertQuoteScopeSectionSchema, catalogItems, quoteTakeoffParams, quoteParamValues, quoteScopeSections } from "@shared/schema";
 import { evaluateFormula } from "@shared/formula";
@@ -1879,6 +1879,15 @@ export async function registerRoutes(
         },
       });
 
+      await storage.createActivityEvent({
+        eventType: "bill_approved",
+        title: `Bill approved`,
+        description: `${email.vendorName || "Vendor"} - $${(email.total || 0).toFixed(2)}${email.invoiceNumber ? ` #${email.invoiceNumber}` : ""}`,
+        invoiceId: id,
+        iconType: "check",
+        colorHint: "success",
+      });
+
       if (xeroResult.success) {
         await storage.createAuditLog({
           eventType: "sync_xero",
@@ -2212,6 +2221,14 @@ export async function registerRoutes(
           successCount: updatedCount,
           requestedCount: ids.length 
         },
+      });
+
+      await storage.createActivityEvent({
+        eventType: action === "approve" ? "bills_approved" : "bills_rejected",
+        title: `${updatedCount} bill${updatedCount !== 1 ? "s" : ""} ${action === "approve" ? "approved" : "rejected"}`,
+        description: `Bulk ${action === "approve" ? "approval" : "rejection"} processed`,
+        iconType: action === "approve" ? "check" : "alert",
+        colorHint: action === "approve" ? "success" : "warning",
       });
 
       res.json({ 
@@ -5770,6 +5787,35 @@ Keep the tone professional but clear.`;
   });
 
   // ============================================
+  // ACTIVITY EVENTS (LIVE FEED)
+  // ============================================
+
+  app.get("/api/activity-events", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 20;
+      const events = await storage.getActivityEvents(limit);
+      res.json(events);
+    } catch (error) {
+      console.error("Error fetching activity events:", error);
+      res.status(500).json({ error: "Failed to fetch activity events" });
+    }
+  });
+
+  app.post("/api/activity-events", async (req, res) => {
+    try {
+      const data = insertActivityEventSchema.parse(req.body);
+      const event = await storage.createActivityEvent(data);
+      res.status(201).json(event);
+    } catch (error) {
+      console.error("Error creating activity event:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid activity event data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create activity event" });
+    }
+  });
+
+  // ============================================
   // PROFILE PHOTO UPLOAD ENDPOINT
   // ============================================
 
@@ -6124,6 +6170,18 @@ Keep the tone professional but clear.`;
         payload: { entryId: entry.id, employeeId: data.employeeId, jobId: data.jobId },
       });
       
+      await storage.createActivityEvent({
+        eventType: "clock_in",
+        title: `${employee.name} clocked in`,
+        description: data.jobName ? `Started work on ${data.jobName}` : "Started work",
+        actorId: data.employeeId,
+        actorName: employee.name,
+        jobId: data.jobId || null,
+        employeeId: data.employeeId,
+        iconType: "clock",
+        colorHint: "success",
+      });
+      
       res.status(201).json(entry);
     } catch (error) {
       console.error("Error clocking in:", error);
@@ -6184,6 +6242,21 @@ Keep the tone professional but clear.`;
         eventType: "time_clock_out",
         payload: { entryId: id, employeeId: entry.employeeId, totalHours: updatedEntry.totalHours },
       });
+      
+      const employee = await storage.getEmployee(entry.employeeId);
+      if (employee) {
+        await storage.createActivityEvent({
+          eventType: "clock_out",
+          title: `${employee.name} clocked out`,
+          description: `Completed ${updatedEntry.totalHours?.toFixed(1) || 0}h${entry.jobName ? ` on ${entry.jobName}` : ""}`,
+          actorId: entry.employeeId,
+          actorName: employee.name,
+          jobId: entry.jobId || null,
+          employeeId: entry.employeeId,
+          iconType: "clock",
+          colorHint: "info",
+        });
+      }
       
       res.json(updatedEntry);
     } catch (error) {
@@ -6261,6 +6334,14 @@ Keep the tone professional but clear.`;
       await storage.createAuditLog({
         eventType: "time_entries_approved",
         payload: { ids, approvedBy },
+      });
+      
+      await storage.createActivityEvent({
+        eventType: "timesheets_approved",
+        title: `${ids.length} timesheet${ids.length !== 1 ? "s" : ""} approved`,
+        description: `Batch approval completed`,
+        iconType: "user_check",
+        colorHint: "success",
       });
       
       res.json({ success: true, approvedCount: ids.length });
@@ -10687,6 +10768,19 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
         lat: gpsLatitude ? parseFloat(gpsLatitude) : null,
         lng: gpsLongitude ? parseFloat(gpsLongitude) : null,
         ipAddress: clientIp
+      });
+      
+      const template = await storage.getSwmsTemplate(document.templateId);
+      await storage.createActivityEvent({
+        eventType: "swms_signed",
+        title: `SWMS signed by ${signerName}`,
+        description: template ? `${template.name} for ${document.jobName || "job"}` : `Safety document signed`,
+        actorId: employeeId,
+        actorName: signerName,
+        jobId: document.jobId,
+        employeeId,
+        iconType: "shield",
+        colorHint: "success",
       });
       
       res.status(201).json(signature);
