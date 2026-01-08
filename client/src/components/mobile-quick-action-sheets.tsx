@@ -1,111 +1,66 @@
-import { useState, lazy, Suspense } from "react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Loader2, Clock, Camera, Receipt, ClipboardList, Bell, HelpCircle, X } from "lucide-react";
+import { Clock, Camera, Receipt, ClipboardList, Bell, HelpCircle } from "lucide-react";
 
-const TimeClockPage = lazy(() => import("@/pages/time-clock"));
-const UploadInvoicePage = lazy(() => import("@/pages/upload-invoice"));
-const DailyLogsPage = lazy(() => import("@/pages/daily-logs"));
-const NotificationsPage = lazy(() => import("@/pages/notifications"));
-const HelpDeskPage = lazy(() => import("@/pages/help-desk"));
-
-function SheetLoader() {
-  return (
-    <div className="flex items-center justify-center h-64">
-      <Loader2 className="h-8 w-8 animate-spin text-primary" />
-    </div>
-  );
-}
-
-interface QuickActionSheetProps {
+interface QuickActionButtonProps {
   icon: typeof Clock;
   testId: string;
-  title: string;
-  children: React.ReactNode;
+  href: string;
+  label: string;
 }
 
-function QuickActionSheet({ icon: Icon, testId, title, children }: QuickActionSheetProps) {
-  const [open, setOpen] = useState(false);
-
+function QuickActionButton({ icon: Icon, testId, href, label }: QuickActionButtonProps) {
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger asChild>
-        <Button 
-          size="icon" 
-          className="h-9 w-9 rounded-full bg-primary text-primary-foreground neon-glow-sm hover:scale-105 transition-transform active:scale-95"
-          data-testid={testId}
-        >
-          <Icon className="h-5 w-5" />
-        </Button>
-      </SheetTrigger>
-      <SheetContent 
-        side="right" 
-        className="w-full sm:max-w-lg p-0 border-l-0 overflow-hidden"
+    <Link href={href}>
+      <Button 
+        size="icon" 
+        className="h-9 w-9 rounded-full bg-primary text-primary-foreground neon-glow-sm hover:scale-105 transition-transform active:scale-95"
+        data-testid={testId}
+        aria-label={label}
       >
-        <SheetHeader className="px-4 py-3 border-b bg-sidebar sticky top-0 z-10">
-          <div className="flex items-center justify-between">
-            <SheetTitle className="text-lg font-semibold text-foreground">{title}</SheetTitle>
-            <Button 
-              variant="ghost" 
-              size="icon" 
-              onClick={() => setOpen(false)}
-              className="h-8 w-8"
-              data-testid="button-close-sheet"
-            >
-              <X className="h-5 w-5" />
-            </Button>
-          </div>
-        </SheetHeader>
-        <div className="overflow-y-auto h-[calc(100vh-60px)]">
-          {children}
-        </div>
-      </SheetContent>
-    </Sheet>
+        <Icon className="h-5 w-5" />
+      </Button>
+    </Link>
   );
 }
 
 export function MobileQuickActionToolbar() {
   return (
     <div className="flex items-center gap-1.5 md:hidden">
-      <QuickActionSheet icon={Clock} testId="mobile-quick-clock" title="Time Clock">
-        <Suspense fallback={<SheetLoader />}>
-          <div className="mobile-sheet-content">
-            <TimeClockPage />
-          </div>
-        </Suspense>
-      </QuickActionSheet>
+      <QuickActionButton 
+        icon={Clock} 
+        testId="mobile-quick-clock" 
+        href="/time-clock"
+        label="Time Clock"
+      />
 
-      <QuickActionSheet icon={Receipt} testId="mobile-quick-receipts" title="Receipts">
-        <Suspense fallback={<SheetLoader />}>
-          <div className="mobile-sheet-content">
-            <UploadInvoicePage />
-          </div>
-        </Suspense>
-      </QuickActionSheet>
+      <QuickActionButton 
+        icon={Receipt} 
+        testId="mobile-quick-receipts" 
+        href="/receipts"
+        label="Receipts"
+      />
 
-      <QuickActionSheet icon={ClipboardList} testId="mobile-quick-dailylog" title="Job Logs">
-        <Suspense fallback={<SheetLoader />}>
-          <div className="mobile-sheet-content">
-            <DailyLogsPage />
-          </div>
-        </Suspense>
-      </QuickActionSheet>
+      <QuickActionButton 
+        icon={ClipboardList} 
+        testId="mobile-quick-dailylog" 
+        href="/daily-logs"
+        label="Job Logs"
+      />
 
-      <QuickActionSheet icon={Bell} testId="mobile-quick-notifications" title="Notifications">
-        <Suspense fallback={<SheetLoader />}>
-          <div className="mobile-sheet-content">
-            <NotificationsPage />
-          </div>
-        </Suspense>
-      </QuickActionSheet>
+      <QuickActionButton 
+        icon={Bell} 
+        testId="mobile-quick-notifications" 
+        href="/notifications"
+        label="Notifications"
+      />
 
-      <QuickActionSheet icon={HelpCircle} testId="mobile-quick-help" title="Help Desk">
-        <Suspense fallback={<SheetLoader />}>
-          <div className="mobile-sheet-content">
-            <HelpDeskPage />
-          </div>
-        </Suspense>
-      </QuickActionSheet>
+      <QuickActionButton 
+        icon={HelpCircle} 
+        testId="mobile-quick-help" 
+        href="/help-desk"
+        label="Help Desk"
+      />
     </div>
   );
 }

@@ -617,7 +617,7 @@ function AuthenticatedApp() {
               <ThemeToggle />
             </div>
           </header>
-          <main className="flex-1 overflow-y-auto bg-background pb-16 md:pb-0">
+          <main className="flex-1 overflow-y-auto bg-background pb-20 md:pb-0">
             <PageTransition>
               <Router />
             </PageTransition>
