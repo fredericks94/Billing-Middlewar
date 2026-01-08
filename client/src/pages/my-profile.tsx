@@ -358,7 +358,52 @@ export default function MyProfilePage() {
             </CardContent>
           </Card>
 
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-2 space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Calendar className="h-5 w-5 text-primary" />
+                  Leave Balances
+                </CardTitle>
+                <CardDescription>Your current leave entitlements</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="p-4 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-sm font-medium text-emerald-700 dark:text-emerald-300">Annual Leave</span>
+                      <Badge className="jt-badge jt-badge-success" data-testid="badge-annual-leave">
+                        {((currentEmployee.annualLeaveBalance || 0) / 7.6).toFixed(1)} days
+                      </Badge>
+                    </div>
+                    <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400" data-testid="text-annual-leave-hours">
+                      {(currentEmployee.annualLeaveBalance || 0).toFixed(1)} hrs
+                    </div>
+                    <div className="text-xs text-muted-foreground mt-1">
+                      Accrued: {(currentEmployee.annualLeaveAccrued || 0).toFixed(1)} hrs total
+                    </div>
+                  </div>
+                  <div className="p-4 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-sm font-medium text-blue-700 dark:text-blue-300">Sick Leave</span>
+                      <Badge className="jt-badge jt-badge-info" data-testid="badge-sick-leave">
+                        {((currentEmployee.sickLeaveBalance || 0) / 7.6).toFixed(1)} days
+                      </Badge>
+                    </div>
+                    <div className="text-2xl font-bold text-blue-600 dark:text-blue-400" data-testid="text-sick-leave-hours">
+                      {(currentEmployee.sickLeaveBalance || 0).toFixed(1)} hrs
+                    </div>
+                    <div className="text-xs text-muted-foreground mt-1">
+                      Accrued: {(currentEmployee.sickLeaveAccrued || 0).toFixed(1)} hrs total
+                    </div>
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground mt-3 text-center">
+                  Leave balances are updated by payroll. Contact admin if you believe there is an error.
+                </p>
+              </CardContent>
+            </Card>
+
             <Tabs defaultValue="leave" className="space-y-4">
               <TabsList data-testid="tabs-profile">
                 <TabsTrigger value="leave" data-testid="tab-leave">

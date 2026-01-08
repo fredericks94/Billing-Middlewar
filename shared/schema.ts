@@ -960,6 +960,13 @@ export const employees = pgTable("employees", {
   emergencyContactName: text("emergency_contact_name"),
   emergencyContactPhone: text("emergency_contact_phone"),
   
+  // Leave balances (in hours) - Australian standard: 4 weeks annual, 10 days sick per year
+  annualLeaveBalance: real("annual_leave_balance").default(0), // Hours of annual leave available
+  sickLeaveBalance: real("sick_leave_balance").default(0), // Hours of sick leave available
+  annualLeaveAccrued: real("annual_leave_accrued").default(0), // Total hours ever accrued
+  sickLeaveAccrued: real("sick_leave_accrued").default(0), // Total hours ever accrued
+  leaveStartDate: timestamp("leave_start_date"), // Employment start for leave accrual calculation
+  
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
