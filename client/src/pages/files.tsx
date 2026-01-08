@@ -228,6 +228,7 @@ export default function FilesPage() {
   const [folderDialogOpen, setFolderDialogOpen] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
   const [isUploading, setIsUploading] = useState(false);
+  const [currentFolderId, setCurrentFolderId] = useState<number | null>(null);
 
   const { data: jobFiles = [], isLoading: loadingJobFiles } = useQuery<JobFile[]>({
     queryKey: ["/api/files"],
@@ -588,7 +589,7 @@ export default function FilesPage() {
                 <Skeleton key={i} className="h-12 w-full" />
               ))}
             </div>
-          ) : filteredFiles.length === 0 ? (
+          ) : filteredFiles.length === 0 && folders.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-64 text-muted-foreground">
               <FolderOpen className="h-16 w-16 mb-4 opacity-30" />
               <p className="text-lg font-medium">No files found</p>
@@ -618,6 +619,51 @@ export default function FilesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
+                {folders.map((folder) => (
+                  <TableRow
+                    key={`folder-${folder.id}`}
+                    className="hover-elevate cursor-pointer bg-muted/30"
+                    data-testid={`row-folder-${folder.id}`}
+                    onClick={() => setCurrentFolderId(folder.id)}
+                  >
+                    <TableCell onClick={(e) => e.stopPropagation()}>
+                      <Checkbox disabled data-testid={`checkbox-folder-${folder.id}`} />
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <FolderOpen className="h-4 w-4 text-amber-500" />
+                        <span className="font-medium">{folder.name}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">-</TableCell>
+                    <TableCell className="text-muted-foreground">-</TableCell>
+                    <TableCell>-</TableCell>
+                    <TableCell className="text-muted-foreground">-</TableCell>
+                    <TableCell>-</TableCell>
+                    <TableCell>
+                      <Badge variant="outline">Folder</Badge>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">-</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {format(new Date(folder.createdAt), "dd MMM yyyy, HH:mm")}
+                    </TableCell>
+                    <TableCell>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon" data-testid={`button-folder-menu-${folder.id}`}>
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem data-testid={`menu-rename-folder-${folder.id}`}>Rename</DropdownMenuItem>
+                          <DropdownMenuItem className="text-destructive" data-testid={`menu-delete-folder-${folder.id}`}>
+                            Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))}
                 {filteredFiles.map((file) => {
                   const TypeIcon = fileTypeIcons[file.type];
                   return (
@@ -704,6 +750,20 @@ export default function FilesPage() {
             </Table>
           ) : (
             <div className="p-4 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
+              {folders.map((folder) => (
+                <div
+                  key={`folder-${folder.id}`}
+                  className="border rounded-md p-3 hover-elevate cursor-pointer bg-muted/30"
+                  data-testid={`card-folder-${folder.id}`}
+                  onClick={() => setCurrentFolderId(folder.id)}
+                >
+                  <div className="flex items-center justify-center h-20 bg-muted rounded-md mb-2">
+                    <FolderOpen className="h-10 w-10 text-amber-500" />
+                  </div>
+                  <p className="text-sm font-medium truncate">{folder.name}</p>
+                  <p className="text-xs text-muted-foreground truncate">Folder</p>
+                </div>
+              ))}
               {filteredFiles.map((file) => {
                 const TypeIcon = fileTypeIcons[file.type];
                 return (
