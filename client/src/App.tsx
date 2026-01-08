@@ -46,6 +46,7 @@ const InvoiceAgingPage = lazy(() => import("@/pages/invoice-aging"));
 const UserManagementPage = lazy(() => import("@/pages/user-management"));
 const ApprovalSettingsPage = lazy(() => import("@/pages/approval-settings"));
 const NotificationSettingsPage = lazy(() => import("@/pages/notification-settings"));
+const HelpDeskPage = lazy(() => import("@/pages/help-desk"));
 const BinPage = lazy(() => import("@/pages/bin"));
 const GettingStartedPage = lazy(() => import("@/pages/getting-started"));
 const XeroFinancialsPage = lazy(() => import("@/pages/xero-financials"));
@@ -394,6 +395,7 @@ function Router() {
       <Route path="/user-management" component={UserManagementPage} />
       <Route path="/approval-settings" component={ApprovalSettingsPage} />
       <Route path="/notification-settings" component={NotificationSettingsPage} />
+      <Route path="/help-desk" component={HelpDeskPage} />
       <Route path="/bin" component={BinPage} />
       <Route path="/getting-started" component={GettingStartedPage} />
       <Route path="/xero-financials" component={XeroFinancialsPage} />

@@ -50,7 +50,7 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "Employees", url: "/employees", icon: Users, roles: ["project_manager", "admin", "director"], mobileMore: true },
   { title: "Upload Invoice", url: "/upload-invoice", icon: Upload, roles: ["admin", "director"], mobileMore: true },
   { title: "Settings", url: "/settings", icon: Settings, roles: ["project_manager", "admin", "director"], mobileMore: true },
-  { title: "Help Desk", url: "/chat", icon: HelpCircle, mobileMore: true },
+  { title: "Help Desk", url: "/help-desk", icon: HelpCircle, mobileMore: true },
 ];
 
 export function filterNavByRole(items: NavItem[], role: AppRole): NavItem[] {
