@@ -11294,6 +11294,111 @@ DPS Plastering PTY LTD
     }
   });
 
+  // AI-powered scope import
+  app.post("/api/scope-nodes/import", async (req, res) => {
+    try {
+      const { content } = req.body;
+      if (!content || typeof content !== "string") {
+        return res.status(400).json({ error: "Content is required" });
+      }
+
+      const openai = await getOpenAIClient();
+      if (!openai) {
+        return res.status(500).json({ error: "AI service not available" });
+      }
+
+      const systemPrompt = `You are a scope of works analyzer for construction projects. Analyze the input and extract structured scope data.
+
+Return a JSON object with this structure:
+{
+  "groups": [
+    { "name": "string", "description": "string", "sortOrder": number }
+  ],
+  "nodes": [
+    {
+      "label": "string",
+      "nodeType": "group" | "decision" | "choice" | "option",
+      "description": "string or null",
+      "isActive": true,
+      "sortOrder": number,
+      "children": [] // nested nodes with same structure
+    }
+  ]
+}
+
+Node types:
+- "group": A category or grouping of related items
+- "decision": A yes/no or branching question
+- "choice": One of multiple mutually exclusive options
+- "option": A selectable item that can be toggled on/off
+
+Analyze the input and create a logical tree structure. If the input is already JSON, parse and normalize it.
+If it's a text description, interpret it and create appropriate nodes.`;
+
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content }
+        ],
+        response_format: { type: "json_object" },
+        temperature: 0.3,
+      });
+
+      const responseText = completion.choices[0]?.message?.content;
+      if (!responseText) {
+        return res.status(500).json({ error: "AI did not return a response" });
+      }
+
+      const parsed = JSON.parse(responseText);
+      let nodesCreated = 0;
+      let groupsCreated = 0;
+
+      // Create groups
+      if (parsed.groups && Array.isArray(parsed.groups)) {
+        for (const group of parsed.groups) {
+          await storage.createQuoteGroup({
+            name: group.name,
+            description: group.description || null,
+            sortOrder: group.sortOrder || 0,
+          });
+          groupsCreated++;
+        }
+      }
+
+      // Recursive function to create nodes
+      const createNodesRecursively = async (nodes: any[], parentId: number | null) => {
+        for (let i = 0; i < nodes.length; i++) {
+          const node = nodes[i];
+          const created = await storage.createScopeNode({
+            label: node.label,
+            nodeType: node.nodeType || "option",
+            description: node.description || null,
+            parentId,
+            sortOrder: node.sortOrder ?? i,
+            isActive: node.isActive !== false,
+            quoteGroupId: null,
+          });
+          nodesCreated++;
+          
+          if (node.children && Array.isArray(node.children) && node.children.length > 0) {
+            await createNodesRecursively(node.children, created.id);
+          }
+        }
+      };
+
+      // Create nodes
+      if (parsed.nodes && Array.isArray(parsed.nodes)) {
+        await createNodesRecursively(parsed.nodes, null);
+      }
+
+      res.json({ success: true, nodesCreated, groupsCreated });
+    } catch (error) {
+      console.error("Error importing scope nodes:", error);
+      res.status(500).json({ error: "Failed to import scope data" });
+    }
+  });
+
   // ============================================
   // SCOPE BUILDER - SCOPE OUTPUTS ROUTES
   // ============================================

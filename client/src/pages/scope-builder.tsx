@@ -45,7 +45,9 @@ import {
   Settings,
   Layers,
   X,
-  Save
+  Save,
+  Upload,
+  Loader2
 } from "lucide-react";
 import type { ScopeNode, QuoteGroup, ScopeOutput } from "@shared/schema";
 
@@ -683,6 +685,10 @@ export default function ScopeBuilderPage() {
   const [deleteGroupDialogOpen, setDeleteGroupDialogOpen] = useState(false);
   const [groupToDelete, setGroupToDelete] = useState<QuoteGroup | null>(null);
   
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [importText, setImportText] = useState("");
+  const [isImporting, setIsImporting] = useState(false);
+  
   const { data: quoteGroups = [], isLoading: groupsLoading } = useQuery<QuoteGroup[]>({
     queryKey: ["/api/quote-groups"],
   });
@@ -926,6 +932,45 @@ export default function ScopeBuilderPage() {
     if (!selectedNodeId) return;
     deleteNodeMutation.mutate(selectedNodeId);
   };
+
+  const handleImport = async () => {
+    if (!importText.trim()) {
+      toast({ title: "No content", description: "Please paste your scope data to import", variant: "destructive" });
+      return;
+    }
+
+    setIsImporting(true);
+    try {
+      const response = await apiRequest("POST", "/api/scope-nodes/import", {
+        content: importText,
+      });
+      
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || "Import failed");
+      }
+
+      const result = await response.json();
+      queryClient.invalidateQueries({ queryKey: ["/api/scope-nodes"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/quote-groups"] });
+      
+      setImportDialogOpen(false);
+      setImportText("");
+      toast({ 
+        title: "Import successful", 
+        description: `Imported ${result.nodesCreated || 0} nodes and ${result.groupsCreated || 0} groups` 
+      });
+    } catch (error) {
+      console.error("Import error:", error);
+      toast({ 
+        title: "Import failed", 
+        description: error instanceof Error ? error.message : "Could not import scope data", 
+        variant: "destructive" 
+      });
+    } finally {
+      setIsImporting(false);
+    }
+  };
   
   return (
     <div className="p-6 space-y-4">
@@ -934,10 +979,16 @@ export default function ScopeBuilderPage() {
           <h1 className="text-xl font-semibold">Scope Builder</h1>
           <p className="text-sm text-muted-foreground">Configure scope of works decision tree</p>
         </div>
-        <Button onClick={handleAddRootNode} data-testid="button-add-root-node">
-          <Plus className="h-4 w-4 mr-2" />
-          Add Root Node
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setImportDialogOpen(true)} data-testid="button-import-scope">
+            <Upload className="h-4 w-4 mr-2" />
+            Import
+          </Button>
+          <Button onClick={handleAddRootNode} data-testid="button-add-root-node">
+            <Plus className="h-4 w-4 mr-2" />
+            Add Root Node
+          </Button>
+        </div>
       </div>
       
       <QuoteGroupsPanel
@@ -1105,6 +1156,67 @@ export default function ScopeBuilderPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
+        <DialogContent className="max-w-2xl" data-testid="dialog-import-scope">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-primary" />
+              Import Scope Data
+            </DialogTitle>
+            <DialogDescription>
+              Paste your scope structure below. Use AI to analyze a description, or paste JSON data directly.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="import-text">Scope Description or JSON</Label>
+              <Textarea
+                id="import-text"
+                value={importText}
+                onChange={(e) => setImportText(e.target.value)}
+                placeholder={`Describe your scope structure, or paste JSON like:
+{
+  "groups": [
+    { "name": "Framing/Battens", "description": "Steel framing work" }
+  ],
+  "nodes": [
+    { "label": "External Ceilings", "type": "group", "children": [
+      { "label": "WR/VILLA Board?", "type": "decision" }
+    ]}
+  ]
+}`}
+                rows={12}
+                className="font-mono text-sm"
+                data-testid="textarea-import-content"
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              AI will analyze your input and create the appropriate scope tree structure automatically.
+            </p>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setImportDialogOpen(false)} disabled={isImporting}>
+              Cancel
+            </Button>
+            <Button onClick={handleImport} disabled={isImporting || !importText.trim()} data-testid="button-run-import">
+              {isImporting ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Importing...
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-4 w-4 mr-2" />
+                  Import with AI
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
