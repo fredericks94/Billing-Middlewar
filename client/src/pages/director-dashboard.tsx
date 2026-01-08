@@ -21,7 +21,6 @@ import {
   ArrowRight,
   FileText,
   BarChart3,
-  Brain,
 } from "lucide-react";
 import { Link } from "wouter";
 import { cn } from "@/lib/utils";
@@ -113,13 +112,8 @@ export default function DirectorDashboard() {
   const isLoading = adminLoading || pmLoading;
 
   return (
-    <div className="p-6 space-y-6 relative min-h-full">
-      {/* Brain watermark background */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none flex items-center justify-center">
-        <Brain className="w-[500px] h-[500px] text-primary opacity-[0.03] dark:opacity-[0.05] translate-y-20" strokeWidth={0.5} />
-      </div>
-      
-      <div className="flex items-center justify-between gap-4 flex-wrap relative z-10">
+    <div className="p-6 space-y-6">
+      <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <h1 className="text-xl font-semibold" data-testid="text-dashboard-title">Director Dashboard</h1>
           <p className="text-sm text-muted-foreground">Complete business overview and KPIs</p>
