@@ -112,14 +112,29 @@ function calculateRectangleArea(p1: Point, p2: Point): number {
 }
 
 function formatMeasurement(pixelValue: number, pixelsPerUnit: number | undefined, unit: string, type: "length" | "area"): string {
-  if (!pixelsPerUnit) return `${pixelValue.toFixed(0)} px`;
+  if (!pixelsPerUnit) return `${pixelValue.toFixed(0)} px (calibrate first)`;
+  
+  // Conversion factors to convert calibration units to meters
+  const metersPerUnit: Record<string, number> = {
+    'mm': 0.001,
+    'cm': 0.01,
+    'm': 1,
+    'inches': 0.0254,
+    'feet': 0.3048
+  };
+  
+  const conversionFactor = metersPerUnit[unit] || 1;
   
   if (type === "length") {
-    const realValue = pixelValue / pixelsPerUnit;
-    return `${realValue.toFixed(2)} ${unit}`;
+    // Convert pixels to calibration units, then to meters
+    const lengthInCalibrationUnit = pixelValue / pixelsPerUnit;
+    const lengthInMeters = lengthInCalibrationUnit * conversionFactor;
+    return `${lengthInMeters.toFixed(2)} m`;
   } else {
-    const realValue = pixelValue / (pixelsPerUnit * pixelsPerUnit);
-    return `${realValue.toFixed(2)} ${unit}²`;
+    // Convert pixels² to calibration units², then to square meters
+    const areaInCalibrationUnit = pixelValue / (pixelsPerUnit * pixelsPerUnit);
+    const areaInSqMeters = areaInCalibrationUnit * (conversionFactor * conversionFactor);
+    return `${areaInSqMeters.toFixed(2)} m²`;
   }
 }
 

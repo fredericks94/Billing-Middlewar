@@ -912,7 +912,7 @@ export default function TakeoffDetailsPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold" data-testid="text-total-area">
-              {formatNumber(summaryTotals.totalArea)} sqm
+              {formatNumber(summaryTotals.totalArea)} m²
             </div>
           </CardContent>
         </Card>
@@ -924,7 +924,7 @@ export default function TakeoffDetailsPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold" data-testid="text-total-length">
-              {formatNumber(summaryTotals.totalLength)} lm
+              {formatNumber(summaryTotals.totalLength)} m
             </div>
           </CardContent>
         </Card>
