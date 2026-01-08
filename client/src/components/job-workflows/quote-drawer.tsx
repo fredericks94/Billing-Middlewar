@@ -29,7 +29,6 @@ import {
   Plus,
   Eye,
   Clock,
-  X,
   Loader2,
   DollarSign,
 } from "lucide-react";
@@ -166,23 +165,18 @@ export function QuoteDrawer({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="w-full sm:max-w-2xl p-0 flex flex-col">
         <SheetHeader className="p-6 pb-4 border-b shrink-0">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-md bg-primary/10 flex items-center justify-center">
-                <Calculator className="h-5 w-5 text-primary" />
-              </div>
-              <div>
-                <SheetTitle data-testid="drawer-title-quote">
-                  Quotes & Estimates
-                </SheetTitle>
-                <p className="text-sm text-muted-foreground mt-0.5">
-                  {jobName}
-                </p>
-              </div>
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-md bg-primary/10 flex items-center justify-center">
+              <Calculator className="h-5 w-5 text-primary" />
             </div>
-            <Button variant="ghost" size="icon" onClick={() => onOpenChange(false)} data-testid="button-close-drawer">
-              <X className="h-5 w-5" />
-            </Button>
+            <div>
+              <SheetTitle data-testid="drawer-title-quote">
+                Quotes & Estimates
+              </SheetTitle>
+              <p className="text-sm text-muted-foreground mt-0.5">
+                {jobName}
+              </p>
+            </div>
           </div>
         </SheetHeader>
 

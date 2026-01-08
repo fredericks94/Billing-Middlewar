@@ -127,8 +127,9 @@ const UNITS = [
 
 export default function QuoteDetailsPage() {
   const { toast } = useToast();
-  const params = useParams<{ id: string }>();
-  const quoteId = params.id ? parseInt(params.id) : null;
+  const params = useParams<{ quoteId?: string; id?: string }>();
+  // Support both /documents/quotes/:quoteId and /quotes/:id routes
+  const quoteId = params.quoteId ? parseInt(params.quoteId) : (params.id ? parseInt(params.id) : null);
 
   const [isLineItemDialogOpen, setIsLineItemDialogOpen] = useState(false);
   const [editingLineItem, setEditingLineItem] = useState<QuoteLineItem | null>(null);
