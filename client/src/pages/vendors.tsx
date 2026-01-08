@@ -44,6 +44,7 @@ import type { JobtreadVendorCached } from "@shared/schema";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ImportWizard } from "@/components/import-wizard";
 
 const container = {
   hidden: { opacity: 0 },
@@ -199,6 +200,7 @@ function VendorTypeGroup({
 
 export default function VendorsPage() {
   const [searchQuery, setSearchQuery] = useState("");
+  const [showImportWizard, setShowImportWizard] = useState(false);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
 
@@ -311,10 +313,11 @@ export default function VendorsPage() {
           </Button>
           <Button
             variant="outline"
+            onClick={() => setShowImportWizard(true)}
             data-testid="button-import-vendors"
           >
             <Upload className="h-4 w-4 mr-2" />
-            Import
+            Import with AI
           </Button>
           <Button
             className="neon-glow"
@@ -413,6 +416,17 @@ export default function VendorsPage() {
           </Card>
         </motion.div>
       </div>
+
+      {showImportWizard && (
+        <ImportWizard
+          entityType="vendors"
+          onClose={() => setShowImportWizard(false)}
+          onSuccess={() => {
+            setShowImportWizard(false);
+            refetch();
+          }}
+        />
+      )}
     </div>
   );
 }

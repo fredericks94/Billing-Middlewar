@@ -14,8 +14,9 @@ import { Calendar } from "@/components/ui/calendar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Clock, CalendarIcon, CheckCircle, XCircle, Users, Briefcase, Timer, Download, Car, MapPin, Edit, Coffee, Plus, Trash2, X } from "lucide-react";
+import { Clock, CalendarIcon, CheckCircle, XCircle, Users, Briefcase, Timer, Download, Car, MapPin, Edit, Coffee, Plus, Trash2, X, Upload } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ImportWizard } from "@/components/import-wizard";
 import { useViewAsRole } from "@/contexts/view-as-role-context";
 import { GpsMapModal } from "@/components/gps-map-modal";
 import type { TimeEntry, Employee, JobtreadJob, TravelSegment } from "@shared/schema";
@@ -111,6 +112,7 @@ export default function TimesheetsPage() {
   const [editingEntry, setEditingEntry] = useState<TimeEntry | null>(null);
   const [breakDuration, setBreakDuration] = useState(30);
   const [mapEntry, setMapEntry] = useState<TimeEntry | null>(null);
+  const [showImportWizard, setShowImportWizard] = useState(false);
 
   const { data: employees, isLoading: isLoadingEmployees } = useQuery<Employee[]>({
     queryKey: ["/api/employees"],
@@ -523,6 +525,15 @@ export default function TimesheetsPage() {
               {approveMutation.isPending ? "Approving..." : `Approve (${selectedWorkIds.size})`}
             </Button>
           )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowImportWizard(true)}
+            data-testid="button-import-timesheets"
+          >
+            <Upload className="h-4 w-4 mr-1" />
+            Import with AI
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -1285,6 +1296,17 @@ export default function TimesheetsPage() {
           jobAddress={jobMap.get(mapEntry.jobId || "")?.locationAddress || null}
           employeeName={getEmployeeName(mapEntry.employeeId)}
           clockInTime={formatTimeDisplay(mapEntry.clockIn)}
+        />
+      )}
+
+      {showImportWizard && (
+        <ImportWizard
+          entityType="timesheets"
+          onClose={() => setShowImportWizard(false)}
+          onSuccess={() => {
+            setShowImportWizard(false);
+            queryClient.invalidateQueries({ queryKey: ["/api/time-entries"] });
+          }}
         />
       )}
     </div>

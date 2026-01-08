@@ -18,8 +18,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Users, Plus, Search, Edit, Trash2, HardHat, Building2, UserCog, DollarSign, Phone, Mail, CheckCircle2, XCircle, Eye, Shield } from "lucide-react";
+import { Users, Plus, Search, Edit, Trash2, HardHat, Building2, UserCog, DollarSign, Phone, Mail, CheckCircle2, XCircle, Eye, Shield, Upload } from "lucide-react";
 import type { Employee, InsertEmployee } from "@shared/schema";
+import { ImportWizard } from "@/components/import-wizard";
 
 const employeeFormSchema = z.object({
   firstName: z.string().min(1, "First name is required"),
@@ -105,6 +106,7 @@ export default function EmployeesPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [deletingEmployee, setDeletingEmployee] = useState<Employee | null>(null);
+  const [showImportWizard, setShowImportWizard] = useState(false);
 
   const { data: employees, isLoading } = useQuery<Employee[]>({
     queryKey: ["/api/employees"],
@@ -252,10 +254,20 @@ export default function EmployeesPage() {
           <h1 className="jt-page-title" data-testid="text-page-title">Employees</h1>
           <p className="text-sm text-muted-foreground">Manage your team members for time tracking</p>
         </div>
-        <Button onClick={() => handleOpenDialog()} className="neon-glow" data-testid="button-add-employee">
-          <Plus className="h-4 w-4 mr-2" />
-          Add Employee
-        </Button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button 
+            variant="outline" 
+            onClick={() => setShowImportWizard(true)} 
+            data-testid="button-import-employees"
+          >
+            <Upload className="h-4 w-4 mr-2" />
+            Import with AI
+          </Button>
+          <Button onClick={() => handleOpenDialog()} className="neon-glow" data-testid="button-add-employee">
+            <Plus className="h-4 w-4 mr-2" />
+            Add Employee
+          </Button>
+        </div>
       </div>
 
       <div className="jt-page-content p-6 space-y-6">
@@ -750,6 +762,17 @@ export default function EmployeesPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {showImportWizard && (
+        <ImportWizard
+          entityType="employees"
+          onClose={() => setShowImportWizard(false)}
+          onSuccess={() => {
+            setShowImportWizard(false);
+            queryClient.invalidateQueries({ queryKey: ["/api/employees"] });
+          }}
+        />
+      )}
     </div>
   );
 }

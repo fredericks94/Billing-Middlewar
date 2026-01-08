@@ -4404,3 +4404,95 @@ export const insertJobScopeAnalysisSchema = createInsertSchema(jobScopeAnalysis)
 
 export type JobScopeAnalysis = typeof jobScopeAnalysis.$inferSelect;
 export type InsertJobScopeAnalysis = z.infer<typeof insertJobScopeAnalysisSchema>;
+
+// ----- AI IMPORT SYSTEM -----
+// Stores import sessions for CSV/spreadsheet data
+export const aiImports = pgTable("ai_imports", {
+  id: serial("id").primaryKey(),
+  
+  // Import metadata
+  entityType: text("entity_type").notNull(), // jobs, customers, vendors, employees, timesheets
+  fileName: text("file_name"),
+  
+  // Status tracking
+  status: text("status").notNull().default("pending"), // pending, mapping, previewing, importing, completed, failed
+  
+  // AI-detected column mappings
+  columnMappings: jsonb("column_mappings").$type<Array<{
+    sourceColumn: string;
+    targetField: string | null;
+    confidence: number;
+    sampleValues: string[];
+  }>>(),
+  
+  // Raw data (first N rows for preview)
+  previewData: jsonb("preview_data").$type<Array<Record<string, string>>>(),
+  totalRows: integer("total_rows"),
+  
+  // Import results
+  successCount: integer("success_count").default(0),
+  errorCount: integer("error_count").default(0),
+  skipCount: integer("skip_count").default(0),
+  errors: jsonb("errors").$type<Array<{
+    row: number;
+    field?: string;
+    message: string;
+  }>>(),
+  
+  // Created records (IDs of successfully imported records)
+  createdRecordIds: jsonb("created_record_ids").$type<string[]>(),
+  
+  // Audit
+  importedBy: text("imported_by"), // user ID
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  completedAt: timestamp("completed_at"),
+});
+
+export const insertAiImportSchema = createInsertSchema(aiImports).omit({
+  id: true,
+  createdAt: true,
+  completedAt: true,
+});
+
+export type AiImport = typeof aiImports.$inferSelect;
+export type InsertAiImport = z.infer<typeof insertAiImportSchema>;
+
+// Individual imported items with validation status
+export const aiImportItems = pgTable("ai_import_items", {
+  id: serial("id").primaryKey(),
+  importId: integer("import_id").notNull(), // References aiImports.id
+  rowNumber: integer("row_number").notNull(),
+  
+  // Original data
+  rawData: jsonb("raw_data").$type<Record<string, string>>(),
+  
+  // Mapped/transformed data
+  mappedData: jsonb("mapped_data").$type<Record<string, unknown>>(),
+  
+  // Status
+  status: text("status").notNull().default("pending"), // pending, valid, invalid, imported, skipped
+  
+  // Validation
+  validationErrors: jsonb("validation_errors").$type<Array<{
+    field: string;
+    message: string;
+  }>>(),
+  
+  // Matching (for linking to existing records)
+  matchedRecordId: text("matched_record_id"),
+  matchConfidence: real("match_confidence"),
+  matchReason: text("match_reason"),
+  
+  // Result
+  createdRecordId: text("created_record_id"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertAiImportItemSchema = createInsertSchema(aiImportItems).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type AiImportItem = typeof aiImportItems.$inferSelect;
+export type InsertAiImportItem = z.infer<typeof insertAiImportItemSchema>;

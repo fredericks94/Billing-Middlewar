@@ -34,10 +34,12 @@ import {
   Clock,
   DollarSign,
   FileText,
-  UserPlus
+  UserPlus,
+  Upload
 } from "lucide-react";
 import type { JobtreadJob, FavoriteJob, Contact } from "@shared/schema";
 import { useAuth } from "@/hooks/use-auth";
+import { ImportWizard } from "@/components/import-wizard";
 
 const CONSTRUCTION_STATUSES = [
   { key: "Lead", label: "Lead", color: "red", description: "New lead/inquiry" },
@@ -283,6 +285,7 @@ export default function JobsPage() {
   const [showNewCustomerInput, setShowNewCustomerInput] = useState(false);
   const [newJobAddress, setNewJobAddress] = useState("");
   const [previewJobId, setPreviewJobId] = useState<string | null>(null);
+  const [showImportWizard, setShowImportWizard] = useState(false);
 
   const { data: jobs, isLoading: jobsLoading } = useQuery<JobtreadJob[]>({
     queryKey: ["/api/jobtread/cached-jobs"],
@@ -589,6 +592,14 @@ export default function JobsPage() {
           >
             <Plus className="h-4 w-4 mr-2" />
             New Job
+          </Button>
+          <Button 
+            variant="outline"
+            onClick={() => setShowImportWizard(true)}
+            data-testid="button-import-jobs"
+          >
+            <Upload className="h-4 w-4 mr-2" />
+            Import with AI
           </Button>
           <Button 
             variant="outline"
@@ -1072,6 +1083,17 @@ export default function JobsPage() {
           )}
         </SheetContent>
       </Sheet>
+
+      {showImportWizard && (
+        <ImportWizard
+          entityType="jobs"
+          onClose={() => setShowImportWizard(false)}
+          onSuccess={() => {
+            setShowImportWizard(false);
+            queryClient.invalidateQueries({ queryKey: ["/api/jobtread/cached-jobs"] });
+          }}
+        />
+      )}
     </div>
   );
 }

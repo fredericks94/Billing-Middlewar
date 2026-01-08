@@ -27,6 +27,7 @@ import { insertNotificationSettingsSchema } from "@shared/schema";
 import { generatePurchaseOrderPDF, generateInvoicePDF, generateQuotePDF, generateRemittancePDF } from './pdfTemplates';
 import { objectStorageClient, ObjectStorageService } from './replit_integrations/object_storage/objectStorage';
 import bcrypt from 'bcryptjs';
+import * as aiImportService from './aiImportService';
 
 async function applyVendorAlias(aiResult: AIResult): Promise<{
   updatedResult: AIResult;
@@ -17231,6 +17232,227 @@ Respond with valid JSON matching this schema:
     } catch (error) {
       console.error("Error fetching scope analysis:", error);
       res.status(500).json({ error: "Failed to fetch scope analysis" });
+    }
+  });
+
+  // ============================================
+  // AI IMPORT ROUTES
+  // ============================================
+
+  // POST /api/imports - Create new import session with uploaded CSV
+  app.post("/api/imports", csvUpload.single('file'), async (req, res) => {
+    try {
+      const { entityType } = req.body;
+      
+      if (!entityType || !['jobs', 'customers', 'vendors', 'employees', 'timesheets'].includes(entityType)) {
+        return res.status(400).json({ 
+          error: "Invalid entity type",
+          validTypes: ['jobs', 'customers', 'vendors', 'employees', 'timesheets']
+        });
+      }
+
+      if (!req.file) {
+        return res.status(400).json({ error: "No file uploaded" });
+      }
+
+      const csvContent = req.file.buffer.toString('utf-8');
+      const fileName = req.file.originalname;
+      
+      // Get user ID from session if available
+      const userId = (req as any).user?.id;
+
+      const importSession = await aiImportService.createImportSession(
+        entityType as aiImportService.EntityType,
+        fileName,
+        csvContent,
+        userId
+      );
+
+      res.status(201).json({
+        success: true,
+        import: importSession,
+        message: `Import session created with ${importSession.totalRows} rows`,
+      });
+
+    } catch (error) {
+      console.error("Error creating import session:", error);
+      res.status(500).json({ error: "Failed to create import session" });
+    }
+  });
+
+  // GET /api/imports - List recent imports
+  app.get("/api/imports", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 20;
+      const imports = await aiImportService.listRecentImports(limit);
+      res.json({ imports });
+    } catch (error) {
+      console.error("Error listing imports:", error);
+      res.status(500).json({ error: "Failed to list imports" });
+    }
+  });
+
+  // GET /api/imports/:id - Get import status and preview
+  app.get("/api/imports/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid import ID" });
+      }
+
+      const importSession = await aiImportService.getImportSession(id);
+      if (!importSession) {
+        return res.status(404).json({ error: "Import not found" });
+      }
+
+      const items = await aiImportService.getImportItems(id);
+
+      res.json({
+        import: importSession,
+        items: items.slice(0, 100),
+        itemCount: items.length,
+        fieldDefinitions: aiImportService.ENTITY_FIELD_DEFINITIONS[importSession.entityType as aiImportService.EntityType],
+      });
+
+    } catch (error) {
+      console.error("Error fetching import:", error);
+      res.status(500).json({ error: "Failed to fetch import" });
+    }
+  });
+
+  // POST /api/imports/:id/analyze - Run AI column analysis
+  app.post("/api/imports/:id/analyze", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid import ID" });
+      }
+
+      const importSession = await aiImportService.getImportSession(id);
+      if (!importSession) {
+        return res.status(404).json({ error: "Import not found" });
+      }
+
+      const mappings = await aiImportService.runAIAnalysis(id);
+
+      res.json({
+        success: true,
+        mappings,
+        message: `Analyzed ${mappings.length} columns`,
+      });
+
+    } catch (error) {
+      console.error("Error analyzing import:", error);
+      res.status(500).json({ error: "Failed to analyze import columns" });
+    }
+  });
+
+  // PATCH /api/imports/:id/mappings - Update column mappings
+  app.patch("/api/imports/:id/mappings", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid import ID" });
+      }
+
+      const { mappings } = req.body;
+      if (!Array.isArray(mappings)) {
+        return res.status(400).json({ error: "Mappings must be an array" });
+      }
+
+      const importSession = await aiImportService.getImportSession(id);
+      if (!importSession) {
+        return res.status(404).json({ error: "Import not found" });
+      }
+
+      await aiImportService.updateMappings(id, mappings);
+
+      res.json({
+        success: true,
+        message: "Mappings updated",
+      });
+
+    } catch (error) {
+      console.error("Error updating mappings:", error);
+      res.status(500).json({ error: "Failed to update mappings" });
+    }
+  });
+
+  // POST /api/imports/:id/preview - Generate preview of mapped data
+  app.post("/api/imports/:id/preview", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid import ID" });
+      }
+
+      const importSession = await aiImportService.getImportSession(id);
+      if (!importSession) {
+        return res.status(404).json({ error: "Import not found" });
+      }
+
+      if (!importSession.columnMappings || importSession.columnMappings.length === 0) {
+        return res.status(400).json({ 
+          error: "No column mappings set. Run /analyze first or set mappings manually." 
+        });
+      }
+
+      const preview = await aiImportService.generatePreview(id);
+      
+      const validCount = preview.filter(p => p.status === 'valid').length;
+      const invalidCount = preview.filter(p => p.status === 'invalid').length;
+      const matchedCount = preview.filter(p => p.match?.matched).length;
+
+      res.json({
+        success: true,
+        preview,
+        summary: {
+          total: preview.length,
+          valid: validCount,
+          invalid: invalidCount,
+          matched: matchedCount,
+          newRecords: validCount - matchedCount,
+        },
+      });
+
+    } catch (error) {
+      console.error("Error generating preview:", error);
+      res.status(500).json({ error: "Failed to generate import preview" });
+    }
+  });
+
+  // POST /api/imports/:id/execute - Execute the import
+  app.post("/api/imports/:id/execute", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid import ID" });
+      }
+
+      const importSession = await aiImportService.getImportSession(id);
+      if (!importSession) {
+        return res.status(404).json({ error: "Import not found" });
+      }
+
+      if (importSession.status === 'completed') {
+        return res.status(400).json({ error: "Import already executed" });
+      }
+
+      if (importSession.status === 'importing') {
+        return res.status(400).json({ error: "Import already in progress" });
+      }
+
+      const result = await aiImportService.executeImport(id);
+
+      res.json({
+        success: true,
+        ...result,
+        message: `Import completed: ${result.successCount} created, ${result.skipCount} skipped (existing), ${result.errorCount} errors`,
+      });
+
+    } catch (error) {
+      console.error("Error executing import:", error);
+      res.status(500).json({ error: "Failed to execute import" });
     }
   });
 

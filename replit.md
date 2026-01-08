@@ -2,7 +2,7 @@
 
 ## Overview
 
-This project is CrewIQ, a smart construction management platform powered by AI. Its primary purpose is to automate the processing of vendor invoices received via email, extract key data using AI, and sync approved bills to both **JobTread** (project management) and **Xero** (accounting). The system also includes modules for GPS Time Tracking (including travel), enhanced Job Management with digital takeoffs and AI Scope of Works generation, Job Budgeting, and Business Costing. The core ambition is to streamline administrative tasks, improve data accuracy, and provide comprehensive financial and project oversight for construction operations.
+This project is CrewIQ, a smart construction management platform powered by AI. Its primary purpose is to automate the processing of vendor invoices received via email, extract key data using AI, and sync approved bills to **Xero** (accounting). The system also includes modules for GPS Time Tracking (including travel), enhanced Job Management with digital takeoffs and AI Scope of Works generation, Job Budgeting, Business Costing, and AI-powered data import. The core ambition is to streamline administrative tasks, improve data accuracy, and provide comprehensive financial and project oversight for construction operations.
 
 ## User Preferences
 
@@ -27,27 +27,35 @@ Preferred communication style: Simple, everyday language.
 
 ### Automatic Sync and AI Integration
 - **Email Sync**: Processes unread emails from the "invoices" folder every 30 minutes, using OpenAI for AI extraction with a confidence threshold of 0.80 for auto-approval.
-- **JobTread Sync**: Syncs jobs and vendors daily. Comprehensive data sync available via `/api/jobtread/sync-all-data` endpoint for employees, time entries, budgets, quotes, and invoices.
-- **Payment Sync**: Syncs payment statuses hourly between Xero and JobTread.
-- **AI Integration**: Uses OpenAI via Replit AI Integrations for invoice data extraction, with Zod for JSON schema validation of AI responses.
+- **AI Integration**: Uses OpenAI via Replit AI Integrations for invoice data extraction, column mapping, and scope analysis, with Zod for JSON schema validation of AI responses.
 
-### JobTread API Field Limitations
-- **Maximum Query Size**: 100 records per request (API enforced)
-- **Memberships**: Use `memberships` to fetch organization members (not `users`); returns ALL members including customers, vendors, AND employees - API provides no way to distinguish member types; user `email` field not available
-- **Time Entries**: No `hours` or `description` fields; calculate hours from `startedAt`/`endedAt` timestamps; filtering by `job.id` is NOT supported (must fetch all and filter locally)
-- **Documents**: Valid types are `bidRequest`, `customerInvoice`, `customerOrder`, `vendorBill`, `vendorOrder` (not `quote`, `estimate`, or `invoice`)
-- **No Pagination**: `pageInfo` doesn't exist on documents; use single queries with size limit
-- **CRITICAL - No Financial Data on Documents**: The JobTread API does NOT expose financial data for documents through ANY query method:
-  - `total` field: Does not exist (bulk or individual document queries)
-  - `lineItems` field: Does not exist (bulk or individual document queries)
-  - `dueDate` field: Does not exist (bulk or individual document queries)
-  - Error: "The field 'total' does not exist at 'document'" / "The field 'lineItems' does not exist at 'document'"
-  - **Result**: Vendor bills and customer invoices can only sync metadata (number, status, dates) - NOT dollar amounts
-  - **WORKAROUND**: Budget data CAN be synced with totals using `job.costItems` which DO expose pricing fields
-- **Job Fields**: `customer` field does NOT exist on job object; customer info comes from documents or members; `total`, `price`, `cost`, `margin` fields don't exist on jobs directly
-- **Dates**: Use `createdAt` for document dates (not `date`)
-- **Line Items/Cost Items**: Not included in bulk document queries; use `job { costItems { nodes { ... } } }` to fetch individual job budget items; sync processes 20 jobs per request to avoid rate limits
-- **Budget Item Fields**: Use `quantity`, `unitCost`, `plannedCost` (not `estimatedQty`, `estimatedUnitCost`, `estimatedTotal`) - THESE WORK and provide actual pricing data
+### AI-Powered Data Import System
+The platform includes a universal AI-powered import system accessible from entity pages (Jobs, Vendors, Employees, Timesheets):
+
+**Import Wizard Flow:**
+1. **Upload**: Drag & drop or select CSV/spreadsheet files
+2. **AI Mapping**: AI analyzes column headers and sample values to suggest field mappings with confidence scores
+3. **Preview**: Review mapped data with validation status (valid/matched existing/errors)
+4. **Execute**: Import records with detailed results showing created/skipped/error counts
+
+**Supported Entity Types:**
+- **Jobs**: name, number, address, status, customerName, startDate, endDate
+- **Customers**: name, email, phone, address, company
+- **Vendors**: name, email, phone, address, abn
+- **Employees**: name, email, phone, role, hourlyRate, startDate
+- **Timesheets**: employeeName/employeeId, jobName/jobId, date, startTime, endTime, hours
+
+**Smart Matching:**
+- Automatically detects duplicates by matching on key fields (email, ABN, job number)
+- Shows match confidence and reason before import
+- Option to skip already-existing records
+
+**API Endpoints:**
+- POST /api/imports - Create import session with CSV file
+- POST /api/imports/:id/analyze - Run AI column classification
+- PATCH /api/imports/:id/mappings - Update column mappings
+- POST /api/imports/:id/preview - Generate validation preview
+- POST /api/imports/:id/execute - Execute the import
 
 ### Key Design Patterns
 - **Shared Types**: Zod schemas for database and API validation.
@@ -102,7 +110,7 @@ Portal routes are namespaced: `/portal/client/:jobId`, `/portal/vendor/*`
   - Routes: /swms-templates (admin), integrated dialog in /time-clock
 - **Productivity Features**: Advanced filtering, dashboard quick actions, favorited jobs, email notifications, due date reminders, two-way Xero payment sync, document attachment, CSV/PDF export.
 
-### Three-Portal System (JobTread-Style)
+### Three-Portal System
 - **Internal Ops App**: Full staff access to all features
 - **Client Portal** (`/client-portal`): External clients view job milestones, approve/reject change orders, view/download invoice PDFs
 - **Vendor Portal** (`/vendor-portal`): External vendors/subcontractors view assigned jobs, work orders, POs, submit bills, upload compliance docs, view/download remittance PDFs
@@ -139,8 +147,7 @@ Portal routes are namespaced: `/portal/client/:jobId`, `/portal/vendor/*`
 
 ### APIs and Services
 - **Microsoft Graph API**: For Outlook email integration (via Replit Connector).
-- **OpenAI API**: For AI invoice data extraction and document analysis.
-- **JobTread API**: For project management and syncing approved bills.
+- **OpenAI API**: For AI invoice data extraction, document analysis, and AI-powered data import.
 - **Xero API**: For accounting integration and syncing approved bills and sales invoices.
 - **PostgreSQL**: Relational database for all system data.
 - **Replit Object Storage**: For storing PDF attachments securely.
@@ -150,7 +157,6 @@ Portal routes are namespaced: `/portal/client/:jobId`, `/portal/vendor/*`
 - `AI_INTEGRATIONS_OPENAI_API_KEY`
 - `AI_INTEGRATIONS_OPENAI_BASE_URL`
 - `REPLIT_CONNECTORS_HOSTNAME`
-- `JOBTREAD_GRANT_KEY` (optional)
 - `XERO_CLIENT_ID` (optional)
 - `XERO_CLIENT_SECRET` (optional)
 
