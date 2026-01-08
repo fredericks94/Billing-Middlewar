@@ -40,6 +40,7 @@ import {
 import type { JobtreadJob, FavoriteJob, Contact } from "@shared/schema";
 import { useAuth } from "@/hooks/use-auth";
 import { ImportWizard } from "@/components/import-wizard";
+import { useViewAsRole } from "@/contexts/view-as-role-context";
 
 const CONSTRUCTION_STATUSES = [
   { key: "Lead", label: "Lead", color: "red", description: "New lead/inquiry" },
@@ -270,7 +271,10 @@ const KanbanColumn = memo(function KanbanColumn({
 export default function JobsPage() {
   const { toast } = useToast();
   const { user } = useAuth();
+  const { viewAsRole } = useViewAsRole();
   const [, navigate] = useLocation();
+  
+  const canManageJobs = viewAsRole !== "field_worker";
   
   const [viewMode, setViewMode] = useState<"board" | "list">("board");
   const [searchQuery, setSearchQuery] = useState("");
@@ -584,33 +588,35 @@ export default function JobsPage() {
           <h1 className="jt-page-title" data-testid="text-page-title">Jobs</h1>
           <p className="text-sm text-muted-foreground">Manage your construction projects</p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <Button 
-            onClick={() => setShowAddJobDialog(true)}
-            className="neon-glow"
-            data-testid="button-new-job"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            New Job
-          </Button>
-          <Button 
-            variant="outline"
-            onClick={() => setShowImportWizard(true)}
-            data-testid="button-import-jobs"
-          >
-            <Upload className="h-4 w-4 mr-2" />
-            Import with AI
-          </Button>
-          <Button 
-            variant="outline"
-            onClick={() => syncMutation.mutate()}
-            disabled={syncMutation.isPending}
-            data-testid="button-sync-data"
-          >
-            <RefreshCw className={`h-4 w-4 mr-2 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
-            Sync Data
-          </Button>
-        </div>
+        {canManageJobs && (
+          <div className="flex items-center gap-2 flex-wrap">
+            <Button 
+              onClick={() => setShowAddJobDialog(true)}
+              className="neon-glow"
+              data-testid="button-new-job"
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              New Job
+            </Button>
+            <Button 
+              variant="outline"
+              onClick={() => setShowImportWizard(true)}
+              data-testid="button-import-jobs"
+            >
+              <Upload className="h-4 w-4 mr-2" />
+              Import with AI
+            </Button>
+            <Button 
+              variant="outline"
+              onClick={() => syncMutation.mutate()}
+              disabled={syncMutation.isPending}
+              data-testid="button-sync-data"
+            >
+              <RefreshCw className={`h-4 w-4 mr-2 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
+              Sync Data
+            </Button>
+          </div>
+        )}
       </div>
 
       <div className="jt-page-content p-6 space-y-6">
