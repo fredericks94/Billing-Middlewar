@@ -676,6 +676,51 @@ export type DashboardSettings = typeof dashboardSettings.$inferSelect;
 export type InsertDashboardSettings = z.infer<typeof insertDashboardSettingsSchema>;
 export type UpdateDashboardSettings = z.infer<typeof updateDashboardSettingsSchema>;
 
+// Company Branding - Custom branding settings for documents (quotes, invoices, POs, work orders)
+export const companyBranding = pgTable("company_branding", {
+  id: serial("id").primaryKey(),
+  companyName: text("company_name").notNull(),
+  tradingName: text("trading_name"),
+  logoUrl: text("logo_url"),
+  primaryColor: text("primary_color").default("#0ea5e9"), // Default cyan
+  secondaryColor: text("secondary_color").default("#1e293b"), // Default slate
+  accentColor: text("accent_color").default("#10b981"), // Default emerald
+  address: text("address"),
+  city: text("city"),
+  state: text("state"),
+  postcode: text("postcode"),
+  country: text("country").default("Australia"),
+  phone: text("phone"),
+  email: text("email"),
+  website: text("website"),
+  abn: text("abn"),
+  acn: text("acn"),
+  bankName: text("bank_name"),
+  bankBsb: text("bank_bsb"),
+  bankAccount: text("bank_account"),
+  paymentTerms: text("payment_terms").default("Payment due within 14 days"),
+  invoiceNotes: text("invoice_notes"),
+  quoteNotes: text("quote_notes"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertCompanyBrandingSchema = createInsertSchema(companyBranding).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const updateCompanyBrandingSchema = createInsertSchema(companyBranding).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).partial();
+
+export type CompanyBranding = typeof companyBranding.$inferSelect;
+export type InsertCompanyBranding = z.infer<typeof insertCompanyBrandingSchema>;
+export type UpdateCompanyBranding = z.infer<typeof updateCompanyBrandingSchema>;
+
 // Notification Preferences - Email notification settings for invoice events
 export const notificationPreferences = pgTable("notification_preferences", {
   id: serial("id").primaryKey(),

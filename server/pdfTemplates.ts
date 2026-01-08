@@ -1,19 +1,76 @@
 import PDFDocument from 'pdfkit';
-import type { PurchaseOrder, PurchaseOrderItem, Quote, QuoteLineItem, QuoteGroup, VendorPayment, VendorPaymentAllocation, VendorBill, SwmsTemplate, JobSwmsDocument, SwmsSignature } from '@shared/schema';
+import type { PurchaseOrder, PurchaseOrderItem, Quote, QuoteLineItem, QuoteGroup, VendorPayment, VendorPaymentAllocation, VendorBill, SwmsTemplate, JobSwmsDocument, SwmsSignature, CompanyBranding } from '@shared/schema';
 
-const COMPANY_INFO = {
-  name: 'DPS Plastering PTY LTD',
-  contact: 'Daniel Fredericks',
-  phone: '(040) 772-4161',
-  email: 'daniel@dpsplastering.com.au',
-  address: '1/23 Raptor Pl, South Geelong VIC 3220, Australia',
-  abn: '40 656 551 521',
-  bank: 'Westpac',
-  bsb: '033-211',
-  account: '079151',
+interface BrandingConfig {
+  companyName: string;
+  tradingName?: string;
+  phone?: string;
+  email?: string;
+  website?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  postcode?: string;
+  country?: string;
+  abn?: string;
+  acn?: string;
+  bankName?: string;
+  bankBsb?: string;
+  bankAccount?: string;
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  paymentTerms?: string;
+  invoiceNotes?: string;
+  quoteNotes?: string;
+  logoUrl?: string;
+}
+
+const DEFAULT_BRANDING: BrandingConfig = {
+  companyName: 'Your Company Name',
+  primaryColor: '#0ea5e9',
+  secondaryColor: '#1e293b',
+  accentColor: '#10b981',
+  paymentTerms: 'Payment due within 14 days',
 };
 
-const EMERALD = '#10B981';
+function toBrandingConfig(branding?: CompanyBranding | null): BrandingConfig {
+  if (!branding) return DEFAULT_BRANDING;
+  return {
+    companyName: branding.companyName || DEFAULT_BRANDING.companyName,
+    tradingName: branding.tradingName || undefined,
+    phone: branding.phone || undefined,
+    email: branding.email || undefined,
+    website: branding.website || undefined,
+    address: branding.address || undefined,
+    city: branding.city || undefined,
+    state: branding.state || undefined,
+    postcode: branding.postcode || undefined,
+    country: branding.country || undefined,
+    abn: branding.abn || undefined,
+    acn: branding.acn || undefined,
+    bankName: branding.bankName || undefined,
+    bankBsb: branding.bankBsb || undefined,
+    bankAccount: branding.bankAccount || undefined,
+    primaryColor: branding.primaryColor || DEFAULT_BRANDING.primaryColor,
+    secondaryColor: branding.secondaryColor || DEFAULT_BRANDING.secondaryColor,
+    accentColor: branding.accentColor || DEFAULT_BRANDING.accentColor,
+    paymentTerms: branding.paymentTerms || DEFAULT_BRANDING.paymentTerms,
+    invoiceNotes: branding.invoiceNotes || undefined,
+    quoteNotes: branding.quoteNotes || undefined,
+    logoUrl: branding.logoUrl || undefined,
+  };
+}
+
+function formatFullAddress(brand: BrandingConfig): string {
+  let address = brand.address || '';
+  if (brand.city) address += (address ? ', ' : '') + brand.city;
+  if (brand.state) address += (address ? ' ' : '') + brand.state;
+  if (brand.postcode) address += (address ? ' ' : '') + brand.postcode;
+  if (brand.country) address += (address ? ', ' : '') + brand.country;
+  return address;
+}
+
 const DARK_GRAY = '#374151';
 const MEDIUM_GRAY = '#6B7280';
 const LIGHT_GRAY = '#9CA3AF';
@@ -31,27 +88,31 @@ function formatCurrency(amount: number | null | undefined): string {
   return `$${amount.toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-function getStatusColor(status: string): string {
+function getStatusColor(status: string, primaryColor: string): string {
   const statusColors: Record<string, string> = {
-    'approved': EMERALD,
-    'accepted': EMERALD,
-    'paid': EMERALD,
+    'approved': primaryColor,
+    'accepted': primaryColor,
+    'paid': primaryColor,
     'sent': '#3B82F6',
     'draft': MEDIUM_GRAY,
     'declined': '#EF4444',
     'rejected': '#EF4444',
     'expired': '#F59E0B',
     'pending': '#F59E0B',
-    'confirmed': EMERALD,
-    'delivered': EMERALD,
+    'confirmed': primaryColor,
+    'delivered': primaryColor,
     'cancelled': '#EF4444',
   };
   return statusColors[status.toLowerCase()] || MEDIUM_GRAY;
 }
 
-function drawStatusBadge(doc: PDFKit.PDFDocument, status: string, x: number, y: number): void {
+function drawColoredHeaderBar(doc: PDFKit.PDFDocument, color: string): void {
+  doc.rect(0, 0, doc.page.width, 10).fill(color);
+}
+
+function drawStatusBadge(doc: PDFKit.PDFDocument, status: string, x: number, y: number, primaryColor: string): void {
   const text = status.toUpperCase();
-  const color = getStatusColor(status);
+  const color = getStatusColor(status, primaryColor);
   const padding = 8;
   const textWidth = doc.fontSize(9).widthOfString(text);
   
@@ -64,12 +125,20 @@ function drawStatusBadge(doc: PDFKit.PDFDocument, status: string, x: number, y: 
     .text(text, x - textWidth - padding, y + 2, { width: textWidth, align: 'center' });
 }
 
-function drawHeader(doc: PDFKit.PDFDocument, docType: string, docNumber: string, dates: { label: string; value: string }[], status?: string): number {
+function drawHeader(doc: PDFKit.PDFDocument, docType: string, docNumber: string, dates: { label: string; value: string }[], brand: BrandingConfig, status?: string): number {
   const pageWidth = doc.page.width;
   const margin = 50;
   const rightX = pageWidth - margin;
   
-  let y = 50;
+  drawColoredHeaderBar(doc, brand.primaryColor);
+  
+  let y = 25;
+  
+  doc.rect(margin, y, 60, 40).stroke(VERY_LIGHT_GRAY);
+  doc.fillColor(LIGHT_GRAY).fontSize(8).font('Helvetica');
+  doc.text('LOGO', margin + 20, y + 15);
+  
+  y = 50;
   
   doc.fillColor(DARK_GRAY)
     .fontSize(20)
@@ -88,14 +157,14 @@ function drawHeader(doc: PDFKit.PDFDocument, docType: string, docNumber: string,
   
   if (status) {
     y += 5;
-    drawStatusBadge(doc, status, rightX, y);
+    drawStatusBadge(doc, status, rightX, y, brand.primaryColor);
     y += 25;
   }
   
   return y + 10;
 }
 
-function drawAddressBlock(doc: PDFKit.PDFDocument, startY: number, preparedFor: { name: string; company?: string; email?: string; address?: string; phone?: string }): number {
+function drawAddressBlock(doc: PDFKit.PDFDocument, startY: number, brand: BrandingConfig, preparedFor: { name: string; company?: string; email?: string; address?: string; phone?: string }): number {
   const margin = 50;
   const colWidth = 250;
   let y = startY;
@@ -109,28 +178,39 @@ function drawAddressBlock(doc: PDFKit.PDFDocument, startY: number, preparedFor: 
   y += 18;
   
   doc.fillColor(DARK_GRAY).font('Helvetica-Bold').fontSize(10);
-  doc.text(COMPANY_INFO.contact, margin, y);
+  doc.text(brand.companyName, margin, y);
   doc.text(preparedFor.name || '', margin + colWidth, y);
   
   y += 14;
   doc.font('Helvetica').fontSize(9).fillColor(MEDIUM_GRAY);
-  doc.text(COMPANY_INFO.name, margin, y);
-  if (preparedFor.company) doc.text(preparedFor.company, margin + colWidth, y);
+  if (brand.tradingName) {
+    doc.text(`Trading as: ${brand.tradingName}`, margin, y);
+    y += 12;
+  }
+  if (preparedFor.company) doc.text(preparedFor.company, margin + colWidth, y - (brand.tradingName ? 12 : 0));
   
-  y += 12;
-  doc.text(COMPANY_INFO.phone, margin, y);
+  if (brand.phone) {
+    doc.text(brand.phone, margin, y);
+  }
   if (preparedFor.phone) doc.text(preparedFor.phone, margin + colWidth, y);
   
   y += 12;
-  doc.text(COMPANY_INFO.email, margin, y);
+  if (brand.email) {
+    doc.text(brand.email, margin, y);
+  }
   if (preparedFor.email) doc.text(preparedFor.email, margin + colWidth, y);
   
   y += 12;
-  doc.text(COMPANY_INFO.address, margin, y, { width: colWidth - 20 });
+  const fullAddress = formatFullAddress(brand);
+  if (fullAddress) {
+    doc.text(fullAddress, margin, y, { width: colWidth - 20 });
+  }
   if (preparedFor.address) doc.text(preparedFor.address, margin + colWidth, y, { width: colWidth - 20 });
   
   y += 24;
-  doc.text(COMPANY_INFO.abn, margin, y);
+  if (brand.abn) {
+    doc.text(`ABN: ${brand.abn}`, margin, y);
+  }
   
   return y + 30;
 }
@@ -288,9 +368,10 @@ function drawPageFooter(doc: PDFKit.PDFDocument, pageNum: number, totalPages: nu
   doc.text(`${pageNum} of ${totalPages}`, margin, doc.page.height - 40, { align: 'center', width: doc.page.width - margin * 2 });
 }
 
-export function generatePurchaseOrderPDF(po: PurchaseOrder, items: PurchaseOrderItem[]): Promise<Buffer> {
+export function generatePurchaseOrderPDF(po: PurchaseOrder, items: PurchaseOrderItem[], branding?: CompanyBranding | null): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     try {
+      const brand = toBrandingConfig(branding);
       const doc = new PDFDocument({ margin: 50, size: 'A4', bufferPages: true });
       const chunks: Buffer[] = [];
       
@@ -300,9 +381,9 @@ export function generatePurchaseOrderPDF(po: PurchaseOrder, items: PurchaseOrder
       
       let y = drawHeader(doc, 'Purchase Order', po.poNumber, [
         { label: 'Issue Date', value: formatDate(po.issueDate) },
-      ], po.status);
+      ], brand, po.status);
       
-      y = drawAddressBlock(doc, y, {
+      y = drawAddressBlock(doc, y, brand, {
         name: po.vendorName,
         email: po.vendorEmail || undefined,
         phone: po.vendorPhone || undefined,
@@ -337,13 +418,13 @@ export function generatePurchaseOrderPDF(po: PurchaseOrder, items: PurchaseOrder
         'Supplier remains responsible for compliant load restraint, vehicle mass/dimension limits, and driver fitness under CoR laws.');
       
       y = drawFooterSection(doc, y, 'DELIVERY & EVIDENCE',
-        'Delivery docket must quote our PO #, job name, and full itemisation (SKU, description, UOM, qty). On drop: record site contact name and capture a delivery photo where safe. Any shortages/damages must be noted on the docket before departure and notified to DPS within 24 hours.');
+        'Delivery docket must quote our PO #, job name, and full itemisation (SKU, description, UOM, qty). On drop: record site contact name and capture a delivery photo where safe. Any shortages/damages must be noted on the docket before departure and notified within 24 hours.');
       
       y = drawFooterSection(doc, y, 'SITE REQUIREMENTS',
         'Respect access windows; coordinate if arriving outside the booked slot. Unload as per "Access & Delivery Notes" (manual/forklift/crane). Keep thoroughfares clear and waste removed.');
       
       y = drawFooterSection(doc, y, 'BILLING',
-        `Invoice within 7 days of delivery to admin@dpsplastering.com.au. Invoice must reference PO #, job name, delivery date, and match docket quantities. GST to be shown separately. Payment as per agreed trade terms.`);
+        `Invoice within 7 days of delivery to ${brand.email || 'accounts@company.com'}. Invoice must reference PO #, job name, delivery date, and match docket quantities. GST to be shown separately. Payment as per agreed trade terms.`);
       
       y = drawFooterSection(doc, y, 'ACKNOWLEDGEMENT',
         'Fulfilling this order constitutes acceptance of the above terms.');
@@ -377,9 +458,10 @@ interface CustomerInvoice {
   lineItems?: { description: string; amount: number; category?: string }[];
 }
 
-export function generateInvoicePDF(invoice: CustomerInvoice): Promise<Buffer> {
+export function generateInvoicePDF(invoice: CustomerInvoice, branding?: CompanyBranding | null): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     try {
+      const brand = toBrandingConfig(branding);
       const doc = new PDFDocument({ margin: 50, size: 'A4', bufferPages: true });
       const chunks: Buffer[] = [];
       
@@ -394,9 +476,9 @@ export function generateInvoicePDF(invoice: CustomerInvoice): Promise<Buffer> {
         dates.push({ label: 'Payment Due', value: formatDate(invoice.dueDate) });
       }
       
-      let y = drawHeader(doc, 'Invoice', invoice.invoiceNumber, dates, invoice.status);
+      let y = drawHeader(doc, 'Invoice', invoice.invoiceNumber, dates, brand, invoice.status);
       
-      y = drawAddressBlock(doc, y, {
+      y = drawAddressBlock(doc, y, brand, {
         name: invoice.customerName,
         email: invoice.customerEmail || undefined,
         address: invoice.customerAddress || undefined,
@@ -430,12 +512,16 @@ export function generateInvoicePDF(invoice: CustomerInvoice): Promise<Buffer> {
       
       doc.fillColor(MEDIUM_GRAY).font('Helvetica').fontSize(8);
       const paymentTerms = [
-        'This progress payment claim is in accordance with your building contract and takes into account any adjustments to the contract price by variations which have been agreed, signed and accepted.',
+        brand.paymentTerms || 'This progress payment claim is in accordance with your building contract and takes into account any adjustments to the contract price by variations which have been agreed, signed and accepted.',
         '1. Invoices must be paid within 7 business days. Failure to pay by the due date may result in a notice of intention to suspend work, and if not resolved, may also result in termination of the contract.',
         '2. The customer must notify the builder immediately if any financial delays arise.',
         '3. This invoice is calculated from the contract amount and includes any accepted variation amounts, if any exist.',
         '4. If you have any disputes about this invoice, you must notify the builder immediately.',
       ];
+      
+      if (brand.invoiceNotes) {
+        paymentTerms.push(brand.invoiceNotes);
+      }
       
       paymentTerms.forEach(term => {
         doc.text(term, margin, y, { width: doc.page.width - margin * 2 });
@@ -444,18 +530,24 @@ export function generateInvoicePDF(invoice: CustomerInvoice): Promise<Buffer> {
       
       y += 20;
       
-      doc.fillColor(DARK_GRAY).font('Helvetica-Bold').fontSize(10);
-      doc.text('Bank details', margin, y, { align: 'center', width: doc.page.width - margin * 2 });
-      y += 16;
-      
-      doc.fillColor(DARK_GRAY).font('Helvetica').fontSize(9);
-      doc.text(`${COMPANY_INFO.bank}`, margin, y, { align: 'center', width: doc.page.width - margin * 2 });
-      y += 12;
-      doc.text(`Dps plastering pty ltd`, margin, y, { align: 'center', width: doc.page.width - margin * 2 });
-      y += 12;
-      doc.text(`BSB: ${COMPANY_INFO.bsb} Account number: ${COMPANY_INFO.account}`, margin, y, { align: 'center', width: doc.page.width - margin * 2 });
-      
-      y += 40;
+      if (brand.bankName || brand.bankBsb || brand.bankAccount) {
+        doc.fillColor(DARK_GRAY).font('Helvetica-Bold').fontSize(10);
+        doc.text('Bank details', margin, y, { align: 'center', width: doc.page.width - margin * 2 });
+        y += 16;
+        
+        doc.fillColor(DARK_GRAY).font('Helvetica').fontSize(9);
+        if (brand.bankName) {
+          doc.text(brand.bankName, margin, y, { align: 'center', width: doc.page.width - margin * 2 });
+          y += 12;
+        }
+        doc.text(brand.companyName, margin, y, { align: 'center', width: doc.page.width - margin * 2 });
+        y += 12;
+        if (brand.bankBsb && brand.bankAccount) {
+          doc.text(`BSB: ${brand.bankBsb} Account number: ${brand.bankAccount}`, margin, y, { align: 'center', width: doc.page.width - margin * 2 });
+        }
+        
+        y += 40;
+      }
       
       if (y < doc.page.height - 180) {
         doc.fillColor(MEDIUM_GRAY).font('Helvetica').fontSize(9);
@@ -496,9 +588,10 @@ export function generateInvoicePDF(invoice: CustomerInvoice): Promise<Buffer> {
   });
 }
 
-export function generateQuotePDF(quote: Quote, lineItems: QuoteLineItem[], quoteGroups?: QuoteGroup[]): Promise<Buffer> {
+export function generateQuotePDF(quote: Quote, lineItems: QuoteLineItem[], quoteGroups?: QuoteGroup[], branding?: CompanyBranding | null): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     try {
+      const brand = toBrandingConfig(branding);
       const doc = new PDFDocument({ margin: 50, size: 'A4', bufferPages: true });
       const chunks: Buffer[] = [];
       
@@ -507,7 +600,16 @@ export function generateQuotePDF(quote: Quote, lineItems: QuoteLineItem[], quote
       doc.on('error', reject);
       
       const margin = 50;
-      let y = 50;
+      
+      drawColoredHeaderBar(doc, brand.primaryColor);
+      
+      let y = 25;
+      
+      doc.rect(margin, y, 60, 40).stroke(VERY_LIGHT_GRAY);
+      doc.fillColor(LIGHT_GRAY).fontSize(8).font('Helvetica');
+      doc.text('LOGO', margin + 20, y + 15);
+      
+      y = 50;
       
       doc.fillColor(DARK_GRAY).font('Helvetica-Bold').fontSize(12);
       doc.text(`Job ${quote.quoteNumber.split('-')[0]}`, margin, y);
@@ -517,11 +619,11 @@ export function generateQuotePDF(quote: Quote, lineItems: QuoteLineItem[], quote
       y += 25;
       
       doc.fillColor(MEDIUM_GRAY).font('Helvetica').fontSize(9);
-      const introText = 'Thank you for the opportunity to provide a quotation for your new project. Please contact me if you have any questions or would like to discuss the estimate. If you wish to proceed, please let me know and we can schedule dates. Please note that items not included in the estimate costings have not been accounted for. We look forward to hearing from you. Kind Regards, Daniel Fredericks';
+      const introText = brand.quoteNotes || 'Thank you for the opportunity to provide a quotation for your new project. Please contact me if you have any questions or would like to discuss the estimate. If you wish to proceed, please let me know and we can schedule dates. Please note that items not included in the estimate costings have not been accounted for. We look forward to hearing from you.';
       doc.text(introText, margin, y, { width: doc.page.width - margin * 2 });
       y += doc.heightOfString(introText, { width: doc.page.width - margin * 2 }) + 25;
       
-      y = drawAddressBlock(doc, y, {
+      y = drawAddressBlock(doc, y, brand, {
         name: quote.customerName,
         email: quote.customerEmail || undefined,
         address: quote.customerAddress || undefined,
@@ -542,7 +644,7 @@ export function generateQuotePDF(quote: Quote, lineItems: QuoteLineItem[], quote
       
       if (quote.status) {
         y += 5;
-        drawStatusBadge(doc, quote.status, rightX, y);
+        drawStatusBadge(doc, quote.status, rightX, y, brand.primaryColor);
         y += 30;
       }
       
@@ -600,7 +702,7 @@ export function generateQuotePDF(quote: Quote, lineItems: QuoteLineItem[], quote
       y = drawTotals(doc, y, quote.subtotal || 0, quote.gst || 0, quote.total || 0);
       
       const termsAndConditions = [
-        { title: 'Payment Terms', content: 'Payment required within 7 days of invoice. A deposit may be required for orders over $5,000. Progress payments will be invoiced at agreed milestones.' },
+        { title: 'Payment Terms', content: brand.paymentTerms || 'Payment required within 7 days of invoice. A deposit may be required for orders over $5,000. Progress payments will be invoiced at agreed milestones.' },
         { title: 'Site Access', content: 'Client must provide clear and safe access to the work area. Any delays caused by lack of access may result in additional charges.' },
         { title: 'Variations', content: 'Any changes to the scope of work must be agreed in writing. Variations will be charged at current rates and may affect completion dates.' },
         { title: 'Materials', content: 'All materials supplied are of commercial grade unless otherwise specified. Material specifications may change subject to availability.' },
@@ -735,9 +837,10 @@ function drawBillsTable(doc: PDFKit.PDFDocument, startY: number, bills: Remittan
   return y + 10;
 }
 
-export function generateRemittancePDF(data: RemittanceData): Promise<Buffer> {
+export function generateRemittancePDF(data: RemittanceData, branding?: CompanyBranding | null): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     try {
+      const brand = toBrandingConfig(branding);
       const doc = new PDFDocument({ margin: 50, size: 'A4', bufferPages: true });
       const chunks: Buffer[] = [];
       
@@ -749,9 +852,9 @@ export function generateRemittancePDF(data: RemittanceData): Promise<Buffer> {
       
       let y = drawHeader(doc, 'Remittance Advice', paymentRef, [
         { label: 'Payment Date', value: formatDate(data.payment.paymentDate) },
-      ], data.payment.status);
+      ], brand, data.payment.status);
       
-      y = drawAddressBlock(doc, y, {
+      y = drawAddressBlock(doc, y, brand, {
         name: data.vendorName,
         email: data.vendorEmail || undefined,
         phone: data.vendorPhone || undefined,
@@ -801,7 +904,7 @@ export function generateRemittancePDF(data: RemittanceData): Promise<Buffer> {
         (data.payment.paymentReference ? ` Reference: ${data.payment.paymentReference}.` : ''));
       
       y = drawFooterSection(doc, y, 'Contact',
-        `For any queries regarding this payment, please contact ${COMPANY_INFO.contact} at ${COMPANY_INFO.email} or ${COMPANY_INFO.phone}.`);
+        `For any queries regarding this payment, please contact ${brand.companyName} at ${brand.email || 'accounts@company.com'} or ${brand.phone || 'our office'}.`);
       
       const pages = doc.bufferedPageRange();
       for (let i = 0; i < pages.count; i++) {
@@ -815,8 +918,6 @@ export function generateRemittancePDF(data: RemittanceData): Promise<Buffer> {
     }
   });
 }
-
-// ==================== SWMS PDF GENERATION ====================
 
 interface SwmsSignatureData {
   employeeName: string;
@@ -838,10 +939,19 @@ const RISK_COLORS: Record<string, string> = {
   'low': '#10B981',
 };
 
-function drawSwmsHeader(doc: PDFKit.PDFDocument, template: SwmsTemplate, document: JobSwmsDocument): number {
+function drawSwmsHeader(doc: PDFKit.PDFDocument, template: SwmsTemplate, document: JobSwmsDocument, brand: BrandingConfig): number {
   const margin = 50;
   const pageWidth = doc.page.width;
-  let y = 40;
+  
+  drawColoredHeaderBar(doc, brand.primaryColor);
+  
+  let y = 25;
+  
+  doc.rect(margin, y, 60, 40).stroke(VERY_LIGHT_GRAY);
+  doc.fillColor(LIGHT_GRAY).fontSize(8).font('Helvetica');
+  doc.text('LOGO', margin + 20, y + 15);
+  
+  y = 50;
   
   doc.fillColor('#DC2626')
     .fontSize(10)
@@ -1062,9 +1172,10 @@ function drawSignaturesSection(doc: PDFKit.PDFDocument, startY: number, signatur
   return y + 15;
 }
 
-export function generateSwmsPDF(data: SwmsPdfData): Promise<Buffer> {
+export function generateSwmsPDF(data: SwmsPdfData, branding?: CompanyBranding | null): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     try {
+      const brand = toBrandingConfig(branding);
       const doc = new PDFDocument({ margin: 50, size: 'A4', bufferPages: true });
       const chunks: Buffer[] = [];
       
@@ -1072,7 +1183,7 @@ export function generateSwmsPDF(data: SwmsPdfData): Promise<Buffer> {
       doc.on('end', () => resolve(Buffer.concat(chunks)));
       doc.on('error', reject);
       
-      let y = drawSwmsHeader(doc, data.template, data.document);
+      let y = drawSwmsHeader(doc, data.template, data.document, brand);
       
       if (data.template.description) {
         doc.fillColor(MEDIUM_GRAY).fontSize(10).font('Helvetica');

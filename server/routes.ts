@@ -5,7 +5,7 @@ import { db } from "./db";
 import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries } from "@shared/schema";
 import { eq, and, sql } from "drizzle-orm";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, insertActivityEventSchema, jobScopeAnalysis, scopeAnalysisResultSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation, type ScopeAnalysisResult } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, updateCompanyBrandingSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, insertActivityEventSchema, jobScopeAnalysis, scopeAnalysisResultSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation, type ScopeAnalysisResult } from "@shared/schema";
 import { z } from "zod";
 import { insertCatalogItemSchema, insertQuoteTakeoffParamSchema, insertQuoteParamValueSchema, insertQuoteScopeSectionSchema, catalogItems, quoteTakeoffParams, quoteParamValues, quoteScopeSections } from "@shared/schema";
 import { evaluateFormula } from "@shared/formula";
@@ -4412,6 +4412,66 @@ export async function registerRoutes(
     }
   });
 
+  // Company Branding
+  app.get("/api/company-branding", async (req, res) => {
+    try {
+      const branding = await storage.getCompanyBranding();
+      if (!branding) {
+        return res.json({
+          id: null,
+          companyName: "Company Name",
+          tradingName: null,
+          logoUrl: null,
+          primaryColor: "#0ea5e9",
+          secondaryColor: "#1e293b",
+          accentColor: "#10b981",
+          address: null,
+          city: null,
+          state: null,
+          postcode: null,
+          country: "Australia",
+          phone: null,
+          email: null,
+          website: null,
+          abn: null,
+          acn: null,
+          bankName: null,
+          bankBsb: null,
+          bankAccount: null,
+          paymentTerms: "Payment due within 14 days",
+          invoiceNotes: null,
+          quoteNotes: null,
+          createdAt: null,
+          updatedAt: null,
+        });
+      }
+      res.json(branding);
+    } catch (error) {
+      console.error("Error fetching company branding:", error);
+      res.status(500).json({ error: "Failed to fetch company branding" });
+    }
+  });
+
+  app.put("/api/company-branding", async (req, res) => {
+    try {
+      const brandingData = updateCompanyBrandingSchema.parse(req.body);
+      const branding = await storage.updateCompanyBranding(brandingData);
+      
+      await storage.createAuditLog({
+        eventType: "company_branding_updated",
+        payload: brandingData,
+      });
+      
+      res.json(branding);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid branding data", details: error.errors });
+      }
+      console.error("Error updating company branding:", error);
+      res.status(500).json({ error: "Failed to update company branding" });
+    }
+  });
+
   // Get user's role and permissions for role-based dashboard
   app.get("/api/dashboard/role", async (req, res) => {
     try {
@@ -8771,8 +8831,9 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
         return res.status(404).json({ error: "Purchase order not found" });
       }
       const items = await storage.getItemsByPurchaseOrder(id);
+      const branding = await storage.getCompanyBranding();
       
-      const pdfBuffer = await generatePurchaseOrderPDF(order, items);
+      const pdfBuffer = await generatePurchaseOrderPDF(order, items, branding);
       
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `inline; filename="PO-${order.poNumber}.pdf"`);
@@ -8809,8 +8870,9 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
         status: email.status || 'pending',
         lineItems: email.lineItems || [],
       };
+      const branding = await storage.getCompanyBranding();
       
-      const pdfBuffer = await generateInvoicePDF(invoice);
+      const pdfBuffer = await generateInvoicePDF(invoice, branding);
       
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `inline; filename="Invoice-${invoice.invoiceNumber}.pdf"`);
@@ -8833,8 +8895,9 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
       }
       const lineItems = await storage.getQuoteLineItems(id);
       const quoteGroups = await storage.getQuoteGroups();
+      const branding = await storage.getCompanyBranding();
       
-      const pdfBuffer = await generateQuotePDF(quote, lineItems, quoteGroups);
+      const pdfBuffer = await generateQuotePDF(quote, lineItems, quoteGroups, branding);
       
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `inline; filename="Quote-${quote.quoteNumber}.pdf"`);
@@ -10986,6 +11049,7 @@ Be thorough in extracting all hazards and their control measures. If risk levels
       }
       
       const signatures = await storage.getSwmsSignatures(id);
+      const branding = await storage.getCompanyBranding();
       
       const pdfBuffer = await generateSwmsPDF({
         template,
@@ -10997,7 +11061,7 @@ Be thorough in extracting all hazards and their control measures. If risk levels
           lat: sig.lat,
           lng: sig.lng,
         })),
-      });
+      }, branding);
       
       const filename = `SWMS-${template.taskType}-${document.jobId}.pdf`;
       
@@ -11046,6 +11110,7 @@ Be thorough in extracting all hazards and their control measures. If risk levels
       }
       
       const signatures = await storage.getSwmsSignatures(id);
+      const branding = await storage.getCompanyBranding();
       
       // Generate PDF
       const pdfBuffer = await generateSwmsPDF({
@@ -11058,7 +11123,7 @@ Be thorough in extracting all hazards and their control measures. If risk levels
           lat: sig.lat,
           lng: sig.lng,
         })),
-      });
+      }, branding);
       
       const pdfBase64 = pdfBuffer.toString('base64');
       const filename = `SWMS-${template.taskType}-${document.jobName || document.jobId}.pdf`;
@@ -15640,6 +15705,7 @@ Generate the scope text only, without any additional commentary.`;
           amountPaid: allocation.amountApplied,
         };
       });
+      const branding = await storage.getCompanyBranding();
 
       const pdfBuffer = await generateRemittancePDF({
         payment,
@@ -15647,7 +15713,7 @@ Generate the scope text only, without any additional commentary.`;
         vendorEmail: vendor.email,
         vendorPhone: vendor.phone,
         bills: billsData,
-      });
+      }, branding);
 
       const timestamp = Date.now();
       const fileName = `remittances/vendor_payment_${paymentId}_${timestamp}.pdf`;

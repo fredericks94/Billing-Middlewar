@@ -36,6 +36,8 @@ import {
   type InsertFavoriteJob,
   type DashboardSettings,
   type UpdateDashboardSettings,
+  type CompanyBranding,
+  type UpdateCompanyBranding,
   type NotificationPreferences,
   type InsertNotificationPreferences,
   type InvoiceAttachment,
@@ -178,6 +180,7 @@ import {
   notificationSettings,
   favoriteJobs,
   dashboardSettings,
+  companyBranding,
   notificationPreferences,
   invoiceAttachments,
   invoiceSplits,
@@ -465,6 +468,10 @@ export interface IStorage {
   // Dashboard Settings
   getDashboardSettings(userId: string): Promise<DashboardSettings | null>;
   updateDashboardSettings(userId: string, settings: UpdateDashboardSettings): Promise<DashboardSettings>;
+  
+  // Company Branding
+  getCompanyBranding(): Promise<CompanyBranding | null>;
+  updateCompanyBranding(branding: UpdateCompanyBranding): Promise<CompanyBranding>;
   
   // Notification Preferences
   getNotificationPreferences(userId: string): Promise<NotificationPreferences | null>;
@@ -2454,6 +2461,55 @@ export class MemStorage {
     return newSettings;
   }
 
+  // Company Branding - MemStorage implementation
+  private companyBrandingData: CompanyBranding | null = null;
+  private companyBrandingIdCounter = 1;
+
+  async getCompanyBranding(): Promise<CompanyBranding | null> {
+    return this.companyBrandingData;
+  }
+
+  async updateCompanyBranding(branding: UpdateCompanyBranding): Promise<CompanyBranding> {
+    if (this.companyBrandingData) {
+      this.companyBrandingData = {
+        ...this.companyBrandingData,
+        ...branding,
+        updatedAt: new Date(),
+      };
+      return this.companyBrandingData;
+    }
+
+    const id = this.companyBrandingIdCounter++;
+    this.companyBrandingData = {
+      id,
+      companyName: branding.companyName ?? "Company Name",
+      tradingName: branding.tradingName ?? null,
+      logoUrl: branding.logoUrl ?? null,
+      primaryColor: branding.primaryColor ?? "#0ea5e9",
+      secondaryColor: branding.secondaryColor ?? "#1e293b",
+      accentColor: branding.accentColor ?? "#10b981",
+      address: branding.address ?? null,
+      city: branding.city ?? null,
+      state: branding.state ?? null,
+      postcode: branding.postcode ?? null,
+      country: branding.country ?? "Australia",
+      phone: branding.phone ?? null,
+      email: branding.email ?? null,
+      website: branding.website ?? null,
+      abn: branding.abn ?? null,
+      acn: branding.acn ?? null,
+      bankName: branding.bankName ?? null,
+      bankBsb: branding.bankBsb ?? null,
+      bankAccount: branding.bankAccount ?? null,
+      paymentTerms: branding.paymentTerms ?? "Payment due within 14 days",
+      invoiceNotes: branding.invoiceNotes ?? null,
+      quoteNotes: branding.quoteNotes ?? null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    return this.companyBrandingData;
+  }
+
   // Notification Preferences - in-memory stub
   async getNotificationPreferences(userId: string): Promise<NotificationPreferences | null> {
     return null;
@@ -3685,6 +3741,53 @@ export class DatabaseStorage implements IStorage {
       userId,
       widgetOrder: settings.widgetOrder ?? null,
       hiddenWidgets: settings.hiddenWidgets ?? null,
+    }).returning();
+    return result;
+  }
+
+  // Company Branding - database backed
+  async getCompanyBranding(): Promise<CompanyBranding | null> {
+    const results = await db.select().from(companyBranding).limit(1);
+    return results[0] ?? null;
+  }
+
+  async updateCompanyBranding(branding: UpdateCompanyBranding): Promise<CompanyBranding> {
+    const existing = await this.getCompanyBranding();
+    
+    if (existing) {
+      const [result] = await db.update(companyBranding)
+        .set({
+          ...branding,
+          updatedAt: new Date(),
+        })
+        .where(eq(companyBranding.id, existing.id))
+        .returning();
+      return result;
+    }
+    
+    const [result] = await db.insert(companyBranding).values({
+      companyName: branding.companyName ?? "Company Name",
+      tradingName: branding.tradingName ?? null,
+      logoUrl: branding.logoUrl ?? null,
+      primaryColor: branding.primaryColor ?? "#0ea5e9",
+      secondaryColor: branding.secondaryColor ?? "#1e293b",
+      accentColor: branding.accentColor ?? "#10b981",
+      address: branding.address ?? null,
+      city: branding.city ?? null,
+      state: branding.state ?? null,
+      postcode: branding.postcode ?? null,
+      country: branding.country ?? "Australia",
+      phone: branding.phone ?? null,
+      email: branding.email ?? null,
+      website: branding.website ?? null,
+      abn: branding.abn ?? null,
+      acn: branding.acn ?? null,
+      bankName: branding.bankName ?? null,
+      bankBsb: branding.bankBsb ?? null,
+      bankAccount: branding.bankAccount ?? null,
+      paymentTerms: branding.paymentTerms ?? "Payment due within 14 days",
+      invoiceNotes: branding.invoiceNotes ?? null,
+      quoteNotes: branding.quoteNotes ?? null,
     }).returning();
     return result;
   }

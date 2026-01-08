@@ -33,7 +33,8 @@ import {
   Settings as SettingsIcon,
   Plug,
   Upload,
-  ChevronLeft
+  ChevronLeft,
+  Palette
 } from "lucide-react";
 
 const EmployeesPage = lazy(() => import("@/pages/employees"));
@@ -50,6 +51,7 @@ const DataImportPage = lazy(() => import("@/pages/data-import"));
 const BinPage = lazy(() => import("@/pages/bin"));
 const XeroFinancialsPage = lazy(() => import("@/pages/xero-financials"));
 const FinancialComparisonPage = lazy(() => import("@/pages/financial-comparison"));
+const CompanyBrandingPage = lazy(() => import("@/pages/company-branding"));
 
 interface XeroStatus {
   connected: boolean;
@@ -59,6 +61,7 @@ interface XeroStatus {
 
 const settingsTabs = [
   { id: "general", label: "General", icon: SettingsIcon, path: "/settings" },
+  { id: "branding", label: "Branding", icon: Palette, path: "/settings/branding" },
   { id: "users", label: "Users", icon: Users, path: "/settings/users" },
   { id: "employees", label: "Employees", icon: UserCheck, path: "/settings/employees" },
   { id: "templates", label: "Templates", icon: ListTodo, path: "/settings/templates" },
@@ -594,6 +597,11 @@ export default function Settings() {
               <>
                 <TabsContent value="general" className="mt-0">
                   <GeneralTab />
+                </TabsContent>
+                <TabsContent value="branding" className="mt-0">
+                  <Suspense fallback={<LoadingSpinner />}>
+                    <CompanyBrandingPage />
+                  </Suspense>
                 </TabsContent>
                 <TabsContent value="users" className="mt-0">
                   <UsersTabContent />
