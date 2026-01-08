@@ -13,6 +13,7 @@ import {
   Upload,
   HelpCircle,
   Package,
+  FileCheck,
 } from "lucide-react";
 
 export type AppRole = "field_worker" | "project_manager" | "admin" | "director";
@@ -41,6 +42,7 @@ export const NAV_ITEMS: NavItem[] = [
   
   { title: "Vendors", url: "/vendors", icon: Truck, roles: ["project_manager", "admin", "director"], mobileMore: true },
   { title: "Catalog", url: "/catalog-management", icon: Package, roles: ["admin", "director"], mobileMore: true },
+  { title: "Import Review", url: "/import-review", icon: FileCheck, roles: ["admin", "director"], mobileMore: true },
   { title: "Documents", url: "/documents", icon: FileText, roles: ["project_manager", "admin", "director"], mobileMore: true },
   { title: "Reports", url: "/reports", icon: BarChart3, roles: ["project_manager", "admin", "director"], mobileMore: true },
   { title: "Employees", url: "/employees", icon: Users, roles: ["project_manager", "admin", "director"], mobileMore: true },

@@ -74,6 +74,7 @@ const SchedulePage = lazy(() => import("@/pages/schedule"));
 const ScheduleHub = lazy(() => import("@/pages/schedule-hub"));
 const Financial = lazy(() => import("@/pages/financial"));
 const DocumentsHub = lazy(() => import("@/pages/documents-hub"));
+const ImportReviewPage = lazy(() => import("@/pages/import-review"));
 const TaskTemplatesPage = lazy(() => import("@/pages/task-templates"));
 const MaterialsCatalogPage = lazy(() => import("@/pages/materials-catalog"));
 const QuotingParametersPage = lazy(() => import("@/pages/quoting-parameters"));
@@ -421,6 +422,7 @@ function Router() {
       <Route path="/swms-templates" component={SwmsTemplatesPage} />
       <Route path="/task-templates" component={TaskTemplatesPage} />
       <Route path="/scope-builder" component={ScopeBuilderPage} />
+      <Route path="/import-review" component={ImportReviewPage} />
       <Route path="/materials" component={MaterialsCatalogPage} />
       <Route path="/quoting-parameters" component={QuotingParametersPage} />
         <Route path="/quote-catalog" component={QuoteCatalogPage} />
