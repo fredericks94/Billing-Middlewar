@@ -17950,11 +17950,17 @@ Respond with valid JSON matching this schema:
       }
 
       const mappings = await aiImportService.runAIAnalysis(id);
+      const fieldDefs = aiImportService.ENTITY_FIELD_DEFINITIONS[importSession.entityType as aiImportService.EntityType] || [];
 
+      // Return format that matches ImportAnalysis interface expected by client
       res.json({
-        success: true,
-        mappings,
-        message: `Analyzed ${mappings.length} columns`,
+        id,
+        columns: mappings,
+        totalRows: importSession.totalRows || 0,
+        availableFields: fieldDefs.map((f: { field: string; label: string }) => ({ 
+          value: f.field, 
+          label: f.label 
+        })),
       });
 
     } catch (error) {
@@ -18016,18 +18022,25 @@ Respond with valid JSON matching this schema:
       const preview = await aiImportService.generatePreview(id);
       
       const validCount = preview.filter(p => p.status === 'valid').length;
-      const invalidCount = preview.filter(p => p.status === 'invalid').length;
-      const matchedCount = preview.filter(p => p.match?.matched).length;
+      const matchedCount = preview.filter(p => p.status === 'matched' || p.match?.matched).length;
+      const errorCount = preview.filter(p => p.status === 'error' || p.status === 'invalid').length;
+
+      // Format rows to match PreviewRow interface expected by client
+      const rows = preview.map((p, index) => ({
+        rowNumber: p.rowNumber ?? index + 1,
+        status: p.status === 'invalid' ? 'error' : p.status as 'valid' | 'matched' | 'error',
+        data: p.mappedData || {},
+        errors: p.errors || [],
+        matchedRecord: p.match?.matched ? { id: String(p.match.id), name: p.match.name || '' } : undefined,
+      }));
 
       res.json({
-        success: true,
-        preview,
+        rows,
         summary: {
           total: preview.length,
           valid: validCount,
-          invalid: invalidCount,
           matched: matchedCount,
-          newRecords: validCount - matchedCount,
+          errors: errorCount,
         },
       });
 
@@ -18060,10 +18073,16 @@ Respond with valid JSON matching this schema:
 
       const result = await aiImportService.executeImport(id);
 
+      // Format to match ImportResult interface expected by client
       res.json({
         success: true,
-        ...result,
-        message: `Import completed: ${result.successCount} created, ${result.skipCount} skipped (existing), ${result.errorCount} errors`,
+        created: result.successCount || 0,
+        updated: 0,
+        skipped: result.skipCount || 0,
+        errors: (result.errors || []).map((e: any, i: number) => ({
+          row: e.rowNumber || i + 1,
+          message: e.error || e.message || 'Unknown error',
+        })),
       });
 
     } catch (error) {
