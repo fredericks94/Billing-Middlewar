@@ -934,10 +934,10 @@ export default function JobsPage() {
                         </div>
                       </SelectItem>
                     ))}
-                    <SelectItem value="__new__">
-                      <div className="flex items-center gap-2 text-primary">
-                        <UserPlus className="h-3.5 w-3.5" />
-                        <span>Add New Customer</span>
+                    <SelectItem value="__new__" className="font-medium">
+                      <div className="flex items-center gap-2">
+                        <UserPlus className="h-3.5 w-3.5 text-primary" />
+                        <span className="text-primary group-hover:text-primary-foreground group-data-[highlighted]:text-foreground">Add New Customer</span>
                       </div>
                     </SelectItem>
                   </SelectContent>
