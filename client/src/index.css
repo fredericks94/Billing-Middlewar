@@ -893,6 +893,157 @@
   animation: float 3s ease-in-out infinite;
 }
 
+/* Floating particles animation */
+@keyframes float-particle {
+  0%, 100% { 
+    transform: translate(0, 0) scale(1);
+    opacity: 0.3;
+  }
+  25% { 
+    transform: translate(10px, -20px) scale(1.1);
+    opacity: 0.6;
+  }
+  50% { 
+    transform: translate(-5px, -40px) scale(0.9);
+    opacity: 0.4;
+  }
+  75% { 
+    transform: translate(15px, -20px) scale(1.05);
+    opacity: 0.5;
+  }
+}
+
+.animate-float-particle {
+  animation: float-particle 20s ease-in-out infinite;
+}
+
+/* Blob animation for background orbs */
+@keyframes blob {
+  0%, 100% { 
+    transform: translate(0, 0) scale(1);
+  }
+  25% { 
+    transform: translate(20px, -30px) scale(1.05);
+  }
+  50% { 
+    transform: translate(-20px, 20px) scale(0.95);
+  }
+  75% { 
+    transform: translate(30px, 10px) scale(1.02);
+  }
+}
+
+.animate-blob {
+  animation: blob 15s ease-in-out infinite;
+}
+
+.animation-delay-2000 {
+  animation-delay: 2s;
+}
+
+.animation-delay-4000 {
+  animation-delay: 4s;
+}
+
+/* Slow pulse for orbs */
+.animate-pulse-slow {
+  animation: pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* Gradient backgrounds */
+.bg-gradient-radial {
+  background: radial-gradient(circle at center, var(--tw-gradient-from), var(--tw-gradient-via), var(--tw-gradient-to));
+}
+
+/* Sparkle effect on hover */
+@keyframes sparkle {
+  0%, 100% { opacity: 0; transform: scale(0) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1) rotate(180deg); }
+}
+
+.sparkle-on-hover {
+  position: relative;
+  overflow: visible;
+}
+
+.sparkle-on-hover::before,
+.sparkle-on-hover::after {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: hsl(var(--primary));
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sparkle-on-hover::before {
+  top: -4px;
+  right: -4px;
+}
+
+.sparkle-on-hover::after {
+  bottom: -4px;
+  left: -4px;
+}
+
+.sparkle-on-hover:hover::before,
+.sparkle-on-hover:hover::after {
+  animation: sparkle 0.6s ease-out;
+}
+
+/* Rainbow border effect */
+@keyframes rainbow-border {
+  0% { border-color: hsl(var(--primary)); }
+  25% { border-color: hsl(var(--coral)); }
+  50% { border-color: hsl(var(--cyan)); }
+  75% { border-color: hsl(var(--orange)); }
+  100% { border-color: hsl(var(--primary)); }
+}
+
+.rainbow-border {
+  animation: rainbow-border 4s linear infinite;
+}
+
+/* Gradient text animation */
+@keyframes gradient-shift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.text-gradient-animated {
+  background: linear-gradient(
+    90deg,
+    hsl(var(--primary)),
+    hsl(var(--cyan)),
+    hsl(var(--coral)),
+    hsl(var(--primary))
+  );
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  animation: gradient-shift 6s ease infinite;
+}
+
+/* Glow on focus for inputs */
+.glow-on-focus:focus-within {
+  box-shadow: 0 0 0 2px hsl(var(--primary) / 0.2), var(--neon-glow-sm);
+}
+
+/* Success checkmark animation */
+@keyframes checkmark {
+  0% { stroke-dashoffset: 100; }
+  100% { stroke-dashoffset: 0; }
+}
+
+.animate-checkmark {
+  stroke-dasharray: 100;
+  animation: checkmark 0.5s ease-out forwards;
+}
+
 /* Staggered animations */
 .stagger-1 { animation-delay: 50ms; }
 .stagger-2 { animation-delay: 100ms; }

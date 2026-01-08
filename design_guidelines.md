@@ -60,6 +60,36 @@ Apply to floating panels, modals, overlays, and navigation elements. Combine sem
 **Accent Gradients:** Teal to cyan horizontal on feature highlights
 **Warning Gradients:** Coral to orange on alert panels
 
+## Fun & Interactive Features
+
+### Focus Mode (Screen Dimming)
+**Toggle Button:** Eye icon in the header toolbar, glows when active
+**Dimming Overlay:** 10-70% opacity black overlay, pointer-events: none
+**Persistence:** Settings saved to localStorage for user preference
+
+### Confetti Celebrations
+Use `useConfetti()` hook for success moments:
+- `success()` - Standard confetti burst from center
+- `celebrate()` - Multi-wave celebration from both sides
+- `fire(options)` - Custom confetti with color/particle control
+**Trigger Points:** Job completion, invoice approval, milestone achievements
+
+### Animated Backgrounds
+**Floating Particles:** Subtle teal orbs drifting across the background
+**Blob Animation:** Slow-moving gradient orbs with blur for ambient effect
+**Use Sparingly:** Only on landing pages or hero sections
+
+### Micro-Interactions
+**Sparkle on Hover:** `.sparkle-on-hover` class adds sparkle dots on hover
+**Rainbow Border:** `.rainbow-border` cycles through brand colors
+**Animated Gradient Text:** `.text-gradient-animated` flowing color shift
+**Float Animation:** `.animate-float` gentle up/down motion for hero elements
+
+### Loading States
+**Shimmer Effect:** `.shimmer` or `.shimmer-teal` for skeleton loading
+**Glow Pulse:** `.animate-glow-pulse` or `.animate-coral-glow-pulse`
+**Fade Transitions:** `.animate-fade-in`, `.animate-fade-in-up`
+
 ## Layout Architecture
 
 ### Page Structure

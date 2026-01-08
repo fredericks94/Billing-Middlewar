@@ -5,6 +5,8 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/theme-provider";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { FocusModeProvider } from "@/contexts/focus-mode-context";
+import { FocusModeToggle } from "@/components/focus-mode-toggle";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { MobileNav } from "@/components/mobile-nav";
@@ -601,6 +603,7 @@ function AuthenticatedApp() {
                 </Link>
               </Button>
               <InstallAppButton />
+              <FocusModeToggle />
               <ThemeToggle />
             </div>
           </header>
@@ -684,9 +687,11 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider defaultTheme="light" storageKey="crewiq-ui-theme">
         <TooltipProvider>
-          <ViewAsRoleProvider>
-            <AppContent />
-          </ViewAsRoleProvider>
+          <FocusModeProvider>
+            <ViewAsRoleProvider>
+              <AppContent />
+            </ViewAsRoleProvider>
+          </FocusModeProvider>
           <Toaster />
         </TooltipProvider>
       </ThemeProvider>
