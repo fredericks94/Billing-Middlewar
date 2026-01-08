@@ -312,7 +312,7 @@ export default function ApprovalSettingsPage() {
           <ul className="list-disc pl-6 space-y-1">
             <li>If the user has unlimited approval authority (admin/manager role), the invoice is approved immediately.</li>
             <li>If the user has a configured approval limit and the invoice is within that limit, it is approved.</li>
-            <li>If the invoice exceeds the user&apos;s limit, it is marked as <Badge variant="outline">Escalated</Badge> for higher-level review.</li>
+            <li>If the invoice exceeds the user&apos;s limit, it is marked as <Badge variant="outline">Over Limit</Badge> and needs approval from someone with higher authority.</li>
           </ul>
           <p className="pt-2">
             User approval limits can be set in the <a href="/user-management" className="underline">User Management</a> page.

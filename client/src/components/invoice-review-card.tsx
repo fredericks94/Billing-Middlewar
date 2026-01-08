@@ -177,10 +177,17 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
                 </Badge>
               )}
               {email.status === "escalated" && (
-                <Badge className="badge-gradient-warning text-xs">
-                  <AlertTriangle className="h-3 w-3 mr-1" />
-                  Escalated
-                </Badge>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Badge className="badge-gradient-warning text-xs">
+                      <AlertTriangle className="h-3 w-3 mr-1" />
+                      Over Limit
+                    </Badge>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <p>This invoice exceeds your approval limit. Needs approval from someone with higher authority.</p>
+                  </TooltipContent>
+                </Tooltip>
               )}
               {(email.isDuplicate || email.duplicateGroupId || email.duplicateOfId) && (
                 <Tooltip>
@@ -536,7 +543,7 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm">
-                        <span className="font-medium capitalize">{action.action}</span>
+                        <span className="font-medium">{action.action === "escalated" ? "Over Limit" : action.action.charAt(0).toUpperCase() + action.action.slice(1)}</span>
                         {action.userId && action.userId !== "system" && (
                           <span className="text-muted-foreground"> by {action.userId}</span>
                         )}
