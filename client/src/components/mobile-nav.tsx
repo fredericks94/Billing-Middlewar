@@ -32,15 +32,15 @@ export function MobileNav() {
               key={item.title}
               href={item.url}
               className={cn(
-                "flex flex-1 flex-col items-center justify-center gap-0.5 py-2 min-h-14 transition-all duration-200",
+                "flex flex-1 flex-col items-center justify-center gap-1 py-3 min-h-[72px] transition-all duration-200",
                 active 
                   ? "text-primary [text-shadow:0_0_8px_rgba(0,217,165,0.6)]" 
                   : "text-white/70 active:text-white"
               )}
               data-testid={`mobile-nav-${item.title.toLowerCase()}`}
             >
-              <Icon className={cn("h-5 w-5", active && "stroke-[2.5]")} />
-              <span className="text-[10px] font-medium">{item.title}</span>
+              <Icon className={cn("h-6 w-6", active && "stroke-[2.5]")} />
+              <span className="text-xs font-medium">{item.title}</span>
             </Link>
           );
         })}
@@ -49,15 +49,15 @@ export function MobileNav() {
           <SheetTrigger asChild>
             <button
               className={cn(
-                "flex flex-1 flex-col items-center justify-center gap-0.5 py-2 min-h-14 transition-all duration-200",
+                "flex flex-1 flex-col items-center justify-center gap-1 py-3 min-h-[72px] transition-all duration-200",
                 moreOpen 
                   ? "text-primary [text-shadow:0_0_8px_rgba(0,217,165,0.6)]" 
                   : "text-white/70 active:text-white"
               )}
               data-testid="mobile-nav-more"
             >
-              <MoreHorizontal className="h-5 w-5" />
-              <span className="text-[10px] font-medium">More</span>
+              <MoreHorizontal className="h-6 w-6" />
+              <span className="text-xs font-medium">More</span>
             </button>
           </SheetTrigger>
           <SheetContent side="bottom" className="h-[70vh] rounded-t-2xl bg-sidebar border-t border-primary/20 shadow-[0_-8px_30px_rgba(0,217,165,0.15)]">
