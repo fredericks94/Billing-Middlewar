@@ -14,6 +14,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
   Users,
   Camera,
   X,
@@ -33,6 +41,8 @@ import {
   Package,
   Shield,
   Sparkles,
+  Check,
+  RotateCcw,
 } from "lucide-react";
 
 interface DailyLogDrawerProps {
@@ -98,6 +108,11 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
   const [isTaskComplete, setIsTaskComplete] = useState(false);
   const [completionNotes, setCompletionNotes] = useState("");
   const [internalNotes, setInternalNotes] = useState("");
+  
+  // AI Review state
+  const [showAiReview, setShowAiReview] = useState(false);
+  const [aiSuggestions, setAiSuggestions] = useState<Record<string, { original: string; improved: string; changed: boolean }> | null>(null);
+  const [acceptedFields, setAcceptedFields] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     setCurrentLogId(existingLogId);
@@ -215,6 +230,130 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
       });
     },
   });
+
+  // AI Analyze mutation
+  const aiAnalyzeMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", "/api/daily-logs/ai-analyze", {
+        workPerformed,
+        disruptions: hadDisruptions ? disruptions : null,
+        outOfScopeTasks: outOfScopeTasks || null,
+        materialsNeeded: materialsNeeded || null,
+        defectsAndErrors: defectsAndErrors || null,
+        safetyHazards: hadSafetyHazards ? safetyHazards : null,
+        nearMisses: hadNearMisses ? nearMisses : null,
+        workRemaining,
+        completionNotes: isTaskComplete ? completionNotes : null,
+        internalNotes: internalNotes || null,
+        jobName,
+      });
+      return response.json();
+    },
+    onSuccess: (data) => {
+      if (data.success && data.fields) {
+        setAiSuggestions(data.fields);
+        // Auto-accept all changed fields by default
+        const changedFields = Object.entries(data.fields)
+          .filter(([_, v]: [string, any]) => v.changed)
+          .map(([k]) => k);
+        setAcceptedFields(new Set(changedFields));
+        setShowAiReview(true);
+      } else {
+        toast({
+          title: "No Improvements Needed",
+          description: "Your log looks good as written!",
+        });
+      }
+    },
+    onError: (error) => {
+      console.error("AI analysis error:", error);
+      toast({
+        title: "AI Review Failed",
+        description: "Could not analyze your log. You can still save it as-is.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleAiReview = () => {
+    if (!workPerformed.trim()) {
+      toast({
+        title: "Required Field",
+        description: "Please fill in the work performed before AI review.",
+        variant: "destructive",
+      });
+      return;
+    }
+    aiAnalyzeMutation.mutate();
+  };
+
+  const applyAiSuggestions = () => {
+    if (!aiSuggestions) return;
+    
+    // Apply accepted suggestions
+    if (acceptedFields.has("workPerformed") && aiSuggestions.workPerformed) {
+      setWorkPerformed(aiSuggestions.workPerformed.improved);
+    }
+    if (acceptedFields.has("disruptions") && aiSuggestions.disruptions) {
+      setDisruptions(aiSuggestions.disruptions.improved);
+    }
+    if (acceptedFields.has("outOfScopeTasks") && aiSuggestions.outOfScopeTasks) {
+      setOutOfScopeTasks(aiSuggestions.outOfScopeTasks.improved);
+    }
+    if (acceptedFields.has("materialsNeeded") && aiSuggestions.materialsNeeded) {
+      setMaterialsNeeded(aiSuggestions.materialsNeeded.improved);
+    }
+    if (acceptedFields.has("defectsAndErrors") && aiSuggestions.defectsAndErrors) {
+      setDefectsAndErrors(aiSuggestions.defectsAndErrors.improved);
+    }
+    if (acceptedFields.has("safetyHazards") && aiSuggestions.safetyHazards) {
+      setSafetyHazards(aiSuggestions.safetyHazards.improved);
+    }
+    if (acceptedFields.has("nearMisses") && aiSuggestions.nearMisses) {
+      setNearMisses(aiSuggestions.nearMisses.improved);
+    }
+    if (acceptedFields.has("workRemaining") && aiSuggestions.workRemaining) {
+      setWorkRemaining(aiSuggestions.workRemaining.improved);
+    }
+    if (acceptedFields.has("completionNotes") && aiSuggestions.completionNotes) {
+      setCompletionNotes(aiSuggestions.completionNotes.improved);
+    }
+    if (acceptedFields.has("internalNotes") && aiSuggestions.internalNotes) {
+      setInternalNotes(aiSuggestions.internalNotes.improved);
+    }
+
+    setShowAiReview(false);
+    setAiSuggestions(null);
+    toast({
+      title: "Suggestions Applied",
+      description: `Applied ${acceptedFields.size} improvement${acceptedFields.size !== 1 ? 's' : ''} to your log.`,
+    });
+  };
+
+  const toggleFieldAcceptance = (fieldKey: string) => {
+    setAcceptedFields((prev) => {
+      const next = new Set(prev);
+      if (next.has(fieldKey)) {
+        next.delete(fieldKey);
+      } else {
+        next.add(fieldKey);
+      }
+      return next;
+    });
+  };
+
+  const fieldLabels: Record<string, string> = {
+    workPerformed: "Work Completed Today",
+    disruptions: "Disruptions",
+    outOfScopeTasks: "Out of Scope Tasks",
+    materialsNeeded: "Materials Needed",
+    defectsAndErrors: "Defects & Errors",
+    safetyHazards: "Safety Hazards",
+    nearMisses: "Near Misses",
+    workRemaining: "Work Remaining",
+    completionNotes: "Completion Notes",
+    internalNotes: "Internal Notes",
+  };
 
   const handleSave = () => {
     if (!workPerformed.trim()) {
@@ -885,8 +1024,21 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
         </ScrollArea>
 
         <div className="p-4 border-t shrink-0 flex gap-3">
-          <Button variant="outline" className="flex-1" onClick={() => onOpenChange(false)} data-testid="button-cancel">
+          <Button variant="outline" onClick={() => onOpenChange(false)} data-testid="button-cancel">
             Cancel
+          </Button>
+          <Button 
+            variant="secondary"
+            onClick={handleAiReview}
+            disabled={aiAnalyzeMutation.isPending || !workPerformed.trim()}
+            data-testid="button-ai-review"
+          >
+            {aiAnalyzeMutation.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin mr-2" />
+            ) : (
+              <Sparkles className="h-4 w-4 mr-2" />
+            )}
+            AI Review
           </Button>
           <Button 
             className="flex-1" 
@@ -903,6 +1055,91 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
           </Button>
         </div>
       </SheetContent>
+
+      {/* AI Review Dialog */}
+      <Dialog open={showAiReview} onOpenChange={setShowAiReview}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-primary" />
+              AI Suggestions
+            </DialogTitle>
+            <DialogDescription>
+              Review the suggested improvements below. Click on each item to accept or reject it.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <ScrollArea className="flex-1 pr-4">
+            <div className="space-y-4">
+              {aiSuggestions && Object.entries(aiSuggestions)
+                .filter(([_, value]) => value.changed)
+                .map(([fieldKey, { original, improved }]) => (
+                  <Card 
+                    key={fieldKey} 
+                    className={`cursor-pointer transition-all ${
+                      acceptedFields.has(fieldKey) 
+                        ? "ring-2 ring-primary bg-primary/5" 
+                        : "opacity-60"
+                    }`}
+                    onClick={() => toggleFieldAcceptance(fieldKey)}
+                    data-testid={`ai-suggestion-${fieldKey}`}
+                  >
+                    <CardHeader className="py-3">
+                      <CardTitle className="text-sm font-medium flex items-center justify-between gap-2">
+                        <span>{fieldLabels[fieldKey] || fieldKey}</span>
+                        {acceptedFields.has(fieldKey) ? (
+                          <Badge variant="default" className="gap-1">
+                            <Check className="h-3 w-3" />
+                            Accepted
+                          </Badge>
+                        ) : (
+                          <Badge variant="secondary">Rejected</Badge>
+                        )}
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="py-2 space-y-3">
+                      <div>
+                        <Label className="text-xs text-muted-foreground">Original</Label>
+                        <p className="text-sm bg-muted p-2 rounded-md mt-1 line-through opacity-70">
+                          {original}
+                        </p>
+                      </div>
+                      <div>
+                        <Label className="text-xs text-primary">Improved</Label>
+                        <p className="text-sm bg-primary/10 p-2 rounded-md mt-1 border border-primary/20">
+                          {improved}
+                        </p>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              
+              {aiSuggestions && Object.entries(aiSuggestions).filter(([_, v]) => v.changed).length === 0 && (
+                <div className="text-center py-8 text-muted-foreground">
+                  <CheckCircle2 className="h-12 w-12 mx-auto mb-3 text-green-500" />
+                  <p className="font-medium">Your log looks great!</p>
+                  <p className="text-sm">No improvements needed.</p>
+                </div>
+              )}
+            </div>
+          </ScrollArea>
+
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" onClick={() => setShowAiReview(false)} data-testid="button-close-ai-review">
+              <RotateCcw className="h-4 w-4 mr-2" />
+              Keep Original
+            </Button>
+            <Button 
+              onClick={applyAiSuggestions} 
+              disabled={acceptedFields.size === 0}
+              data-testid="button-apply-suggestions"
+            >
+              <Check className="h-4 w-4 mr-2" />
+              Apply {acceptedFields.size} Change{acceptedFields.size !== 1 ? 's' : ''}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Sheet>
   );
 }

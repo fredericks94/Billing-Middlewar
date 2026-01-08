@@ -10688,6 +10688,108 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
     }
   });
 
+  // AI analyze and reword daily log content before submission
+  app.post("/api/daily-logs/ai-analyze", async (req, res) => {
+    try {
+      const { 
+        workPerformed, 
+        disruptions, 
+        outOfScopeTasks, 
+        materialsNeeded, 
+        defectsAndErrors, 
+        safetyHazards,
+        nearMisses,
+        workRemaining,
+        completionNotes,
+        internalNotes,
+        jobName
+      } = req.body;
+
+      if (!workPerformed?.trim()) {
+        return res.status(400).json({ error: "Work performed is required for analysis" });
+      }
+
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+
+      const fieldsToAnalyze = [
+        { key: "workPerformed", label: "Work Completed Today", value: workPerformed },
+        { key: "disruptions", label: "Disruptions", value: disruptions },
+        { key: "outOfScopeTasks", label: "Out of Scope Tasks", value: outOfScopeTasks },
+        { key: "materialsNeeded", label: "Materials Needed", value: materialsNeeded },
+        { key: "defectsAndErrors", label: "Defects and Errors", value: defectsAndErrors },
+        { key: "safetyHazards", label: "Safety Hazards", value: safetyHazards },
+        { key: "nearMisses", label: "Near Misses", value: nearMisses },
+        { key: "workRemaining", label: "Work Remaining", value: workRemaining },
+        { key: "completionNotes", label: "Completion Notes", value: completionNotes },
+        { key: "internalNotes", label: "Internal Notes", value: internalNotes },
+      ].filter(f => f.value?.trim());
+
+      const fieldPrompts = fieldsToAnalyze.map(f => 
+        `${f.label}:\n"""${f.value}"""`
+      ).join("\n\n");
+
+      const response = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [
+          {
+            role: "system",
+            content: `You are a professional construction site log editor. Your job is to review daily job logs written by tradies/construction workers and improve them for clarity, professionalism, and completeness while preserving the original meaning and technical details.
+
+Guidelines:
+- Fix spelling and grammar errors
+- Improve sentence structure for clarity
+- Maintain construction industry terminology
+- Keep the tone professional but not overly formal
+- Preserve all technical details, measurements, and quantities
+- Expand abbreviations if unclear
+- If the content is already well-written, make minimal changes
+- Keep entries concise - don't add unnecessary filler
+- Format lists properly if items are listed
+
+Return a JSON object with improved versions of each field. Only include fields that were provided.`
+          },
+          {
+            role: "user",
+            content: `Please review and improve the following daily job log entries for ${jobName || "a construction job"}:\n\n${fieldPrompts}\n\nReturn JSON with keys matching the original field keys (workPerformed, disruptions, etc.) and improved text as values. Only include fields that were provided to you.`
+          }
+        ],
+        response_format: { type: "json_object" },
+        max_completion_tokens: 2000,
+      });
+
+      const content = response.choices[0]?.message?.content;
+      if (!content) {
+        return res.status(500).json({ error: "AI did not return a response" });
+      }
+
+      const improvedFields = JSON.parse(content);
+      
+      // Build response with both original and improved versions
+      const result: Record<string, { original: string; improved: string; changed: boolean }> = {};
+      
+      for (const field of fieldsToAnalyze) {
+        const improved = improvedFields[field.key] || field.value;
+        result[field.key] = {
+          original: field.value,
+          improved: improved,
+          changed: improved.trim() !== field.value.trim()
+        };
+      }
+
+      res.json({ 
+        success: true, 
+        fields: result,
+        hasChanges: Object.values(result).some(f => f.changed)
+      });
+    } catch (error) {
+      console.error("Error analyzing daily log with AI:", error);
+      res.status(500).json({ error: "Failed to analyze daily log with AI" });
+    }
+  });
+
   // ============================================
   // SWMS TEMPLATE ROUTES
   // ============================================
