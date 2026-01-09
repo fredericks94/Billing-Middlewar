@@ -50,6 +50,7 @@ const SCOPES = [
   "accounting.transactions",
   "accounting.contacts",
   "accounting.settings.read",
+  "accounting.reports.read",
   "offline_access",
 ].join(" ");
 
@@ -1154,4 +1155,124 @@ export async function getAllSalesInvoicesByYear(year: number): Promise<XeroSales
   }
 
   return results;
+}
+
+// Profit & Loss Report Types
+export interface XeroProfitAndLossReport {
+  reportName: string;
+  reportDate: string;
+  fromDate: string;
+  toDate: string;
+  rows: XeroProfitAndLossRow[];
+  totalRevenue: number;
+  totalExpenses: number;
+  grossProfit: number;
+  netProfit: number;
+  operatingExpenses: number;
+}
+
+export interface XeroProfitAndLossRow {
+  rowType: string;
+  title?: string;
+  cells?: Array<{ value: string }>;
+  rows?: XeroProfitAndLossRow[];
+}
+
+// Fetch Profit & Loss Report from Xero
+export async function getProfitAndLossReport(options?: {
+  fromDate?: string; // YYYY-MM-DD
+  toDate?: string;   // YYYY-MM-DD
+  periods?: number;
+  timeframe?: 'MONTH' | 'QUARTER' | 'YEAR';
+}): Promise<XeroProfitAndLossReport> {
+  const auth = await getValidAccessToken();
+  if (!auth) {
+    throw new Error("Not connected to Xero");
+  }
+
+  const params = new URLSearchParams();
+  if (options?.fromDate) params.set('fromDate', options.fromDate);
+  if (options?.toDate) params.set('toDate', options.toDate);
+  if (options?.periods) params.set('periods', options.periods.toString());
+  if (options?.timeframe) params.set('timeframe', options.timeframe);
+
+  const url = `${XERO_API_URL}/Reports/ProfitAndLoss${params.toString() ? '?' + params.toString() : ''}`;
+  
+  const response = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${auth.accessToken}`,
+      "Xero-tenant-id": auth.tenantId,
+      "Content-Type": "application/json",
+    },
+  });
+
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(`Failed to fetch P&L report: ${error}`);
+  }
+
+  const data = await response.json();
+  const report = data.Reports?.[0];
+  
+  if (!report) {
+    throw new Error("No P&L report returned from Xero");
+  }
+
+  // Parse the report to extract key figures
+  let totalRevenue = 0;
+  let grossProfit = 0;
+  let operatingExpenses = 0;
+  let netProfit = 0;
+  let totalExpenses = 0;
+
+  // Navigate through the report rows to extract figures
+  for (const row of report.Rows || []) {
+    if (row.RowType === 'Section') {
+      const title = row.Title?.toLowerCase() || '';
+      
+      // Find totals in each section
+      for (const subRow of row.Rows || []) {
+        if (subRow.RowType === 'SummaryRow' || subRow.RowType === 'Row') {
+          const cells = subRow.Cells || [];
+          const amount = parseFloat(cells[1]?.Value?.replace(/,/g, '') || '0') || 0;
+          
+          if (title.includes('income') || title.includes('revenue')) {
+            if (subRow.RowType === 'SummaryRow') {
+              totalRevenue = Math.abs(amount);
+            }
+          } else if (title.includes('cost of sales') || title.includes('direct costs')) {
+            // These reduce gross profit
+          } else if (title.includes('expense') || title.includes('operating')) {
+            if (subRow.RowType === 'SummaryRow') {
+              operatingExpenses = Math.abs(amount);
+            }
+          }
+        }
+      }
+    } else if (row.RowType === 'Row' && row.Cells) {
+      const label = row.Cells[0]?.Value?.toLowerCase() || '';
+      const amount = parseFloat(row.Cells[1]?.Value?.replace(/,/g, '') || '0') || 0;
+      
+      if (label.includes('gross profit')) {
+        grossProfit = amount;
+      } else if (label.includes('net profit') || label.includes('net income')) {
+        netProfit = amount;
+      }
+    }
+  }
+
+  totalExpenses = totalRevenue - netProfit;
+
+  return {
+    reportName: report.ReportName || 'Profit and Loss',
+    reportDate: report.ReportDate || new Date().toISOString().split('T')[0],
+    fromDate: options?.fromDate || '',
+    toDate: options?.toDate || new Date().toISOString().split('T')[0],
+    rows: report.Rows || [],
+    totalRevenue,
+    totalExpenses,
+    grossProfit,
+    netProfit,
+    operatingExpenses,
+  };
 }

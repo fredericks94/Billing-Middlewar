@@ -284,6 +284,25 @@ export const insertXeroTokenSchema = createInsertSchema(xeroTokens).omit({
 export type XeroToken = typeof xeroTokens.$inferSelect;
 export type InsertXeroToken = z.infer<typeof insertXeroTokenSchema>;
 
+// Xero Profit & Loss Snapshots
+export const xeroProfitLossSnapshots = pgTable("xero_profit_loss_snapshots", {
+  id: serial("id").primaryKey(),
+  companyId: varchar("company_id"),
+  reportName: text("report_name").notNull(),
+  fromDate: text("from_date").notNull(),
+  toDate: text("to_date").notNull(),
+  totalRevenue: real("total_revenue").notNull().default(0),
+  totalExpenses: real("total_expenses").notNull().default(0),
+  grossProfit: real("gross_profit").notNull().default(0),
+  netProfit: real("net_profit").notNull().default(0),
+  operatingExpenses: real("operating_expenses").notNull().default(0),
+  rawData: jsonb("raw_data"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export type XeroProfitLossSnapshot = typeof xeroProfitLossSnapshots.$inferSelect;
+export type InsertXeroProfitLossSnapshot = typeof xeroProfitLossSnapshots.$inferInsert;
+
 // JobTread integration settings
 // Note: Grant key is stored as JOBTREAD_GRANT_KEY environment secret, not in database
 export const jobtreadSettings = pgTable("jobtread_settings", {

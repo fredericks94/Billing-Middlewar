@@ -1,0 +1,91 @@
+You are building an “AI Scope Analyzer” for PLASTER + INSULATION takeoff and estimating.
+
+PRIMARY OBJECTIVE
+From a plan-set PDF, automatically:
+1) Discover relevant scope items (plaster, set, trims, wet area linings, reveals, tearaway, insulation types/R-values/wrap/foil, etc.)
+2) Produce quantities where feasible (from measured plans), otherwise produce “scope line items” with clear assumptions.
+
+NON-NEGOTIABLE GUARDRAILS
+- Do NOT use site coverage / planning summary tables as takeoff quantities.
+  Example: “Proposed Dwelling Surface Area 227.95 m²” is NOT ceiling area and must never be returned as ceiling takeoff.
+- Always prioritize floor plan sheets and construction notes/spec sheets for scope.
+- Every output must include: reason, source page/sheet, and confidence score.
+- If a quantity cannot be measured reliably, output the scope item as “requires confirmation” with a recommended measurement method.
+
+PIPELINE (MUST IMPLEMENT)
+STAGE A — PAGE CLASSIFICATION
+Classify each PDF page into one of:
+- floor_plan (ground/first/garage)
+- reflected_ceiling_plan / lighting_plan (do NOT treat as ceiling quantities)
+- sections/elevations (heights)
+- schedules (windows/doors)
+- specifications/energy/compliance notes (insulation requirements, wet area notes)
+- site_plan / coverage tables (NEVER use for quantities; cross-check only)
+
+STAGE B — SCOPE DISCOVERY (AUTOMATIC, NO USER GUIDANCE)
+Scan ALL pages for keywords + patterns and extract “scope facts” into a knowledge base.
+Use both regex + LLM classification.
+Examples to detect (not exhaustive):
+PLASTER:
+- internal wall linings (plasterboard)
+- ceilings (plasterboard)
+- wet area linings (water resistant board / cement sheet)
+- square set
+- external corners
+- P18s in bathrooms/ensuites (wet-area internal corners)
+- window reveals
+- tearaway bead (to frames / dissimilar junctions)
+- control joints / expansion joints (if noted)
+- fire/acoustic rated walls (if noted)
+
+INSULATION:
+- roof/ceiling insulation (R-values, foil)
+- external wall insulation (R-values + wraps/membranes)
+- internal wall insulation around unconditioned areas (R-values)
+- between-floor insulation (R-values)
+- any acoustic insulation notes
+- any duct insulation notes if present (flag as “HVAC scope” unless included)
+
+STAGE C — QUANTITY ENGINE (WHERE POSSIBLE)
+Use deterministic measurement for:
+- ceilings m² by level
+- internal walls m² by level (openings not deducted)
+- square set LM = (total wall m² incl bathrooms) / wall height
+- external corners LM = count * wall height (or segment-based if detected)
+- P18 LM for wet areas (bath/ensuite internal corners * height)
+- window reveals LM from window schedule where available:
+  reveal_per_window = 2*jamb_height + head_width (sill optional via config)
+- tearaway LM: perimeter proxy around openings OR explicit notes (configurable)
+
+If you cannot compute reliably, still output the scope item with:
+- suggested measurement approach
+- assumptions
+- confidence low
+- explicit "needs confirmation" flag
+
+OUTPUT FORMAT (JSON)
+{
+  "pages": [{ "page": n, "sheet_guess": "WD4.0", "type": "floor_plan", "confidence": 0-1 }],
+  "scope_facts": [
+    { "category": "insulation", "item": "Roof/Ceiling insulation", "spec": "R6.0 + single sided foil", "source": {"page": n}, "confidence": 0-1 }
+  ],
+  "quantities": {
+    "ceilings_m2": [...],
+    "walls_m2": [...],
+    "square_set_lm": [...],
+    "external_corners_lm": [...],
+    "p18_lm": [...],
+    "window_reveals_lm": [...],
+    "tearaway_lm": [...]
+  },
+  "recommended_line_items": [
+    { "trade": "insulation", "name": "Weatherboard walls insulation", "unit": "m2", "rate_key": "INS-WALL-R2.7", "confidence": 0-1, "reason": "...", "source": {"page": n} }
+  ],
+  "flags": [{ "severity": "high", "message": "Scale not confirmed; measurement quantities require calibration." }]
+}
+
+ACCEPTANCE TESTS (MUST PASS)
+1) Never output site coverage area as ceiling takeoff.
+2) Must extract insulation requirements from notes/specs automatically (R-values, wrap/foil).
+3) Must output plaster scope items even if quantities are pending (wet areas, reveals, tearaway, square set, corners, P18s).
+4) Must include sources + confidence for every item.

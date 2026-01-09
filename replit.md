@@ -136,6 +136,10 @@ Portal routes are namespaced: `/portal/client/:jobId`, `/portal/vendor/*`
   - Change order items (from an approved change order)
 - **Versioned Estimates**: Multiple estimate versions per job, with accepted estimates becoming immutable contracts
 - **Change Order Workflow**: draft → submitted → approved/rejected with client portal approval
+- **Xero P&L Import**: Import Profit & Loss reports from Xero with Australian FY support (July-June)
+  - Snapshots stored in `xeroProfitLossSnapshots` table with totalRevenue, totalExpenses, grossProfit, netProfit, operatingExpenses
+  - API endpoints: POST /api/xero/profit-loss/import, GET /api/xero/profit-loss/latest, GET /api/xero/profit-loss/history
+  - Raw report data stored in jsonb for detailed analysis
 
 ### New Data Models (34+ Tables)
 - **Phase 1**: contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, fileAttachments, jobMessages

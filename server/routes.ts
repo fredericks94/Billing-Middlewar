@@ -2,9 +2,9 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries, passwordResetTokens } from "@shared/schema";
+import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries, passwordResetTokens, xeroProfitLossSnapshots } from "@shared/schema";
 import crypto from "crypto";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, sql, desc } from "drizzle-orm";
 import OpenAI from "openai";
 import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertBuilderSchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, updateCompanyBrandingSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, insertActivityEventSchema, jobScopeAnalysis, scopeAnalysisResultSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation, type ScopeAnalysisResult, type ImportItem } from "@shared/schema";
 import { z } from "zod";
@@ -3544,6 +3544,136 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Xero payment sync error:", error);
       res.status(500).json({ error: "Failed to sync payment status from Xero" });
+    }
+  });
+
+  // Import Profit & Loss report from Xero
+  app.post("/api/xero/profit-loss/import", async (req, res) => {
+    try {
+      const { fromDate, toDate } = req.body;
+      
+      // Default to current financial year if not specified (Australian FY starts July)
+      const now = new Date();
+      const fyStartMonth = 7; // July
+      const currentMonth = now.getMonth() + 1;
+      const fyYear = currentMonth >= fyStartMonth ? now.getFullYear() : now.getFullYear() - 1;
+      const defaultFromDate = `${fyYear}-07-01`;
+      const defaultToDate = now.toISOString().split('T')[0];
+      
+      const report = await xero.getProfitAndLossReport({
+        fromDate: fromDate || defaultFromDate,
+        toDate: toDate || defaultToDate,
+      });
+      
+      // Store the snapshot
+      const companyId = (req.session as any)?.companyId || null;
+      const [snapshot] = await db.insert(xeroProfitLossSnapshots).values({
+        companyId,
+        reportName: report.reportName,
+        fromDate: report.fromDate || defaultFromDate,
+        toDate: report.toDate || defaultToDate,
+        totalRevenue: report.totalRevenue,
+        totalExpenses: report.totalExpenses,
+        grossProfit: report.grossProfit,
+        netProfit: report.netProfit,
+        operatingExpenses: report.operatingExpenses,
+        rawData: report.rows,
+      }).returning();
+      
+      await storage.createAuditLog({
+        eventType: "xero_pnl_imported",
+        payload: { 
+          snapshotId: snapshot.id, 
+          fromDate: snapshot.fromDate, 
+          toDate: snapshot.toDate,
+          netProfit: snapshot.netProfit,
+        },
+      });
+      
+      res.json({ 
+        message: "P&L report imported successfully",
+        snapshot: {
+          id: snapshot.id,
+          reportName: snapshot.reportName,
+          fromDate: snapshot.fromDate,
+          toDate: snapshot.toDate,
+          totalRevenue: snapshot.totalRevenue,
+          totalExpenses: snapshot.totalExpenses,
+          grossProfit: snapshot.grossProfit,
+          netProfit: snapshot.netProfit,
+          operatingExpenses: snapshot.operatingExpenses,
+          createdAt: snapshot.createdAt,
+        }
+      });
+    } catch (error: any) {
+      console.error("P&L import error:", error);
+      res.status(500).json({ error: error.message || "Failed to import P&L report" });
+    }
+  });
+
+  // Get latest P&L snapshot
+  app.get("/api/xero/profit-loss/latest", async (req, res) => {
+    try {
+      const companyId = (req.session as any)?.companyId;
+      
+      const snapshots = await db
+        .select()
+        .from(xeroProfitLossSnapshots)
+        .orderBy(desc(xeroProfitLossSnapshots.createdAt))
+        .limit(1);
+      
+      const snapshot = snapshots[0] || null;
+      
+      if (!snapshot) {
+        return res.json({ snapshot: null });
+      }
+      
+      res.json({ 
+        snapshot: {
+          id: snapshot.id,
+          reportName: snapshot.reportName,
+          fromDate: snapshot.fromDate,
+          toDate: snapshot.toDate,
+          totalRevenue: snapshot.totalRevenue,
+          totalExpenses: snapshot.totalExpenses,
+          grossProfit: snapshot.grossProfit,
+          netProfit: snapshot.netProfit,
+          operatingExpenses: snapshot.operatingExpenses,
+          createdAt: snapshot.createdAt,
+        }
+      });
+    } catch (error: any) {
+      console.error("Error fetching P&L snapshot:", error);
+      res.status(500).json({ error: "Failed to fetch P&L snapshot" });
+    }
+  });
+
+  // Get all P&L snapshots (history)
+  app.get("/api/xero/profit-loss/history", async (req, res) => {
+    try {
+      const snapshots = await db
+        .select()
+        .from(xeroProfitLossSnapshots)
+        .orderBy(desc(xeroProfitLossSnapshots.createdAt))
+        .limit(50);
+      
+      res.json({ 
+        snapshots: snapshots.map(s => ({
+          id: s.id,
+          reportName: s.reportName,
+          fromDate: s.fromDate,
+          toDate: s.toDate,
+          totalRevenue: s.totalRevenue,
+          totalExpenses: s.totalExpenses,
+          grossProfit: s.grossProfit,
+          netProfit: s.netProfit,
+          operatingExpenses: s.operatingExpenses,
+          createdAt: s.createdAt,
+        }))
+      });
+    } catch (error: any) {
+      console.error("Error fetching P&L history:", error);
+      res.status(500).json({ error: "Failed to fetch P&L history" });
     }
   });
 
