@@ -179,6 +179,7 @@ const routeTitles: Record<string, string> = {
   "/documents/purchase-orders": "Purchase Orders",
   "/documents/work-orders": "Work Orders",
   "/documents/variations": "Variations",
+  "/documents/defects": "Defects",
   "/documents/approvals": "Approvals",
   "/vendors": "Vendors",
   "/vendors/board": "Vendors Board",
@@ -322,6 +323,7 @@ function Router() {
       <Route path="/documents/work-orders/:woId" component={WorkOrdersPage} />
       <Route path="/documents/work-orders" component={DocumentsHub} />
       <Route path="/documents/variations" component={DocumentsHub} />
+      <Route path="/documents/defects" component={DocumentsHub} />
       
       <Route path="/vendors" component={VendorsPage} />
       <Route path="/vendors/board" component={VendorsPage} />
