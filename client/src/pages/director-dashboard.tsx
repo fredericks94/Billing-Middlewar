@@ -452,7 +452,11 @@ export default function DirectorDashboard() {
                   <Target className="h-4 w-4 text-green-500" />
                   <h3 className="font-semibold text-sm">Project Status</h3>
                 </div>
-                <Link href="/jobs" className="text-xs text-primary hover:underline flex items-center gap-1">
+                <Link 
+                  href="/jobs" 
+                  className="text-xs text-primary hover:underline flex items-center gap-1 relative z-10"
+                  data-testid="link-view-all-jobs"
+                >
                   View all <ArrowRight className="h-3 w-3" />
                 </Link>
               </div>
