@@ -81,6 +81,11 @@ export default {
           busy: "rgb(239 68 68)",
           offline: "rgb(156 163 175)",
         },
+        "dark-navy": "#0f172a",
+        "on-dark": {
+          DEFAULT: "#f8fafc",
+          muted: "#94a3b8",
+        },
       },
       fontFamily: {
         sans: ["Inter", "var(--font-sans)", "system-ui", "sans-serif"],
