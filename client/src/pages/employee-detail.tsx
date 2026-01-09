@@ -63,7 +63,7 @@ type EmployeeFormData = z.infer<typeof employeeFormSchema>;
 const allowanceFormSchema = z.object({
   allowanceTypeId: z.coerce.number().min(1, "Please select an allowance type"),
   rate: z.coerce.number().min(0, "Rate must be positive"),
-  rateType: z.enum(["hourly", "daily", "weekly", "per_shift"]),
+  rateType: z.enum(["hourly", "daily", "weekly", "per_shift", "per_km", "fixed"]),
 });
 
 type AllowanceFormData = z.infer<typeof allowanceFormSchema>;
@@ -1017,7 +1017,23 @@ export default function EmployeeDetailPage() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Allowance Type</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value?.toString()}>
+                    <Select 
+                      onValueChange={(value) => {
+                        field.onChange(value);
+                        // Auto-fill rate and rateType from selected allowance type
+                        const selectedType = allowanceTypes?.find(t => t.id.toString() === value);
+                        if (selectedType) {
+                          allowanceForm.setValue("rate", Number(selectedType.defaultRate) || 0);
+                          // Use the defaultRateType from the allowance type
+                          const validRateTypes = ["hourly", "daily", "weekly", "per_shift", "per_km", "fixed"] as const;
+                          const rateType = validRateTypes.includes(selectedType.defaultRateType as any) 
+                            ? selectedType.defaultRateType as typeof validRateTypes[number]
+                            : "hourly";
+                          allowanceForm.setValue("rateType", rateType);
+                        }
+                      }} 
+                      value={field.value?.toString()}
+                    >
                       <FormControl>
                         <SelectTrigger data-testid="select-allowance-type">
                           <SelectValue placeholder="Select allowance type" />
@@ -1065,6 +1081,8 @@ export default function EmployeeDetailPage() {
                         <SelectItem value="daily">Daily</SelectItem>
                         <SelectItem value="weekly">Weekly</SelectItem>
                         <SelectItem value="per_shift">Per Shift</SelectItem>
+                        <SelectItem value="per_km">Per Kilometre</SelectItem>
+                        <SelectItem value="fixed">Fixed Amount</SelectItem>
                       </SelectContent>
                     </Select>
                     <FormMessage />
