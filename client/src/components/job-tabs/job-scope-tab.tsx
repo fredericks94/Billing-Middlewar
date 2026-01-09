@@ -37,8 +37,12 @@ import {
   Trash2,
   CheckCircle,
   FolderOpen,
+  Layers,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
 import type { JobtreadJob, JobScopeAnalysis, ScopeLineItemAnalysis, RoomAnalysis } from "@shared/schema";
+import { QUOTE_GROUPS } from "@shared/schema";
 import { Link } from "wouter";
 
 interface JobScopeTabProps {
@@ -96,12 +100,66 @@ function getCategoryColor(category: string): string {
   }
 }
 
+function getQuoteGroupColor(quoteGroup: string): string {
+  switch (quoteGroup) {
+    case "Framing/Battens":
+      return "bg-orange-500/20 text-orange-400 border-orange-500/30";
+    case "Insulation":
+      return "bg-pink-500/20 text-pink-400 border-pink-500/30";
+    case "Plastering - Labour Hanging":
+      return "bg-blue-500/20 text-blue-400 border-blue-500/30";
+    case "Plastering - Labour Trowelling":
+      return "bg-indigo-500/20 text-indigo-400 border-indigo-500/30";
+    case "Plastering - Materials":
+      return "bg-cyan-500/20 text-cyan-400 border-cyan-500/30";
+    case "Cornices":
+      return "bg-purple-500/20 text-purple-400 border-purple-500/30";
+    case "Other":
+    default:
+      return "bg-muted text-muted-foreground";
+  }
+}
+
+
 export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
   const { toast } = useToast();
   const [editableLineItems, setEditableLineItems] = useState<EditableLineItem[]>([]);
   const [editingScopeText, setEditingScopeText] = useState(false);
   const [scopeTextDraft, setScopeTextDraft] = useState("");
   const [isInitialized, setIsInitialized] = useState(false);
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set(QUOTE_GROUPS));
+
+  const toggleGroup = (group: string) => {
+    setExpandedGroups(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(group)) {
+        newSet.delete(group);
+      } else {
+        newSet.add(group);
+      }
+      return newSet;
+    });
+  };
+
+  const groupedLineItems = useMemo(() => {
+    const groups: Record<string, EditableLineItem[]> = {};
+    
+    QUOTE_GROUPS.forEach(group => {
+      groups[group] = [];
+    });
+    
+    if (!groups["Other"]) {
+      groups["Other"] = [];
+    }
+    
+    editableLineItems.forEach(item => {
+      const itemGroup = item.quoteGroup || "Other";
+      const targetGroup = groups[itemGroup] ? itemGroup : "Other";
+      groups[targetGroup].push(item);
+    });
+    
+    return groups;
+  }, [editableLineItems]);
 
   const { data: jobFiles } = useQuery<Array<{ id: number; filename: string; mimeType: string; category: string }>>({
     queryKey: ["/api/jobs", jobId, "files"],
@@ -574,7 +632,7 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
                   <div className="flex items-center justify-between gap-4">
                     <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
                       <FileSpreadsheet className="h-4 w-4 text-primary" />
-                      Generated Line Items
+                      Generated Line Items by Quote Group
                     </CardTitle>
                     <Button
                       size="sm"
@@ -588,96 +646,148 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <ScrollArea className="max-h-[400px]">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead className="w-[40%]">Description</TableHead>
-                          <TableHead className="text-right">Qty</TableHead>
-                          <TableHead>Unit</TableHead>
-                          <TableHead>Category</TableHead>
-                          <TableHead className="text-right">Unit Rate</TableHead>
-                          <TableHead className="text-right">Total</TableHead>
-                          <TableHead className="w-12"></TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {editableLineItems.map((item) => (
-                          <motion.tr
-                            key={item.id}
-                            variants={listItemVariant}
-                            className="group"
-                          >
-                            <TableCell>
-                              <Input
-                                value={item.description}
-                                onChange={(e) =>
-                                  handleLineItemChange(item.id, "description", e.target.value)
-                                }
-                                className="h-8 text-sm bg-transparent border-transparent hover:border-border focus:border-primary"
-                                data-testid={`input-line-description-${item.id}`}
-                              />
-                            </TableCell>
-                            <TableCell className="text-right">
-                              <Input
-                                type="number"
-                                value={item.quantity}
-                                onChange={(e) =>
-                                  handleLineItemChange(item.id, "quantity", parseFloat(e.target.value) || 0)
-                                }
-                                className="h-8 w-20 text-right text-sm bg-transparent border-transparent hover:border-border focus:border-primary"
-                                data-testid={`input-line-qty-${item.id}`}
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <Input
-                                value={item.unit}
-                                onChange={(e) =>
-                                  handleLineItemChange(item.id, "unit", e.target.value)
-                                }
-                                className="h-8 w-16 text-sm bg-transparent border-transparent hover:border-border focus:border-primary"
-                                data-testid={`input-line-unit-${item.id}`}
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <Badge className={getCategoryColor(item.category)}>
-                                {item.category}
-                              </Badge>
-                            </TableCell>
-                            <TableCell className="text-right">
-                              <Input
-                                type="number"
-                                value={item.unitRate || 0}
-                                onChange={(e) =>
-                                  handleLineItemChange(item.id, "unitRate", parseFloat(e.target.value) || 0)
-                                }
-                                className="h-8 w-24 text-right text-sm bg-transparent border-transparent hover:border-border focus:border-primary"
-                                data-testid={`input-line-rate-${item.id}`}
-                              />
-                            </TableCell>
-                            <TableCell className="text-right font-medium tabular-nums">
-                              {formatCurrency((item.quantity || 0) * (item.unitRate || 0))}
-                            </TableCell>
-                            <TableCell>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity"
-                                onClick={() => handleDeleteLineItem(item.id)}
-                                data-testid={`button-delete-line-${item.id}`}
-                              >
-                                <Trash2 className="h-4 w-4 text-destructive" />
-                              </Button>
-                            </TableCell>
-                          </motion.tr>
-                        ))}
-                      </TableBody>
-                    </Table>
+                  <ScrollArea className="max-h-[600px]">
+                    <div className="space-y-4">
+                      {QUOTE_GROUPS.map((group) => {
+                        const items = groupedLineItems[group] || [];
+                        const isExpanded = expandedGroups.has(group);
+                        const groupTotal = items.reduce(
+                          (sum, item) => sum + (item.quantity || 0) * (item.unitRate || 0),
+                          0
+                        );
+                        
+                        if (items.length === 0) return null;
+                        
+                        return (
+                          <div key={group} className="border rounded-lg overflow-hidden">
+                            <button
+                              onClick={() => toggleGroup(group)}
+                              className="w-full flex items-center justify-between gap-3 p-3 hover-elevate bg-muted/30"
+                              data-testid={`toggle-group-${group.replace(/\s+/g, '-').toLowerCase()}`}
+                            >
+                              <div className="flex items-center gap-3">
+                                {isExpanded ? (
+                                  <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                                ) : (
+                                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                                )}
+                                <Layers className="h-4 w-4 text-primary" />
+                                <span className="font-medium text-sm">{group}</span>
+                                <Badge variant="secondary" className="text-xs">
+                                  {items.length} item{items.length !== 1 ? 's' : ''}
+                                </Badge>
+                              </div>
+                              <div className="flex items-center gap-3">
+                                <Badge className={getQuoteGroupColor(group)}>
+                                  {formatCurrency(groupTotal)}
+                                </Badge>
+                              </div>
+                            </button>
+                            
+                            <AnimatePresence>
+                              {isExpanded && (
+                                <motion.div
+                                  initial={{ height: 0, opacity: 0 }}
+                                  animate={{ height: "auto", opacity: 1 }}
+                                  exit={{ height: 0, opacity: 0 }}
+                                  transition={{ duration: 0.2 }}
+                                >
+                                  <Table>
+                                    <TableHeader>
+                                      <TableRow>
+                                        <TableHead className="w-[35%]">Description</TableHead>
+                                        <TableHead className="text-right">Qty</TableHead>
+                                        <TableHead>Unit</TableHead>
+                                        <TableHead>Category</TableHead>
+                                        <TableHead className="text-right">Unit Rate</TableHead>
+                                        <TableHead className="text-right">Total</TableHead>
+                                        <TableHead className="w-12"></TableHead>
+                                      </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                      {items.map((item) => (
+                                        <motion.tr
+                                          key={item.id}
+                                          variants={listItemVariant}
+                                          className="group"
+                                        >
+                                          <TableCell>
+                                            <Input
+                                              value={item.description}
+                                              onChange={(e) =>
+                                                handleLineItemChange(item.id, "description", e.target.value)
+                                              }
+                                              className="h-8 text-sm bg-transparent border-transparent hover:border-border focus:border-primary"
+                                              data-testid={`input-line-description-${item.id}`}
+                                            />
+                                          </TableCell>
+                                          <TableCell className="text-right">
+                                            <Input
+                                              type="number"
+                                              value={item.quantity}
+                                              onChange={(e) =>
+                                                handleLineItemChange(item.id, "quantity", parseFloat(e.target.value) || 0)
+                                              }
+                                              className="h-8 w-20 text-right text-sm bg-transparent border-transparent hover:border-border focus:border-primary"
+                                              data-testid={`input-line-qty-${item.id}`}
+                                            />
+                                          </TableCell>
+                                          <TableCell>
+                                            <Input
+                                              value={item.unit}
+                                              onChange={(e) =>
+                                                handleLineItemChange(item.id, "unit", e.target.value)
+                                              }
+                                              className="h-8 w-16 text-sm bg-transparent border-transparent hover:border-border focus:border-primary"
+                                              data-testid={`input-line-unit-${item.id}`}
+                                            />
+                                          </TableCell>
+                                          <TableCell>
+                                            <Badge className={getCategoryColor(item.category)}>
+                                              {item.category}
+                                            </Badge>
+                                          </TableCell>
+                                          <TableCell className="text-right">
+                                            <Input
+                                              type="number"
+                                              value={item.unitRate || 0}
+                                              onChange={(e) =>
+                                                handleLineItemChange(item.id, "unitRate", parseFloat(e.target.value) || 0)
+                                              }
+                                              className="h-8 w-24 text-right text-sm bg-transparent border-transparent hover:border-border focus:border-primary"
+                                              data-testid={`input-line-rate-${item.id}`}
+                                            />
+                                          </TableCell>
+                                          <TableCell className="text-right font-medium tabular-nums">
+                                            {formatCurrency((item.quantity || 0) * (item.unitRate || 0))}
+                                          </TableCell>
+                                          <TableCell>
+                                            <Button
+                                              size="icon"
+                                              variant="ghost"
+                                              className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity"
+                                              onClick={() => handleDeleteLineItem(item.id)}
+                                              data-testid={`button-delete-line-${item.id}`}
+                                            >
+                                              <Trash2 className="h-4 w-4 text-destructive" />
+                                            </Button>
+                                          </TableCell>
+                                        </motion.tr>
+                                      ))}
+                                    </TableBody>
+                                  </Table>
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </ScrollArea>
 
                   <div className="mt-4 flex items-center justify-between pt-4 border-t">
                     <div className="text-sm text-muted-foreground">
-                      {editableLineItems.length} line items
+                      {editableLineItems.length} line items across {Object.values(groupedLineItems).filter(g => g.length > 0).length} groups
                     </div>
                     <div className="text-lg font-bold">
                       Total:{" "}

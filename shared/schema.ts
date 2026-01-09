@@ -4402,12 +4402,24 @@ export const roomAnalysisSchema = z.object({
 });
 
 // Scope line item schema
+// Quote groups for organizing line items (matching Scope Builder structure)
+export const QUOTE_GROUPS = [
+  "Framing/Battens",
+  "Insulation", 
+  "Plastering - Labour Hanging",
+  "Plastering - Labour Trowelling",
+  "Plastering - Materials",
+  "Cornices",
+  "Other"
+] as const;
+
 export const scopeLineItemSchema = z.object({
   description: z.string(),
   quantity: z.number(),
   unit: z.string(), // sqm, lm, ea, hrs
   category: z.string(), // materials, labour, equipment
   subcategory: z.string().optional(), // plasterboard, cornice, insulation, hanging, trowelling
+  quoteGroup: z.string().optional(), // Framing/Battens, Insulation, Plastering - Labour Hanging, etc.
   unitRate: z.number().optional(),
   totalCost: z.number().optional(),
   room: z.string().optional(), // which room this applies to

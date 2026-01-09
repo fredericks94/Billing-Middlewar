@@ -18575,6 +18575,7 @@ Respond in JSON format:
   const PLAN_ANALYSIS_PROMPT = `You are an expert construction document analyzer for DPS Plastering, an Australian plastering and drywall company.
 
 TASK: Analyze the provided construction documents and extract relevant information for plastering and insulation work.
+Generate detailed LINE ITEMS organized by QUOTE GROUPS (similar to a scope builder breakdown).
 
 DOCUMENT TYPES YOU CAN HANDLE:
 1. **Floor Plans / Architectural Drawings** - Extract room layouts, dimensions, wall/ceiling areas
@@ -18584,36 +18585,39 @@ DOCUMENT TYPES YOU CAN HANDLE:
 
 FIRST: Identify what type of document you're analyzing and adapt your extraction accordingly.
 
+QUOTE GROUPS FOR LINE ITEMS (CRITICAL - organize every line item into one of these groups):
+1. "Framing/Battens" - Metal/timber framing, ceiling battens, wall studs, noggins, tracks
+2. "Insulation" - All insulation materials (ceiling batts, wall batts, acoustic insulation, thermal insulation)
+3. "Plastering - Labour Hanging" - Labour for hanging plasterboard sheets (walls and ceilings)
+4. "Plastering - Labour Trowelling" - Labour for trowelling/finishing (joints, cornices, sanding)
+5. "Plastering - Materials" - Plasterboard sheets, compound, tape, screws, corner beads
+6. "Cornices" - Cornice materials and installation
+7. "Other" - Anything that doesn't fit above categories
+
 FOR FLOOR PLANS / ARCHITECTURAL DRAWINGS:
-Extract rooms with dimensions, areas, wall measurements, ceiling areas.
+Extract rooms with dimensions, calculate areas, and create line items for each quote group:
+- Framing requirements based on wall/ceiling measurements
+- Insulation quantities based on areas
+- Plasterboard labour (hanging) based on sqm
+- Plasterboard labour (trowelling) based on sqm + linear metres of joints
+- Plasterboard materials based on sqm
+- Cornice linear metres
 
 FOR ENERGY COMPLIANCE REPORTS (VURB/NCC):
-Extract:
-- Required insulation R-values (ceiling, wall, floor)
-- Glazing requirements (U-value, SHGC)
-- Building sealing requirements
-- Client name and building address
-- Compliance notes relevant to plastering/insulation
-- Climate zone and any special requirements
+Extract insulation R-values and create line items in the "Insulation" quote group.
 
 FOR ALL DOCUMENTS, PROVIDE:
 1. ROOMS/AREAS - List areas/zones mentioned with any measurements
-2. LINE ITEMS - Materials and labour items that can be extracted
+2. LINE ITEMS - Materials and labour items ORGANIZED BY QUOTE GROUP
 3. TAKEOFF MEASUREMENTS - Any quantifiable measurements
 4. SCOPE TEXT - A summary scope of works based on the document
 5. SUGGESTED BUDGET ITEMS - Logical cost groupings
 6. NOTES - Important compliance notes, requirements, or observations
 
-EXTRACTION FOR ENERGY COMPLIANCE DOCS:
-Create lineItems for insulation requirements like:
-- "Ceiling Insulation R5.0 batts" with category "insulation_requirement"
-- "Wall Insulation R2.5" with category "insulation_requirement"
-- "Floor Edge Insulation R0.64" with category "insulation_requirement"
-
-Include compliance requirements as notes.
-
 IMPORTANT NOTES:
 - All measurements should be in metric (sqm, lm, m)
+- EVERY line item MUST have a "quoteGroup" field set to one of the 7 groups above
+- For plastering, separate hanging labour from trowelling labour
 - For energy reports: R-values are critical - extract ALL specified R-values
 - Australian NCC compliance documents contain binding requirements
 - Be specific about material types and ratings
@@ -18633,42 +18637,104 @@ Respond with valid JSON matching this schema:
       "ceilingAreaSqm": 45.5
     }
   }],
-  "lineItems": [{ 
-    "description": "Ceiling Insulation R5.0 batts required", 
-    "quantity": 1, 
-    "unit": "spec", 
-    "category": "insulation_requirement",
-    "subcategory": "ceiling",
-    "room": "All Areas"
-  }],
+  "lineItems": [
+    { 
+      "description": "Ceiling battens - timber 45x35mm", 
+      "quantity": 150, 
+      "unit": "lm", 
+      "category": "materials",
+      "subcategory": "framing",
+      "quoteGroup": "Framing/Battens",
+      "room": "All Areas"
+    },
+    { 
+      "description": "Ceiling insulation R5.0 batts", 
+      "quantity": 120, 
+      "unit": "sqm", 
+      "category": "materials",
+      "subcategory": "insulation",
+      "quoteGroup": "Insulation",
+      "room": "All Areas"
+    },
+    { 
+      "description": "Hang plasterboard to ceilings", 
+      "quantity": 120, 
+      "unit": "sqm", 
+      "category": "labour",
+      "subcategory": "hanging",
+      "quoteGroup": "Plastering - Labour Hanging",
+      "room": "All Areas"
+    },
+    { 
+      "description": "Trowel and finish ceiling joints", 
+      "quantity": 120, 
+      "unit": "sqm", 
+      "category": "labour",
+      "subcategory": "trowelling",
+      "quoteGroup": "Plastering - Labour Trowelling",
+      "room": "All Areas"
+    },
+    { 
+      "description": "13mm plasterboard sheets", 
+      "quantity": 45, 
+      "unit": "sheets", 
+      "category": "materials",
+      "subcategory": "plasterboard",
+      "quoteGroup": "Plastering - Materials",
+      "room": "All Areas"
+    },
+    { 
+      "description": "55mm cove cornice", 
+      "quantity": 85, 
+      "unit": "lm", 
+      "category": "materials",
+      "subcategory": "cornice",
+      "quoteGroup": "Cornices",
+      "room": "All Areas"
+    }
+  ],
   "takeoffMeasurements": [{
     "area": "Building",
-    "measurementType": "insulation_r_value",
-    "value": 5.0,
-    "unit": "R-value",
-    "notes": "Required ceiling insulation per NCC 2022"
+    "measurementType": "ceiling_area",
+    "value": 120,
+    "unit": "sqm",
+    "notes": "Total ceiling area from floor plan"
   }],
-  "scopeText": "Energy compliance requirements for 720 Sunnyside Road: Ceiling R5.0, Walls R2.5...",
-  "totalAreaSqm": 0,
-  "totalWallAreaSqm": 0,
-  "totalCeilingAreaSqm": 0,
-  "estimatedHours": 0,
+  "scopeText": "Scope of works for plastering: Supply and install ceiling battens, R5.0 insulation, hang and finish plasterboard to ceilings and walls, install 55mm cove cornice throughout...",
+  "totalAreaSqm": 120,
+  "totalWallAreaSqm": 180,
+  "totalCeilingAreaSqm": 120,
+  "estimatedHours": 40,
   "suggestedBudgetItems": [{
-    "category": "Insulation - Ceiling",
-    "description": "R5.0 ceiling batts to meet NCC 2022 H6P1",
+    "category": "Framing/Battens",
+    "description": "Ceiling and wall framing",
+    "estimatedCost": null
+  },
+  {
+    "category": "Insulation",
+    "description": "R5.0 ceiling batts",
+    "estimatedCost": null
+  },
+  {
+    "category": "Plastering",
+    "description": "Supply and install plasterboard",
     "estimatedCost": null
   }],
   "confidence": 0.85,
-  "notes": ["VURB compliance report", "Glazing SHGC 0.39, U-Value 3.6 or lower required"],
+  "notes": ["Standard residential construction", "2.4m ceiling height"],
   "complianceInfo": {
     "clientName": "Client name from document",
     "buildingAddress": "Address from document",
     "climateZone": "Climate zone if specified",
-    "requirements": ["Ceiling R5.0", "Walls R2.5", "Floor R0.64"]
+    "requirements": ["Ceiling R5.0", "Walls R2.5"]
   }
 }
 
-CRITICAL: Always provide valid JSON. Even if the document type is unusual, extract whatever relevant information you can find. Use empty arrays [] for fields with no data rather than failing.`;
+CRITICAL: 
+- Always provide valid JSON
+- EVERY lineItem MUST have a "quoteGroup" field from the 7 options listed
+- Create comprehensive line items covering all aspects of the work visible in the documents
+- Use empty arrays [] for fields with no data rather than failing`;
 
   // POST /api/jobs/:jobId/analyze-plans - Analyze uploaded PDF construction plans
   app.post("/api/jobs/:jobId/analyze-plans", upload.single('file'), async (req, res) => {
