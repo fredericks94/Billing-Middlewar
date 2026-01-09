@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -114,6 +114,8 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   const [editableLineItems, setEditableLineItems] = useState<EditableLineItem[]>([]);
   const [isInitialized, setIsInitialized] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  
+  const takeoffsRef = useRef<HTMLDivElement>(null);
 
   const { data: jobFiles, isLoading: filesLoading } = useQuery<Array<{ id: number; filename: string; mimeType: string; category: string; filePath: string }>>({
     queryKey: ["/api/jobs", jobId, "files"],
@@ -745,6 +747,9 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                             onClick={() => {
                               setCurrentStep("takeoffs");
                               setExpandedSteps((prev) => new Set([...prev, "takeoffs"]));
+                              setTimeout(() => {
+                                takeoffsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                              }, 100);
                             }}
                             data-testid="button-continue-to-takeoffs"
                           >
@@ -788,7 +793,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
         </Collapsible>
 
         <Collapsible open={expandedSteps.has("takeoffs")} onOpenChange={() => toggleStep("takeoffs")}>
-          <Card className="premium-card overflow-visible">
+          <Card ref={takeoffsRef} className="premium-card overflow-visible">
             <CollapsibleTrigger asChild>
               <CardHeader className="cursor-pointer hover-elevate rounded-t-lg">
                 <div className="flex items-center justify-between gap-4">
