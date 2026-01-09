@@ -3,7 +3,8 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Building2, Plus, Search, Pencil, Trash2 } from "lucide-react";
+import { Building2, Plus, Search, Pencil, Trash2, Upload } from "lucide-react";
+import { ImportWizard } from "@/components/import-wizard";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Builder } from "@shared/schema";
@@ -64,6 +65,7 @@ export default function BuildersPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingBuilder, setEditingBuilder] = useState<Builder | null>(null);
   const [deletingBuilder, setDeletingBuilder] = useState<Builder | null>(null);
+  const [showImportWizard, setShowImportWizard] = useState(false);
 
   const form = useForm<BuilderFormValues>({
     resolver: zodResolver(builderFormSchema),
@@ -192,6 +194,14 @@ export default function BuildersPage() {
           <h1 className="jt-page-title" data-testid="text-page-title">Customers</h1>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            variant="outline"
+            onClick={() => setShowImportWizard(true)}
+            data-testid="button-import-customers"
+          >
+            <Upload className="h-4 w-4 mr-2" />
+            Import with AI
+          </Button>
           <Button onClick={handleOpenCreate} data-testid="button-add-customer">
             <Plus className="h-4 w-4 mr-2" />
             Add Customer
@@ -450,6 +460,18 @@ export default function BuildersPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {showImportWizard && (
+        <ImportWizard
+          entityType="customers"
+          onClose={() => setShowImportWizard(false)}
+          onSuccess={() => {
+            setShowImportWizard(false);
+            queryClient.invalidateQueries({ queryKey: ["/api/builders"] });
+            toast({ title: "Import complete", description: "Customers have been imported successfully." });
+          }}
+        />
+      )}
     </div>
   );
 }
