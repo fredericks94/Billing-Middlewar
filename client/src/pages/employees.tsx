@@ -6,7 +6,7 @@ import { z } from "zod";
 import { useLocation } from "wouter";
 import { motion } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -406,20 +406,19 @@ export default function EmployeesPage() {
                       <TableHead className="w-24">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
-                  <TableBody>
-                    <motion.tbody
-                      variants={containerVariants}
-                      initial="hidden"
-                      animate="visible"
-                      className="contents"
-                    >
-                      {filteredEmployees.map((employee, index) => (
-                        <motion.tr
-                          key={employee.id}
-                          variants={itemVariants}
-                          className="cursor-pointer border-b border-border/50 transition-all duration-200 hover:bg-muted/30 hover:shadow-[0_0_20px_rgba(0,217,165,0.1)]"
-                          data-testid={`row-employee-${employee.id}`}
-                          onClick={() => setLocation(`/employees/${employee.id}`)}
+                  <motion.tbody
+                    variants={containerVariants}
+                    initial="hidden"
+                    animate="visible"
+                    className="[&_tr:last-child]:border-0"
+                  >
+                    {filteredEmployees.map((employee, index) => (
+                      <motion.tr
+                        key={employee.id}
+                        variants={itemVariants}
+                        className="cursor-pointer border-b border-border/50 transition-all duration-200 hover:bg-muted/30 hover:shadow-[0_0_20px_rgba(0,217,165,0.1)]"
+                        data-testid={`row-employee-${employee.id}`}
+                        onClick={() => setLocation(`/employees/${employee.id}`)}
                         >
                           <TableCell>
                             <div className="flex items-center gap-3">
@@ -513,10 +512,9 @@ export default function EmployeesPage() {
                               </Button>
                             </div>
                           </TableCell>
-                        </motion.tr>
-                      ))}
-                    </motion.tbody>
-                  </TableBody>
+                      </motion.tr>
+                    ))}
+                  </motion.tbody>
                 </Table>
               ) : (
                 <div className="text-center py-12 text-muted-foreground">
