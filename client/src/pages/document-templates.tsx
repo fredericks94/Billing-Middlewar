@@ -27,9 +27,10 @@ import {
   FileSpreadsheet,
   Receipt,
   ClipboardList,
-  Star
+  Star,
+  Download
 } from "lucide-react";
-import type { DocumentTemplate, InsertDocumentTemplate } from "@shared/schema";
+import type { DocumentTemplate, InsertDocumentTemplate, CompanyBranding } from "@shared/schema";
 
 const documentTypeConfig = {
   quote: { label: "Quote", icon: FileText, color: "text-blue-500" },
@@ -119,6 +120,10 @@ function TemplateEditor({
   onCancel: () => void;
   isNew?: boolean;
 }) {
+  const { data: branding } = useQuery<CompanyBranding>({
+    queryKey: ["/api/company-branding"],
+  });
+
   const [formData, setFormData] = useState<Partial<InsertDocumentTemplate>>({
     name: "",
     documentType: "quote",
@@ -491,11 +496,32 @@ function TemplateEditor({
         <TabsContent value="preview" className="mt-4">
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base flex items-center gap-2">
-                <Eye className="h-4 w-4" />
-                Document Preview
-              </CardTitle>
-              <CardDescription>This is a simplified preview of your template</CardDescription>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Eye className="h-4 w-4" />
+                    Document Preview
+                  </CardTitle>
+                  <CardDescription>This is a simplified preview of your template</CardDescription>
+                </div>
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  onClick={() => {
+                    const blob = new Blob([`Sample ${formData.documentType || 'document'} preview`], { type: 'text/plain' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `sample-${formData.documentType || 'document'}.txt`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                  data-testid="button-download-sample"
+                >
+                  <Download className="h-4 w-4 mr-1" />
+                  Download Sample
+                </Button>
+              </div>
             </CardHeader>
             <CardContent>
               <div 
@@ -507,12 +533,20 @@ function TemplateEditor({
                   formData.logoPosition === "right" ? "justify-end" : "justify-start"
                 }`}>
                   {formData.showLogo && (
-                    <div 
-                      className="w-24 h-12 rounded flex items-center justify-center text-white text-xs font-medium"
-                      style={{ backgroundColor: formData.primaryColor || "#3b82f6" }}
-                    >
-                      LOGO
-                    </div>
+                    branding?.logoUrl ? (
+                      <img 
+                        src={branding.logoUrl} 
+                        alt="Company Logo" 
+                        className="h-12 max-w-[120px] object-contain"
+                      />
+                    ) : (
+                      <div 
+                        className="w-24 h-12 rounded flex items-center justify-center text-white text-xs font-medium"
+                        style={{ backgroundColor: formData.primaryColor || "#3b82f6" }}
+                      >
+                        LOGO
+                      </div>
+                    )
                   )}
                 </div>
 
@@ -569,6 +603,12 @@ function TemplateEditor({
                 {formData.paymentTermsText && (
                   <div className="pt-4 text-xs text-muted-foreground">
                     {formData.paymentTermsText}
+                  </div>
+                )}
+
+                {formData.footerHtml && (
+                  <div className="pt-4 text-xs text-muted-foreground border-t mt-4">
+                    <div className="pt-2">{formData.footerHtml}</div>
                   </div>
                 )}
 
