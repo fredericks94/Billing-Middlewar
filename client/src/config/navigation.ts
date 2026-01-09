@@ -16,6 +16,7 @@ import {
   FileCheck,
   Building2,
   Briefcase,
+  MessageSquare,
 } from "lucide-react";
 
 export type AppRole = "field_worker" | "project_manager" | "admin" | "director";
@@ -38,7 +39,8 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { title: "Home", url: "/", icon: Home, mobilePrimary: true },
   { title: "Jobs", url: "/jobs", icon: Briefcase, mobilePrimary: true },
-  { title: "Schedule", url: "/schedule", icon: Calendar, mobileMore: true },
+  { title: "Messages", url: "/messages", icon: MessageSquare, mobilePrimary: true },
+  { title: "Schedule", url: "/schedule", icon: Calendar, mobilePrimary: true, mobileMore: true },
   { title: "Time", url: "/time-clock", icon: Clock, mobilePrimary: true },
   { title: "Timesheets", url: "/timesheets", icon: ClipboardList, roles: ["project_manager", "admin", "director"], mobilePrimary: true },
   { title: "Financial", url: "/financial", icon: DollarSign, roles: ["project_manager", "admin", "director"], mobilePrimary: true },
