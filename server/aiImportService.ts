@@ -296,6 +296,17 @@ export function applyMappings(
     }
   });
 
+  // Auto-generate job name if not provided but other identifying fields exist
+  if (entityType === "jobs" && !result.name) {
+    if (result.customerName) {
+      result.name = result.customerName;
+    } else if (result.address) {
+      result.name = result.address;
+    } else if (result.number) {
+      result.name = `Job ${result.number}`;
+    }
+  }
+
   return result;
 }
 
