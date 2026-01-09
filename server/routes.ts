@@ -134,41 +134,88 @@ async function convertPdfToImages(base64Content: string): Promise<Array<{ base64
   try {
     // Write PDF to temp file
     const buffer = Buffer.from(base64Content, 'base64');
+    console.log(`Writing PDF to temp file: ${pdfPath} (${buffer.length} bytes)`);
+    
+    // Validate PDF header - must start with %PDF
+    const pdfHeader = buffer.slice(0, 4).toString('ascii');
+    if (pdfHeader !== '%PDF') {
+      console.error(`Invalid PDF header: "${pdfHeader}" - file may not be a valid PDF`);
+      return results;
+    }
+    
     fs.writeFileSync(pdfPath, buffer);
     
     // Convert first 4 pages to PNG using pdftoppm (from poppler)
     // -png: output PNG format
     // -f 1 -l 4: first 4 pages (Gyprock orders often have items on page 2+)
     // -r 150: 150 DPI resolution (good balance of quality/size)
-    execSync(`pdftoppm -png -f 1 -l 4 -r 150 "${pdfPath}" "${outputPrefix}"`, {
-      timeout: 60000, // 60 second timeout for multiple pages
-    });
+    try {
+      execSync(`pdftoppm -png -f 1 -l 4 -r 150 "${pdfPath}" "${outputPrefix}"`, {
+        timeout: 60000, // 60 second timeout for multiple pages
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+    } catch (execError: any) {
+      console.error(`pdftoppm failed: ${execError?.message || execError}`);
+      if (execError?.stderr) {
+        console.error(`pdftoppm stderr: ${execError.stderr.toString()}`);
+      }
+      // Continue to check for any partial output
+    }
     
-    // Collect all generated page images (outputPrefix-1.png, outputPrefix-2.png, etc.)
-    for (let page = 1; page <= 4; page++) {
-      const outputPath = `${outputPrefix}-${page}.png`;
+    // Collect all generated page images - try multiple naming patterns
+    // pdftoppm outputs: prefix-1.png OR prefix-01.png depending on page count
+    const pngPatterns = [
+      `${outputPrefix}-1.png`, `${outputPrefix}-2.png`, `${outputPrefix}-3.png`, `${outputPrefix}-4.png`,
+      `${outputPrefix}-01.png`, `${outputPrefix}-02.png`, `${outputPrefix}-03.png`, `${outputPrefix}-04.png`,
+    ];
+    
+    for (const outputPath of pngPatterns) {
       if (fs.existsSync(outputPath)) {
         const imageBuffer = fs.readFileSync(outputPath);
         const imageBase64 = imageBuffer.toString('base64');
         results.push({ base64: imageBase64, mimeType: 'image/png' });
         fs.unlinkSync(outputPath); // Cleanup immediately
-        console.log(`Converted PDF page ${page} to image: ${imageBuffer.length} bytes`);
+        console.log(`Converted PDF page to image: ${outputPath} (${imageBuffer.length} bytes)`);
       }
+    }
+    
+    // Also check for any PNG files matching the pattern (in case of many pages)
+    try {
+      const files = fs.readdirSync(tempDir);
+      for (const file of files) {
+        if (file.startsWith(`invoice_${timestamp}`) && file.endsWith('.png')) {
+          const filePath = path.join(tempDir, file);
+          if (fs.existsSync(filePath)) {
+            const imageBuffer = fs.readFileSync(filePath);
+            // Check if we already have this image (avoid duplicates)
+            const imageBase64 = imageBuffer.toString('base64');
+            if (!results.some(r => r.base64 === imageBase64)) {
+              results.push({ base64: imageBase64, mimeType: 'image/png' });
+              console.log(`Found additional PDF page image: ${file} (${imageBuffer.length} bytes)`);
+            }
+            fs.unlinkSync(filePath);
+          }
+        }
+      }
+    } catch (scanError) {
+      console.error("Error scanning for additional PNG files:", scanError);
     }
     
     // Cleanup PDF
     if (fs.existsSync(pdfPath)) fs.unlinkSync(pdfPath);
     
-    console.log(`Converted ${results.length} PDF pages to images`);
+    console.log(`Converted ${results.length} PDF pages to images total`);
     return results;
   } catch (error) {
     console.error("Error converting PDF to images:", error);
     // Cleanup temp files on error
     try {
       if (fs.existsSync(pdfPath)) fs.unlinkSync(pdfPath);
-      for (let page = 1; page <= 4; page++) {
-        const outputPath = `${outputPrefix}-${page}.png`;
-        if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
+      const files = fs.readdirSync(tempDir);
+      for (const file of files) {
+        if (file.startsWith(`invoice_${timestamp}`) && file.endsWith('.png')) {
+          fs.unlinkSync(path.join(tempDir, file));
+        }
       }
     } catch {}
     return results;
