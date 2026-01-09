@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import type { ToolMode } from "@/components/PdfMeasurementViewer";
@@ -161,6 +162,7 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
   const [isPlanSidebarOpen, setIsPlanSidebarOpen] = useState(true);
   const [showMeasurementsPanel, setShowMeasurementsPanel] = useState(true);
   const [showAiPanel, setShowAiPanel] = useState(false);
+  const [selectedColor, setSelectedColor] = useState(MEASUREMENT_COLORS[0]);
 
   const { data: takeoff, isLoading: takeoffLoading } = useQuery<TakeoffWithMeasurements>({
     queryKey: ["/api/takeoffs", takeoffId],
@@ -607,7 +609,7 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
       unit: measurementUnit,
       coordinates: data.coordinates,
       pageId: currentPageData?.id,
-      color: MEASUREMENT_COLORS[0],
+      color: selectedColor,
     });
   };
 
@@ -765,6 +767,38 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
               </TooltipTrigger>
               <TooltipContent>Point Count (N)</TooltipContent>
             </Tooltip>
+
+            <div className="h-4 w-px bg-border mx-1" />
+
+            <Popover>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <PopoverTrigger asChild>
+                    <Button size="icon" variant="ghost" className="relative" data-testid="btn-color-picker">
+                      <div 
+                        className="h-5 w-5 rounded-sm border border-border" 
+                        style={{ backgroundColor: selectedColor }}
+                      />
+                    </Button>
+                  </PopoverTrigger>
+                </TooltipTrigger>
+                <TooltipContent>Measurement Color</TooltipContent>
+              </Tooltip>
+              <PopoverContent className="w-auto p-2" align="start">
+                <div className="grid grid-cols-4 gap-1">
+                  {MEASUREMENT_COLORS.map((color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      onClick={() => setSelectedColor(color)}
+                      className={`h-7 w-7 rounded-md border-2 transition-all hover:scale-110 ${selectedColor === color ? "border-foreground ring-2 ring-offset-2 ring-offset-background ring-foreground" : "border-transparent"}`}
+                      style={{ backgroundColor: color }}
+                      data-testid={`btn-select-color-${color}`}
+                    />
+                  ))}
+                </div>
+              </PopoverContent>
+            </Popover>
 
             <div className="ml-4 px-3 py-1 bg-muted rounded-md text-xs text-muted-foreground">
               <span className="font-medium capitalize">{currentTool}</span>

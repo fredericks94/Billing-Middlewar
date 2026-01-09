@@ -648,7 +648,7 @@ export function PdfMeasurementViewer({
     if (!coords || !coords.points || coords.points.length === 0) return null;
     
     const color = isSelected ? COLORS.selected : (measurement.color || COLORS.line);
-    const strokeWidth = isSelected ? 3 : 2;
+    const strokeWidth = isSelected ? 2 : 1.5;
     
     switch (coords.type) {
       case "line":
@@ -682,8 +682,8 @@ export function PdfMeasurementViewer({
             />
             {isSelected && (
               <>
-                <Circle x={coords.points[0].x} y={coords.points[0].y} radius={6} fill={COLORS.selected} stroke="#000" strokeWidth={1} />
-                <Circle x={coords.points[1].x} y={coords.points[1].y} radius={6} fill={COLORS.selected} stroke="#000" strokeWidth={1} />
+                <Circle x={coords.points[0].x} y={coords.points[0].y} radius={4} fill={COLORS.selected} stroke="#000" strokeWidth={1} />
+                <Circle x={coords.points[1].x} y={coords.points[1].y} radius={4} fill={COLORS.selected} stroke="#000" strokeWidth={1} />
               </>
             )}
           </Group>
@@ -725,10 +725,10 @@ export function PdfMeasurementViewer({
             />
             {isSelected && (
               <>
-                <Circle x={rectX} y={rectY} radius={6} fill={COLORS.selected} stroke="#000" strokeWidth={1} />
-                <Circle x={rectX + rectW} y={rectY} radius={6} fill={COLORS.selected} stroke="#000" strokeWidth={1} />
-                <Circle x={rectX} y={rectY + rectH} radius={6} fill={COLORS.selected} stroke="#000" strokeWidth={1} />
-                <Circle x={rectX + rectW} y={rectY + rectH} radius={6} fill={COLORS.selected} stroke="#000" strokeWidth={1} />
+                <Circle x={rectX} y={rectY} radius={4} fill={COLORS.selected} stroke="#000" strokeWidth={1} />
+                <Circle x={rectX + rectW} y={rectY} radius={4} fill={COLORS.selected} stroke="#000" strokeWidth={1} />
+                <Circle x={rectX} y={rectY + rectH} radius={4} fill={COLORS.selected} stroke="#000" strokeWidth={1} />
+                <Circle x={rectX + rectW} y={rectY + rectH} radius={4} fill={COLORS.selected} stroke="#000" strokeWidth={1} />
               </>
             )}
           </Group>
@@ -771,7 +771,7 @@ export function PdfMeasurementViewer({
               fontStyle="bold"
             />
             {isSelected && coords.points.map((p, i) => (
-              <Circle key={i} x={p.x} y={p.y} radius={6} fill={COLORS.selected} stroke="#000" strokeWidth={1} />
+              <Circle key={i} x={p.x} y={p.y} radius={4} fill={COLORS.selected} stroke="#000" strokeWidth={1} />
             ))}
           </Group>
         );
@@ -818,8 +818,8 @@ export function PdfMeasurementViewer({
               drawingState.currentPoint.y,
             ]}
             stroke={COLORS.calibration}
-            strokeWidth={2}
-            dash={[10, 5]}
+            strokeWidth={1.5}
+            dash={[8, 4]}
           />
           <Text
             x={(drawingState.startPoint.x + drawingState.currentPoint.x) / 2 + 5}
@@ -829,8 +829,8 @@ export function PdfMeasurementViewer({
             fill={COLORS.calibration}
             fontStyle="bold"
           />
-          <Circle x={drawingState.startPoint.x} y={drawingState.startPoint.y} radius={5} fill={COLORS.calibration} />
-          <Circle x={drawingState.currentPoint.x} y={drawingState.currentPoint.y} radius={5} fill={COLORS.calibration} />
+          <Circle x={drawingState.startPoint.x} y={drawingState.startPoint.y} radius={3} fill={COLORS.calibration} />
+          <Circle x={drawingState.currentPoint.x} y={drawingState.currentPoint.y} radius={3} fill={COLORS.calibration} />
         </Group>
       );
     }
@@ -847,7 +847,7 @@ export function PdfMeasurementViewer({
               drawingState.currentPoint.y,
             ]}
             stroke={COLORS.outline}
-            strokeWidth={4}
+            strokeWidth={3}
             lineCap="round"
           />
           <Line
@@ -858,7 +858,7 @@ export function PdfMeasurementViewer({
               drawingState.currentPoint.y,
             ]}
             stroke={COLORS.line}
-            strokeWidth={2}
+            strokeWidth={1.5}
             lineCap="round"
           />
           <Text
@@ -887,7 +887,7 @@ export function PdfMeasurementViewer({
             width={rectW}
             height={rectH}
             stroke={COLORS.outline}
-            strokeWidth={4}
+            strokeWidth={3}
             fill="transparent"
           />
           <Rect
@@ -896,7 +896,7 @@ export function PdfMeasurementViewer({
             width={rectW}
             height={rectH}
             stroke={COLORS.rectangle}
-            strokeWidth={2}
+            strokeWidth={1.5}
             fill={`${COLORS.rectangle}20`}
           />
           <Text
@@ -928,13 +928,13 @@ export function PdfMeasurementViewer({
           <Line
             points={flatPoints}
             stroke={COLORS.outline}
-            strokeWidth={4}
+            strokeWidth={3}
             closed={points.length >= 3}
           />
           <Line
             points={flatPoints}
             stroke={COLORS.polygon}
-            strokeWidth={2}
+            strokeWidth={1.5}
             closed={points.length >= 3}
             fill={points.length >= 3 ? `${COLORS.polygon}20` : "transparent"}
           />
@@ -943,10 +943,10 @@ export function PdfMeasurementViewer({
               key={i}
               x={p.x}
               y={p.y}
-              radius={i === 0 ? 8 : 5}
+              radius={i === 0 ? 5 : 3}
               fill={i === 0 ? COLORS.polygon : COLORS.outline}
               stroke={i === 0 ? COLORS.outline : COLORS.polygon}
-              strokeWidth={2}
+              strokeWidth={1.5}
             />
           ))}
           {centroid && area > 0 && (
