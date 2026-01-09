@@ -7,7 +7,7 @@ import {
   jobtreadVendors, 
   employees, 
   timeEntries,
-  contacts,
+  builders,
   type AiImport,
   type AiImportItem,
   type InsertAiImport,
@@ -69,11 +69,12 @@ export const ENTITY_FIELD_DEFINITIONS: Record<EntityType, EntityFieldDefinition[
     { field: "endDate", label: "End Date", required: false, type: "date" },
   ],
   customers: [
-    { field: "name", label: "Customer Name", required: true, type: "string", matchField: true },
+    { field: "name", label: "Customer/Company Name", required: true, type: "string", matchField: true },
+    { field: "contactName", label: "Contact Person", required: false, type: "string" },
     { field: "email", label: "Email", required: false, type: "email", matchField: true },
     { field: "phone", label: "Phone", required: false, type: "phone" },
     { field: "address", label: "Address", required: false, type: "string" },
-    { field: "company", label: "Company", required: false, type: "string" },
+    { field: "abn", label: "ABN", required: false, type: "string", matchField: true },
   ],
   vendors: [
     { field: "name", label: "Vendor Name", required: true, type: "string", matchField: true },
@@ -371,24 +372,34 @@ export async function matchJobRecord(data: Record<string, unknown>): Promise<Mat
 export async function matchCustomerRecord(data: Record<string, unknown>): Promise<MatchResult> {
   const name = data.name as string | undefined;
   const email = data.email as string | undefined;
+  const abn = data.abn as string | undefined;
 
-  if (!name && !email) return { matched: false };
+  if (!name && !email && !abn) return { matched: false };
 
   const conditions = [];
-  if (email) conditions.push(ilike(contacts.email, email));
-  if (name) conditions.push(ilike(contacts.name, `%${name}%`));
+  if (email) conditions.push(ilike(builders.email, email));
+  if (name) conditions.push(ilike(builders.name, `%${name}%`));
+  if (abn) conditions.push(eq(builders.abn, abn));
 
   const [match] = await db.select()
-    .from(contacts)
+    .from(builders)
     .where(or(...conditions))
     .limit(1);
 
   if (match) {
-    const matchedBy = email && match.email?.toLowerCase() === email.toLowerCase() ? "email" : "name";
+    let matchedBy = "name";
+    let confidence = 0.7;
+    if (abn && match.abn === abn) {
+      matchedBy = "ABN";
+      confidence = 1.0;
+    } else if (email && match.email?.toLowerCase() === email.toLowerCase()) {
+      matchedBy = "email";
+      confidence = 0.95;
+    }
     return {
       matched: true,
       matchedRecordId: String(match.id),
-      matchConfidence: matchedBy === "email" ? 1.0 : 0.7,
+      matchConfidence: confidence,
       matchReason: `Matched by ${matchedBy}`,
     };
   }
@@ -800,15 +811,19 @@ export async function executeImport(importId: number): Promise<{
           break;
 
         case "customers":
-          const [newCustomer] = await db.insert(contacts)
+          const [newCustomer] = await db.insert(builders)
             .values({
               name: mappedData.name as string,
+              contactName: mappedData.contactName as string | undefined,
               email: mappedData.email as string | undefined,
               phone: mappedData.phone as string | undefined,
-              billingAddress: mappedData.address as string | undefined,
+              address: mappedData.address as string | undefined,
+              abn: mappedData.abn as string | undefined,
+              isActive: true,
             })
             .returning();
           createdId = String(newCustomer.id);
+          console.log(`[Import] Created customer/builder: ${newCustomer.name} (id: ${newCustomer.id})`);
           break;
 
         case "employees":
