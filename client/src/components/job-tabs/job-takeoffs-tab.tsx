@@ -1,18 +1,20 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Input } from "@/components/ui/input";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { 
-  Plus, Ruler, FileText, Upload, Trash2, ChevronRight, 
+  Plus, Ruler, FileText, Upload, Trash2, ChevronRight, ChevronDown,
   MoreVertical, Eye, Brain, Loader2,
-  MousePointer, Square, Hash, Pentagon
+  MousePointer, Square, Hash, Pentagon, DollarSign
 } from "lucide-react";
 import type { JobtreadJob, TakeoffMeasurement } from "@shared/schema";
+import { TAKEOFF_CATEGORIES } from "@shared/schema";
 import { TakeoffDrawer } from "@/components/job-workflows/takeoff-drawer";
 import {
   DropdownMenu,
@@ -35,7 +37,31 @@ import {
   ResizablePanel,
   ResizableHandle,
 } from "@/components/ui/resizable";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { PdfMeasurementViewer, ToolMode } from "@/components/PdfMeasurementViewer";
+
+// Helper to get category color
+function getCategoryColor(categoryId: string): string {
+  const category = TAKEOFF_CATEGORIES.find(c => c.id === categoryId);
+  return category?.color || "#6B7280";
+}
+
+// Helper to get category label
+function getCategoryLabel(categoryId: string): string {
+  const category = TAKEOFF_CATEGORIES.find(c => c.id === categoryId);
+  return category?.label || "Other";
+}
 
 interface JobTakeoffsTabProps {
   jobId: string;
@@ -88,6 +114,12 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
   const [pendingCalibrationLine, setPendingCalibrationLine] = useState<{ startX: number; startY: number; endX: number; endY: number } | null>(null);
   const [calibrationDistance, setCalibrationDistance] = useState("1000");
   const [calibrationUnit, setCalibrationUnit] = useState("mm");
+  
+  // Category and measurement state
+  const [selectedCategory, setSelectedCategory] = useState<string>("walls");
+  const [collapsedCategories, setCollapsedCategories] = useState<Set<string>>(new Set());
+  const [editingRateId, setEditingRateId] = useState<number | null>(null);
+  const [tempRate, setTempRate] = useState<string>("");
   
   const { data: takeoffs, isLoading } = useQuery<Takeoff[]>({
     queryKey: ["/api/takeoffs", jobId],
@@ -334,23 +366,85 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
       unit = "m";
     }
     
-    const typeName = measurementType.charAt(0).toUpperCase() + measurementType.slice(1);
-    const existingCount = measurements?.filter(m => m.measurementType === measurementType).length || 0;
+    const categoryLabel = getCategoryLabel(selectedCategory);
+    const existingCount = measurements?.filter(m => m.category === selectedCategory).length || 0;
+    const categoryColor = getCategoryColor(selectedCategory);
     
     try {
       await apiRequest("POST", `/api/takeoffs/${selectedTakeoffId}/measurements`, {
         pageId: currentPageData.id,
-        name: `${typeName} ${existingCount + 1}`,
+        name: `${categoryLabel} ${existingCount + 1}`,
         measurementType,
+        category: selectedCategory,
+        color: categoryColor,
         value: finalValue,
         unit,
         coordinates: data.coordinates,
       });
       queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", selectedTakeoffId, "measurements"] });
-      toast({ title: "Measurement saved", description: `${finalValue.toFixed(2)} ${unit}` });
+      toast({ title: "Measurement saved", description: `${categoryLabel}: ${finalValue.toFixed(2)} ${unit}` });
     } catch {
       toast({ title: "Error", description: "Failed to save measurement", variant: "destructive" });
     }
+  };
+  
+  // Rate update mutation
+  const updateRateMutation = useMutation({
+    mutationFn: async ({ measurementId, rate }: { measurementId: number; rate: number }) => {
+      await apiRequest("PATCH", `/api/takeoffs/${selectedTakeoffId}/measurements/${measurementId}`, { rate });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", selectedTakeoffId, "measurements"] });
+      setEditingRateId(null);
+      setTempRate("");
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to update rate", variant: "destructive" });
+    },
+  });
+  
+  // Group measurements by category
+  const measurementsByCategory = useMemo(() => {
+    if (!measurements) return {};
+    const grouped: Record<string, TakeoffMeasurement[]> = {};
+    for (const m of measurements) {
+      const cat = m.category || "other";
+      if (!grouped[cat]) grouped[cat] = [];
+      grouped[cat].push(m);
+    }
+    return grouped;
+  }, [measurements]);
+  
+  // Calculate category totals
+  const categoryTotals = useMemo(() => {
+    const totals: Record<string, { area: number; length: number; count: number; totalCost: number }> = {};
+    for (const [cat, items] of Object.entries(measurementsByCategory)) {
+      totals[cat] = {
+        area: items.filter(m => m.measurementType === "area").reduce((sum, m) => sum + m.value, 0),
+        length: items.filter(m => m.measurementType === "length").reduce((sum, m) => sum + m.value, 0),
+        count: items.filter(m => m.measurementType === "count").reduce((sum, m) => sum + m.value, 0),
+        totalCost: items.reduce((sum, m) => sum + (m.value * (m.rate || 0)), 0),
+      };
+    }
+    return totals;
+  }, [measurementsByCategory]);
+  
+  // Grand total for all measurements
+  const grandTotal = useMemo(() => {
+    return measurements?.reduce((sum, m) => sum + (m.value * (m.rate || 0)), 0) || 0;
+  }, [measurements]);
+  
+  // Toggle category collapse
+  const toggleCategory = (categoryId: string) => {
+    setCollapsedCategories(prev => {
+      const next = new Set(prev);
+      if (next.has(categoryId)) {
+        next.delete(categoryId);
+      } else {
+        next.add(categoryId);
+      }
+      return next;
+    });
   };
 
   const handlePageChange = (page: number) => {
@@ -515,54 +609,86 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
           <div className="h-full flex flex-col bg-background">
             {/* Toolbar */}
             <div className="flex-shrink-0 p-2 border-b flex items-center justify-between gap-2 bg-muted/30">
-              <div className="flex items-center gap-1">
-                {[
-                  { tool: "select" as ToolMode, icon: MousePointer, label: "Select" },
-                  { tool: "calibrate" as ToolMode, icon: Ruler, label: "Calibrate" },
-                  { tool: "line" as ToolMode, icon: ChevronRight, label: "Line" },
-                  { tool: "rectangle" as ToolMode, icon: Square, label: "Rectangle" },
-                  { tool: "polygon" as ToolMode, icon: Pentagon, label: "Polygon" },
-                  { tool: "count" as ToolMode, icon: Hash, label: "Count" },
-                ].map(({ tool, icon: Icon, label }) => (
-                  <Button
-                    key={tool}
-                    size="sm"
-                    variant={currentTool === tool ? "default" : "ghost"}
-                    onClick={() => setCurrentTool(tool)}
-                    disabled={!selectedTakeoff?.planFilePath}
-                    title={label}
-                    data-testid={`tool-${tool}`}
-                  >
-                    <Icon className="h-4 w-4" />
-                  </Button>
-                ))}
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1">
+                  {[
+                    { tool: "select" as ToolMode, icon: MousePointer, label: "Select" },
+                    { tool: "calibrate" as ToolMode, icon: Ruler, label: "Calibrate" },
+                    { tool: "line" as ToolMode, icon: ChevronRight, label: "Line" },
+                    { tool: "rectangle" as ToolMode, icon: Square, label: "Rectangle" },
+                    { tool: "polygon" as ToolMode, icon: Pentagon, label: "Polygon" },
+                    { tool: "count" as ToolMode, icon: Hash, label: "Count" },
+                  ].map(({ tool, icon: Icon, label }) => (
+                    <Button
+                      key={tool}
+                      size="sm"
+                      variant={currentTool === tool ? "default" : "ghost"}
+                      onClick={() => setCurrentTool(tool)}
+                      disabled={!selectedTakeoff?.planFilePath}
+                      title={label}
+                      data-testid={`tool-${tool}`}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </Button>
+                  ))}
+                </div>
+                
+                {/* Category Selector */}
+                {selectedTakeoff?.planFilePath && currentTool !== "select" && currentTool !== "calibrate" && (
+                  <Select value={selectedCategory} onValueChange={setSelectedCategory}>
+                    <SelectTrigger className="w-36 h-8" data-testid="select-category">
+                      <div className="flex items-center gap-2">
+                        <div 
+                          className="w-3 h-3 rounded-full flex-shrink-0" 
+                          style={{ backgroundColor: getCategoryColor(selectedCategory) }}
+                        />
+                        <SelectValue />
+                      </div>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TAKEOFF_CATEGORIES.map(cat => (
+                        <SelectItem key={cat.id} value={cat.id}>
+                          <div className="flex items-center gap-2">
+                            <div 
+                              className="w-3 h-3 rounded-full" 
+                              style={{ backgroundColor: cat.color }}
+                            />
+                            {cat.label}
+                          </div>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
               </div>
               
-              {selectedTakeoff && !selectedTakeoff.planFilePath && (
-                <div className="relative">
-                  <input 
-                    type="file" 
-                    accept="application/pdf" 
-                    onChange={handlePdfUpload} 
-                    className="absolute inset-0 opacity-0 cursor-pointer" 
-                    disabled={isUploading}
-                    data-testid="input-upload-plan"
-                  />
-                  <Button size="sm" disabled={isUploading}>
-                    {isUploading ? (
-                      <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Uploading...</>
-                    ) : (
-                      <><Upload className="h-4 w-4 mr-2" />Upload Plan</>
-                    )}
-                  </Button>
-                </div>
-              )}
+              <div className="flex items-center gap-2">
+                {selectedTakeoff && !selectedTakeoff.planFilePath && (
+                  <div className="relative">
+                    <input 
+                      type="file" 
+                      accept="application/pdf" 
+                      onChange={handlePdfUpload} 
+                      className="absolute inset-0 opacity-0 cursor-pointer" 
+                      disabled={isUploading}
+                      data-testid="input-upload-plan"
+                    />
+                    <Button size="sm" disabled={isUploading}>
+                      {isUploading ? (
+                        <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Uploading...</>
+                      ) : (
+                        <><Upload className="h-4 w-4 mr-2" />Upload Plan</>
+                      )}
+                    </Button>
+                  </div>
+                )}
 
-              {currentPageData?.pixelsPerUnit && (
-                <Badge variant="outline" className="text-xs">
-                  Scale: {currentPageData.scaleUnit}
-                </Badge>
-              )}
+                {currentPageData?.pixelsPerUnit && (
+                  <Badge variant="outline" className="text-xs">
+                    Scale: {currentPageData.scaleUnit}
+                  </Badge>
+                )}
+              </div>
             </div>
 
             {/* PDF Viewer Area */}
@@ -621,8 +747,14 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
         {/* Right Panel - Measurements */}
         <ResizablePanel defaultSize={27} minSize={20} maxSize={35}>
           <div className="h-full flex flex-col border-l bg-background">
-            <div className="flex-shrink-0 p-3 border-b">
+            <div className="flex-shrink-0 p-3 border-b flex items-center justify-between">
               <h3 className="text-sm font-semibold uppercase tracking-wide text-primary">Measurements</h3>
+              {grandTotal > 0 && (
+                <Badge variant="default" className="text-xs">
+                  <DollarSign className="h-3 w-3 mr-1" />
+                  {formatNumber(grandTotal)}
+                </Badge>
+              )}
             </div>
             
             {/* Summary Stats */}
@@ -641,53 +773,166 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
               </div>
             </div>
 
-            {/* Measurements List */}
+            {/* Measurements List - Grouped by Category */}
             <ScrollArea className="flex-1">
-              <div className="p-3 space-y-2">
+              <div className="p-2 space-y-1">
                 {measurementsLoading ? (
-                  <div className="space-y-2">
-                    <Skeleton className="h-14 w-full" />
-                    <Skeleton className="h-14 w-full" />
+                  <div className="space-y-2 p-1">
+                    <Skeleton className="h-10 w-full" />
+                    <Skeleton className="h-10 w-full" />
+                    <Skeleton className="h-10 w-full" />
                   </div>
                 ) : !measurements || measurements.length === 0 ? (
                   <div className="text-center py-8 text-muted-foreground">
                     <Ruler className="h-8 w-8 mx-auto mb-2 opacity-30" />
                     <p className="text-xs">No measurements yet</p>
-                    <p className="text-xs mt-1">Use the tools above to measure</p>
+                    <p className="text-xs mt-1">Select a tool and draw on the plan</p>
                   </div>
                 ) : (
-                  measurements.map((measurement) => (
-                    <div
-                      key={measurement.id}
-                      className={`p-2.5 rounded-md border cursor-pointer transition-all ${
-                        selectedMeasurementId === measurement.id
-                          ? "border-primary bg-primary/5"
-                          : "hover:bg-muted/50"
-                      }`}
-                      onClick={() => setSelectedMeasurementId(measurement.id)}
-                      data-testid={`measurement-item-${measurement.id}`}
-                    >
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <p className="font-medium text-sm truncate">{measurement.name}</p>
-                        <Button 
-                          variant="ghost" 
-                          size="icon" 
-                          className="h-6 w-6 opacity-50 hover:opacity-100"
-                          onClick={(e) => { e.stopPropagation(); deleteMeasurementMutation.mutate(measurement.id); }}
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </Button>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <Badge variant={getMeasurementTypeBadgeVariant(measurement.measurementType)} className="text-xs">
-                          {measurement.measurementType}
-                        </Badge>
-                        <span className="text-sm font-medium">
-                          {formatNumber(measurement.value)} {measurement.unit}
-                        </span>
-                      </div>
-                    </div>
-                  ))
+                  TAKEOFF_CATEGORIES.map(cat => {
+                    const items = measurementsByCategory[cat.id];
+                    if (!items || items.length === 0) return null;
+                    const totals = categoryTotals[cat.id];
+                    const isCollapsed = collapsedCategories.has(cat.id);
+                    
+                    return (
+                      <Collapsible key={cat.id} open={!isCollapsed} onOpenChange={() => toggleCategory(cat.id)}>
+                        <CollapsibleTrigger asChild>
+                          <div 
+                            className="flex items-center gap-2 p-2 rounded-md cursor-pointer hover-elevate"
+                            data-testid={`category-${cat.id}`}
+                          >
+                            <div 
+                              className="w-3 h-3 rounded-full flex-shrink-0" 
+                              style={{ backgroundColor: cat.color }}
+                            />
+                            <span className="text-xs font-semibold uppercase flex-1">{cat.label}</span>
+                            <span className="text-xs text-muted-foreground">
+                              {items.length}
+                            </span>
+                            {totals.totalCost > 0 && (
+                              <span className="text-xs font-medium text-primary">
+                                ${formatNumber(totals.totalCost)}
+                              </span>
+                            )}
+                            {isCollapsed ? (
+                              <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
+                            ) : (
+                              <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+                            )}
+                          </div>
+                        </CollapsibleTrigger>
+                        
+                        <CollapsibleContent>
+                          {/* Category Subtotals */}
+                          <div className="flex gap-3 px-5 py-1.5 text-xs text-muted-foreground border-l-2 ml-1.5" style={{ borderColor: cat.color + '40' }}>
+                            {totals.area > 0 && <span>{formatNumber(totals.area)} m²</span>}
+                            {totals.length > 0 && <span>{formatNumber(totals.length)} m</span>}
+                            {totals.count > 0 && <span>{formatNumber(totals.count, 0)} ea</span>}
+                          </div>
+                          
+                          {/* Individual Measurements */}
+                          <div className="space-y-1 py-1">
+                            {items.map((measurement) => (
+                              <div
+                                key={measurement.id}
+                                className={`ml-3 p-2 rounded-md border-l-2 cursor-pointer transition-all ${
+                                  selectedMeasurementId === measurement.id
+                                    ? "bg-primary/10"
+                                    : "hover:bg-muted/50"
+                                }`}
+                                style={{ borderColor: cat.color }}
+                                onClick={() => setSelectedMeasurementId(measurement.id)}
+                                data-testid={`measurement-item-${measurement.id}`}
+                              >
+                                <div className="flex items-center gap-2">
+                                  <div className="flex-1 min-w-0">
+                                    <p className="text-xs font-medium truncate">{measurement.name}</p>
+                                    <div className="flex items-center gap-2 mt-0.5">
+                                      <span className="text-xs text-muted-foreground">{measurement.measurementType}</span>
+                                      <span className="text-xs font-medium">
+                                        {formatNumber(measurement.value)} {measurement.unit}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  
+                                  {/* Rate Input */}
+                                  <div className="flex items-center gap-1">
+                                    {editingRateId === measurement.id ? (
+                                      <Input
+                                        type="number"
+                                        value={tempRate}
+                                        onChange={(e) => setTempRate(e.target.value)}
+                                        onBlur={() => {
+                                          const rate = parseFloat(tempRate);
+                                          if (!isNaN(rate) && rate >= 0) {
+                                            updateRateMutation.mutate({ measurementId: measurement.id, rate });
+                                          } else {
+                                            setEditingRateId(null);
+                                            setTempRate("");
+                                          }
+                                        }}
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Enter") {
+                                            const rate = parseFloat(tempRate);
+                                            if (!isNaN(rate) && rate >= 0) {
+                                              updateRateMutation.mutate({ measurementId: measurement.id, rate });
+                                            }
+                                          } else if (e.key === "Escape") {
+                                            setEditingRateId(null);
+                                            setTempRate("");
+                                          }
+                                        }}
+                                        className="w-16 h-6 text-xs px-1"
+                                        placeholder="Rate"
+                                        autoFocus
+                                        onClick={(e) => e.stopPropagation()}
+                                        data-testid={`input-rate-${measurement.id}`}
+                                      />
+                                    ) : (
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-6 px-1.5 text-xs"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setEditingRateId(measurement.id);
+                                          setTempRate(measurement.rate?.toString() || "");
+                                        }}
+                                        data-testid={`button-edit-rate-${measurement.id}`}
+                                      >
+                                        {measurement.rate ? (
+                                          <span className="text-primary">${measurement.rate}</span>
+                                        ) : (
+                                          <span className="text-muted-foreground">+ Rate</span>
+                                        )}
+                                      </Button>
+                                    )}
+                                    
+                                    {measurement.rate && measurement.rate > 0 && (
+                                      <span className="text-xs font-medium text-primary whitespace-nowrap">
+                                        = ${formatNumber(measurement.value * measurement.rate)}
+                                      </span>
+                                    )}
+                                  </div>
+                                  
+                                  <Button 
+                                    variant="ghost" 
+                                    size="icon" 
+                                    className="h-5 w-5 opacity-50 hover:opacity-100 flex-shrink-0"
+                                    onClick={(e) => { e.stopPropagation(); deleteMeasurementMutation.mutate(measurement.id); }}
+                                    data-testid={`button-delete-${measurement.id}`}
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </Button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </CollapsibleContent>
+                      </Collapsible>
+                    );
+                  })
                 )}
               </div>
             </ScrollArea>

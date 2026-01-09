@@ -1441,6 +1441,20 @@ export const insertTakeoffPageSchema = createInsertSchema(takeoffPages).omit({
 export type TakeoffPage = typeof takeoffPages.$inferSelect;
 export type InsertTakeoffPage = z.infer<typeof insertTakeoffPageSchema>;
 
+// Takeoff measurement categories for construction takeoffs
+export const TAKEOFF_CATEGORIES = [
+  { id: "walls", label: "Walls", color: "#00B4D8" },           // Cyan
+  { id: "ceilings", label: "Ceilings", color: "#10B981" },     // Emerald
+  { id: "floors", label: "Floors", color: "#F59E0B" },         // Amber
+  { id: "cornices", label: "Cornices", color: "#8B5CF6" },     // Violet
+  { id: "insulation", label: "Insulation", color: "#EC4899" }, // Pink
+  { id: "doors", label: "Doors", color: "#06B6D4" },           // Teal
+  { id: "windows", label: "Windows", color: "#84CC16" },       // Lime
+  { id: "other", label: "Other/Misc", color: "#6B7280" },      // Gray
+] as const;
+
+export type TakeoffCategory = typeof TAKEOFF_CATEGORIES[number]["id"];
+
 // Takeoff Measurements - individual measured areas/lengths
 export const takeoffMeasurements = pgTable("takeoff_measurements", {
   id: serial("id").primaryKey(),
@@ -1450,10 +1464,14 @@ export const takeoffMeasurements = pgTable("takeoff_measurements", {
   // Measurement details
   name: text("name").notNull(),
   measurementType: text("measurement_type").notNull(), // area, length, count, rectangle
+  category: text("category").default("other"), // walls, ceilings, floors, cornices, insulation, doors, windows, other
   
   // Values (in real-world units after scale conversion)
   value: real("value").notNull(), // sqm, lm, or count
   unit: text("unit").notNull(), // sqm, lm, each
+  
+  // Pricing/estimating
+  rate: real("rate"), // Rate per unit ($/m², $/m, $/each)
   
   // Dimensions for rectangles
   width: real("width"), // Real-world width
@@ -1470,7 +1488,7 @@ export const takeoffMeasurements = pgTable("takeoff_measurements", {
     type: "polygon" | "line" | "point" | "rectangle";
     points: { x: number; y: number }[];
   }>(),
-  color: text("color").default("#E26B3C"),
+  color: text("color").default("#6B7280"),
   
   // Notes
   notes: text("notes"),
