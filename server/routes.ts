@@ -7939,11 +7939,15 @@ Keep the tone professional but clear.`;
       // This matches the pattern used in the upload-plan route
       const storagePath = jobFile.storageKey;
       
+      if (!storagePath) {
+        return res.status(400).json({ error: "Job file has no storage key" });
+      }
+      
       // Create the takeoff with the storage key path (not a signed URL)
       const takeoff = await storage.createTakeoff({
-        jobId, // Ensure jobId is passed here
+        jobId,
         name,
-        description: `Takeoff from uploaded plan: ${jobFile.filename}`,
+        notes: `Takeoff from uploaded plan: ${jobFile.filename}`,
         status: "draft",
         planFilePath: storagePath,
         planFileName: jobFile.filename,
@@ -7956,8 +7960,12 @@ Keep the tone professional but clear.`;
       });
       
       // Return takeoff with a signed URL for immediate viewing
-      const objectStorageService = new ObjectStorageService();
-      const signedUrl = await objectStorageService.getSignedDownloadUrl(storagePath);
+      let signedUrl = storagePath;
+      try {
+        signedUrl = await getAttachmentDownloadUrl(storagePath, 3600);
+      } catch (urlError) {
+        console.warn("Could not generate signed URL, using storage path:", urlError);
+      }
       
       res.status(201).json({
         ...takeoff,
