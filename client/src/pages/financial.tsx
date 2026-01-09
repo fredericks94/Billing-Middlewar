@@ -1,7 +1,11 @@
 import { useLocation } from "wouter";
 import { motion } from "framer-motion";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import { 
   Receipt,
   CreditCard,
@@ -12,7 +16,10 @@ import {
   Mail,
   TrendingUp,
   DollarSign,
-  ArrowRight
+  ArrowRight,
+  RefreshCw,
+  TrendingDown,
+  BarChart3
 } from "lucide-react";
 
 const container = {
@@ -77,8 +84,66 @@ const financialSections = [
   },
 ];
 
+interface PnLSnapshot {
+  id: number;
+  reportName: string;
+  fromDate: string;
+  toDate: string;
+  totalRevenue: number;
+  totalExpenses: number;
+  grossProfit: number;
+  netProfit: number;
+  operatingExpenses: number;
+  createdAt: string;
+}
+
+function formatCurrency(value: number): string {
+  const formatted = new Intl.NumberFormat('en-AU', {
+    style: 'currency',
+    currency: 'AUD',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(Math.abs(value));
+  return value < 0 ? `-${formatted}` : formatted;
+}
+
+function formatDate(dateStr: string): string {
+  return new Date(dateStr).toLocaleDateString('en-AU', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
 export default function Financial() {
   const [, setLocation] = useLocation();
+  const { toast } = useToast();
+
+  const { data: pnlData, isLoading: pnlLoading } = useQuery<{ snapshot: PnLSnapshot | null }>({
+    queryKey: ['/api/xero/profit-loss/latest'],
+  });
+
+  const importPnlMutation = useMutation({
+    mutationFn: async () => {
+      return await apiRequest('POST', '/api/xero/profit-loss/import');
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/xero/profit-loss/latest'] });
+      toast({
+        title: "P&L Imported",
+        description: "Profit & Loss report has been imported from Xero.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Import Failed",
+        description: error.message || "Failed to import P&L report from Xero.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const pnlSnapshot = pnlData?.snapshot;
 
   return (
     <div className="jt-page gradient-mesh">
@@ -121,6 +186,91 @@ export default function Financial() {
               <span className="jt-stat-label">Due This Week</span>
             </div>
           </div>
+        </div>
+
+        <div className="glass-panel rounded-md p-5 mb-8">
+          <div className="flex items-center justify-between gap-3 mb-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-md bg-primary/10">
+                <BarChart3 className="h-5 w-5 text-primary" />
+              </div>
+              <div>
+                <span className="jt-section-header">Xero Profit & Loss</span>
+                {pnlSnapshot && (
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {formatDate(pnlSnapshot.fromDate)} - {formatDate(pnlSnapshot.toDate)}
+                  </p>
+                )}
+              </div>
+            </div>
+            <Button 
+              size="sm"
+              variant="outline"
+              onClick={() => importPnlMutation.mutate()}
+              disabled={importPnlMutation.isPending}
+              data-testid="button-import-pnl"
+            >
+              <RefreshCw className={`h-4 w-4 mr-2 ${importPnlMutation.isPending ? 'animate-spin' : ''}`} />
+              {importPnlMutation.isPending ? 'Importing...' : 'Import from Xero'}
+            </Button>
+          </div>
+          
+          {pnlLoading ? (
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-6">
+              {[...Array(5)].map((_, i) => (
+                <div key={i} className="jt-stat">
+                  <Skeleton className="h-8 w-24 mb-2" />
+                  <Skeleton className="h-4 w-20" />
+                </div>
+              ))}
+            </div>
+          ) : pnlSnapshot ? (
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-6">
+              <div className="jt-stat">
+                <span className="jt-stat-value text-green-600 dark:text-green-400">
+                  {formatCurrency(pnlSnapshot.totalRevenue)}
+                </span>
+                <span className="jt-stat-label">Total Revenue</span>
+              </div>
+              <div className="jt-stat">
+                <span className="jt-stat-value text-foreground">
+                  {formatCurrency(pnlSnapshot.grossProfit)}
+                </span>
+                <span className="jt-stat-label">Gross Profit</span>
+              </div>
+              <div className="jt-stat">
+                <span className="jt-stat-value text-orange-600 dark:text-orange-400">
+                  {formatCurrency(pnlSnapshot.operatingExpenses)}
+                </span>
+                <span className="jt-stat-label">Operating Expenses</span>
+              </div>
+              <div className="jt-stat">
+                <span className="jt-stat-value text-red-600 dark:text-red-400">
+                  {formatCurrency(pnlSnapshot.totalExpenses)}
+                </span>
+                <span className="jt-stat-label">Total Expenses</span>
+              </div>
+              <div className="jt-stat">
+                <div className="flex items-center gap-1.5">
+                  {pnlSnapshot.netProfit >= 0 ? (
+                    <TrendingUp className="h-4 w-4 text-green-600 dark:text-green-400" />
+                  ) : (
+                    <TrendingDown className="h-4 w-4 text-red-600 dark:text-red-400" />
+                  )}
+                  <span className={`jt-stat-value ${pnlSnapshot.netProfit >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                    {formatCurrency(pnlSnapshot.netProfit)}
+                  </span>
+                </div>
+                <span className="jt-stat-label">Net Profit</span>
+              </div>
+            </div>
+          ) : (
+            <div className="text-center py-8 text-muted-foreground">
+              <BarChart3 className="h-10 w-10 mx-auto mb-3 opacity-50" />
+              <p className="text-sm">No P&L data available</p>
+              <p className="text-xs mt-1">Connect to Xero and import your Profit & Loss report</p>
+            </div>
+          )}
         </div>
 
         <div className="mb-5">

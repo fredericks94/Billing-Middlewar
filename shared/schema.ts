@@ -300,8 +300,13 @@ export const xeroProfitLossSnapshots = pgTable("xero_profit_loss_snapshots", {
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
+export const insertXeroProfitLossSnapshotSchema = createInsertSchema(xeroProfitLossSnapshots).omit({
+  id: true,
+  createdAt: true,
+});
+
 export type XeroProfitLossSnapshot = typeof xeroProfitLossSnapshots.$inferSelect;
-export type InsertXeroProfitLossSnapshot = typeof xeroProfitLossSnapshots.$inferInsert;
+export type InsertXeroProfitLossSnapshot = z.infer<typeof insertXeroProfitLossSnapshotSchema>;
 
 // JobTread integration settings
 // Note: Grant key is stored as JOBTREAD_GRANT_KEY environment secret, not in database

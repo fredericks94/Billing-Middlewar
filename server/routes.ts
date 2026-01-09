@@ -3614,11 +3614,14 @@ export async function registerRoutes(
   // Get latest P&L snapshot
   app.get("/api/xero/profit-loss/latest", async (req, res) => {
     try {
-      const companyId = (req.session as any)?.companyId;
+      const companyId = (req.session as any)?.companyId || null;
       
-      const snapshots = await db
-        .select()
-        .from(xeroProfitLossSnapshots)
+      // Filter by companyId for multi-tenant isolation (if companyId is set, filter; otherwise return global for dev/testing)
+      const query = companyId 
+        ? db.select().from(xeroProfitLossSnapshots).where(eq(xeroProfitLossSnapshots.companyId, companyId))
+        : db.select().from(xeroProfitLossSnapshots);
+      
+      const snapshots = await query
         .orderBy(desc(xeroProfitLossSnapshots.createdAt))
         .limit(1);
       
@@ -3634,11 +3637,11 @@ export async function registerRoutes(
           reportName: snapshot.reportName,
           fromDate: snapshot.fromDate,
           toDate: snapshot.toDate,
-          totalRevenue: snapshot.totalRevenue,
-          totalExpenses: snapshot.totalExpenses,
-          grossProfit: snapshot.grossProfit,
-          netProfit: snapshot.netProfit,
-          operatingExpenses: snapshot.operatingExpenses,
+          totalRevenue: snapshot.totalRevenue ?? 0,
+          totalExpenses: snapshot.totalExpenses ?? 0,
+          grossProfit: snapshot.grossProfit ?? 0,
+          netProfit: snapshot.netProfit ?? 0,
+          operatingExpenses: snapshot.operatingExpenses ?? 0,
           createdAt: snapshot.createdAt,
         }
       });
@@ -3651,9 +3654,14 @@ export async function registerRoutes(
   // Get all P&L snapshots (history)
   app.get("/api/xero/profit-loss/history", async (req, res) => {
     try {
-      const snapshots = await db
-        .select()
-        .from(xeroProfitLossSnapshots)
+      const companyId = (req.session as any)?.companyId || null;
+      
+      // Filter by companyId for multi-tenant isolation
+      const query = companyId 
+        ? db.select().from(xeroProfitLossSnapshots).where(eq(xeroProfitLossSnapshots.companyId, companyId))
+        : db.select().from(xeroProfitLossSnapshots);
+      
+      const snapshots = await query
         .orderBy(desc(xeroProfitLossSnapshots.createdAt))
         .limit(50);
       
@@ -3663,11 +3671,11 @@ export async function registerRoutes(
           reportName: s.reportName,
           fromDate: s.fromDate,
           toDate: s.toDate,
-          totalRevenue: s.totalRevenue,
-          totalExpenses: s.totalExpenses,
-          grossProfit: s.grossProfit,
-          netProfit: s.netProfit,
-          operatingExpenses: s.operatingExpenses,
+          totalRevenue: s.totalRevenue ?? 0,
+          totalExpenses: s.totalExpenses ?? 0,
+          grossProfit: s.grossProfit ?? 0,
+          netProfit: s.netProfit ?? 0,
+          operatingExpenses: s.operatingExpenses ?? 0,
           createdAt: s.createdAt,
         }))
       });
