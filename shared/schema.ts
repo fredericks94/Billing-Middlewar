@@ -1041,6 +1041,9 @@ export const employees = pgTable("employees", {
   sickLeaveAccrued: real("sick_leave_accrued").default(0), // Total hours ever accrued
   leaveStartDate: timestamp("leave_start_date"), // Employment start for leave accrual calculation
   
+  // Fuel card assignment
+  hasFuelCard: boolean("has_fuel_card").default(false),
+  
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
