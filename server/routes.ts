@@ -14770,7 +14770,7 @@ Generate the scope text only, without any additional commentary.`;
         payload: { jobFileId: id, jobId: existing.jobId, fileName: existing.filename },
       });
       
-      res.status(204).send();
+      res.json({ success: true, message: "File deleted successfully" });
     } catch (error) {
       console.error("Error deleting job file:", error);
       res.status(500).json({ error: "Failed to delete job file" });
@@ -18336,9 +18336,25 @@ Respond with valid JSON matching this schema:
       } catch (parseError) {
         console.error("Failed to parse AI response:", parseError);
         console.log("Raw AI response:", aiContent);
-        return res.status(500).json({ 
-          error: "Failed to parse AI analysis result",
-          rawResponse: aiContent 
+        
+        // Detect if the AI indicated the documents aren't construction plans
+        const notPlanKeywords = [
+          "invoice", "quote", "receipt", "bill", "payment", "statement",
+          "not a construction plan", "not construction plans", "cannot extract",
+          "no floor plan", "no architectural", "not a floor plan"
+        ];
+        const lowerContent = aiContent.toLowerCase();
+        const isNotPlan = notPlanKeywords.some(keyword => lowerContent.includes(keyword));
+        
+        const errorMessage = isNotPlan
+          ? "The uploaded documents don't appear to be construction plans. Please upload floor plans, architectural drawings, or building plans for AI scope analysis."
+          : "Failed to parse AI analysis result. The AI could not extract structured data from these documents.";
+        
+        return res.status(400).json({ 
+          error: errorMessage,
+          hint: isNotPlan 
+            ? "Upload PDF construction plans (floor plans, architectural drawings) instead of invoices or quotes."
+            : "Try uploading clearer or higher quality construction plan documents."
         });
       }
 
@@ -18462,17 +18478,33 @@ Respond with valid JSON matching this schema:
         analysisResult = scopeAnalysisResultSchema.parse(JSON.parse(jsonStr.trim()));
       } catch (parseError) {
         console.error("Failed to parse AI response:", parseError);
+        console.log("Raw AI response:", aiContent);
+        
+        // Detect if the AI indicated the documents aren't construction plans
+        const notPlanKeywords = [
+          "invoice", "quote", "receipt", "bill", "payment", "statement",
+          "not a construction plan", "not construction plans", "cannot extract",
+          "no floor plan", "no architectural", "not a floor plan"
+        ];
+        const lowerContent = aiContent.toLowerCase();
+        const isNotPlan = notPlanKeywords.some(keyword => lowerContent.includes(keyword));
+        
+        const errorMessage = isNotPlan
+          ? "The uploaded documents don't appear to be construction plans. Please upload floor plans, architectural drawings, or building plans for AI scope analysis."
+          : "Failed to parse AI analysis result. The AI could not extract structured data from these documents.";
         
         await db.update(jobScopeAnalysis)
           .set({ 
             status: "failed", 
-            errorMessage: "Failed to parse AI analysis result",
+            errorMessage: errorMessage,
           })
           .where(eq(jobScopeAnalysis.id, analysisRecord.id));
         
-        return res.status(500).json({ 
-          error: "Failed to parse AI analysis result",
-          rawResponse: aiContent 
+        return res.status(400).json({ 
+          error: errorMessage,
+          hint: isNotPlan 
+            ? "Upload PDF construction plans (floor plans, architectural drawings) instead of invoices or quotes."
+            : "Try uploading clearer or higher quality construction plan documents."
         });
       }
 
