@@ -57,10 +57,10 @@ const item = {
 };
 
 const vendorTypeConfig: Record<string, { label: string; icon: typeof Users; badgeClass: string }> = {
-  sub_contractor: { label: "Sub Contractor", icon: Users, badgeClass: "jt-badge-info" },
-  supplier: { label: "Supplier", icon: Truck, badgeClass: "jt-badge-success" },
-  employee: { label: "Employee", icon: Building2, badgeClass: "jt-badge-teal" },
-  no_value: { label: "No Value", icon: HelpCircle, badgeClass: "jt-badge-neutral" },
+  sub_contractor: { label: "Subbys", icon: Users, badgeClass: "jt-badge-info" },
+  supplier: { label: "Suppliers", icon: Truck, badgeClass: "jt-badge-success" },
+  employee: { label: "Employees", icon: Building2, badgeClass: "jt-badge-teal" },
+  no_value: { label: "Uncategorized", icon: HelpCircle, badgeClass: "jt-badge-neutral" },
 };
 
 function VendorTypeGroup({ 
@@ -200,6 +200,7 @@ function VendorTypeGroup({
 
 export default function VendorsPage() {
   const [searchQuery, setSearchQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState("all");
   const [showImportWizard, setShowImportWizard] = useState(false);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -231,14 +232,25 @@ export default function VendorsPage() {
   });
 
   const filteredVendors = useMemo(() => {
-    if (!searchQuery.trim()) return vendors;
-    const query = searchQuery.toLowerCase();
-    return vendors.filter(v => 
-      v.name.toLowerCase().includes(query) ||
-      v.email?.toLowerCase().includes(query) ||
-      v.phone?.includes(query)
-    );
-  }, [vendors, searchQuery]);
+    let result = vendors;
+    
+    // Apply type filter
+    if (typeFilter !== "all") {
+      result = result.filter(v => (v.vendorType || "no_value") === typeFilter);
+    }
+    
+    // Apply search filter
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase();
+      result = result.filter(v => 
+        v.name.toLowerCase().includes(query) ||
+        v.email?.toLowerCase().includes(query) ||
+        v.phone?.includes(query)
+      );
+    }
+    
+    return result;
+  }, [vendors, searchQuery, typeFilter]);
 
   const groupedVendors = useMemo(() => {
     const groups: Record<string, JobtreadVendorCached[]> = {
@@ -333,15 +345,16 @@ export default function VendorsPage() {
         <div className="flex items-center gap-4 flex-wrap">
           <div className="flex items-center gap-2">
             <Filter className="h-4 w-4 text-muted-foreground" />
-            <Select defaultValue="all">
-              <SelectTrigger className="w-[140px]" data-testid="select-vendor-filter">
+            <Select value={typeFilter} onValueChange={setTypeFilter}>
+              <SelectTrigger className="w-[160px]" data-testid="select-vendor-filter">
                 <SelectValue placeholder="All Vendors" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Vendors</SelectItem>
-                <SelectItem value="sub_contractor">Sub Contractors</SelectItem>
+                <SelectItem value="sub_contractor">Subbys</SelectItem>
                 <SelectItem value="supplier">Suppliers</SelectItem>
                 <SelectItem value="employee">Employees</SelectItem>
+                <SelectItem value="no_value">Uncategorized</SelectItem>
               </SelectContent>
             </Select>
           </div>
