@@ -102,7 +102,7 @@ export default function BuildersPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/builders"] });
       setIsDialogOpen(false);
       form.reset();
-      toast({ title: "Builder created", description: "New builder has been added." });
+      toast({ title: "Customer created", description: "New customer has been added." });
     },
     onError: (error) => {
       toast({ title: "Error", description: error.message || "Failed to create builder.", variant: "destructive" });
@@ -119,7 +119,7 @@ export default function BuildersPage() {
       setIsDialogOpen(false);
       setEditingBuilder(null);
       form.reset();
-      toast({ title: "Builder updated", description: "Builder has been updated successfully." });
+      toast({ title: "Customer updated", description: "Customer has been updated successfully." });
     },
     onError: (error) => {
       toast({ title: "Error", description: error.message || "Failed to update builder.", variant: "destructive" });
@@ -133,7 +133,7 @@ export default function BuildersPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/builders"] });
       setDeletingBuilder(null);
-      toast({ title: "Builder deleted", description: "Builder has been removed." });
+      toast({ title: "Customer deleted", description: "Customer has been removed." });
     },
     onError: (error) => {
       toast({ title: "Error", description: error.message || "Failed to delete builder.", variant: "destructive" });
@@ -189,12 +189,12 @@ export default function BuildersPage() {
       <div className="jt-page-header">
         <div className="flex items-center gap-3">
           <Building2 className="h-6 w-6 text-primary" />
-          <h1 className="jt-page-title" data-testid="text-page-title">Builders</h1>
+          <h1 className="jt-page-title" data-testid="text-page-title">Customers</h1>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <Button onClick={handleOpenCreate} data-testid="button-add-builder">
+          <Button onClick={handleOpenCreate} data-testid="button-add-customer">
             <Plus className="h-4 w-4 mr-2" />
-            Add Builder
+            Add Customer
           </Button>
         </div>
       </div>
@@ -204,7 +204,7 @@ export default function BuildersPage() {
           <div className="relative flex-1 min-w-[200px] max-w-[320px]">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Search builders..."
+              placeholder="Search customers..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-9"
@@ -213,13 +213,13 @@ export default function BuildersPage() {
           </div>
         </div>
         <div className="text-sm text-muted-foreground" data-testid="text-builder-count">
-          {filteredBuilders.length} {filteredBuilders.length === 1 ? "builder" : "builders"}
+          {filteredBuilders.length} {filteredBuilders.length === 1 ? "customer" : "customers"}
         </div>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>All Builders</CardTitle>
+          <CardTitle>All Customers</CardTitle>
         </CardHeader>
         <CardContent>
           {isLoading ? (
@@ -230,7 +230,7 @@ export default function BuildersPage() {
             </div>
           ) : filteredBuilders.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground" data-testid="text-no-builders">
-              {searchQuery ? "No builders match your search" : "No builders yet. Add your first builder to get started."}
+              {searchQuery ? "No customers match your search" : "No customers yet. Add your first customer to get started."}
             </div>
           ) : (
             <Table data-testid="table-builders">
@@ -282,12 +282,12 @@ export default function BuildersPage() {
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
             <DialogTitle data-testid="text-dialog-title">
-              {editingBuilder ? "Edit Builder" : "Add Builder"}
+              {editingBuilder ? "Edit Customer" : "Add Customer"}
             </DialogTitle>
             <DialogDescription>
               {editingBuilder
-                ? "Update the details for this builder."
-                : "Add a new builder to your system."}
+                ? "Update the details for this customer."
+                : "Add a new customer to your system."}
             </DialogDescription>
           </DialogHeader>
 
@@ -433,7 +433,7 @@ export default function BuildersPage() {
       <AlertDialog open={!!deletingBuilder} onOpenChange={() => setDeletingBuilder(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle data-testid="text-delete-title">Delete Builder</AlertDialogTitle>
+            <AlertDialogTitle data-testid="text-delete-title">Delete Customer</AlertDialogTitle>
             <AlertDialogDescription>
               Are you sure you want to delete "{deletingBuilder?.name}"? This action cannot be undone.
             </AlertDialogDescription>

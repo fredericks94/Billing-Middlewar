@@ -45,7 +45,7 @@ export const NAV_ITEMS: NavItem[] = [
   
   { title: "Vendors", url: "/vendors", icon: Truck, roles: ["project_manager", "admin", "director"], mobileMore: true },
   { title: "Catalog", url: "/catalog-management", icon: Package, roles: ["admin", "director"], mobileMore: true },
-  { title: "Builders", url: "/builders", icon: Building2, roles: ["admin", "director"], mobileMore: true },
+  { title: "Customers", url: "/builders", icon: Building2, roles: ["admin", "director"], mobileMore: true },
   { title: "Import Review", url: "/import-review", icon: FileCheck, roles: ["admin", "director"], mobileMore: true },
   { title: "Documents", url: "/documents", icon: FileText, roles: ["project_manager", "admin", "director"], mobileMore: true },
   { title: "Reports", url: "/reports", icon: BarChart3, roles: ["project_manager", "admin", "director"], mobileMore: true },
