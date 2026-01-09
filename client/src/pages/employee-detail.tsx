@@ -10,7 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -56,6 +56,8 @@ const employeeFormSchema = z.object({
   hourlyRate: z.coerce.number().min(0, "Hourly rate must be positive"),
   role: z.enum(["field_worker", "project_manager", "admin", "director"]),
   status: z.enum(["active", "inactive"]),
+  employmentType: z.enum(["casual", "full_time", "part_time"]),
+  leaveLoadingRate: z.coerce.number().min(0).max(100).optional(),
 });
 
 type EmployeeFormData = z.infer<typeof employeeFormSchema>;
@@ -252,8 +254,12 @@ export default function EmployeeDetailPage() {
       hourlyRate: 0,
       role: "field_worker",
       status: "active",
+      employmentType: "full_time",
+      leaveLoadingRate: 25,
     },
   });
+
+  const watchedEmploymentType = employeeForm.watch("employmentType");
 
   const allowanceForm = useForm<AllowanceFormData>({
     resolver: zodResolver(allowanceFormSchema),
@@ -347,6 +353,8 @@ export default function EmployeeDetailPage() {
         hourlyRate: employee.hourlyRate,
         role: employee.role as "field_worker" | "project_manager" | "admin" | "director",
         status: employee.status as "active" | "inactive",
+        employmentType: (employee.employmentType || "full_time") as "casual" | "full_time" | "part_time",
+        leaveLoadingRate: employee.leaveLoadingRate ?? 25,
       });
     }
     setIsEditDialogOpen(true);
@@ -361,6 +369,8 @@ export default function EmployeeDetailPage() {
       hourlyRate: data.hourlyRate,
       role: data.role,
       status: data.status,
+      employmentType: data.employmentType,
+      leaveLoadingRate: data.employmentType === "casual" ? data.leaveLoadingRate : null,
     });
   };
 
@@ -489,6 +499,18 @@ export default function EmployeeDetailPage() {
                         <XCircle className="h-3 w-3 mr-1" />
                       )}
                       {employee.status}
+                    </Badge>
+                    <Badge 
+                      variant="outline" 
+                      className={employee.employmentType === "casual" ? "border-orange-500 text-orange-600" : ""}
+                      data-testid="badge-employment-type"
+                    >
+                      {employee.employmentType === "full_time" ? "Full Time" : 
+                       employee.employmentType === "part_time" ? "Part Time" : 
+                       employee.employmentType === "casual" ? "Casual" : "Full Time"}
+                      {employee.employmentType === "casual" && employee.leaveLoadingRate && (
+                        <span className="ml-1 text-xs opacity-75">+{employee.leaveLoadingRate}% LL</span>
+                      )}
                     </Badge>
                   </div>
                 </div>
@@ -989,6 +1011,56 @@ export default function EmployeeDetailPage() {
                     </FormItem>
                   )}
                 />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <FormField
+                  control={employeeForm.control}
+                  name="employmentType"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Employment Type</FormLabel>
+                      <Select onValueChange={field.onChange} value={field.value}>
+                        <FormControl>
+                          <SelectTrigger data-testid="select-employment-type">
+                            <SelectValue placeholder="Select employment type" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="full_time">Full Time</SelectItem>
+                          <SelectItem value="part_time">Part Time</SelectItem>
+                          <SelectItem value="casual">Casual</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                {watchedEmploymentType === "casual" && (
+                  <FormField
+                    control={employeeForm.control}
+                    name="leaveLoadingRate"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Leave Loading (%)</FormLabel>
+                        <FormControl>
+                          <Input 
+                            type="number" 
+                            step="0.1" 
+                            min="0" 
+                            max="100"
+                            placeholder="25"
+                            {...field} 
+                            data-testid="input-leave-loading" 
+                          />
+                        </FormControl>
+                        <FormDescription className="text-xs">
+                          Typically 25% for casuals
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
               </div>
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setIsEditDialogOpen(false)}>

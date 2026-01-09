@@ -1011,6 +1011,8 @@ export const employees = pgTable("employees", {
   hourlyRate: real("hourly_rate").notNull().default(0),
   role: text("role").notNull().default("field_worker"), // field_worker, project_manager, admin, director
   status: text("status").notNull().default("active"), // active, inactive
+  employmentType: text("employment_type").notNull().default("full_time"), // casual, full_time, part_time
+  leaveLoadingRate: real("leave_loading_rate").default(25), // Leave loading % for casual workers (typically 25%)
   userId: text("user_id"), // Link to auth user if they have app access
   
   // Profile photo
