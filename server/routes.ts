@@ -7890,12 +7890,17 @@ Keep the tone professional but clear.`;
   // POST /api/takeoffs - Create takeoff
   app.post("/api/takeoffs", async (req, res) => {
     try {
-      const data = insertTakeoffSchema.parse(req.body);
+      const { jobId } = req.body;
+      if (!jobId) {
+        return res.status(400).json({ error: "jobId is required" });
+      }
+
+      const data = insertTakeoffSchema.parse({ ...req.body, jobId });
       const takeoff = await storage.createTakeoff(data);
       
       await storage.createAuditLog({
         eventType: "takeoff_created",
-        payload: { takeoffId: takeoff.id, name: takeoff.name },
+        payload: { takeoffId: takeoff.id, name: takeoff.name, jobId },
       });
       
       res.status(201).json(takeoff);
@@ -7924,7 +7929,9 @@ Keep the tone professional but clear.`;
       }
       
       // Verify the file belongs to this job
+      // Use direct comparison for job IDs (both should be strings based on typical JobTread IDs)
       if (jobFile.jobId !== jobId) {
+        console.warn(`File job ID mismatch: jobFile.jobId=${jobFile.jobId}, request.jobId=${jobId}`);
         return res.status(403).json({ error: "File does not belong to this job" });
       }
       
@@ -7934,7 +7941,7 @@ Keep the tone professional but clear.`;
       
       // Create the takeoff with the storage key path (not a signed URL)
       const takeoff = await storage.createTakeoff({
-        jobId,
+        jobId, // Ensure jobId is passed here
         name,
         description: `Takeoff from uploaded plan: ${jobFile.filename}`,
         status: "draft",
