@@ -47,6 +47,7 @@ const VendorRulesPage = lazy(() => import("@/pages/vendor-rules"));
 const NotificationSettingsPage = lazy(() => import("@/pages/notification-settings"));
 const AuditLogPage = lazy(() => import("@/pages/audit-log"));
 const CostingPage = lazy(() => import("@/pages/costing"));
+const AllowanceTypesPage = lazy(() => import("@/pages/allowance-types"));
 const ScopeBuilderPage = lazy(() => import("@/pages/scope-builder"));
 const DataImportPage = lazy(() => import("@/pages/data-import"));
 const BinPage = lazy(() => import("@/pages/bin"));
@@ -82,6 +83,7 @@ const subPageRoutes: Record<string, { title: string; parentTab: string }> = {
   "/settings/vendor-rules": { title: "Vendor Rules", parentTab: "users" },
   "/settings/roles": { title: "Role Management", parentTab: "users" },
   "/settings/costing": { title: "Business Costing", parentTab: "employees" },
+  "/settings/allowance-types": { title: "Allowance Types", parentTab: "employees" },
   "/settings/data-import": { title: "AI Data Import", parentTab: "integrations" },
   "/settings/xero-financials": { title: "Xero Financials", parentTab: "integrations" },
   "/settings/financial-data": { title: "Financial Data", parentTab: "integrations" },
@@ -200,10 +202,35 @@ function UsersTabContent() {
 }
 
 function EmployeesTabContent() {
+  const [, setLocation] = useLocation();
+  
   return (
-    <Suspense fallback={<LoadingSpinner />}>
-      <EmployeesPage />
-    </Suspense>
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Card className="cursor-pointer hover-elevate" onClick={() => setLocation("/settings/costing")}>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base flex items-center gap-2">
+              <Clock className="h-4 w-4 text-primary" />
+              Business Costing
+            </CardTitle>
+            <CardDescription className="text-xs">Employee rates, overheads, charge-out rates</CardDescription>
+          </CardHeader>
+        </Card>
+        <Card className="cursor-pointer hover-elevate" onClick={() => setLocation("/settings/allowance-types")}>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base flex items-center gap-2">
+              <ArrowLeftRight className="h-4 w-4 text-primary" />
+              Allowance Types
+            </CardTitle>
+            <CardDescription className="text-xs">Manage tool, travel, meal and other allowances</CardDescription>
+          </CardHeader>
+        </Card>
+      </div>
+      
+      <Suspense fallback={<LoadingSpinner />}>
+        <EmployeesPage />
+      </Suspense>
+    </div>
   );
 }
 
@@ -549,6 +576,12 @@ export default function Settings() {
         return (
           <SubPageWrapper title="Business Costing" parentPath="/settings/employees">
             <CostingPage />
+          </SubPageWrapper>
+        );
+      case "/settings/allowance-types":
+        return (
+          <SubPageWrapper title="Allowance Types" parentPath="/settings/employees">
+            <AllowanceTypesPage />
           </SubPageWrapper>
         );
       case "/settings/data-import":

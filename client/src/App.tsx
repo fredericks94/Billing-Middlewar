@@ -371,6 +371,7 @@ function Router() {
       <Route path="/settings/audit" component={Settings} />
       <Route path="/settings/vendor-rules" component={Settings} />
       <Route path="/settings/costing" component={Settings} />
+      <Route path="/settings/allowance-types" component={Settings} />
       <Route path="/settings/data-import" component={Settings} />
       <Route path="/settings/xero-financials" component={Settings} />
       <Route path="/settings/financial-data" component={Settings} />
