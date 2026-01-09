@@ -253,9 +253,15 @@ export default function CostingPage() {
       (settings.otherOnCostsPct || 0);
 
     const activeEmployees = employees?.filter(e => e.status === "active") || [];
-    const avgHourlyRate = activeEmployees.length > 0
-      ? activeEmployees.reduce((sum, e) => sum + (e.hourlyRate || 0), 0) / activeEmployees.length
-      : 45;
+    // Count active field workers (field_worker role) for billable hours calculation
+    const activeFieldWorkers = employees?.filter(e => e.status === "active" && e.role === "field_worker") || [];
+    const numFieldWorkers = activeFieldWorkers.length > 0 ? activeFieldWorkers.length : (settings.numFieldWorkers || 1);
+    
+    const avgHourlyRate = activeFieldWorkers.length > 0
+      ? activeFieldWorkers.reduce((sum, e) => sum + (e.hourlyRate || 0), 0) / activeFieldWorkers.length
+      : (activeEmployees.length > 0 
+        ? activeEmployees.reduce((sum, e) => sum + (e.hourlyRate || 0), 0) / activeEmployees.length
+        : 45);
 
     const employeeCostPerHour = avgHourlyRate * (1 + totalOnCostsPct / 100);
 
@@ -264,7 +270,7 @@ export default function CostingPage() {
       (settings.hoursPerWeek || 38) * 
       ((settings.utilizationPct || 75) / 100);
 
-    const totalBillableHours = billableHoursPerYear * (settings.numFieldWorkers || 1);
+    const totalBillableHours = billableHoursPerYear * numFieldWorkers;
 
     const totalAnnualOverheads = overheads?.reduce((sum, o) => sum + (o.annualAmount || 0), 0) || 0;
 
@@ -290,6 +296,7 @@ export default function CostingPage() {
       totalCostPerHour,
       chargeOutRate,
       grossProfit,
+      numFieldWorkers,
     };
   }, [settings, overheads, employees]);
 
@@ -985,17 +992,13 @@ export default function CostingPage() {
                     <div className="flex items-center justify-between">
                       <div>
                         <label className="text-sm font-medium">Number of Field Workers</label>
-                        <p className="text-xs text-muted-foreground">For overhead distribution</p>
+                        <p className="text-xs text-muted-foreground">Auto-counted from active employees</p>
                       </div>
-                      <Input
-                        type="number"
-                        value={settings?.numFieldWorkers || 1}
-                        onChange={(e) => handleSettingChange("numFieldWorkers", parseInt(e.target.value) || 1)}
-                        className="w-20 text-right"
-                        min="1"
-                        max="100"
-                        data-testid="input-num-workers"
-                      />
+                      <div className="flex items-center gap-2">
+                        <span className="text-2xl font-bold text-primary" data-testid="text-num-workers">
+                          {calculations?.numFieldWorkers || 1}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
