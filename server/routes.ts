@@ -18405,12 +18405,17 @@ Respond with valid JSON matching this schema:
       // Collect all images from all PDFs
       const allImages: Array<{ base64: string; mimeType: string }> = [];
       const objectStorageService = new ObjectStorageService();
+      const fileErrors: string[] = [];
       
       for (const file of files) {
         try {
+          console.log(`Processing file ${file.filename} with storageKey: ${file.storageKey}`);
+          
           // Get file content from object storage
           const objectFile = await objectStorageService.getObjectEntityFile(file.storageKey);
           const [content] = await objectFile.download();
+          console.log(`Downloaded file ${file.filename}: ${content.length} bytes`);
+          
           const base64Content = content.toString('base64');
           
           // Convert PDF to images
@@ -18418,17 +18423,27 @@ Respond with valid JSON matching this schema:
           allImages.push(...images);
           
           console.log(`Converted file ${file.filename} to ${images.length} images`);
-        } catch (fileError) {
-          console.error(`Error processing file ${file.filename}:`, fileError);
+        } catch (fileError: any) {
+          const errorMsg = `${file.filename}: ${fileError?.message || String(fileError)}`;
+          console.error(`Error processing file:`, errorMsg);
+          fileErrors.push(errorMsg);
         }
       }
 
       if (allImages.length === 0) {
+        const errorDetail = fileErrors.length > 0 
+          ? `File processing errors: ${fileErrors.join('; ')}` 
+          : "No images could be extracted from the PDF files";
+        
         await db.update(jobScopeAnalysis)
-          .set({ status: "failed", errorMessage: "Failed to convert any PDF files to images" })
+          .set({ status: "failed", errorMessage: errorDetail })
           .where(eq(jobScopeAnalysis.id, analysisRecord.id));
         
-        return res.status(400).json({ error: "Failed to convert PDF files for analysis" });
+        return res.status(400).json({ 
+          error: "Failed to convert PDF files for analysis",
+          details: errorDetail,
+          hint: "Make sure the uploaded files are valid PDF documents with readable content."
+        });
       }
 
       // Limit to first 8 images to stay within context limits

@@ -839,7 +839,7 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
                   pixelsPerUnit={currentPageData?.pixelsPerUnit || undefined}
                   scaleUnit={currentPageData?.scaleUnit || "mm"}
                   mode={currentTool}
-                  measurements={measurements?.filter(m => !m.pageId || m.pageId === currentPageData?.id) || []}
+                  measurements={measurements?.filter(m => m.pageId == null || m.pageId === currentPageData?.id) || []}
                   onCalibrationComplete={handleCalibrationComplete}
                   onMeasurementComplete={handleMeasurementComplete}
                   onMeasurementSelect={handleMeasurementSelect}

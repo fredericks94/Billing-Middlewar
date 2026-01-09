@@ -170,7 +170,22 @@ export class ObjectStorageService {
     if (!entityDir.endsWith("/")) {
       entityDir = `${entityDir}/`;
     }
-    const objectEntityPath = `${entityDir}${entityId}`;
+    
+    // Extract just the private segment (e.g., ".private") from entityDir
+    const entityDirParts = entityDir.split("/").filter(p => p.length > 0);
+    const privateDirName = entityDirParts[entityDirParts.length - 1]; // e.g., ".private"
+    
+    // Check if entityId already starts with the private directory segment
+    // This prevents double-prefixing (e.g., .private/.private/...)
+    let objectEntityPath: string;
+    if (entityId.startsWith(privateDirName + "/") || entityId === privateDirName) {
+      // entityId already includes the private dir, use the bucket prefix only
+      const bucketPrefix = entityDirParts.slice(0, -1).join("/");
+      objectEntityPath = bucketPrefix ? `${bucketPrefix}/${entityId}` : entityId;
+    } else {
+      objectEntityPath = `${entityDir}${entityId}`;
+    }
+    
     const { bucketName, objectName } = parseObjectPath(objectEntityPath);
     const bucket = objectStorageClient.bucket(bucketName);
     const objectFile = bucket.file(objectName);
