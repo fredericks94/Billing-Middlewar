@@ -57,6 +57,7 @@ interface Vendor {
   id: number;
   name: string;
   email?: string;
+  vendorType?: string;
 }
 
 const TASK_TYPES = ["Battens", "Hanging", "Trowelling", "Cornices", "Insulation", "General"];
@@ -216,6 +217,10 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
 
   const { data: employees = [], isLoading: loadingEmployees } = useQuery<Employee[]>({
     queryKey: ["/api/employees"],
+  });
+
+  const { data: vendors = [] } = useQuery<Vendor[]>({
+    queryKey: ["/api/vendors"],
   });
 
   const { data: jobs = [] } = useQuery<JobtreadJob[]>({
@@ -379,6 +384,11 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
     [employees]
   );
 
+  const subcontractorVendors = useMemo(() => 
+    vendors.filter(v => v.vendorType === "subcontractor"),
+    [vendors]
+  );
+
   const getJobInfo = (jobId: string) => {
     if (!jobId) return null;
     
@@ -423,6 +433,18 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
     return filteredAssignments.filter(a => {
       if (a.employeeId !== employeeId) return false;
       // Check if this date falls within the assignment's date range
+      const startDate = a.assignedDate;
+      const endDate = a.endDate || a.assignedDate;
+      return dateStr >= startDate && dateStr <= endDate;
+    });
+  };
+
+  // Get vendor assignments for a specific cell (vendorId stored as string in schema)
+  const getVendorAssignmentsForCell = (vendorId: number, date: Date) => {
+    const dateStr = format(date, "yyyy-MM-dd");
+    const vendorIdStr = vendorId.toString();
+    return filteredAssignments.filter(a => {
+      if (a.vendorId !== vendorIdStr) return false;
       const startDate = a.assignedDate;
       const endDate = a.endDate || a.assignedDate;
       return dateStr >= startDate && dateStr <= endDate;
@@ -632,7 +654,8 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
 
     if (newAssignment.assigneeType === "employee" && selectedEmployee) {
       data.employeeId = selectedEmployee;
-    } else if (newAssignment.assigneeType === "vendor" && newAssignment.vendorName) {
+    } else if (newAssignment.assigneeType === "vendor" && newAssignment.vendorId) {
+      data.vendorId = newAssignment.vendorId; // Keep as string to match schema
       data.vendorName = newAssignment.vendorName;
     }
 
@@ -1502,6 +1525,194 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                 })}
                 </motion.div>
               )}
+
+              {/* Vendor Rows Section */}
+              {subcontractorVendors.length > 0 && (
+                <>
+                  <div className="px-3 py-2 bg-muted/30 border-y border-border">
+                    <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                      <Truck className="h-3.5 w-3.5" />
+                      Subcontractors
+                    </div>
+                  </div>
+                  <motion.div
+                    variants={staggerContainer}
+                    initial="initial"
+                    animate="animate"
+                  >
+                    {subcontractorVendors.map((vendor, vendorIdx) => {
+                      const vendorIdStr = vendor.id.toString();
+                      const vendorAssignments = filteredAssignments.filter(a => a.vendorId === vendorIdStr);
+                      const uniqueVendorAssignments = vendorAssignments.filter((a, idx, arr) => 
+                        arr.findIndex(b => b.id === a.id) === idx
+                      );
+                      
+                      return (
+                        <motion.div 
+                          key={vendor.id}
+                          variants={listItemVariant}
+                          className={`relative border-b border-border group/row ${vendorIdx % 2 === 0 ? "bg-background" : "bg-muted/10"}`}
+                        >
+                          {/* Background Grid Layer */}
+                          <div 
+                            style={{ 
+                              display: 'grid', 
+                              gridTemplateColumns: `100px repeat(${displayDays.length}, 1fr)` 
+                            }}
+                          >
+                            {/* Vendor Info Cell */}
+                            <div className="p-2 flex items-center gap-2 border-r border-border bg-card/50 min-h-[56px]">
+                              <div className="w-6 h-6 rounded-full bg-orange-500/10 flex items-center justify-center flex-shrink-0">
+                                <Truck className="h-3 w-3 text-orange-500" />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="font-medium text-xs truncate">
+                                  {vendor.name}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Day Cell Backgrounds */}
+                            {displayDays.map((day, dayIndex) => {
+                              const isToday = isSameDay(day, new Date());
+                              const dayOfWeek = day.getDay();
+                              const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+                              const cellAssignments = getVendorAssignmentsForCell(vendor.id, day);
+                              const hasAssignments = cellAssignments.length > 0;
+                              
+                              return (
+                                <div
+                                  key={dayIndex}
+                                  className={`relative min-h-[56px] border-r border-border transition-colors cursor-pointer group/cell ${
+                                    isToday 
+                                      ? "bg-primary/5" 
+                                      : isWeekend 
+                                        ? "bg-muted/20" 
+                                        : ""
+                                  } hover:bg-muted/30`}
+                                  onClick={() => {
+                                    setSelectedEmployee(null);
+                                    setSelectedDate(format(day, "yyyy-MM-dd"));
+                                    setNewAssignment({ 
+                                      jobId: "", 
+                                      taskType: "", 
+                                      jobTaskId: "", 
+                                      assigneeType: "vendor", 
+                                      vendorId: vendor.id.toString(), 
+                                      vendorName: vendor.name, 
+                                      endDate: "" 
+                                    });
+                                    setIsAddDialogOpen(true);
+                                  }}
+                                  data-testid={`vendor-cell-${vendor.id}-${format(day, "yyyy-MM-dd")}`}
+                                >
+                                  {!hasAssignments && (
+                                    <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover/cell:opacity-100 transition-opacity pointer-events-none">
+                                      <Plus className="h-4 w-4 text-muted-foreground" />
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          {/* Assignment Overlay Layer */}
+                          <div 
+                            className="absolute inset-0 pointer-events-none"
+                            style={{ 
+                              display: 'grid', 
+                              gridTemplateColumns: `100px repeat(${displayDays.length}, 1fr)`,
+                              alignItems: 'start',
+                              paddingTop: '8px'
+                            }}
+                          >
+                            <div style={{ gridColumn: '1', gridRow: 1 }} />
+                            
+                            {uniqueVendorAssignments.map((assignment, assignIdx) => {
+                              const job = getJobInfo(assignment.jobId);
+                              const colors = getTaskColor(assignment.taskType || "General");
+                              const duration = getAssignmentDuration(assignment);
+                              const isMultiDay = duration > 1;
+                              
+                              const startColIndex = getColumnIndexForDate(assignment.assignedDate);
+                              const endColIndex = assignment.endDate ? getColumnIndexForDate(assignment.endDate) : startColIndex;
+                              
+                              if (startColIndex < 0 && endColIndex < 0) return null;
+                              
+                              const visibleStart = Math.max(0, startColIndex);
+                              const visibleEnd = Math.min(displayDays.length - 1, endColIndex);
+                              const spanCount = visibleEnd - visibleStart + 1;
+                              
+                              const gridColStart = visibleStart + 2;
+                              const gridColEnd = gridColStart + spanCount;
+                              
+                              return (
+                                <motion.div 
+                                  key={assignment.id}
+                                  initial={{ opacity: 0, y: 5 }}
+                                  animate={{ opacity: 1, y: 0 }}
+                                  transition={{ delay: assignIdx * 0.03, duration: 0.2 }}
+                                  className="pointer-events-auto px-1 overflow-hidden"
+                                  style={{ 
+                                    gridColumn: `${gridColStart} / ${gridColEnd}`,
+                                    gridRow: 1
+                                  }}
+                                >
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <div
+                                        onClick={(e) => handleAssignmentClick(e, assignment)}
+                                        className={`group premium-card relative rounded-md border px-1.5 py-1 cursor-pointer transition-all hover:neon-border w-full ${colors.bg} ${colors.border}`}
+                                        data-testid={`vendor-assignment-card-${assignment.id}`}
+                                      >
+                                        <div className="flex items-center gap-1">
+                                          <div className={`w-1 h-4 rounded-full ${colors.dot} flex-shrink-0`} />
+                                          <span className={`text-[10px] font-medium truncate ${colors.text}`}>
+                                            {(job as any)?.locationAddress || job?.address || job?.name || "Job"}
+                                          </span>
+                                          <Button
+                                            size="icon"
+                                            variant="ghost"
+                                            className="h-4 w-4 opacity-0 group-hover:opacity-100 ml-auto flex-shrink-0"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              deleteMutation.mutate(assignment.id);
+                                            }}
+                                            data-testid={`button-delete-vendor-assignment-${assignment.id}`}
+                                          >
+                                            <X className="h-2.5 w-2.5" />
+                                          </Button>
+                                        </div>
+                                      </div>
+                                    </TooltipTrigger>
+                                    <TooltipContent side="top" className="max-w-xs">
+                                      <div className="space-y-1">
+                                        <div className="font-medium">{(job as any)?.locationAddress || job?.address || job?.name || assignment.jobId}</div>
+                                        {job?.customerName && (
+                                          <div className="text-xs text-muted-foreground">{job.customerName}</div>
+                                        )}
+                                        <div className="flex items-center gap-1">
+                                          <div className={`w-2 h-2 rounded-full ${colors.dot}`} />
+                                          <span className="text-xs">{assignment.taskType || "General"}</span>
+                                        </div>
+                                        {isMultiDay && (
+                                          <div className="text-xs text-muted-foreground">
+                                            {format(parseISO(assignment.assignedDate), "MMM d")} - {format(parseISO(assignment.endDate!), "MMM d")} ({duration}d)
+                                          </div>
+                                        )}
+                                      </div>
+                                    </TooltipContent>
+                                  </Tooltip>
+                                </motion.div>
+                              );
+                            })}
+                          </div>
+                        </motion.div>
+                      );
+                    })}
+                  </motion.div>
+                </>
+              )}
             </div>
           ) : (
             /* Month View */
@@ -1692,17 +1903,31 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
               <div className="space-y-2">
                 <Label className="text-xs text-muted-foreground uppercase tracking-wide">Vendor/Subbie</Label>
                 <Select
-                  value={newAssignment.vendorName}
-                  onValueChange={(value) => setNewAssignment(prev => ({ ...prev, vendorName: value }))}
+                  value={newAssignment.vendorId}
+                  onValueChange={(value) => {
+                    const vendor = subcontractorVendors.find(v => v.id.toString() === value);
+                    setNewAssignment(prev => ({ 
+                      ...prev, 
+                      vendorId: value,
+                      vendorName: vendor?.name || ""
+                    }));
+                  }}
                 >
                   <SelectTrigger data-testid="select-vendor">
                     <SelectValue placeholder="Select vendor" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Smith Plastering">Smith Plastering</SelectItem>
-                    <SelectItem value="ABC Contractors">ABC Contractors</SelectItem>
-                    <SelectItem value="Jones Drywall">Jones Drywall</SelectItem>
-                    <SelectItem value="Custom Vendor">Other (Custom)</SelectItem>
+                    {subcontractorVendors.length === 0 ? (
+                      <div className="px-2 py-4 text-sm text-muted-foreground text-center">
+                        No subcontractors found. Add vendors with type "Subcontractor" to schedule them.
+                      </div>
+                    ) : (
+                      subcontractorVendors.map((vendor) => (
+                        <SelectItem key={vendor.id} value={vendor.id.toString()}>
+                          {vendor.name}
+                        </SelectItem>
+                      ))
+                    )}
                   </SelectContent>
                 </Select>
               </div>
@@ -1816,7 +2041,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
               <Button 
                 onClick={handleCreateAssignment}
                 disabled={!newAssignment.jobId || createMutation.isPending || 
-                  (newAssignment.assigneeType === "vendor" && !newAssignment.vendorName) ||
+                  (newAssignment.assigneeType === "vendor" && !newAssignment.vendorId) ||
                   (newAssignment.assigneeType === "employee" && !selectedEmployee)}
                 className="neon-glow"
                 data-testid="button-save-assignment"
