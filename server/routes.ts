@@ -7770,6 +7770,60 @@ Keep the tone professional but clear.`;
     }
   });
 
+  // POST /api/takeoffs/from-file - Create takeoff from existing job file
+  app.post("/api/takeoffs/from-file", async (req, res) => {
+    try {
+      const { jobId, fileId, name } = req.body;
+      
+      if (!jobId || !fileId || !name) {
+        return res.status(400).json({ error: "jobId, fileId, and name are required" });
+      }
+      
+      // Get the job file
+      const [jobFile] = await db.select().from(jobFiles).where(eq(jobFiles.id, parseInt(fileId)));
+      if (!jobFile) {
+        return res.status(404).json({ error: "Job file not found" });
+      }
+      
+      // Verify the file belongs to this job
+      if (jobFile.jobId !== jobId) {
+        return res.status(403).json({ error: "File does not belong to this job" });
+      }
+      
+      // Store the stable storage key - signed URLs are generated on demand when viewing
+      // This matches the pattern used in the upload-plan route
+      const storagePath = jobFile.storageKey;
+      
+      // Create the takeoff with the storage key path (not a signed URL)
+      const takeoff = await storage.createTakeoff({
+        jobId,
+        name,
+        description: `Takeoff from uploaded plan: ${jobFile.filename}`,
+        status: "draft",
+        planFilePath: storagePath,
+        planFileName: jobFile.filename,
+        planContentType: jobFile.mimeType || "application/pdf",
+      });
+      
+      await storage.createAuditLog({
+        eventType: "takeoff_created",
+        payload: { takeoffId: takeoff.id, name: takeoff.name, sourceFileId: fileId },
+      });
+      
+      // Return takeoff with a signed URL for immediate viewing
+      const objectStorageService = new ObjectStorageService();
+      const signedUrl = await objectStorageService.getSignedDownloadUrl(storagePath);
+      
+      res.status(201).json({
+        ...takeoff,
+        planFilePath: signedUrl, // Return signed URL for immediate use
+      });
+    } catch (error) {
+      console.error("Error creating takeoff from file:", error);
+      res.status(500).json({ error: "Failed to create takeoff from file" });
+    }
+  });
+
   // PATCH /api/takeoffs/:id - Update takeoff
   app.patch("/api/takeoffs/:id", async (req, res) => {
     try {

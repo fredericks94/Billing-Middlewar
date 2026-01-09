@@ -59,6 +59,15 @@ interface TakeoffPage {
   scaleUnit: string;
 }
 
+interface JobFile {
+  id: number;
+  filename: string;
+  storageKey: string;
+  category: string | null;
+  mimeType: string | null;
+  createdAt: string;
+}
+
 export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
   const { toast } = useToast();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -66,6 +75,7 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [takeoffToDelete, setTakeoffToDelete] = useState<Takeoff | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [creatingFromFile, setCreatingFromFile] = useState<number | null>(null);
   
   // Viewer state
   const [currentTool, setCurrentTool] = useState<ToolMode>("select");
@@ -87,6 +97,50 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
       return res.json();
     },
   });
+
+  // Fetch existing job files (plans) that can be used for takeoffs
+  const { data: jobFiles } = useQuery<JobFile[]>({
+    queryKey: ["/api/jobs", jobId, "files"],
+    queryFn: async () => {
+      const res = await fetch(`/api/jobs/${jobId}/files`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+  });
+
+  // Filter to PDF plans that don't already have a takeoff
+  const availablePlans = jobFiles?.filter(f => 
+    f.mimeType === "application/pdf" && 
+    (f.category === "plans" || f.category === null) &&
+    !takeoffs?.some(t => t.planFilePath?.includes(f.storageKey))
+  ) || [];
+
+  // Create takeoff from existing file
+  const createFromFileMutation = useMutation({
+    mutationFn: async ({ fileId, filename }: { fileId: number; filename: string }) => {
+      const response = await apiRequest("POST", "/api/takeoffs/from-file", {
+        jobId,
+        fileId,
+        name: filename.replace(/\.pdf$/i, ""),
+      });
+      return response.json();
+    },
+    onSuccess: (newTakeoff: Takeoff) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", jobId] });
+      setSelectedTakeoffId(newTakeoff.id);
+      toast({ title: "Takeoff created", description: "You can now start measuring on your plan." });
+      setCreatingFromFile(null);
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+      setCreatingFromFile(null);
+    },
+  });
+
+  const handleStartTakeoffFromFile = (file: JobFile) => {
+    setCreatingFromFile(file.id);
+    createFromFileMutation.mutate({ fileId: file.id, filename: file.filename });
+  };
 
   // Auto-select first takeoff when list loads
   useEffect(() => {
@@ -354,14 +408,53 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
             
             <ScrollArea className="flex-1">
               <div className="p-2 space-y-1">
-                {!takeoffs || takeoffs.length === 0 ? (
-                  <div className="text-center py-8 px-2">
-                    <Ruler className="h-8 w-8 text-muted-foreground mx-auto mb-2 opacity-50" />
-                    <p className="text-xs text-muted-foreground mb-3">No takeoffs yet</p>
-                    <Button size="sm" variant="outline" onClick={() => setDrawerOpen(true)}>
-                      <Plus className="h-3 w-3 mr-1" />New
-                    </Button>
+                {/* Show available plans that can be used for takeoffs */}
+                {availablePlans.length > 0 && (
+                  <div className="mb-3">
+                    <p className="text-xs font-medium text-muted-foreground px-1 mb-2 uppercase">Available Plans</p>
+                    {availablePlans.map((file) => (
+                      <div
+                        key={file.id}
+                        className="group p-2 rounded-md hover:bg-muted/50 flex items-center gap-2"
+                        data-testid={`available-plan-${file.id}`}
+                      >
+                        <div className="p-1.5 rounded bg-accent/50">
+                          <FileText className="h-3.5 w-3.5 text-muted-foreground" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs truncate">{file.filename}</p>
+                        </div>
+                        <Button 
+                          size="sm" 
+                          variant="default"
+                          className="h-6 text-xs"
+                          onClick={() => handleStartTakeoffFromFile(file)}
+                          disabled={creatingFromFile === file.id}
+                          data-testid={`button-start-takeoff-${file.id}`}
+                        >
+                          {creatingFromFile === file.id ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <><Ruler className="h-3 w-3 mr-1" />Start</>
+                          )}
+                        </Button>
+                      </div>
+                    ))}
                   </div>
+                )}
+
+                {/* Existing takeoffs */}
+                {takeoffs && takeoffs.length > 0 && (
+                  <p className="text-xs font-medium text-muted-foreground px-1 mb-2 uppercase">Takeoffs</p>
+                )}
+                {!takeoffs || takeoffs.length === 0 ? (
+                  availablePlans.length === 0 && (
+                    <div className="text-center py-8 px-2">
+                      <Ruler className="h-8 w-8 text-muted-foreground mx-auto mb-2 opacity-50" />
+                      <p className="text-xs text-muted-foreground mb-3">No plans uploaded yet</p>
+                      <p className="text-xs text-muted-foreground mb-3">Upload plans in the Files tab first</p>
+                    </div>
+                  )
                 ) : (
                   takeoffs.map((takeoff) => (
                     <div
