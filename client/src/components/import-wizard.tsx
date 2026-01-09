@@ -355,13 +355,31 @@ export function ImportWizard({ entityType, onClose, onSuccess }: ImportWizardPro
                 </div>
               )}
               {isLoading ? (
-                <div className="space-y-4" data-testid="upload-loading">
-                  <Skeleton className="h-40 w-full" />
-                  <div className="flex items-center gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span className="text-sm text-muted-foreground">
-                      {uploadMutation.isPending ? "Uploading file..." : "Analyzing columns with AI..."}
-                    </span>
+                <div className="space-y-6 py-8" data-testid="upload-loading">
+                  <div className="flex flex-col items-center justify-center gap-4">
+                    <div className="relative">
+                      <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center">
+                        {uploadMutation.isPending ? (
+                          <Upload className="w-8 h-8 text-primary animate-pulse" />
+                        ) : (
+                          <Wand2 className="w-8 h-8 text-primary animate-pulse" />
+                        )}
+                      </div>
+                      <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-background border-2 border-primary flex items-center justify-center">
+                        <Loader2 className="w-3 h-3 text-primary animate-spin" />
+                      </div>
+                    </div>
+                    <div className="text-center">
+                      <h3 className="font-semibold text-lg">
+                        {uploadMutation.isPending ? "Uploading File..." : "AI is Analyzing Your Data"}
+                      </h3>
+                      <p className="text-sm text-muted-foreground mt-1">
+                        {uploadMutation.isPending 
+                          ? "Please wait while we process your CSV file" 
+                          : "The AI is reading your columns and sample values to suggest the best field mappings"}
+                      </p>
+                    </div>
+                    <Progress value={uploadMutation.isPending ? 30 : 60} className="w-48 h-2" />
                   </div>
                 </div>
               ) : (

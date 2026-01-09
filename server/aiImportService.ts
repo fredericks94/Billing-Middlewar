@@ -81,6 +81,7 @@ export const ENTITY_FIELD_DEFINITIONS: Record<EntityType, EntityFieldDefinition[
     { field: "phone", label: "Phone", required: false, type: "phone" },
     { field: "address", label: "Address", required: false, type: "string" },
     { field: "abn", label: "ABN", required: false, type: "string", matchField: true },
+    { field: "vendorType", label: "Vendor Type (supplier/subcontractor)", required: false, type: "string" },
   ],
   employees: [
     { field: "name", label: "Employee Name", required: true, type: "string", matchField: true },
@@ -101,6 +102,39 @@ export const ENTITY_FIELD_DEFINITIONS: Record<EntityType, EntityFieldDefinition[
     { field: "hours", label: "Hours", required: true, type: "number" },
   ],
 };
+
+function normalizeVendorType(value: string | undefined): "supplier" | "sub_contractor" | "employee" | null {
+  if (!value) return null;
+  
+  const normalized = value.toLowerCase().trim();
+  
+  const subcontractorPatterns = [
+    "subcontractor", "sub contractor", "sub-contractor", "sub_contractor", 
+    "subbie", "subbies", "trade", "tradesperson", "tradie", "contractor"
+  ];
+  
+  const supplierPatterns = [
+    "supplier", "supply", "materials", "material supplier", "distributor"
+  ];
+  
+  const employeePatterns = [
+    "employee", "staff", "worker", "internal"
+  ];
+  
+  if (subcontractorPatterns.some(p => normalized.includes(p))) {
+    return "sub_contractor";
+  }
+  
+  if (supplierPatterns.some(p => normalized.includes(p))) {
+    return "supplier";
+  }
+  
+  if (employeePatterns.some(p => normalized.includes(p))) {
+    return "employee";
+  }
+  
+  return null;
+}
 
 export function parseCSV(csvContent: string): ParsedCSV {
   const lines = csvContent.split(/\r?\n/).filter(line => line.trim());
@@ -167,7 +201,7 @@ export async function analyzeColumnsWithAI(
     sampleData[header] = sampleRows.slice(0, 5).map(row => row[header] || "").filter(v => v);
   });
 
-  const prompt = `You are an expert data mapper. Analyze these CSV column headers and sample values, then suggest the best mapping to the target fields.
+  const prompt = `You are an expert data mapper for a construction business management system. Analyze these CSV column headers AND their sample values to suggest the best mapping to target fields.
 
 Entity Type: ${entityType}
 
@@ -177,17 +211,25 @@ ${headers.map(h => `- "${h}": ${JSON.stringify(sampleData[h])}`).join("\n")}
 Target Fields for ${entityType}:
 ${targetFields.map(f => `- ${f.field} (${f.label}): ${f.type}${f.required ? ", REQUIRED" : ""}`).join("\n")}
 
+IMPORTANT MAPPING RULES:
+1. Look at BOTH the column header AND the sample values to determine the mapping
+2. Even if the header says something generic like "Type" or "Custom Field", check what values it contains
+3. Common value patterns to recognize:
+   - Values like "Sub Contractor", "Subbie", "Subcontractor", "Supplier", "Trade" → vendorType field
+   - Values like "Active", "Inactive", "Pending" → status field
+   - Values that look like Australian phone numbers (04xx, 02, 03, 07, 08) → phone field
+   - Values with @ symbol → email field
+   - Values with 11 digits → abn field (Australian Business Number)
+   - Values like street addresses → address field
+4. If column name contains "type" and sample values suggest vendor/supplier categories, map to vendorType
+5. Column names with "Custom Field" prefix should be analyzed by their VALUES, not their header
+
 For each source column, respond with a JSON array of mappings. Each mapping should have:
-- sourceColumn: the original column name
+- sourceColumn: the original column name exactly as shown
 - targetField: the best matching target field name (or null if no good match)
-- confidence: a number 0-1 indicating mapping confidence
+- confidence: a number 0-1 indicating mapping confidence (use HIGH confidence 0.85+ if sample values clearly match)
 
-Only map columns where you're reasonably confident. Consider:
-- Column name similarity to target field names
-- Data format matching the expected type
-- Common variations (e.g., "emp_name" -> "employeeName", "ph" -> "phone")
-
-Respond with ONLY valid JSON array, no other text:`;
+Respond with ONLY a valid JSON array, no other text:`;
 
   try {
     const response = await openai.chat.completions.create({
@@ -733,6 +775,9 @@ export async function executeImport(importId: number): Promise<{
           break;
 
         case "vendors":
+          const vendorTypeRaw = mappedData.vendorType as string | undefined;
+          const normalizedVendorType = normalizeVendorType(vendorTypeRaw);
+          
           const [newVendor] = await db.insert(jobtreadVendors)
             .values({
               jobtreadId: `local-${Date.now()}-${item.rowNumber}`,
@@ -741,6 +786,7 @@ export async function executeImport(importId: number): Promise<{
               phone: mappedData.phone as string | undefined,
               address: mappedData.address as string | undefined,
               abn: mappedData.abn as string | undefined,
+              vendorType: normalizedVendorType,
               lastFetchedAt: new Date(),
             })
             .returning();
