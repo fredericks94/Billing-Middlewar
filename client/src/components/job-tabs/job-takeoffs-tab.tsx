@@ -11,7 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { 
   Plus, Ruler, FileText, Upload, Trash2, ChevronRight, ChevronDown,
   MoreVertical, Eye, Brain, Loader2,
-  MousePointer, Square, Hash, Pentagon, DollarSign
+  MousePointer, Square, Hash, Pentagon, DollarSign, BoxSelect
 } from "lucide-react";
 import type { JobtreadJob, TakeoffMeasurement } from "@shared/schema";
 import { TAKEOFF_CATEGORIES } from "@shared/schema";
@@ -336,11 +336,12 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
     }
     
     // Map viewer types to storage types
-    // line -> length, rectangle -> area, count -> count, polygon -> area
+    // line -> length, rectangle -> area, count -> count, polygon -> area, perimeter -> perimeter
     const typeMapping: Record<string, string> = {
       line: "length",
       rectangle: "area",
       polygon: "area",
+      perimeter: "perimeter",
       count: "count",
     };
     const measurementType = typeMapping[data.type] || data.type;
@@ -359,6 +360,11 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
       const mmSquared = data.pixelValue / (ppu * ppu);
       finalValue = mmSquared / 1000000; // Convert mm² to m²
       unit = "m²";
+    } else if (measurementType === "perimeter") {
+      // Perimeter: pixelValue is in pixels (total length), convert to mm then to m
+      const mm = data.pixelValue / ppu;
+      finalValue = mm / 1000; // Convert mm to m
+      unit = "m";
     } else {
       // Length: pixelValue is in pixels, convert to mm then to m
       const mm = data.pixelValue / ppu;
@@ -417,11 +423,12 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
   
   // Calculate category totals
   const categoryTotals = useMemo(() => {
-    const totals: Record<string, { area: number; length: number; count: number; totalCost: number }> = {};
+    const totals: Record<string, { area: number; length: number; perimeter: number; count: number; totalCost: number }> = {};
     for (const [cat, items] of Object.entries(measurementsByCategory)) {
       totals[cat] = {
         area: items.filter(m => m.measurementType === "area").reduce((sum, m) => sum + m.value, 0),
         length: items.filter(m => m.measurementType === "length").reduce((sum, m) => sum + m.value, 0),
+        perimeter: items.filter(m => m.measurementType === "perimeter").reduce((sum, m) => sum + m.value, 0),
         count: items.filter(m => m.measurementType === "count").reduce((sum, m) => sum + m.value, 0),
         totalCost: items.reduce((sum, m) => sum + (m.value * (m.rate || 0)), 0),
       };
@@ -456,6 +463,7 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
   const summaryTotals = {
     totalArea: measurements?.filter(m => m.measurementType === "area").reduce((sum, m) => sum + m.value, 0) || 0,
     totalLength: measurements?.filter(m => m.measurementType === "length").reduce((sum, m) => sum + m.value, 0) || 0,
+    totalPerimeter: measurements?.filter(m => m.measurementType === "perimeter").reduce((sum, m) => sum + m.value, 0) || 0,
     totalCount: measurements?.filter(m => m.measurementType === "count").reduce((sum, m) => sum + m.value, 0) || 0,
   };
 
@@ -467,6 +475,7 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
     switch (type) {
       case "area": return "default";
       case "length": return "secondary";
+      case "perimeter": return "secondary";
       case "count": return "outline";
       default: return "outline";
     }
@@ -617,6 +626,7 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
                     { tool: "line" as ToolMode, icon: ChevronRight, label: "Line" },
                     { tool: "rectangle" as ToolMode, icon: Square, label: "Rectangle" },
                     { tool: "polygon" as ToolMode, icon: Pentagon, label: "Polygon" },
+                    { tool: "perimeter" as ToolMode, icon: BoxSelect, label: "Perimeter" },
                     { tool: "count" as ToolMode, icon: Hash, label: "Count" },
                   ].map(({ tool, icon: Icon, label }) => (
                     <Button
@@ -758,7 +768,7 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
             </div>
             
             {/* Summary Stats */}
-            <div className="flex-shrink-0 grid grid-cols-3 gap-2 p-3 border-b text-center bg-muted/30">
+            <div className="flex-shrink-0 grid grid-cols-4 gap-2 p-3 border-b text-center bg-muted/30">
               <div>
                 <p className="text-xs text-muted-foreground">Area</p>
                 <p className="text-sm font-bold">{formatNumber(summaryTotals.totalArea)} m²</p>
@@ -766,6 +776,10 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
               <div>
                 <p className="text-xs text-muted-foreground">Length</p>
                 <p className="text-sm font-bold">{formatNumber(summaryTotals.totalLength)} m</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Perimeter</p>
+                <p className="text-sm font-bold">{formatNumber(summaryTotals.totalPerimeter)} m</p>
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Count</p>
@@ -828,6 +842,7 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
                           <div className="flex gap-3 px-5 py-1.5 text-xs text-muted-foreground border-l-2 ml-1.5" style={{ borderColor: cat.color + '40' }}>
                             {totals.area > 0 && <span>{formatNumber(totals.area)} m²</span>}
                             {totals.length > 0 && <span>{formatNumber(totals.length)} m</span>}
+                            {totals.perimeter > 0 && <span>Perim: {formatNumber(totals.perimeter)} m</span>}
                             {totals.count > 0 && <span>{formatNumber(totals.count, 0)} ea</span>}
                           </div>
                           

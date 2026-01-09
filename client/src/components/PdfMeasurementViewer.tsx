@@ -26,13 +26,14 @@ import {
   Move,
   Undo2,
   Trash2,
+  BoxSelect,
 } from "lucide-react";
 import type { TakeoffMeasurement } from "@shared/schema";
 
 // Configure PDF.js worker - use unpkg CDN which is more reliable
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
 
-export type ToolMode = "select" | "calibrate" | "line" | "rectangle" | "polygon" | "count";
+export type ToolMode = "select" | "calibrate" | "line" | "rectangle" | "polygon" | "perimeter" | "count";
 
 export interface PdfMeasurementViewerProps {
   pdfUrl: string;
@@ -80,6 +81,7 @@ const COLORS = {
   line: "#00B4D8", // Cyan
   rectangle: "#10B981", // Emerald
   polygon: "#F59E0B", // Amber
+  perimeter: "#EC4899", // Pink
   count: "#8B5CF6", // Violet
   selected: "#FACC15", // Yellow-400
   outline: "#FFFFFF",
@@ -109,6 +111,16 @@ function calculatePolygonArea(points: Point[]): number {
 
 function calculateRectangleArea(p1: Point, p2: Point): number {
   return Math.abs(p2.x - p1.x) * Math.abs(p2.y - p1.y);
+}
+
+function calculatePolygonPerimeter(points: Point[]): number {
+  let perimeter = 0;
+  const n = points.length;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    perimeter += calculateDistance(points[i], points[j]);
+  }
+  return perimeter;
 }
 
 function formatMeasurement(pixelValue: number, pixelsPerUnit: number | undefined, unit: string, type: "length" | "area"): string {
@@ -482,6 +494,41 @@ export function PdfMeasurementViewer({
           }));
         }
       }
+    } else if (mode === "perimeter") {
+      if (!drawingState.isDrawing) {
+        setDrawingState({
+          isDrawing: true,
+          startPoint: pos,
+          currentPoint: pos,
+          points: [pos],
+        });
+      } else {
+        const firstPoint = drawingState.points[0];
+        const distance = calculateDistance(pos, firstPoint);
+        
+        if (distance < 15 && drawingState.points.length >= 3) {
+          const pixelPerimeter = calculatePolygonPerimeter(drawingState.points);
+          onMeasurementComplete({
+            type: "perimeter",
+            coordinates: {
+              type: "perimeter",
+              points: drawingState.points,
+            },
+            pixelValue: pixelPerimeter,
+          });
+          setDrawingState({
+            isDrawing: false,
+            startPoint: null,
+            currentPoint: null,
+            points: [],
+          });
+        } else {
+          setDrawingState((prev) => ({
+            ...prev,
+            points: [...prev.points, pos],
+          }));
+        }
+      }
     } else if (mode === "count") {
       onMeasurementComplete({
         type: "count",
@@ -525,8 +572,8 @@ export function PdfMeasurementViewer({
       return;
     }
     
-    // For polygon mode, also track cursor for the preview line
-    if (mode === "polygon" && drawingState.isDrawing) {
+    // For polygon and perimeter modes, also track cursor for the preview line
+    if ((mode === "polygon" || mode === "perimeter") && drawingState.isDrawing) {
       const pos = getMousePosition(e);
       setDrawingState((prev) => ({
         ...prev,
@@ -570,11 +617,29 @@ export function PdfMeasurementViewer({
         points: [],
       });
     }
+    
+    if (mode === "perimeter" && drawingState.isDrawing && drawingState.points.length >= 3) {
+      const pixelPerimeter = calculatePolygonPerimeter(drawingState.points);
+      onMeasurementComplete({
+        type: "perimeter",
+        coordinates: {
+          type: "perimeter",
+          points: drawingState.points,
+        },
+        pixelValue: pixelPerimeter,
+      });
+      setDrawingState({
+        isDrawing: false,
+        startPoint: null,
+        currentPoint: null,
+        points: [],
+      });
+    }
   };
 
   const handleUndo = useCallback(() => {
     if (drawingState.isDrawing) {
-      if (mode === "polygon" && drawingState.points.length > 1) {
+      if ((mode === "polygon" || mode === "perimeter") && drawingState.points.length > 1) {
         setDrawingState((prev) => ({
           ...prev,
           points: prev.points.slice(0, -1),
@@ -776,6 +841,49 @@ export function PdfMeasurementViewer({
           </Group>
         );
       
+      case "perimeter":
+        if (coords.points.length < 3) return null;
+        const perimeterFlatPoints = coords.points.flatMap((p) => [p.x, p.y]);
+        const perimeterCentroid = {
+          x: coords.points.reduce((sum, p) => sum + p.x, 0) / coords.points.length,
+          y: coords.points.reduce((sum, p) => sum + p.y, 0) / coords.points.length,
+        };
+        return (
+          <Group key={measurement.id} onClick={() => handleMeasurementClick(measurement)} onMouseDown={handleMeasurementMouseDown}>
+            <Line
+              points={perimeterFlatPoints}
+              closed
+              stroke={COLORS.outline}
+              strokeWidth={strokeWidth + 2}
+              fill="transparent"
+            />
+            <Line
+              points={perimeterFlatPoints}
+              closed
+              stroke={color}
+              strokeWidth={strokeWidth}
+              dash={[6, 3]}
+              fill="transparent"
+            />
+            <Text
+              x={perimeterCentroid.x - 30}
+              y={perimeterCentroid.y - 6}
+              text={measurement.name || formatMeasurement(
+                calculatePolygonPerimeter(coords.points),
+                pixelsPerUnit,
+                scaleUnit,
+                "length"
+              )}
+              fontSize={12}
+              fill={color}
+              fontStyle="bold"
+            />
+            {isSelected && coords.points.map((p, i) => (
+              <Circle key={i} x={p.x} y={p.y} radius={4} fill={COLORS.selected} stroke="#000" strokeWidth={1} />
+            ))}
+          </Group>
+        );
+      
       case "point":
         return (
           <Group key={measurement.id} onClick={() => handleMeasurementClick(measurement)} onMouseDown={handleMeasurementMouseDown}>
@@ -963,6 +1071,59 @@ export function PdfMeasurementViewer({
       );
     }
     
+    if (mode === "perimeter" && drawingState.points.length > 0) {
+      const points = [...drawingState.points];
+      if (drawingState.currentPoint) {
+        points.push(drawingState.currentPoint);
+      }
+      const flatPoints = points.flatMap((p) => [p.x, p.y]);
+      const perimeter = calculatePolygonPerimeter(points);
+      const centroid = points.length >= 3 ? {
+        x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
+        y: points.reduce((sum, p) => sum + p.y, 0) / points.length,
+      } : null;
+      
+      return (
+        <Group>
+          <Line
+            points={flatPoints}
+            stroke={COLORS.outline}
+            strokeWidth={3}
+            closed={points.length >= 3}
+          />
+          <Line
+            points={flatPoints}
+            stroke={COLORS.perimeter}
+            strokeWidth={1.5}
+            dash={[6, 3]}
+            closed={points.length >= 3}
+            fill="transparent"
+          />
+          {points.map((p, i) => (
+            <Circle
+              key={i}
+              x={p.x}
+              y={p.y}
+              radius={i === 0 ? 5 : 3}
+              fill={i === 0 ? COLORS.perimeter : COLORS.outline}
+              stroke={i === 0 ? COLORS.outline : COLORS.perimeter}
+              strokeWidth={1.5}
+            />
+          ))}
+          {centroid && (
+            <Text
+              x={centroid.x - 30}
+              y={centroid.y - 6}
+              text={formatMeasurement(perimeter, pixelsPerUnit, scaleUnit, "length")}
+              fontSize={12}
+              fill={COLORS.perimeter}
+              fontStyle="bold"
+            />
+          )}
+        </Group>
+      );
+    }
+    
     return null;
   };
 
@@ -978,6 +1139,8 @@ export function PdfMeasurementViewer({
         return <Square className="h-4 w-4" />;
       case "polygon":
         return <Hexagon className="h-4 w-4" />;
+      case "perimeter":
+        return <BoxSelect className="h-4 w-4" />;
       case "count":
         return <Hash className="h-4 w-4" />;
       default:
@@ -998,6 +1161,7 @@ export function PdfMeasurementViewer({
       case "line":
       case "rectangle":
       case "polygon":
+      case "perimeter":
         return "crosshair";
       case "count":
         return "cell";
@@ -1249,6 +1413,12 @@ export function PdfMeasurementViewer({
       {mode === "polygon" && drawingState.isDrawing && (
         <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 bg-background/95 px-3 py-2 rounded-md text-xs text-muted-foreground shadow-md">
           Click to add points. Double-click or click near first point to close polygon.
+        </div>
+      )}
+      
+      {mode === "perimeter" && drawingState.isDrawing && (
+        <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 bg-background/95 px-3 py-2 rounded-md text-xs text-muted-foreground shadow-md">
+          Click to add points around the room. Close near first point to measure total perimeter.
         </div>
       )}
       
