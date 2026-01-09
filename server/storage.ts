@@ -558,6 +558,7 @@ export interface IStorage {
   // Quotes
   getQuotes(): Promise<Quote[]>;
   getQuoteById(id: number): Promise<Quote | undefined>;
+  getQuoteByJobId(jobId: string): Promise<Quote | undefined>;
   createQuote(quote: InsertQuote): Promise<Quote>;
   updateQuote(id: number, quote: Partial<InsertQuote>): Promise<Quote | undefined>;
   deleteQuote(id: number): Promise<void>;
@@ -4444,6 +4445,11 @@ export class DatabaseStorage implements IStorage {
 
   async getQuoteById(id: number): Promise<Quote | undefined> {
     const [result] = await db.select().from(quotes).where(eq(quotes.id, id)).limit(1);
+    return result;
+  }
+
+  async getQuoteByJobId(jobId: string): Promise<Quote | undefined> {
+    const [result] = await db.select().from(quotes).where(eq(quotes.jobId, jobId)).limit(1);
     return result;
   }
 

@@ -11,7 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { 
   Plus, Ruler, FileText, Upload, Trash2, ChevronRight, ChevronDown,
   MoreVertical, Eye, Brain, Loader2,
-  MousePointer, Square, Hash, Pentagon, DollarSign, BoxSelect
+  MousePointer, Square, Hash, Pentagon, DollarSign, BoxSelect, Link2, Check
 } from "lucide-react";
 import type { JobtreadJob, TakeoffMeasurement } from "@shared/schema";
 import { TAKEOFF_CATEGORIES } from "@shared/schema";
@@ -49,6 +49,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { PdfMeasurementViewer, ToolMode } from "@/components/PdfMeasurementViewer";
 
 // Helper to get category color
@@ -120,6 +129,10 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
   const [collapsedCategories, setCollapsedCategories] = useState<Set<string>>(new Set());
   const [editingRateId, setEditingRateId] = useState<number | null>(null);
   const [tempRate, setTempRate] = useState<string>("");
+  
+  // Link to Quote dialog state
+  const [linkToQuoteOpen, setLinkToQuoteOpen] = useState(false);
+  const [selectedCategoriesForQuote, setSelectedCategoriesForQuote] = useState<Set<string>>(new Set());
   
   const { data: takeoffs, isLoading } = useQuery<Takeoff[]>({
     queryKey: ["/api/takeoffs", jobId],
@@ -408,6 +421,60 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
       toast({ title: "Error", description: "Failed to update rate", variant: "destructive" });
     },
   });
+  
+  // Link to Quote mutation
+  const linkToQuoteMutation = useMutation({
+    mutationFn: async ({ categories }: { categories: string[] }) => {
+      if (!selectedTakeoffId) throw new Error("No takeoff selected");
+      const response = await apiRequest("POST", `/api/takeoffs/${selectedTakeoffId}/link-to-quote`, {
+        jobId,
+        jobName: job.name,
+        categories,
+      });
+      return response.json();
+    },
+    onSuccess: (data) => {
+      setLinkToQuoteOpen(false);
+      setSelectedCategoriesForQuote(new Set());
+      queryClient.invalidateQueries({ queryKey: ["/api/quotes"] });
+      toast({ 
+        title: "Quote items created", 
+        description: `Added ${data.itemsCreated} items to quote` 
+      });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+  
+  // Open Link to Quote dialog with all categories pre-selected
+  const openLinkToQuoteDialog = () => {
+    const categoriesWithMeasurements = Object.keys(measurementsByCategory);
+    setSelectedCategoriesForQuote(new Set(categoriesWithMeasurements));
+    setLinkToQuoteOpen(true);
+  };
+  
+  // Toggle category selection for quote
+  const toggleCategoryForQuote = (categoryId: string) => {
+    setSelectedCategoriesForQuote(prev => {
+      const next = new Set(prev);
+      if (next.has(categoryId)) {
+        next.delete(categoryId);
+      } else {
+        next.add(categoryId);
+      }
+      return next;
+    });
+  };
+  
+  // Handle create quote items
+  const handleCreateQuoteItems = () => {
+    if (selectedCategoriesForQuote.size === 0) {
+      toast({ title: "No categories selected", description: "Please select at least one category", variant: "destructive" });
+      return;
+    }
+    linkToQuoteMutation.mutate({ categories: Array.from(selectedCategoriesForQuote) });
+  };
   
   // Group measurements by category
   const measurementsByCategory = useMemo(() => {
@@ -757,14 +824,28 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
         {/* Right Panel - Measurements */}
         <ResizablePanel defaultSize={27} minSize={20} maxSize={35}>
           <div className="h-full flex flex-col border-l bg-background">
-            <div className="flex-shrink-0 p-3 border-b flex items-center justify-between">
+            <div className="flex-shrink-0 p-3 border-b flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold uppercase tracking-wide text-primary">Measurements</h3>
-              {grandTotal > 0 && (
-                <Badge variant="default" className="text-xs">
-                  <DollarSign className="h-3 w-3 mr-1" />
-                  {formatNumber(grandTotal)}
-                </Badge>
-              )}
+              <div className="flex items-center gap-2">
+                {grandTotal > 0 && (
+                  <Badge variant="default" className="text-xs">
+                    <DollarSign className="h-3 w-3 mr-1" />
+                    {formatNumber(grandTotal)}
+                  </Badge>
+                )}
+                {measurements && measurements.length > 0 && (
+                  <Button 
+                    size="sm" 
+                    variant="outline" 
+                    onClick={openLinkToQuoteDialog}
+                    className="h-7 text-xs"
+                    data-testid="button-link-to-quote"
+                  >
+                    <Link2 className="h-3.5 w-3.5 mr-1" />
+                    Link to Quote
+                  </Button>
+                )}
+              </div>
             </div>
             
             {/* Summary Stats */}
@@ -1031,6 +1112,88 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Link to Quote Dialog */}
+      <Dialog open={linkToQuoteOpen} onOpenChange={setLinkToQuoteOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Link to Quote</DialogTitle>
+            <DialogDescription>
+              Select measurement categories to add as quote line items.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-3 py-4 max-h-80 overflow-y-auto">
+            {TAKEOFF_CATEGORIES.map(cat => {
+              const items = measurementsByCategory[cat.id];
+              if (!items || items.length === 0) return null;
+              const totals = categoryTotals[cat.id];
+              const isSelected = selectedCategoriesForQuote.has(cat.id);
+              
+              return (
+                <div 
+                  key={cat.id}
+                  className={`flex items-start gap-3 p-3 rounded-md border cursor-pointer transition-colors ${
+                    isSelected ? "bg-primary/10 border-primary/30" : "hover:bg-muted/50"
+                  }`}
+                  onClick={() => toggleCategoryForQuote(cat.id)}
+                  data-testid={`quote-category-${cat.id}`}
+                >
+                  <Checkbox 
+                    checked={isSelected}
+                    onCheckedChange={() => toggleCategoryForQuote(cat.id)}
+                    className="mt-0.5"
+                    data-testid={`checkbox-${cat.id}`}
+                  />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <div 
+                        className="w-3 h-3 rounded-full flex-shrink-0" 
+                        style={{ backgroundColor: cat.color }}
+                      />
+                      <span className="text-sm font-medium">{cat.label}</span>
+                      <Badge variant="outline" className="text-xs">
+                        {items.length} items
+                      </Badge>
+                    </div>
+                    <div className="flex flex-wrap gap-2 mt-1.5 text-xs text-muted-foreground">
+                      {totals.area > 0 && <span>{formatNumber(totals.area)} m²</span>}
+                      {totals.length > 0 && <span>{formatNumber(totals.length)} m</span>}
+                      {totals.perimeter > 0 && <span>Perim: {formatNumber(totals.perimeter)} m</span>}
+                      {totals.count > 0 && <span>{formatNumber(totals.count, 0)} ea</span>}
+                    </div>
+                    {totals.totalCost > 0 && (
+                      <div className="mt-1 text-sm font-medium text-primary">
+                        ${formatNumber(totals.totalCost)}
+                      </div>
+                    )}
+                  </div>
+                  {isSelected && (
+                    <Check className="h-4 w-4 text-primary flex-shrink-0" />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setLinkToQuoteOpen(false)}>
+              Cancel
+            </Button>
+            <Button 
+              onClick={handleCreateQuoteItems}
+              disabled={selectedCategoriesForQuote.size === 0 || linkToQuoteMutation.isPending}
+              data-testid="button-create-quote-items"
+            >
+              {linkToQuoteMutation.isPending ? (
+                <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Creating...</>
+              ) : (
+                <>Create Quote Items</>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

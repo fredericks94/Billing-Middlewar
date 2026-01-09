@@ -8424,6 +8424,150 @@ Keep the tone professional but clear.`;
     }
   });
 
+  // POST /api/takeoffs/:takeoffId/link-to-quote - Create quote items from measurements
+  app.post("/api/takeoffs/:takeoffId/link-to-quote", async (req, res) => {
+    try {
+      const takeoffId = parseInt(req.params.takeoffId);
+      if (isNaN(takeoffId)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+      
+      const { jobId, jobName, categories } = req.body;
+      if (!categories || !Array.isArray(categories) || categories.length === 0) {
+        return res.status(400).json({ error: "At least one category is required" });
+      }
+      
+      // Get the takeoff
+      const takeoff = await storage.getTakeoffById(takeoffId);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+      
+      // Get all measurements for this takeoff
+      const measurements = await storage.getTakeoffMeasurements(takeoffId);
+      
+      // Filter measurements by selected categories
+      const selectedMeasurements = measurements.filter(m => categories.includes(m.category || "other"));
+      
+      if (selectedMeasurements.length === 0) {
+        return res.status(400).json({ error: "No measurements found for selected categories" });
+      }
+      
+      // Find or create a quote for this job
+      let quote = await storage.getQuoteByJobId(jobId);
+      if (!quote) {
+        // Create a new quote for the job
+        const quoteNumber = `Q-${Date.now().toString(36).toUpperCase()}`;
+        quote = await storage.createQuote({
+          quoteNumber,
+          customerName: jobName || "Unknown Customer",
+          jobId,
+          jobName,
+          title: `Quote for ${jobName || "Job"}`,
+          status: "draft",
+        });
+      }
+      
+      // Group measurements by category and calculate totals
+      const categoryTotals: Record<string, { area: number; length: number; perimeter: number; count: number; totalCost: number; avgRate: number }> = {};
+      
+      for (const m of selectedMeasurements) {
+        const cat = m.category || "other";
+        if (!categoryTotals[cat]) {
+          categoryTotals[cat] = { area: 0, length: 0, perimeter: 0, count: 0, totalCost: 0, avgRate: 0 };
+        }
+        
+        if (m.measurementType === "area") {
+          categoryTotals[cat].area += m.value;
+        } else if (m.measurementType === "length") {
+          categoryTotals[cat].length += m.value;
+        } else if (m.measurementType === "perimeter") {
+          categoryTotals[cat].perimeter += m.value;
+        } else if (m.measurementType === "count") {
+          categoryTotals[cat].count += m.value;
+        }
+        
+        categoryTotals[cat].totalCost += m.value * (m.rate || 0);
+      }
+      
+      // Calculate average rates per category
+      for (const cat of Object.keys(categoryTotals)) {
+        const catMeasurements = selectedMeasurements.filter(m => (m.category || "other") === cat);
+        const totalValue = catMeasurements.reduce((sum, m) => sum + m.value, 0);
+        if (totalValue > 0) {
+          categoryTotals[cat].avgRate = categoryTotals[cat].totalCost / totalValue;
+        }
+      }
+      
+      // Get TAKEOFF_CATEGORIES for labels
+      const { TAKEOFF_CATEGORIES } = await import("@shared/schema");
+      
+      // Create quote line items for each category
+      const createdItems = [];
+      let sortOrder = 0;
+      
+      for (const [category, totals] of Object.entries(categoryTotals)) {
+        // Determine primary measurement type and value
+        let quantity = 0;
+        let unit = "ea";
+        
+        if (totals.area > 0) {
+          quantity = totals.area;
+          unit = "m²";
+        } else if (totals.length > 0) {
+          quantity = totals.length;
+          unit = "m";
+        } else if (totals.perimeter > 0) {
+          quantity = totals.perimeter;
+          unit = "m";
+        } else if (totals.count > 0) {
+          quantity = totals.count;
+          unit = "ea";
+        }
+        
+        // Get category label
+        const categoryInfo = TAKEOFF_CATEGORIES.find((c: { id: string }) => c.id === category);
+        const categoryLabel = categoryInfo?.label || category;
+        
+        // Create the line item
+        const lineItem = await storage.createQuoteLineItem({
+          quoteId: quote.id,
+          description: categoryLabel,
+          category: "materials",
+          groupName: "Takeoff Measurements",
+          quantity,
+          unit,
+          unitPrice: totals.avgRate,
+          amount: totals.totalCost,
+          isManual: false,
+          isTaxable: true,
+          sortOrder,
+        });
+        
+        createdItems.push(lineItem);
+        sortOrder++;
+      }
+      
+      // Update quote totals
+      const allLineItems = await storage.getQuoteLineItems(quote.id);
+      const subtotal = allLineItems.reduce((sum, item) => sum + (item.amount || 0), 0);
+      const gst = subtotal * 0.1;
+      const total = subtotal + gst;
+      
+      await storage.updateQuote(quote.id, { subtotal, gst, total });
+      
+      res.json({ 
+        success: true, 
+        quoteId: quote.id, 
+        itemsCreated: createdItems.length,
+        items: createdItems,
+      });
+    } catch (error) {
+      console.error("Error linking takeoff to quote:", error);
+      res.status(500).json({ error: "Failed to create quote items" });
+    }
+  });
+
   // ============================================
   // TAKEOFF PAGES ROUTES
   // ============================================
