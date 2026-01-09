@@ -4417,8 +4417,17 @@ export const takeoffMeasurementItemSchema = z.object({
   notes: z.string().optional(),
 });
 
+// Compliance information schema for energy reports
+export const complianceInfoSchema = z.object({
+  clientName: z.string().optional(),
+  buildingAddress: z.string().optional(),
+  climateZone: z.string().optional(),
+  requirements: z.array(z.string()).optional(),
+}).optional();
+
 // Complete scope analysis result schema
 export const scopeAnalysisResultSchema = z.object({
+  documentType: z.enum(["floor_plan", "energy_compliance", "specifications", "other"]).optional(),
   rooms: z.array(roomAnalysisSchema),
   lineItems: z.array(scopeLineItemSchema),
   takeoffMeasurements: z.array(takeoffMeasurementItemSchema).optional(),
@@ -4434,6 +4443,7 @@ export const scopeAnalysisResultSchema = z.object({
   })).optional(),
   confidence: z.number(),
   notes: z.array(z.string()).optional(),
+  complianceInfo: complianceInfoSchema,
 });
 
 export type RoomAnalysis = z.infer<typeof roomAnalysisSchema>;

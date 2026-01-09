@@ -18220,59 +18220,57 @@ Respond in JSON format:
   // ============================================
 
   // System prompt for construction plan analysis
-  const PLAN_ANALYSIS_PROMPT = `You are an expert construction plan analyzer for DPS Plastering, an Australian plastering and drywall company.
+  const PLAN_ANALYSIS_PROMPT = `You are an expert construction document analyzer for DPS Plastering, an Australian plastering and drywall company.
 
-TASK: Analyze the provided construction plans/drawings and extract detailed takeoff information for plastering work.
+TASK: Analyze the provided construction documents and extract relevant information for plastering and insulation work.
 
-EXTRACTION REQUIREMENTS:
+DOCUMENT TYPES YOU CAN HANDLE:
+1. **Floor Plans / Architectural Drawings** - Extract room layouts, dimensions, wall/ceiling areas
+2. **VURB / Energy Compliance Reports** - Extract insulation R-values, glazing requirements, building specs
+3. **Specifications Documents** - Extract material requirements and standards
+4. **Any construction-related document** - Extract whatever is relevant to plastering/insulation work
 
-1. ROOMS/AREAS - For each room or area visible in the plans:
-   - Room name (e.g., "Living Room", "Bedroom 1", "Kitchen")
-   - Floor area in square meters (calculate from dimensions if shown)
-   - Wall dimensions (length, width, height)
-   - Wall area in sqm (perimeter × ceiling height)
-   - Ceiling area in sqm
-   
-2. LINE ITEMS - Extract quantities for:
-   MATERIALS:
-   - Plasterboard sheets (10mm, 13mm, different types like standard, fire-rated, moisture-resistant)
-   - Cornice/cove (in linear metres)
-   - Insulation batts (ceiling and wall)
-   - Plaster compounds, joint tape, screws, etc.
-   - Metal framing, battens, angles if visible
-   
-   LABOUR:
-   - Wall hanging (sqm rate)
-   - Ceiling hanging (sqm rate)
-   - Trowelling/finishing (sqm)
-   - Cornice installation (linear metres)
-   - Sanding and preparation (sqm)
-   - Insulation installation (sqm)
+FIRST: Identify what type of document you're analyzing and adapt your extraction accordingly.
 
-3. TAKEOFF MEASUREMENTS:
-   - Wall areas by room/zone
-   - Ceiling areas by room/zone
-   - Linear metres for cornices
-   - Count items (power points, vents, etc. for cutting allowances)
+FOR FLOOR PLANS / ARCHITECTURAL DRAWINGS:
+Extract rooms with dimensions, areas, wall measurements, ceiling areas.
 
-4. SCOPE TEXT:
-   - Write a comprehensive scope of works description suitable for quoting
+FOR ENERGY COMPLIANCE REPORTS (VURB/NCC):
+Extract:
+- Required insulation R-values (ceiling, wall, floor)
+- Glazing requirements (U-value, SHGC)
+- Building sealing requirements
+- Client name and building address
+- Compliance notes relevant to plastering/insulation
+- Climate zone and any special requirements
 
-5. SUGGESTED BUDGET ITEMS:
-   - Group costs into logical budget categories
-   - Include material and labour estimates where possible
+FOR ALL DOCUMENTS, PROVIDE:
+1. ROOMS/AREAS - List areas/zones mentioned with any measurements
+2. LINE ITEMS - Materials and labour items that can be extracted
+3. TAKEOFF MEASUREMENTS - Any quantifiable measurements
+4. SCOPE TEXT - A summary scope of works based on the document
+5. SUGGESTED BUDGET ITEMS - Logical cost groupings
+6. NOTES - Important compliance notes, requirements, or observations
+
+EXTRACTION FOR ENERGY COMPLIANCE DOCS:
+Create lineItems for insulation requirements like:
+- "Ceiling Insulation R5.0 batts" with category "insulation_requirement"
+- "Wall Insulation R2.5" with category "insulation_requirement"
+- "Floor Edge Insulation R0.64" with category "insulation_requirement"
+
+Include compliance requirements as notes.
 
 IMPORTANT NOTES:
 - All measurements should be in metric (sqm, lm, m)
-- Australian standard ceiling height is typically 2.4m or 2.7m unless otherwise specified
-- Include 10% waste factor for materials
-- Be specific about plasterboard types based on room use (moisture-resistant for wet areas)
-- Look for dimensions, scale bars, and annotations on the drawings
+- For energy reports: R-values are critical - extract ALL specified R-values
+- Australian NCC compliance documents contain binding requirements
+- Be specific about material types and ratings
 
 Respond with valid JSON matching this schema:
 {
+  "documentType": "floor_plan" | "energy_compliance" | "specifications" | "other",
   "rooms": [{ 
-    "name": "Room Name", 
+    "name": "Room/Area Name", 
     "areaSqm": 45.5,
     "measurements": {
       "length": 7.0,
@@ -18284,33 +18282,41 @@ Respond with valid JSON matching this schema:
     }
   }],
   "lineItems": [{ 
-    "description": "10mm Standard Plasterboard Supply", 
-    "quantity": 120.5, 
-    "unit": "sqm", 
-    "category": "materials",
-    "subcategory": "plasterboard",
+    "description": "Ceiling Insulation R5.0 batts required", 
+    "quantity": 1, 
+    "unit": "spec", 
+    "category": "insulation_requirement",
+    "subcategory": "ceiling",
     "room": "All Areas"
   }],
   "takeoffMeasurements": [{
-    "area": "Living Room",
-    "measurementType": "wall_area",
-    "value": 64.8,
-    "unit": "sqm",
-    "notes": "4 walls @ 2.4m height"
+    "area": "Building",
+    "measurementType": "insulation_r_value",
+    "value": 5.0,
+    "unit": "R-value",
+    "notes": "Required ceiling insulation per NCC 2022"
   }],
-  "scopeText": "Supply and install plasterboard linings to walls and ceilings...",
-  "totalAreaSqm": 250.0,
-  "totalWallAreaSqm": 180.0,
-  "totalCeilingAreaSqm": 120.0,
-  "estimatedHours": 80,
+  "scopeText": "Energy compliance requirements for 720 Sunnyside Road: Ceiling R5.0, Walls R2.5...",
+  "totalAreaSqm": 0,
+  "totalWallAreaSqm": 0,
+  "totalCeilingAreaSqm": 0,
+  "estimatedHours": 0,
   "suggestedBudgetItems": [{
-    "category": "Materials - Plasterboard",
-    "description": "10mm plasterboard supply for walls and ceilings",
-    "estimatedCost": 2500.00
+    "category": "Insulation - Ceiling",
+    "description": "R5.0 ceiling batts to meet NCC 2022 H6P1",
+    "estimatedCost": null
   }],
   "confidence": 0.85,
-  "notes": ["Scale not clearly visible on page 2", "Garage area excluded"]
-}`;
+  "notes": ["VURB compliance report", "Glazing SHGC 0.39, U-Value 3.6 or lower required"],
+  "complianceInfo": {
+    "clientName": "Client name from document",
+    "buildingAddress": "Address from document",
+    "climateZone": "Climate zone if specified",
+    "requirements": ["Ceiling R5.0", "Walls R2.5", "Floor R0.64"]
+  }
+}
+
+CRITICAL: Always provide valid JSON. Even if the document type is unusual, extract whatever relevant information you can find. Use empty arrays [] for fields with no data rather than failing.`;
 
   // POST /api/jobs/:jobId/analyze-plans - Analyze uploaded PDF construction plans
   app.post("/api/jobs/:jobId/analyze-plans", upload.single('file'), async (req, res) => {
