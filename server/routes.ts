@@ -9458,6 +9458,17 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
   // EMPLOYEE ALLOWANCES API ROUTES
   // ============================================
 
+  // Get all employee allowances (for business costing calculations)
+  app.get("/api/employee-allowances", async (req, res) => {
+    try {
+      const allowances = await storage.getAllEmployeeAllowances();
+      res.json(allowances);
+    } catch (error) {
+      console.error("Error fetching all employee allowances:", error);
+      res.status(500).json({ error: "Failed to fetch employee allowances" });
+    }
+  });
+
   app.get("/api/employees/:id/allowances", async (req, res) => {
     try {
       const employeeId = parseInt(req.params.id);

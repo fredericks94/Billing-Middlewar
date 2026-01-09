@@ -738,6 +738,7 @@ export interface IStorage {
   
   // Employee Allowances
   getEmployeeAllowances(employeeId: number): Promise<EmployeeAllowance[]>;
+  getAllEmployeeAllowances(): Promise<EmployeeAllowance[]>;
   createEmployeeAllowance(data: InsertEmployeeAllowance): Promise<EmployeeAllowance>;
   updateEmployeeAllowance(id: number, data: Partial<InsertEmployeeAllowance>): Promise<EmployeeAllowance | undefined>;
   deleteEmployeeAllowance(id: number): Promise<void>;
@@ -5323,6 +5324,11 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(employeeAllowances)
       .where(eq(employeeAllowances.employeeId, employeeId))
       .orderBy(desc(employeeAllowances.createdAt));
+  }
+
+  async getAllEmployeeAllowances(): Promise<EmployeeAllowance[]> {
+    return db.select().from(employeeAllowances)
+      .orderBy(employeeAllowances.employeeId);
   }
 
   async createEmployeeAllowance(data: InsertEmployeeAllowance): Promise<EmployeeAllowance> {

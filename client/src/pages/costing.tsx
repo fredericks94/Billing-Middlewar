@@ -37,7 +37,7 @@ import {
   ArrowLeft
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
-import type { BusinessCostingSettings, OverheadItem, InsertOverheadItem, Employee } from "@shared/schema";
+import type { BusinessCostingSettings, OverheadItem, InsertOverheadItem, Employee, EmployeeAllowance } from "@shared/schema";
 
 const formatCurrency = (amount: number) => {
   return new Intl.NumberFormat("en-AU", {
@@ -121,6 +121,10 @@ export default function CostingPage() {
 
   const { data: employees } = useQuery<Employee[]>({
     queryKey: ["/api/employees"],
+  });
+
+  const { data: employeeAllowances } = useQuery<EmployeeAllowance[]>({
+    queryKey: ["/api/employee-allowances"],
   });
 
   const overheadForm = useForm<OverheadFormData>({
@@ -263,7 +267,36 @@ export default function CostingPage() {
         ? activeEmployees.reduce((sum, e) => sum + (e.hourlyRate || 0), 0) / activeEmployees.length
         : 45);
 
-    const employeeCostPerHour = avgHourlyRate * (1 + totalOnCostsPct / 100);
+    // Calculate average hourly allowances for field workers
+    const fieldWorkerIds = new Set(activeFieldWorkers.map(e => e.id));
+    const fieldWorkerAllowances = (employeeAllowances || []).filter(a => 
+      fieldWorkerIds.has(a.employeeId) && a.isActive
+    );
+    
+    // Sum up hourly allowances per employee, then average
+    const allowancesByEmployee: Record<number, number> = {};
+    for (const allowance of fieldWorkerAllowances) {
+      const employeeId = allowance.employeeId;
+      if (!allowancesByEmployee[employeeId]) {
+        allowancesByEmployee[employeeId] = 0;
+      }
+      // Only count hourly allowances directly, other types need conversion
+      if (allowance.rateType === 'hourly') {
+        allowancesByEmployee[employeeId] += allowance.rate;
+      } else if (allowance.rateType === 'daily') {
+        // Convert daily to hourly (assume 8 hour day)
+        allowancesByEmployee[employeeId] += allowance.rate / 8;
+      } else if (allowance.rateType === 'weekly') {
+        // Convert weekly to hourly (assume 38 hour week)
+        allowancesByEmployee[employeeId] += allowance.rate / 38;
+      }
+    }
+    
+    const totalHourlyAllowances = Object.values(allowancesByEmployee).reduce((sum, v) => sum + v, 0);
+    const avgHourlyAllowances = numFieldWorkers > 0 ? totalHourlyAllowances / numFieldWorkers : 0;
+
+    const baseEmployeeCostPerHour = avgHourlyRate * (1 + totalOnCostsPct / 100);
+    const employeeCostPerHour = baseEmployeeCostPerHour + avgHourlyAllowances;
 
     const billableHoursPerYear = 
       (settings.weeksPerYear || 48) * 
@@ -288,6 +321,8 @@ export default function CostingPage() {
     return {
       totalOnCostsPct,
       avgHourlyRate,
+      avgHourlyAllowances,
+      baseEmployeeCostPerHour,
       employeeCostPerHour,
       billableHoursPerYear,
       totalBillableHours,
@@ -298,7 +333,7 @@ export default function CostingPage() {
       grossProfit,
       numFieldWorkers,
     };
-  }, [settings, overheads, employees]);
+  }, [settings, overheads, employees, employeeAllowances]);
 
   const overheadsByCategory = useMemo(() => {
     if (!overheads) return {};
@@ -460,6 +495,16 @@ export default function CostingPage() {
                       )}
                     </div>
                     <Separator />
+                    <div className="flex justify-between items-center py-2 border-b">
+                      <span className="text-sm">Base + On-Costs</span>
+                      <span className="font-medium">{formatCurrency(calculations?.baseEmployeeCostPerHour || 0)}</span>
+                    </div>
+                    {(calculations?.avgHourlyAllowances || 0) > 0 && (
+                      <div className="flex justify-between items-center py-2 border-b">
+                        <span className="text-sm text-muted-foreground">+ Avg. Allowances/Hr</span>
+                        <span className="font-medium text-accent" data-testid="text-avg-allowances">{formatCurrency(calculations?.avgHourlyAllowances || 0)}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between items-center py-2">
                       <span className="font-semibold">Total Employee Cost per Hour</span>
                       <span className="text-xl font-bold text-primary" data-testid="text-total-employee-cost">{formatCurrency(calculations?.employeeCostPerHour || 0)}</span>

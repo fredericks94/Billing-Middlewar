@@ -18,7 +18,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Users, Plus, Search, Edit, Trash2, HardHat, Building2, UserCog, DollarSign, Phone, Mail, CheckCircle2, XCircle, Eye, Shield, Upload } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Users, Plus, Search, Edit, Trash2, HardHat, Building2, UserCog, DollarSign, Phone, Mail, CheckCircle2, XCircle, Eye, Shield, Upload, Fuel } from "lucide-react";
 import type { Employee, InsertEmployee } from "@shared/schema";
 import { ImportWizard } from "@/components/import-wizard";
 
@@ -32,6 +33,7 @@ const employeeFormSchema = z.object({
   status: z.enum(["active", "inactive"]),
   employmentType: z.enum(["full_time", "part_time", "casual"]),
   leaveLoadingRate: z.coerce.number().min(0).max(100).optional(),
+  hasFuelCard: z.boolean().optional(),
 });
 
 type EmployeeFormData = z.infer<typeof employeeFormSchema>;
@@ -126,6 +128,7 @@ export default function EmployeesPage() {
       status: "active",
       employmentType: "full_time",
       leaveLoadingRate: 25,
+      hasFuelCard: false,
     },
   });
 
@@ -210,6 +213,7 @@ export default function EmployeesPage() {
         status: employee.status as "active" | "inactive",
         employmentType: (employee.employmentType as "full_time" | "part_time" | "casual") || "full_time",
         leaveLoadingRate: employee.leaveLoadingRate ?? 25,
+        hasFuelCard: employee.hasFuelCard ?? false,
       });
     } else {
       setEditingEmployee(null);
@@ -223,6 +227,7 @@ export default function EmployeesPage() {
         status: "active",
         employmentType: "full_time",
         leaveLoadingRate: 25,
+        hasFuelCard: false,
       });
     }
     setIsDialogOpen(true);
@@ -241,6 +246,7 @@ export default function EmployeesPage() {
       status: data.status,
       employmentType: data.employmentType,
       leaveLoadingRate: data.employmentType === "casual" ? data.leaveLoadingRate : null,
+      hasFuelCard: data.hasFuelCard ?? false,
     };
 
     if (editingEmployee) {
@@ -773,6 +779,31 @@ export default function EmployeesPage() {
                   />
                 )}
               </div>
+
+              <FormField
+                control={form.control}
+                name="hasFuelCard"
+                render={({ field }) => (
+                  <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-md border p-4">
+                    <FormControl>
+                      <Checkbox
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                        data-testid="checkbox-fuel-card"
+                      />
+                    </FormControl>
+                    <div className="space-y-1 leading-none">
+                      <FormLabel className="flex items-center gap-2">
+                        <Fuel className="h-4 w-4 text-muted-foreground" />
+                        Has Fuel Card
+                      </FormLabel>
+                      <FormDescription className="text-xs">
+                        Employee has a company fuel card assigned
+                      </FormDescription>
+                    </div>
+                  </FormItem>
+                )}
+              />
 
               <DialogFooter className="gap-2 pt-4">
                 <Button
