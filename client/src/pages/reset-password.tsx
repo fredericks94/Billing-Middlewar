@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useParams } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -31,6 +32,7 @@ function FloatingOrb({ className, delay = 0 }: { className?: string; delay?: num
 
 export default function ResetPasswordPage() {
   const { toast } = useToast();
+  const params = useParams<{ token?: string }>();
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -43,7 +45,7 @@ export default function ResetPasswordPage() {
 
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
-    const tokenParam = urlParams.get("token");
+    const tokenParam = params.token || urlParams.get("token");
     
     if (!tokenParam) {
       setIsValidating(false);
@@ -63,7 +65,7 @@ export default function ResetPasswordPage() {
         setTokenValid(false);
         setIsValidating(false);
       });
-  }, []);
+  }, [params.token]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

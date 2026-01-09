@@ -3,9 +3,33 @@ import { pgTable, text, varchar, serial, integer, real, timestamp, jsonb, boolea
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-// Import and re-export auth models for Replit Auth integration
-import { users, sessions, passwordResetTokens, type User, type UpsertUser, type PasswordResetToken, type InsertPasswordResetToken } from "./models/auth";
-export { users, sessions, passwordResetTokens, type User, type UpsertUser, type PasswordResetToken, type InsertPasswordResetToken };
+// Import and re-export auth models
+import { 
+  users, 
+  sessions, 
+  passwordResetTokens, 
+  companies,
+  insertCompanySchema,
+  type User, 
+  type UpsertUser, 
+  type PasswordResetToken, 
+  type InsertPasswordResetToken,
+  type Company,
+  type InsertCompany
+} from "./models/auth";
+export { 
+  users, 
+  sessions, 
+  passwordResetTokens, 
+  companies,
+  insertCompanySchema,
+  type User, 
+  type UpsertUser, 
+  type PasswordResetToken, 
+  type InsertPasswordResetToken,
+  type Company,
+  type InsertCompany
+};
 
 // Audit Log table for traceability
 export const auditLogs = pgTable("audit_logs", {

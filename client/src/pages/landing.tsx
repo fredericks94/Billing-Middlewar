@@ -149,7 +149,7 @@ export default function LandingPage() {
                 Log In
               </Button>
               <Button 
-                onClick={() => window.location.href = "/api/login"}
+                onClick={() => window.location.href = "/register"}
                 data-testid="button-get-started"
                 className="button-emerald-glow premium-gradient text-white border-0"
               >
@@ -221,7 +221,7 @@ export default function LandingPage() {
             <Button 
               size="lg" 
               className="gap-2 text-lg px-10 py-7 button-emerald-glow premium-gradient text-white border-0 font-semibold sparkle-on-hover relative overflow-visible"
-              onClick={() => window.location.href = "/api/login"}
+              onClick={() => window.location.href = "/register"}
               data-testid="button-hero-cta"
             >
               Start Free Trial
@@ -464,7 +464,7 @@ export default function LandingPage() {
                   <Button 
                     className="w-full"
                     variant="outline"
-                    onClick={() => window.location.href = "/api/login"}
+                    onClick={() => window.location.href = "/register"}
                     data-testid="button-pricing-monthly"
                   >
                     Start Free Trial
@@ -510,7 +510,7 @@ export default function LandingPage() {
                   </ul>
                   <Button 
                     className="w-full premium-gradient text-white border-0 button-emerald-glow"
-                    onClick={() => window.location.href = "/api/login"}
+                    onClick={() => window.location.href = "/register"}
                     data-testid="button-pricing-annual"
                   >
                     Start Free Trial
@@ -594,7 +594,7 @@ export default function LandingPage() {
             <Button 
               size="lg" 
               className="gap-2 text-lg px-12 py-7 button-emerald-glow premium-gradient text-white border-0 font-semibold"
-              onClick={() => window.location.href = "/api/login"}
+              onClick={() => window.location.href = "/register"}
               data-testid="button-cta-bottom"
             >
               Start Your Free Trial

@@ -193,7 +193,17 @@ export default function LoginPage() {
         </Card>
 
         <p className="text-center text-on-dark-muted text-sm mt-6">
-          <a href="/" className="hover:text-primary transition-colors">
+          Don't have an account?{" "}
+          <a 
+            href="/register" 
+            className="text-primary hover:underline"
+            data-testid="link-register"
+          >
+            Create one
+          </a>
+        </p>
+        <p className="text-center text-on-dark-muted text-sm mt-2">
+          <a href="/" className="hover:text-primary transition-colors" data-testid="link-home">
             Back to home
           </a>
         </p>

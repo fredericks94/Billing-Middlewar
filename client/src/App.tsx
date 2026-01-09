@@ -23,6 +23,7 @@ import { ViewAsRoleProvider } from "@/contexts/view-as-role-context";
 
 import LandingPage from "@/pages/landing";
 import LoginPage from "@/pages/login";
+import RegisterPage from "@/pages/register";
 import ForgotPasswordPage from "@/pages/forgot-password";
 import ResetPasswordPage from "@/pages/reset-password";
 const Dashboard = lazy(() => import("@/pages/dashboard"));
@@ -664,7 +665,9 @@ function AppContent() {
 
   // Use useEffect for redirects to avoid synchronous state updates during render
   useEffect(() => {
-    if (!isLoading && user && (location === "/login" || location === "/landing")) {
+    const publicAuthPaths = ["/login", "/landing", "/register", "/forgot-password"];
+    const isPublicAuthPath = publicAuthPaths.includes(location) || location.startsWith("/reset-password");
+    if (!isLoading && user && isPublicAuthPath) {
       startTransitionLocal(() => {
         setLocation("/");
       });
@@ -676,14 +679,19 @@ function AppContent() {
     return <LoadingScreen />;
   }
 
-  // Redirect authenticated users away from login/landing - show loading while redirect happens
-  if (user && (location === "/login" || location === "/landing")) {
+  // Redirect authenticated users away from public auth pages - show loading while redirect happens
+  if (user && (location === "/login" || location === "/landing" || location === "/register" || location === "/forgot-password" || location.startsWith("/reset-password"))) {
     return <LoadingScreen />;
   }
 
   // Handle login page for unauthenticated users
   if (!user && location === "/login") {
     return <LoginPage />;
+  }
+
+  // Handle register page for unauthenticated users
+  if (!user && location === "/register") {
+    return <RegisterPage />;
   }
 
   // Handle forgot password page for unauthenticated users
