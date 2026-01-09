@@ -37,6 +37,7 @@ import {
   ArrowLeft
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
+import { getEffectiveHourlyRate } from "@/lib/utils";
 import type { BusinessCostingSettings, OverheadItem, InsertOverheadItem, Employee, EmployeeAllowance } from "@shared/schema";
 
 const formatCurrency = (amount: number) => {
@@ -261,10 +262,13 @@ export default function CostingPage() {
     const activeFieldWorkers = employees?.filter(e => e.status === "active" && e.role === "field_worker") || [];
     const numFieldWorkers = activeFieldWorkers.length > 0 ? activeFieldWorkers.length : (settings.numFieldWorkers || 1);
     
+    // Calculate effective hourly rate including casual leave loading
+    const getEmpEffectiveRate = (e: Employee) => getEffectiveHourlyRate(e.hourlyRate || 0, e.employmentType, e.leaveLoadingRate);
+    
     const avgHourlyRate = activeFieldWorkers.length > 0
-      ? activeFieldWorkers.reduce((sum, e) => sum + (e.hourlyRate || 0), 0) / activeFieldWorkers.length
+      ? activeFieldWorkers.reduce((sum, e) => sum + getEmpEffectiveRate(e), 0) / activeFieldWorkers.length
       : (activeEmployees.length > 0 
-        ? activeEmployees.reduce((sum, e) => sum + (e.hourlyRate || 0), 0) / activeEmployees.length
+        ? activeEmployees.reduce((sum, e) => sum + getEmpEffectiveRate(e), 0) / activeEmployees.length
         : 45);
 
     // Calculate average hourly allowances for field workers
@@ -626,6 +630,7 @@ export default function CostingPage() {
                       <TableRow>
                         <TableHead>Employee</TableHead>
                         <TableHead className="text-right">Base Rate</TableHead>
+                        <TableHead className="text-right">Effective Rate</TableHead>
                         <TableHead className="text-right">On-Costs ({formatPercent(calculations?.totalOnCostsPct || 0)})</TableHead>
                         <TableHead className="text-right">True Cost/Hr</TableHead>
                         <TableHead className="text-right">Overhead/Hr</TableHead>
@@ -636,8 +641,11 @@ export default function CostingPage() {
                     <TableBody>
                       {employees?.filter(e => e.status === "active").map((emp) => {
                         const baseRate = emp.hourlyRate || 0;
-                        const onCostAmount = baseRate * ((calculations?.totalOnCostsPct || 0) / 100);
-                        const trueCost = baseRate + onCostAmount;
+                        const effectiveRate = getEffectiveHourlyRate(baseRate, emp.employmentType, emp.leaveLoadingRate);
+                        const isCasual = emp.employmentType === "casual";
+                        const leaveLoading = isCasual && emp.leaveLoadingRate ? emp.leaveLoadingRate : 0;
+                        const onCostAmount = effectiveRate * ((calculations?.totalOnCostsPct || 0) / 100);
+                        const trueCost = effectiveRate + onCostAmount;
                         const overheadPerHr = calculations?.overheadCostPerHour || 0;
                         const totalCost = trueCost + overheadPerHr;
                         const targetMargin = (settings?.targetProfitMarginPct || 20) / 100;
@@ -645,9 +653,23 @@ export default function CostingPage() {
                         return (
                           <TableRow key={emp.id} data-testid={`row-employee-cost-${emp.id}`}>
                             <TableCell>
-                              <span className="font-medium">{emp.firstName} {emp.lastName}</span>
+                              <div className="flex items-center gap-2">
+                                <span className="font-medium">{emp.firstName} {emp.lastName}</span>
+                                {isCasual && (
+                                  <Badge variant="outline" className="text-xs border-orange-500 text-orange-600">
+                                    Casual +{leaveLoading}%
+                                  </Badge>
+                                )}
+                              </div>
                             </TableCell>
                             <TableCell className="text-right">{formatCurrency(baseRate)}</TableCell>
+                            <TableCell className="text-right">
+                              {isCasual ? (
+                                <span className="text-orange-600 font-medium">{formatCurrency(effectiveRate)}</span>
+                              ) : (
+                                <span className="text-muted-foreground">{formatCurrency(effectiveRate)}</span>
+                              )}
+                            </TableCell>
                             <TableCell className="text-right text-muted-foreground">+{formatCurrency(onCostAmount)}</TableCell>
                             <TableCell className="text-right font-medium">{formatCurrency(trueCost)}</TableCell>
                             <TableCell className="text-right text-muted-foreground">+{formatCurrency(overheadPerHr)}</TableCell>

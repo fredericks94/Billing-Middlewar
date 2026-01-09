@@ -15,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Clock, CalendarIcon, CheckCircle, XCircle, Users, Briefcase, Timer, Download, Car, MapPin, Edit, Coffee, Plus, Trash2, X, Upload } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, getEffectiveHourlyRate } from "@/lib/utils";
 import { ImportWizard } from "@/components/import-wizard";
 import { useViewAsRole } from "@/contexts/view-as-role-context";
 import { GpsMapModal } from "@/components/gps-map-modal";
@@ -461,7 +461,8 @@ export default function TimesheetsPage() {
     completedWorkEntries.forEach((entry) => {
       const emp = employees?.find((e) => e.id === entry.employeeId);
       const empName = emp ? `${emp.firstName} ${emp.lastName}` : `Employee ${entry.employeeId}`;
-      const rate = emp?.hourlyRate || 0;
+      const baseRate = emp?.hourlyRate || 0;
+      const rate = getEffectiveHourlyRate(baseRate, emp?.employmentType, emp?.leaveLoadingRate);
       const hours = entry.totalHours || 0;
       const totalPay = (hours * rate).toFixed(2);
       
