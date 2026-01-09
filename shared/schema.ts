@@ -1909,10 +1909,13 @@ export const businessCostingSettings = pgTable("business_costing_settings", {
   superannuationPct: real("superannuation_pct").default(11.5), // Current super rate
   workersCompPct: real("workers_comp_pct").default(3.0),
   payrollTaxPct: real("payroll_tax_pct").default(0), // Only if over threshold
-  leaveLoadingPct: real("leave_loading_pct").default(4.0), // Annual leave loading
+  leaveLoadingPct: real("leave_loading_pct").default(4.0), // Annual leave provision (full-time)
   sickLeavePct: real("sick_leave_pct").default(4.0), // Sick leave provision
   publicHolidaysPct: real("public_holidays_pct").default(4.0), // Public holiday provision
   otherOnCostsPct: real("other_on_costs_pct").default(0), // Training, uniforms, etc.
+  
+  // Employment type settings
+  partTimeAccruesLeave: boolean("part_time_accrues_leave").default(true), // Part-time accrues leave pro-rata (Australian default)
   
   // Billable Hours Configuration
   weeksPerYear: integer("weeks_per_year").default(48), // Accounting for leave

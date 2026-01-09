@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { 
@@ -254,17 +255,26 @@ export default function CostingPage() {
       (settings.payrollTaxPct || 0) +
       (settings.otherOnCostsPct || 0);
     
-    // Full-time: gets annual leave, sick leave, and public holidays
-    // Part-time: NO annual/sick leave (per user requirement)
-    // Casual: NO annual/sick leave (leave loading already in hourly rate)
+    // Leave entitlements (annual leave, sick leave, public holidays)
+    const leaveEntitlements = 
+      (settings.leaveLoadingPct || 0) + // Annual leave provision
+      (settings.sickLeavePct || 0) +
+      (settings.publicHolidaysPct || 0);
+    
+    // Full-time: always gets leave entitlements
     if (employmentType === "full_time") {
-      return universalOnCosts + 
-        (settings.leaveLoadingPct || 0) + // Annual leave provision
-        (settings.sickLeavePct || 0) +
-        (settings.publicHolidaysPct || 0);
+      return universalOnCosts + leaveEntitlements;
     }
     
-    // Part-time and casual only get universal on-costs
+    // Part-time: gets leave entitlements if partTimeAccruesLeave is true (Australian default)
+    if (employmentType === "part_time") {
+      if (settings.partTimeAccruesLeave !== false) {
+        return universalOnCosts + leaveEntitlements;
+      }
+      return universalOnCosts;
+    }
+    
+    // Casual: only universal on-costs (leave loading already in hourly rate)
     return universalOnCosts;
   };
 
@@ -278,14 +288,19 @@ export default function CostingPage() {
       (settings.payrollTaxPct || 0) +
       (settings.otherOnCostsPct || 0);
     
-    // Full-time specific on-costs
-    const fullTimeOnlyPct = 
+    // Leave entitlements
+    const leaveEntitlementsPct = 
       (settings.leaveLoadingPct || 0) + // Annual leave provision
       (settings.sickLeavePct || 0) +
       (settings.publicHolidaysPct || 0);
     
-    // Total for full-time employees
-    const fullTimeOnCostsPct = universalOnCostsPct + fullTimeOnlyPct;
+    // Total for full-time employees (always get leave)
+    const fullTimeOnCostsPct = universalOnCostsPct + leaveEntitlementsPct;
+    
+    // Total for part-time employees (depends on partTimeAccruesLeave setting)
+    const partTimeOnCostsPct = settings.partTimeAccruesLeave !== false
+      ? universalOnCostsPct + leaveEntitlementsPct
+      : universalOnCostsPct;
 
     const activeEmployees = employees?.filter(e => e.status === "active") || [];
     // Count active field workers (field_worker role) for billable hours calculation
@@ -361,8 +376,9 @@ export default function CostingPage() {
     return {
       totalOnCostsPct: weightedOnCostsPct,
       universalOnCostsPct,
-      fullTimeOnlyPct,
+      leaveEntitlementsPct,
       fullTimeOnCostsPct,
+      partTimeOnCostsPct,
       avgHourlyRate,
       avgHourlyAllowances,
       baseEmployeeCostPerHour,
@@ -1037,18 +1053,22 @@ export default function CostingPage() {
               <Separator className="my-6" />
               
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-                <div className="bg-muted/30 rounded-lg p-3 text-center">
+                <div className="bg-green-500/10 border border-green-500/20 rounded-lg p-3 text-center">
                   <div className="text-lg font-bold text-green-600">{formatPercent(calculations?.fullTimeOnCostsPct || 0)}</div>
-                  <div className="text-xs text-muted-foreground">Full-time On-Costs</div>
+                  <div className="text-xs font-medium text-green-700 dark:text-green-400">Full-time On-Costs</div>
+                  <div className="text-xs text-muted-foreground mt-1">Super + Workers Comp + Leave</div>
                 </div>
-                <div className="bg-muted/30 rounded-lg p-3 text-center">
+                <div className="bg-orange-500/10 border border-orange-500/20 rounded-lg p-3 text-center">
                   <div className="text-lg font-bold text-orange-600">{formatPercent(calculations?.universalOnCostsPct || 0)}</div>
-                  <div className="text-xs text-muted-foreground">Casual On-Costs</div>
-                  <div className="text-xs text-muted-foreground">(+25% leave loading in rate)</div>
+                  <div className="text-xs font-medium text-orange-700 dark:text-orange-400">Casual On-Costs</div>
+                  <div className="text-xs text-muted-foreground mt-1">Leave loading in hourly rate</div>
                 </div>
-                <div className="bg-muted/30 rounded-lg p-3 text-center">
-                  <div className="text-lg font-bold text-blue-600">{formatPercent(calculations?.universalOnCostsPct || 0)}</div>
-                  <div className="text-xs text-muted-foreground">Part-time On-Costs</div>
+                <div className="bg-blue-500/10 border border-blue-500/20 rounded-lg p-3 text-center">
+                  <div className="text-lg font-bold text-blue-600">{formatPercent(calculations?.partTimeOnCostsPct || 0)}</div>
+                  <div className="text-xs font-medium text-blue-700 dark:text-blue-400">Part-time On-Costs</div>
+                  <div className="text-xs text-muted-foreground mt-1">
+                    {settings?.partTimeAccruesLeave !== false ? "Pro-rata leave" : "No leave entitlements"}
+                  </div>
                 </div>
               </div>
 
@@ -1056,13 +1076,13 @@ export default function CostingPage() {
 
               <div className="bg-primary/10 rounded-lg p-4">
                 <div className="flex justify-between items-center">
-                  <span className="font-semibold">Total On-Costs</span>
+                  <span className="font-semibold">Weighted Average On-Costs</span>
                   <span className="text-2xl font-bold text-primary" data-testid="text-total-oncosts">
                     {formatPercent(calculations?.totalOnCostsPct || 0)}
                   </span>
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Add this percentage to base wages to get true employee cost
+                  Based on your current employee mix. Casual leave loading is already included in their effective hourly rate.
                 </p>
               </div>
             </CardContent>
@@ -1150,6 +1170,29 @@ export default function CostingPage() {
                   </div>
                 </div>
               )}
+
+              <Separator className="my-6" />
+
+              <div className="space-y-4">
+                <h4 className="text-sm font-semibold">Employment Type Settings</h4>
+                <div className="flex items-center justify-between rounded-lg border p-4">
+                  <div className="space-y-0.5">
+                    <label className="text-sm font-medium">Part-time accrues leave</label>
+                    <p className="text-xs text-muted-foreground">
+                      Part-time employees receive pro-rata annual leave, sick leave, and public holidays (Australian default)
+                    </p>
+                  </div>
+                  <Switch 
+                    checked={settings?.partTimeAccruesLeave !== false}
+                    onCheckedChange={(checked) => updateSettingsMutation.mutate({ partTimeAccruesLeave: checked })}
+                    data-testid="switch-part-time-leave"
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground bg-muted/50 rounded-lg p-3">
+                  <strong>Note:</strong> Casual employees receive 25% leave loading in their hourly rate instead of leave entitlements. 
+                  This is configured per-employee in their profile.
+                </p>
+              </div>
 
               <Separator className="my-6" />
 

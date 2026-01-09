@@ -135,6 +135,7 @@ export default function LandingPage() {
             <div className="hidden md:flex items-center gap-8">
               <a href="#features" className="text-sm font-medium text-on-dark-muted hover:text-on-dark transition-colors" data-testid="link-nav-features">Features</a>
               <a href="#how-it-works" className="text-sm font-medium text-on-dark-muted hover:text-on-dark transition-colors" data-testid="link-nav-how-it-works">How It Works</a>
+              <a href="#pricing" className="text-sm font-medium text-on-dark-muted hover:text-on-dark transition-colors" data-testid="link-nav-pricing">Pricing</a>
               <a href="#benefits" className="text-sm font-medium text-on-dark-muted hover:text-on-dark transition-colors" data-testid="link-nav-benefits">Benefits</a>
             </div>
             <div className="flex items-center gap-3">
@@ -406,6 +407,129 @@ export default function LandingPage() {
               </p>
             </motion.div>
           </div>
+        </div>
+      </section>
+
+      <section id="pricing" className="py-24 px-4 sm:px-6 lg:px-8 relative">
+        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-primary/5 to-transparent pointer-events-none" />
+        <div className="max-w-7xl mx-auto relative z-10">
+          <motion.div 
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            className="text-center mb-16"
+          >
+            <Badge className="mb-4 premium-gradient text-white border-0 px-4 py-1">Simple Pricing</Badge>
+            <h2 className="text-4xl md:text-5xl font-bold mb-6 text-on-dark">
+              No Hidden Fees.
+              <span className="block text-gradient-hero">Just Great Value.</span>
+            </h2>
+            <p className="text-lg text-on-dark-muted max-w-2xl mx-auto">
+              Built for Australian construction businesses. More features, less cost than the competition.
+            </p>
+          </motion.div>
+
+          <div className="grid md:grid-cols-2 gap-8 max-w-4xl mx-auto">
+            <motion.div
+              initial={{ opacity: 0, y: 30 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ delay: 0.1 }}
+            >
+              <Card className="glass-card border-0 h-full overflow-hidden">
+                <CardContent className="p-8">
+                  <div className="text-center mb-8">
+                    <Badge variant="outline" className="mb-4 border-on-dark-muted text-on-dark-muted">Monthly</Badge>
+                    <div className="flex items-baseline justify-center gap-1">
+                      <span className="text-5xl font-bold text-on-dark">$149</span>
+                      <span className="text-on-dark-muted">/month</span>
+                    </div>
+                    <p className="text-sm text-on-dark-muted mt-2">First user</p>
+                    <div className="mt-4 pt-4 border-t border-white/10">
+                      <div className="flex items-baseline justify-center gap-1">
+                        <span className="text-2xl font-semibold text-on-dark">+$15</span>
+                        <span className="text-on-dark-muted">/user/month</span>
+                      </div>
+                      <p className="text-sm text-on-dark-muted mt-1">Additional users</p>
+                    </div>
+                  </div>
+                  <ul className="space-y-3 mb-8">
+                    {["Unlimited jobs & invoices", "AI invoice processing", "GPS time tracking", "Digital takeoffs", "Xero integration", "Email support"].map((feature, i) => (
+                      <li key={i} className="flex items-center gap-3 text-on-dark-muted">
+                        <Check className="h-5 w-5 text-primary flex-shrink-0" />
+                        <span className="text-sm">{feature}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <Button 
+                    className="w-full"
+                    variant="outline"
+                    onClick={() => window.location.href = "/api/login"}
+                    data-testid="button-pricing-monthly"
+                  >
+                    Start Free Trial
+                    <ChevronRight className="h-4 w-4 ml-1" />
+                  </Button>
+                </CardContent>
+              </Card>
+            </motion.div>
+
+            <motion.div
+              initial={{ opacity: 0, y: 30 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ delay: 0.2 }}
+            >
+              <Card className="glass-card border-0 h-full overflow-hidden relative neon-border">
+                <div className="absolute top-0 left-0 right-0 bg-gradient-to-r from-primary to-accent text-white text-center py-2 text-sm font-medium">
+                  Save 20% - Best Value
+                </div>
+                <CardContent className="p-8 pt-14">
+                  <div className="text-center mb-8">
+                    <Badge className="mb-4 premium-gradient text-white border-0">Annual</Badge>
+                    <div className="flex items-baseline justify-center gap-1">
+                      <span className="text-5xl font-bold text-gradient-hero">$119</span>
+                      <span className="text-on-dark-muted">/month</span>
+                    </div>
+                    <p className="text-sm text-on-dark-muted mt-2">First user (billed annually)</p>
+                    <div className="mt-4 pt-4 border-t border-white/10">
+                      <div className="flex items-baseline justify-center gap-1">
+                        <span className="text-2xl font-semibold text-gradient-hero">+$12</span>
+                        <span className="text-on-dark-muted">/user/month</span>
+                      </div>
+                      <p className="text-sm text-on-dark-muted mt-1">Additional users (billed annually)</p>
+                    </div>
+                  </div>
+                  <ul className="space-y-3 mb-8">
+                    {["Everything in Monthly", "Priority support", "Custom branding", "API access", "Advanced analytics", "Dedicated account manager"].map((feature, i) => (
+                      <li key={i} className="flex items-center gap-3 text-on-dark-muted">
+                        <Check className="h-5 w-5 text-primary flex-shrink-0" />
+                        <span className="text-sm">{feature}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <Button 
+                    className="w-full premium-gradient text-white border-0 button-emerald-glow"
+                    onClick={() => window.location.href = "/api/login"}
+                    data-testid="button-pricing-annual"
+                  >
+                    Start Free Trial
+                    <ArrowRight className="h-4 w-4 ml-1" />
+                  </Button>
+                </CardContent>
+              </Card>
+            </motion.div>
+          </div>
+
+          <motion.p
+            initial={{ opacity: 0 }}
+            whileInView={{ opacity: 1 }}
+            viewport={{ once: true }}
+            transition={{ delay: 0.4 }}
+            className="text-center text-sm text-on-dark-muted mt-8"
+          >
+            14-day free trial. No credit card required. Cancel anytime.
+          </motion.p>
         </div>
       </section>
 
