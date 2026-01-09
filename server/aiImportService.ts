@@ -664,11 +664,11 @@ export async function generatePreview(importId: number): Promise<ImportPreviewIt
   const mappings = importRecord.columnMappings as ColumnMapping[] || [];
   const entityType = importRecord.entityType as EntityType;
 
+  // Get ALL items to process, not just 100 (otherwise items beyond 100 remain "pending" and never get imported)
   const items = await db.select()
     .from(aiImportItems)
     .where(eq(aiImportItems.importId, importId))
-    .orderBy(aiImportItems.rowNumber)
-    .limit(100);
+    .orderBy(aiImportItems.rowNumber);
 
   const previews: ImportPreviewItem[] = [];
 
@@ -705,7 +705,10 @@ export async function generatePreview(importId: number): Promise<ImportPreviewIt
     .set({ status: "previewing" })
     .where(eq(aiImports.id, importId));
 
-  return previews;
+  console.log(`[Import] Preview generated for import ${importId}: ${previews.length} items, ${previews.filter(p => p.status === 'valid').length} valid`);
+
+  // Return only first 100 for UI display, but all items have been processed
+  return previews.slice(0, 100);
 }
 
 export async function executeImport(importId: number): Promise<{
@@ -737,6 +740,8 @@ export async function executeImport(importId: number): Promise<{
     ))
     .orderBy(aiImportItems.rowNumber);
 
+  console.log(`[Import] Executing import ${importId} (${entityType}): ${items.length} valid items to process`);
+
   let successCount = 0;
   let errorCount = 0;
   let skipCount = 0;
@@ -751,6 +756,7 @@ export async function executeImport(importId: number): Promise<{
       await db.update(aiImportItems)
         .set({ status: "skipped" })
         .where(eq(aiImportItems.id, item.id));
+      console.log(`[Import] Row ${item.rowNumber}: Skipped (matched existing record ${item.matchedRecordId})`);
       continue;
     }
 
@@ -877,12 +883,14 @@ export async function executeImport(importId: number): Promise<{
             createdRecordId: createdId,
           })
           .where(eq(aiImportItems.id, item.id));
+        console.log(`[Import] Row ${item.rowNumber}: Created ${entityType} record ${createdId}`);
       }
 
     } catch (err) {
       errorCount++;
       const errorMessage = err instanceof Error ? err.message : "Unknown error";
       errors.push({ row: item.rowNumber, message: errorMessage });
+      console.error(`[Import] Row ${item.rowNumber}: Error creating ${entityType} - ${errorMessage}`, err);
       
       await db.update(aiImportItems)
         .set({ 
