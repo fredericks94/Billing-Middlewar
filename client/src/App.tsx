@@ -23,6 +23,8 @@ import { ViewAsRoleProvider } from "@/contexts/view-as-role-context";
 
 import LandingPage from "@/pages/landing";
 import LoginPage from "@/pages/login";
+import ForgotPasswordPage from "@/pages/forgot-password";
+import ResetPasswordPage from "@/pages/reset-password";
 const Dashboard = lazy(() => import("@/pages/dashboard"));
 const JobsPage = lazy(() => import("@/pages/jobs"));
 const ReviewQueue = lazy(() => import("@/pages/review-queue"));
@@ -682,6 +684,16 @@ function AppContent() {
   // Handle login page for unauthenticated users
   if (!user && location === "/login") {
     return <LoginPage />;
+  }
+
+  // Handle forgot password page for unauthenticated users
+  if (!user && location === "/forgot-password") {
+    return <ForgotPasswordPage />;
+  }
+
+  // Handle reset password page for unauthenticated users
+  if (!user && location.startsWith("/reset-password")) {
+    return <ResetPasswordPage />;
   }
 
   // Handle landing page for unauthenticated users

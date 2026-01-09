@@ -121,7 +121,16 @@ export default function LoginPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="password" className="text-foreground">Password</Label>
+                <div className="flex justify-between items-center">
+                  <Label htmlFor="password" className="text-foreground">Password</Label>
+                  <a 
+                    href="/forgot-password" 
+                    className="text-xs text-primary hover:underline"
+                    data-testid="link-forgot-password"
+                  >
+                    Forgot password?
+                  </a>
+                </div>
                 <div className="relative">
                   <Input
                     id="password"

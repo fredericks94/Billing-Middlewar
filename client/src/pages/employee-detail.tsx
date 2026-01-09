@@ -44,8 +44,14 @@ import {
   Gift,
   AlertCircle,
   Wrench,
-  ExternalLink
+  ExternalLink,
+  Key,
+  Eye,
+  EyeOff,
+  Send,
+  Lock
 } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import type { Employee, EmployeeAllowance, AllowanceType, EmployeeStrike, JobDefect, TimeEntry, InsertEmployee, InsertEmployeeAllowance, InsertEmployeeStrike } from "@shared/schema";
 
 const employeeFormSchema = z.object({
@@ -202,6 +208,202 @@ function formatDate(date: Date | string | null): string {
     month: "short",
     year: "numeric",
   });
+}
+
+function AccountTab({ employee }: { employee: Employee }) {
+  const { toast } = useToast();
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [sendEmail, setSendEmail] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const { data: passwordStatus, isLoading: passwordStatusLoading } = useQuery<{
+    hasPassword: boolean;
+    hasEmail: boolean;
+    userId: string | null;
+  }>({
+    queryKey: ["/api/employees", employee.id, "has-password"],
+  });
+
+  const handleSetPassword = async () => {
+    if (!password || password.length < 8) {
+      toast({
+        variant: "destructive",
+        title: "Password too short",
+        description: "Password must be at least 8 characters",
+      });
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const response = await fetch(`/api/employees/${employee.id}/set-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password, sendEmail }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        toast({
+          title: "Password set successfully",
+          description: sendEmail 
+            ? "Login details have been emailed to the employee" 
+            : "Password has been set",
+        });
+        setPassword("");
+        queryClient.invalidateQueries({ queryKey: ["/api/employees", employee.id, "has-password"] });
+      } else {
+        toast({
+          variant: "destructive",
+          title: "Failed to set password",
+          description: data.error || "An error occurred",
+        });
+      }
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Failed to set password. Please try again.",
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const generateRandomPassword = () => {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+    let result = "";
+    for (let i = 0; i < 12; i++) {
+      result += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    setPassword(result);
+    setShowPassword(true);
+  };
+
+  if (passwordStatusLoading) {
+    return (
+      <Card>
+        <CardContent className="p-6">
+          <Skeleton className="h-32 w-full" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Lock className="h-5 w-5" />
+            Login Credentials
+          </CardTitle>
+          <CardDescription>
+            Manage login access for this employee
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <div className="flex items-center gap-4 p-4 rounded-lg bg-muted/50">
+            <div className="flex-1">
+              <div className="text-sm font-medium">Account Status</div>
+              <div className="text-sm text-muted-foreground mt-1">
+                {!passwordStatus?.hasEmail ? (
+                  <div className="flex items-center gap-2 text-amber-600">
+                    <AlertCircle className="h-4 w-4" />
+                    No email address - add one to enable login
+                  </div>
+                ) : passwordStatus?.hasPassword ? (
+                  <div className="flex items-center gap-2 text-green-600">
+                    <CheckCircle2 className="h-4 w-4" />
+                    Password is set - employee can log in
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 text-amber-600">
+                    <AlertCircle className="h-4 w-4" />
+                    No password set - employee cannot log in yet
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {passwordStatus?.hasEmail && (
+            <>
+              <Separator />
+              <div className="space-y-4">
+                <div className="text-sm font-medium">
+                  {passwordStatus?.hasPassword ? "Reset Password" : "Set Initial Password"}
+                </div>
+                <div className="flex gap-2">
+                  <div className="flex-1 relative">
+                    <Input
+                      type={showPassword ? "text" : "password"}
+                      placeholder="Enter password (min 8 characters)"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="pr-10"
+                      data-testid="input-employee-password"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="absolute right-0 top-0 h-full px-3"
+                      onClick={() => setShowPassword(!showPassword)}
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </Button>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={generateRandomPassword}
+                    data-testid="button-generate-password"
+                  >
+                    Generate
+                  </Button>
+                </div>
+
+                <div className="flex items-center space-x-2">
+                  <Checkbox
+                    id="sendEmail"
+                    checked={sendEmail}
+                    onCheckedChange={(checked) => setSendEmail(checked === true)}
+                    data-testid="checkbox-send-email"
+                  />
+                  <label
+                    htmlFor="sendEmail"
+                    className="text-sm text-muted-foreground cursor-pointer"
+                  >
+                    Email login details to {employee.email}
+                  </label>
+                </div>
+
+                <Button
+                  onClick={handleSetPassword}
+                  disabled={isSubmitting || !password || password.length < 8}
+                  className="w-full sm:w-auto"
+                  data-testid="button-set-password"
+                >
+                  {isSubmitting ? (
+                    "Setting password..."
+                  ) : (
+                    <>
+                      {sendEmail ? <Send className="h-4 w-4 mr-2" /> : <Key className="h-4 w-4 mr-2" />}
+                      {passwordStatus?.hasPassword ? "Reset Password" : "Set Password"}
+                      {sendEmail && " & Email"}
+                    </>
+                  )}
+                </Button>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
 }
 
 export default function EmployeeDetailPage() {
@@ -542,6 +744,10 @@ export default function EmployeeDetailPage() {
             <TabsTrigger value="defects" data-testid="tab-defects">
               <Wrench className="h-4 w-4 mr-2" />
               Defects
+            </TabsTrigger>
+            <TabsTrigger value="account" data-testid="tab-account">
+              <Key className="h-4 w-4 mr-2" />
+              Account
             </TabsTrigger>
           </TabsList>
 
@@ -885,6 +1091,18 @@ export default function EmployeeDetailPage() {
                     )}
                   </CardContent>
                 </Card>
+              </motion.div>
+            </TabsContent>
+
+            <TabsContent value="account" className="mt-6">
+              <motion.div
+                key="account"
+                variants={tabContentVariant}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+              >
+                <AccountTab employee={employee} />
               </motion.div>
             </TabsContent>
           </AnimatePresence>

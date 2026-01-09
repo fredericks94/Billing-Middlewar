@@ -4,8 +4,8 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
 // Import and re-export auth models for Replit Auth integration
-import { users, sessions, type User, type UpsertUser } from "./models/auth";
-export { users, sessions, type User, type UpsertUser };
+import { users, sessions, passwordResetTokens, type User, type UpsertUser, type PasswordResetToken, type InsertPasswordResetToken } from "./models/auth";
+export { users, sessions, passwordResetTokens, type User, type UpsertUser, type PasswordResetToken, type InsertPasswordResetToken };
 
 // Audit Log table for traceability
 export const auditLogs = pgTable("audit_logs", {

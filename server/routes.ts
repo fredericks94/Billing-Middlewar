@@ -2,7 +2,8 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries } from "@shared/schema";
+import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries, passwordResetTokens } from "@shared/schema";
+import crypto from "crypto";
 import { eq, and, sql } from "drizzle-orm";
 import OpenAI from "openai";
 import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertBuilderSchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, updateCompanyBrandingSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, insertActivityEventSchema, jobScopeAnalysis, scopeAnalysisResultSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation, type ScopeAnalysisResult, type ImportItem } from "@shared/schema";
@@ -1015,6 +1016,166 @@ export async function registerRoutes(
     } catch (error) {
       console.error("[Auth] Login error:", error);
       res.status(500).json({ error: "Login failed" });
+    }
+  });
+
+  // Forgot Password Endpoint
+  app.post("/api/auth/forgot-password", async (req, res) => {
+    try {
+      const { email } = req.body;
+      
+      if (!email) {
+        return res.status(400).json({ error: "Email is required" });
+      }
+      
+      // Find user by email
+      const [user] = await db.select().from(users).where(eq(users.email, email.toLowerCase())).limit(1);
+      
+      // Always return success to prevent email enumeration
+      if (!user) {
+        console.log(`[Auth] Password reset requested for non-existent email: ${email}`);
+        return res.json({ success: true, message: "If an account exists, a password reset email will be sent" });
+      }
+      
+      // Generate a secure token
+      const token = crypto.randomBytes(32).toString('hex');
+      const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour expiry
+      
+      // Delete any existing tokens for this user
+      await db.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, user.id));
+      
+      // Create new reset token
+      await db.insert(passwordResetTokens).values({
+        userId: user.id,
+        token,
+        expiresAt,
+      });
+      
+      // Get the app URL from request
+      const protocol = req.headers['x-forwarded-proto'] || 'https';
+      const host = req.headers.host || 'localhost:5000';
+      const resetUrl = `${protocol}://${host}/reset-password?token=${token}`;
+      
+      // Send reset email via Outlook
+      const emailResult = await outlook.sendEmail({
+        to: [email],
+        subject: "Reset Your CrewIQ Password",
+        body: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <h2 style="color: #10b981;">Reset Your Password</h2>
+            <p>Hi ${user.firstName || 'there'},</p>
+            <p>We received a request to reset your CrewIQ password. Click the button below to create a new password:</p>
+            <div style="text-align: center; margin: 30px 0;">
+              <a href="${resetUrl}" style="background-color: #10b981; color: white; padding: 12px 30px; text-decoration: none; border-radius: 6px; display: inline-block; font-weight: bold;">Reset Password</a>
+            </div>
+            <p>If the button doesn't work, copy and paste this link into your browser:</p>
+            <p style="color: #666; word-break: break-all;">${resetUrl}</p>
+            <p style="color: #999; font-size: 12px; margin-top: 30px;">This link will expire in 1 hour. If you didn't request a password reset, you can safely ignore this email.</p>
+            <hr style="border: none; border-top: 1px solid #eee; margin: 30px 0;">
+            <p style="color: #999; font-size: 12px;">CrewIQ - Smart Construction Management</p>
+          </div>
+        `,
+        isHtml: true,
+      });
+      
+      if (!emailResult.success) {
+        console.error("[Auth] Failed to send password reset email:", emailResult.error);
+        return res.status(500).json({ error: "Failed to send reset email. Please try again." });
+      }
+      
+      console.log(`[Auth] Password reset email sent to: ${email}`);
+      res.json({ success: true, message: "If an account exists, a password reset email will be sent" });
+    } catch (error) {
+      console.error("[Auth] Forgot password error:", error);
+      res.status(500).json({ error: "Failed to process password reset request" });
+    }
+  });
+
+  // Validate Reset Token Endpoint
+  app.get("/api/auth/validate-reset-token", async (req, res) => {
+    try {
+      const { token } = req.query;
+      
+      if (!token || typeof token !== 'string') {
+        return res.json({ valid: false });
+      }
+      
+      const [resetToken] = await db.select().from(passwordResetTokens)
+        .where(eq(passwordResetTokens.token, token))
+        .limit(1);
+      
+      if (!resetToken) {
+        return res.json({ valid: false });
+      }
+      
+      // Check if token is expired
+      if (new Date() > resetToken.expiresAt) {
+        return res.json({ valid: false });
+      }
+      
+      // Check if token was already used
+      if (resetToken.usedAt) {
+        return res.json({ valid: false });
+      }
+      
+      res.json({ valid: true });
+    } catch (error) {
+      console.error("[Auth] Validate token error:", error);
+      res.json({ valid: false });
+    }
+  });
+
+  // Reset Password Endpoint
+  app.post("/api/auth/reset-password", async (req, res) => {
+    try {
+      const { token, password } = req.body;
+      
+      if (!token || !password) {
+        return res.status(400).json({ error: "Token and password are required" });
+      }
+      
+      if (password.length < 8) {
+        return res.status(400).json({ error: "Password must be at least 8 characters" });
+      }
+      
+      // Find the token
+      const [resetToken] = await db.select().from(passwordResetTokens)
+        .where(eq(passwordResetTokens.token, token))
+        .limit(1);
+      
+      if (!resetToken) {
+        return res.status(400).json({ error: "Invalid or expired reset link" });
+      }
+      
+      // Check if token is expired
+      if (new Date() > resetToken.expiresAt) {
+        return res.status(400).json({ error: "Reset link has expired. Please request a new one." });
+      }
+      
+      // Check if token was already used
+      if (resetToken.usedAt) {
+        return res.status(400).json({ error: "This reset link has already been used" });
+      }
+      
+      // Hash the new password
+      const hashedPassword = await bcrypt.hash(password, 10);
+      
+      // Update the user's password
+      await db.update(users).set({ 
+        password: hashedPassword,
+        updatedAt: new Date(),
+      }).where(eq(users.id, resetToken.userId));
+      
+      // Mark token as used
+      await db.update(passwordResetTokens).set({ 
+        usedAt: new Date(),
+      }).where(eq(passwordResetTokens.id, resetToken.id));
+      
+      console.log(`[Auth] Password reset successful for user: ${resetToken.userId}`);
+      res.json({ success: true, message: "Password reset successful" });
+    } catch (error) {
+      console.error("[Auth] Reset password error:", error);
+      res.status(500).json({ error: "Failed to reset password" });
     }
   });
   
@@ -5947,6 +6108,132 @@ Keep the tone professional but clear.`;
     } catch (error) {
       console.error("Error deleting employee:", error);
       res.status(500).json({ error: "Failed to delete employee" });
+    }
+  });
+
+  // Set or reset employee password (admin only)
+  app.post("/api/employees/:id/set-password", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid employee ID" });
+      }
+      
+      const { password, sendEmail } = req.body;
+      
+      if (!password || password.length < 8) {
+        return res.status(400).json({ error: "Password must be at least 8 characters" });
+      }
+      
+      const employee = await storage.getEmployee(id);
+      if (!employee) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      
+      if (!employee.email) {
+        return res.status(400).json({ error: "Employee does not have an email address" });
+      }
+      
+      // Hash the password
+      const hashedPassword = await bcrypt.hash(password, 10);
+      
+      // Check if user exists in users table
+      const [existingUser] = await db.select().from(users).where(eq(users.email, employee.email.toLowerCase())).limit(1);
+      
+      if (existingUser) {
+        // Update existing user's password
+        await db.update(users).set({ 
+          password: hashedPassword,
+          updatedAt: new Date(),
+        }).where(eq(users.id, existingUser.id));
+      } else {
+        // Create new user with password
+        await db.insert(users).values({
+          email: employee.email.toLowerCase(),
+          password: hashedPassword,
+          firstName: employee.firstName,
+          lastName: employee.lastName,
+          role: employee.role || "field_worker",
+        });
+      }
+      
+      // Link employee to user if not already linked
+      if (!employee.userId) {
+        const [user] = await db.select().from(users).where(eq(users.email, employee.email.toLowerCase())).limit(1);
+        if (user) {
+          await storage.updateEmployee(id, { userId: user.id });
+        }
+      }
+      
+      await storage.createAuditLog({
+        eventType: "employee_password_set",
+        payload: { employeeId: id, name: `${employee.firstName} ${employee.lastName}` },
+      });
+      
+      // Optionally send email with login details
+      if (sendEmail && employee.email) {
+        const protocol = req.headers['x-forwarded-proto'] || 'https';
+        const host = req.headers.host || 'localhost:5000';
+        const loginUrl = `${protocol}://${host}/login`;
+        
+        await outlook.sendEmail({
+          to: [employee.email],
+          subject: "Your CrewIQ Account is Ready",
+          body: `
+            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+              <h2 style="color: #10b981;">Welcome to CrewIQ!</h2>
+              <p>Hi ${employee.firstName || 'there'},</p>
+              <p>Your CrewIQ account has been set up. You can now log in to access the system.</p>
+              <div style="background: #f5f5f5; padding: 20px; border-radius: 8px; margin: 20px 0;">
+                <p style="margin: 5px 0;"><strong>Email:</strong> ${employee.email}</p>
+                <p style="margin: 5px 0;"><strong>Password:</strong> ${password}</p>
+              </div>
+              <div style="text-align: center; margin: 30px 0;">
+                <a href="${loginUrl}" style="background-color: #10b981; color: white; padding: 12px 30px; text-decoration: none; border-radius: 6px; display: inline-block; font-weight: bold;">Log In Now</a>
+              </div>
+              <p style="color: #999; font-size: 12px; margin-top: 30px;">For security, we recommend changing your password after your first login.</p>
+              <hr style="border: none; border-top: 1px solid #eee; margin: 30px 0;">
+              <p style="color: #999; font-size: 12px;">CrewIQ - Smart Construction Management</p>
+            </div>
+          `,
+          isHtml: true,
+        });
+      }
+      
+      res.json({ success: true, message: "Password set successfully" });
+    } catch (error) {
+      console.error("Error setting employee password:", error);
+      res.status(500).json({ error: "Failed to set password" });
+    }
+  });
+
+  // Check if employee has a password set
+  app.get("/api/employees/:id/has-password", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid employee ID" });
+      }
+      
+      const employee = await storage.getEmployee(id);
+      if (!employee) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      
+      if (!employee.email) {
+        return res.json({ hasPassword: false, hasEmail: false });
+      }
+      
+      const [user] = await db.select().from(users).where(eq(users.email, employee.email.toLowerCase())).limit(1);
+      
+      res.json({ 
+        hasPassword: !!user?.password,
+        hasEmail: !!employee.email,
+        userId: user?.id || null,
+      });
+    } catch (error) {
+      console.error("Error checking employee password:", error);
+      res.status(500).json({ error: "Failed to check password status" });
     }
   });
 
