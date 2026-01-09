@@ -35,29 +35,47 @@ export function ViewAsRoleProvider({ children }: ViewAsRoleProviderProps) {
     refetchOnWindowFocus: true,
   });
 
+  // Use undefined during loading to indicate "not yet determined"
   const actualRole: UserRole = (roleData?.role as UserRole) || "field_worker";
   const canUseViewAs = actualRole === "director";
+  
+  // Track whether we've initialized from API data
+  const [hasInitialized, setHasInitialized] = useState(false);
 
   const [viewAsRole, setViewAsRoleState] = useState<UserRole>(() => {
-    if (typeof window === "undefined") return actualRole;
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored && ["field_worker", "project_manager", "admin", "director"].includes(stored)) {
-      return stored as UserRole;
+    // During initial render, check localStorage first
+    if (typeof window !== "undefined") {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      if (stored && ["field_worker", "project_manager", "admin", "director"].includes(stored)) {
+        return stored as UserRole;
+      }
     }
-    return actualRole;
+    // Default to director so privileged users don't get locked out
+    // The useEffect below will correct this once API data loads
+    return "director";
   });
 
   useEffect(() => {
-    if (!isLoading && roleData) {
+    // Only run once we have actual role data from the API
+    if (!isLoading && roleData && !hasInitialized) {
+      setHasInitialized(true);
       const stored = localStorage.getItem(STORAGE_KEY);
-      if (canUseViewAs && stored && ["field_worker", "project_manager", "admin", "director"].includes(stored)) {
-        setViewAsRoleState(stored as UserRole);
+      
+      if (canUseViewAs) {
+        // Directors: use stored preference if valid, otherwise use their actual role
+        if (stored && ["field_worker", "project_manager", "admin", "director"].includes(stored)) {
+          setViewAsRoleState(stored as UserRole);
+        } else {
+          // No stored preference - directors should see director view by default
+          setViewAsRoleState(actualRole);
+        }
       } else {
+        // Non-directors: always use their actual role, clear any stored preference
         setViewAsRoleState(actualRole);
         localStorage.removeItem(STORAGE_KEY);
       }
     }
-  }, [actualRole, canUseViewAs, isLoading, roleData]);
+  }, [actualRole, canUseViewAs, isLoading, roleData, hasInitialized]);
 
   const setViewAsRole = useCallback((role: UserRole) => {
     if (!canUseViewAs) return;
@@ -76,9 +94,14 @@ export function ViewAsRoleProvider({ children }: ViewAsRoleProviderProps) {
 
   const isViewingAsOther = canUseViewAs && viewAsRole !== actualRole;
 
+  // During loading or before initialization, use the viewAsRole state (which defaults to "director")
+  // This prevents privileged users from being locked out while the API loads
+  // Once initialized, non-directors will be corrected to their actual role
+  const effectiveViewAsRole = !hasInitialized ? viewAsRole : (canUseViewAs ? viewAsRole : actualRole);
+
   const value: ViewAsRoleContextValue = {
-    actualRole,
-    viewAsRole: canUseViewAs ? viewAsRole : actualRole,
+    actualRole: hasInitialized ? actualRole : viewAsRole,
+    viewAsRole: effectiveViewAsRole,
     isViewingAsOther,
     canUseViewAs,
     setViewAsRole,
