@@ -578,36 +578,27 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
             
             <ScrollArea className="flex-1">
               <div className="p-2 space-y-1">
-                {/* Show available plans that can be used for takeoffs */}
+                {/* Show available plans that can be used for takeoffs - clicking opens them directly */}
                 {availablePlans.length > 0 && (
                   <div className="mb-3">
                     <p className="text-xs font-medium text-muted-foreground px-1 mb-2 uppercase">Available Plans</p>
                     {availablePlans.map((file) => (
                       <div
                         key={file.id}
-                        className="group p-2 rounded-md hover:bg-muted/50 flex items-center gap-2"
+                        className="group p-2 rounded-md cursor-pointer hover:bg-primary/10 hover:border-primary/30 border border-transparent transition-all flex items-center gap-2"
+                        onClick={() => handleStartTakeoffFromFile(file)}
                         data-testid={`available-plan-${file.id}`}
                       >
-                        <div className="p-1.5 rounded bg-accent/50">
-                          <FileText className="h-3.5 w-3.5 text-muted-foreground" />
+                        <div className="p-1.5 rounded bg-emerald-500/20">
+                          <FileText className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-xs truncate">{file.filename}</p>
+                          <p className="text-sm font-medium truncate">{file.filename}</p>
+                          <p className="text-xs text-muted-foreground">Click to open takeoff</p>
                         </div>
-                        <Button 
-                          size="sm" 
-                          variant="default"
-                          className="h-6 text-xs"
-                          onClick={() => handleStartTakeoffFromFile(file)}
-                          disabled={creatingFromFile === file.id}
-                          data-testid={`button-start-takeoff-${file.id}`}
-                        >
-                          {creatingFromFile === file.id ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                          ) : (
-                            <><Ruler className="h-3 w-3 mr-1" />Start</>
-                          )}
-                        </Button>
+                        {creatingFromFile === file.id && (
+                          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                        )}
                       </div>
                     ))}
                   </div>
