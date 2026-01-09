@@ -742,7 +742,7 @@ export default function CatalogManagementPage() {
       </Dialog>
 
       <Dialog open={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen}>
-        <DialogContent className="sm:max-w-md w-[calc(100%-2rem)] max-h-[85vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle data-testid="text-upload-dialog-title">Upload CSV</DialogTitle>
             <DialogDescription>
@@ -750,16 +750,18 @@ export default function CatalogManagementPage() {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4 py-4">
+          <div className="space-y-4">
             <div className="bg-muted/50 p-4 rounded-lg space-y-2">
               <h4 className="text-sm font-medium">Expected CSV Format</h4>
               <p className="text-xs text-muted-foreground">
                 Your CSV should include the following columns:
               </p>
-              <code className="block text-xs bg-muted p-2 rounded font-mono overflow-x-auto whitespace-nowrap">
-                name,category,unit,unitCost,unitPrice,quantityFormula,costType
-              </code>
-              <p className="text-xs text-muted-foreground break-words">
+              <div className="overflow-x-auto">
+                <code className="block text-xs bg-muted p-2 rounded font-mono whitespace-nowrap">
+                  name,category,unit,unitCost,unitPrice,quantityFormula,costType
+                </code>
+              </div>
+              <p className="text-xs text-muted-foreground">
                 Example: "Plasterboard 13mm,Plastering,m2,12.50,18.75,Walls,Materials"
               </p>
             </div>
@@ -769,19 +771,28 @@ export default function CatalogManagementPage() {
               <p className="text-sm text-muted-foreground mb-3">
                 Select a .csv file to upload
               </p>
-              <Input
-                ref={fileInputRef}
-                type="file"
-                accept=".csv"
-                onChange={handleUploadCSV}
-                disabled={isUploading}
-                className="max-w-full mx-auto"
-                data-testid="input-csv-file"
-              />
+              <label className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-md cursor-pointer hover:bg-primary/90 transition-colors">
+                <Upload className="h-4 w-4" />
+                <span>Choose File</span>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".csv"
+                  onChange={handleUploadCSV}
+                  disabled={isUploading}
+                  className="hidden"
+                  data-testid="input-csv-file"
+                />
+              </label>
+              {fileInputRef.current?.files?.[0] && (
+                <p className="text-sm text-muted-foreground mt-2">
+                  Selected: {fileInputRef.current.files[0].name}
+                </p>
+              )}
             </div>
 
             {isUploading && (
-              <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+              <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground py-2">
                 <div className="h-4 w-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
                 Uploading and processing...
               </div>
