@@ -15342,17 +15342,30 @@ Generate the scope text only, without any additional commentary.`;
       const { jobId } = req.params;
       const { category } = req.query;
       
-      let query = db.select().from(jobFiles).where(eq(jobFiles.jobId, jobId));
-      
+      let files;
       if (category && typeof category === 'string') {
-        const files = await db.select().from(jobFiles).where(
+        files = await db.select().from(jobFiles).where(
           and(eq(jobFiles.jobId, jobId), eq(jobFiles.category, category))
         );
-        return res.json(files);
+      } else {
+        files = await db.select().from(jobFiles).where(eq(jobFiles.jobId, jobId));
       }
       
-      const files = await query;
-      res.json(files);
+      // Generate signed URLs for all files
+      const filesWithUrls = await Promise.all(files.map(async (file) => {
+        try {
+          if (file.storageKey) {
+            const signedUrl = await getAttachmentDownloadUrl(file.storageKey, 3600);
+            return { ...file, filePath: signedUrl };
+          }
+          return { ...file, filePath: null };
+        } catch (err) {
+          console.error(`Error generating signed URL for file ${file.id}:`, err);
+          return { ...file, filePath: null };
+        }
+      }));
+      
+      res.json(filesWithUrls);
     } catch (error) {
       console.error("Error fetching job files:", error);
       res.status(500).json({ error: "Failed to fetch job files" });

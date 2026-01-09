@@ -426,11 +426,20 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <div className="text-sm text-muted-foreground">
+          <div className="text-sm text-muted-foreground font-medium">
             {Math.round(progressPercent)}% complete
           </div>
-          <Progress value={progressPercent} className="w-32 h-2" />
+          <Progress value={progressPercent} className="w-24 h-2" />
         </div>
+      </div>
+      
+      {/* Full-width progress bar */}
+      <div className="w-full">
+        <Progress 
+          value={progressPercent} 
+          className="h-3 w-full bg-muted/50" 
+          data-testid="progress-estimating"
+        />
       </div>
 
       <div className="flex items-center justify-between gap-2 overflow-x-auto pb-2">
