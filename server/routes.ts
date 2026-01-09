@@ -7959,13 +7959,10 @@ Keep the tone professional but clear.`;
         payload: { takeoffId: takeoff.id, name: takeoff.name, sourceFileId: fileId },
       });
       
-      // Return takeoff with a signed URL for immediate viewing
-      let signedUrl = storagePath;
-      try {
-        signedUrl = await getAttachmentDownloadUrl(storagePath, 3600);
-      } catch (urlError) {
-        console.warn("Could not generate signed URL, using storage path:", urlError);
-      }
+      // Generate signed URL for immediate viewing
+      // The client will also use /api/takeoffs/:id/plan-url for viewing, but we provide
+      // a signed URL in the creation response for immediate use
+      const signedUrl = await getAttachmentDownloadUrl(storagePath, 3600);
       
       res.status(201).json({
         ...takeoff,

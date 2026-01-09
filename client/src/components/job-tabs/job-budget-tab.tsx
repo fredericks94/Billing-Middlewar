@@ -1,16 +1,62 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { useQuery } from "@tanstack/react-query";
-import { Plus, DollarSign, TrendingUp, TrendingDown, Wallet } from "lucide-react";
-import type { JobtreadJob, JobBudget } from "@shared/schema";
-import { BudgetDrawer } from "@/components/job-workflows/budget-drawer";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { useToast } from "@/hooks/use-toast";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { 
+  Plus, 
+  DollarSign, 
+  TrendingUp, 
+  TrendingDown, 
+  Wallet,
+  Lock,
+  Unlock,
+  Pencil,
+  Trash2,
+  Link2,
+  AlertTriangle,
+  CheckCircle2,
+  Loader2,
+  ChevronDown,
+  ChevronUp,
+  Settings
+} from "lucide-react";
+import type { JobtreadJob, Budget, BudgetItem, TakeoffMeasurement } from "@shared/schema";
 
 interface JobBudgetTabProps {
   jobId: string;
   job: JobtreadJob;
 }
+
+interface BudgetWithItems extends Budget {
+  items?: BudgetItem[];
+}
+
+const CATEGORIES = [
+  { value: "labor", label: "Labor" },
+  { value: "materials", label: "Materials" },
+  { value: "equipment", label: "Equipment" },
+  { value: "subcontractor", label: "Subcontractor" },
+  { value: "overhead", label: "Overhead" },
+];
+
+const UNITS = [
+  { value: "sqm", label: "sqm" },
+  { value: "lm", label: "lm" },
+  { value: "each", label: "each" },
+  { value: "hours", label: "hours" },
+  { value: "kg", label: "kg" },
+  { value: "sheets", label: "sheets" },
+];
 
 function formatCurrency(amount: number | null | undefined): string {
   if (amount == null) return "$0.00";
@@ -22,18 +68,251 @@ function formatCurrency(amount: number | null | undefined): string {
 }
 
 export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  
-  const { data: budgets, isLoading } = useQuery<JobBudget[]>({
-    queryKey: ["/api/budgets", jobId],
+  const { toast } = useToast();
+  const [showBudgetForm, setShowBudgetForm] = useState(false);
+  const [expandedBudget, setExpandedBudget] = useState(false);
+  const [activeTab, setActiveTab] = useState("summary");
+  const [itemDialogOpen, setItemDialogOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<BudgetItem | null>(null);
+  const [linkMeasurementOpen, setLinkMeasurementOpen] = useState(false);
+  const [selectedItemForLink, setSelectedItemForLink] = useState<BudgetItem | null>(null);
+
+  const [itemForm, setItemForm] = useState({
+    description: "",
+    category: "materials",
+    quantity: 1,
+    unit: "each",
+    unitCost: 0,
+    plannedRevenue: 0,
+    notes: "",
+  });
+
+  const { data: budgets = [], isLoading } = useQuery<Budget[]>({
+    queryKey: ["/api/jobs", jobId, "budgets"],
     queryFn: async () => {
-      const res = await fetch(`/api/budgets?jobId=${jobId}`);
+      const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/budgets`);
       if (!res.ok) return [];
       return res.json();
     },
   });
 
-  const budget = budgets?.[0];
+  const budget = budgets[0];
+
+  const { data: budgetWithItems, isLoading: itemsLoading } = useQuery<BudgetWithItems>({
+    queryKey: ["/api/budgets", budget?.id],
+    queryFn: async () => {
+      const res = await fetch(`/api/budgets/${budget!.id}`);
+      if (!res.ok) throw new Error("Failed to fetch budget items");
+      return res.json();
+    },
+    enabled: !!budget?.id,
+  });
+
+  const { data: measurements = [] } = useQuery<TakeoffMeasurement[]>({
+    queryKey: ["/api/takeoffs/job", jobId, "measurements"],
+    queryFn: async () => {
+      const takeoffsRes = await fetch(`/api/takeoffs?jobId=${encodeURIComponent(jobId)}`);
+      if (!takeoffsRes.ok) return [];
+      const takeoffs = await takeoffsRes.json();
+      const allMeasurements: TakeoffMeasurement[] = [];
+      for (const takeoff of takeoffs) {
+        const measRes = await fetch(`/api/takeoffs/${takeoff.id}/measurements`);
+        if (measRes.ok) {
+          const meas = await measRes.json();
+          allMeasurements.push(...meas);
+        }
+      }
+      return allMeasurements;
+    },
+    enabled: linkMeasurementOpen,
+  });
+
+  const createBudgetMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("POST", `/api/jobs/${encodeURIComponent(jobId)}/budgets`, { status: "draft" });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "budgets"] });
+      setShowBudgetForm(false);
+      setExpandedBudget(true);
+      toast({ title: "Budget created", description: "Draft budget created for this job." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to create budget", variant: "destructive" });
+    },
+  });
+
+  const lockBudgetMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("POST", `/api/budgets/${budget!.id}/lock`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "budgets"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/budgets", budget?.id] });
+      toast({ title: "Budget locked", description: "Budget is now locked and cannot be modified." });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message || "Failed to lock budget", variant: "destructive" });
+    },
+  });
+
+  const addItemMutation = useMutation({
+    mutationFn: async (data: Partial<BudgetItem>) => {
+      if (budget?.status === "locked") {
+        throw new Error("Cannot modify a locked budget");
+      }
+      return apiRequest("POST", `/api/budgets/${budget!.id}/items`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/budgets", budget?.id] });
+      setItemDialogOpen(false);
+      resetItemForm();
+      toast({ title: "Item added", description: "Budget item added successfully." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to add budget item", variant: "destructive" });
+    },
+  });
+
+  const updateItemMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: number; data: Partial<BudgetItem> }) => {
+      if (budget?.status === "locked") {
+        throw new Error("Cannot modify a locked budget");
+      }
+      return apiRequest("PATCH", `/api/budget-items/${id}`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/budgets", budget?.id] });
+      setItemDialogOpen(false);
+      setEditingItem(null);
+      resetItemForm();
+      toast({ title: "Item updated", description: "Budget item updated successfully." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to update budget item", variant: "destructive" });
+    },
+  });
+
+  const deleteItemMutation = useMutation({
+    mutationFn: async (id: number) => {
+      if (budget?.status === "locked") {
+        throw new Error("Cannot modify a locked budget");
+      }
+      return apiRequest("DELETE", `/api/budget-items/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/budgets", budget?.id] });
+      toast({ title: "Item deleted", description: "Budget item removed." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to delete budget item", variant: "destructive" });
+    },
+  });
+
+  const resetItemForm = () => {
+    setItemForm({
+      description: "",
+      category: "materials",
+      quantity: 1,
+      unit: "each",
+      unitCost: 0,
+      plannedRevenue: 0,
+      notes: "",
+    });
+  };
+
+  const openAddDialog = () => {
+    setEditingItem(null);
+    resetItemForm();
+    setItemDialogOpen(true);
+  };
+
+  const openEditDialog = (item: BudgetItem) => {
+    setEditingItem(item);
+    setItemForm({
+      description: item.description,
+      category: item.category || "materials",
+      quantity: item.quantity || 1,
+      unit: item.unit || "each",
+      unitCost: item.unitCost || 0,
+      plannedRevenue: item.plannedRevenue || 0,
+      notes: item.notes || "",
+    });
+    setItemDialogOpen(true);
+  };
+
+  const handleSaveItem = () => {
+    const plannedCost = itemForm.quantity * itemForm.unitCost;
+    const data = {
+      description: itemForm.description,
+      category: itemForm.category,
+      quantity: itemForm.quantity,
+      unit: itemForm.unit,
+      unitCost: itemForm.unitCost,
+      plannedCost,
+      plannedRevenue: itemForm.plannedRevenue,
+      notes: itemForm.notes,
+      quantitySource: "manual" as const,
+    };
+
+    if (editingItem) {
+      updateItemMutation.mutate({ id: editingItem.id, data });
+    } else {
+      addItemMutation.mutate(data);
+    }
+  };
+
+  const handleLinkMeasurement = (item: BudgetItem) => {
+    setSelectedItemForLink(item);
+    setLinkMeasurementOpen(true);
+  };
+
+  const applyMeasurementLink = (measurement: TakeoffMeasurement) => {
+    if (!selectedItemForLink) return;
+    if (budget?.status === "locked") {
+      toast({ title: "Error", description: "Cannot modify a locked budget", variant: "destructive" });
+      return;
+    }
+    
+    const quantity = measurement.value || 1;
+    const unit = measurement.measurementType === "area" ? "sqm" : measurement.measurementType === "length" ? "lm" : "each";
+    const unitCost = selectedItemForLink.unitCost ?? 0;
+    const plannedCost = Number.isFinite(quantity * unitCost) ? quantity * unitCost : 0;
+    
+    updateItemMutation.mutate({
+      id: selectedItemForLink.id,
+      data: {
+        takeoffMeasurementId: measurement.id,
+        quantity,
+        unit,
+        quantitySource: "takeoff",
+        plannedCost,
+      },
+    });
+    
+    setLinkMeasurementOpen(false);
+    setSelectedItemForLink(null);
+  };
+
+  const items = budgetWithItems?.items || [];
+  
+  const summary = useMemo(() => {
+    const totalPlanned = items.reduce((sum, i) => sum + (i.plannedCost || 0), 0);
+    const totalActual = items.reduce((sum, i) => sum + (i.actualCost || 0), 0);
+    const totalRevenue = items.reduce((sum, i) => sum + (i.plannedRevenue || 0), 0);
+    const variance = totalPlanned - totalActual;
+    const marginPercent = totalRevenue > 0 ? ((totalRevenue - totalPlanned) / totalRevenue) * 100 : 0;
+    
+    const byCategory = CATEGORIES.map(cat => ({
+      category: cat.label,
+      planned: items.filter(i => i.category === cat.value).reduce((sum, i) => sum + (i.plannedCost || 0), 0),
+      actual: items.filter(i => i.category === cat.value).reduce((sum, i) => sum + (i.actualCost || 0), 0),
+    }));
+
+    return { totalPlanned, totalActual, totalRevenue, variance, marginPercent, byCategory };
+  }, [items]);
+
+  const isLocked = budget?.status === "locked";
 
   if (isLoading) {
     return (
@@ -54,15 +333,39 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     <div className="p-4 space-y-4">
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-sm font-semibold uppercase tracking-wider text-primary">Budget</h2>
-        {!budget && (
-          <Button className="neon-glow" onClick={() => setDrawerOpen(true)} data-testid="button-create-budget">
+        {!budget && !showBudgetForm && (
+          <Button className="neon-glow" onClick={() => setShowBudgetForm(true)} data-testid="button-create-budget">
             <Plus className="h-4 w-4 mr-2" />
             Create Budget
           </Button>
         )}
+        {budget && (
+          <div className="flex items-center gap-2">
+            <Badge 
+              variant={isLocked ? "default" : "secondary"}
+              data-testid="badge-budget-status"
+            >
+              {isLocked ? <Lock className="h-3 w-3 mr-1" /> : <Unlock className="h-3 w-3 mr-1" />}
+              {isLocked ? "Locked" : "Draft"}
+            </Badge>
+            <Button 
+              variant="outline"
+              onClick={() => setExpandedBudget(!expandedBudget)}
+              disabled={itemsLoading}
+              data-testid="button-edit-budget"
+            >
+              {itemsLoading ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <Settings className="h-4 w-4 mr-2" />
+              )}
+              {expandedBudget ? "Collapse" : "Manage Budget"}
+            </Button>
+          </div>
+        )}
       </div>
 
-      {!budget ? (
+      {!budget && !showBudgetForm ? (
         <Card className="premium-card">
           <CardContent className="flex flex-col items-center justify-center py-12">
             <div className="p-4 bg-primary/10 dark:bg-primary/20 rounded-full mb-4">
@@ -72,21 +375,58 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
             <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
               Create a budget to track labor, materials, and overhead costs for this job.
             </p>
-            <Button className="neon-glow" onClick={() => setDrawerOpen(true)} data-testid="button-setup-budget">
+            <Button className="neon-glow" onClick={() => setShowBudgetForm(true)} data-testid="button-setup-budget">
               <Wallet className="h-4 w-4 mr-2" />
               Set Up Budget
             </Button>
           </CardContent>
         </Card>
-      ) : (
+      ) : !budget && showBudgetForm ? (
+        <Card className="premium-card">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-md bg-primary/10 flex items-center justify-center">
+                <DollarSign className="h-5 w-5 text-primary" />
+              </div>
+              <div>
+                <span>Create Budget</span>
+                <p className="text-sm font-normal text-muted-foreground mt-0.5">{job.name}</p>
+              </div>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Create a budget to track costs, revenue, and profitability for this job.
+              You can add line items after creating the budget.
+            </p>
+            <div className="flex items-center gap-3">
+              <Button 
+                onClick={() => createBudgetMutation.mutate()} 
+                disabled={createBudgetMutation.isPending}
+                data-testid="button-confirm-create-budget"
+              >
+                {createBudgetMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <Plus className="h-4 w-4 mr-2" />
+                )}
+                Create Budget
+              </Button>
+              <Button variant="outline" onClick={() => setShowBudgetForm(false)} data-testid="button-cancel-create">
+                Cancel
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : budget && (
         <>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <Card className="premium-card">
               <CardContent className="p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Total Budget</p>
-                    <p className="text-2xl font-bold mt-1">{formatCurrency(budget.totalBudget)}</p>
+                    <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Planned Cost</p>
+                    <p className="text-2xl font-bold mt-1" data-testid="text-planned-cost">{formatCurrency(summary.totalPlanned)}</p>
                   </div>
                   <div className="p-2.5 bg-primary/10 dark:bg-primary/20 rounded-lg shrink-0">
                     <DollarSign className="h-5 w-5 text-primary" />
@@ -99,9 +439,9 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
               <CardContent className="p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Spent</p>
-                    <p className="text-2xl font-bold text-orange-600 dark:text-orange-400 mt-1">
-                      {formatCurrency(0)}
+                    <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Actual Cost</p>
+                    <p className="text-2xl font-bold text-orange-600 dark:text-orange-400 mt-1" data-testid="text-actual-cost">
+                      {formatCurrency(summary.totalActual)}
                     </p>
                   </div>
                   <div className="p-2.5 bg-orange-500/10 dark:bg-orange-500/20 rounded-lg shrink-0">
@@ -115,58 +455,439 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
               <CardContent className="p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Remaining</p>
-                    <p className="text-2xl font-bold text-green-600 dark:text-green-400 mt-1">
-                      {formatCurrency(budget.totalBudget || 0)}
+                    <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Variance</p>
+                    <p className={`text-2xl font-bold flex items-center gap-1 mt-1 ${
+                      summary.variance >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
+                    }`} data-testid="text-variance">
+                      {summary.variance >= 0 ? "+" : ""}{formatCurrency(summary.variance)}
                     </p>
                   </div>
-                  <div className="p-2.5 bg-green-500/10 dark:bg-green-500/20 rounded-lg shrink-0">
-                    <TrendingUp className="h-5 w-5 text-green-600 dark:text-green-400" />
+                  <div className={`p-2.5 rounded-lg shrink-0 ${
+                    summary.variance >= 0 ? "bg-green-500/10 dark:bg-green-500/20" : "bg-red-500/10 dark:bg-red-500/20"
+                  }`}>
+                    {summary.variance >= 0 ? (
+                      <TrendingUp className="h-5 w-5 text-green-600 dark:text-green-400" />
+                    ) : (
+                      <TrendingDown className="h-5 w-5 text-red-600 dark:text-red-400" />
+                    )}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="premium-card">
+              <CardContent className="p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Margin</p>
+                    <p className="text-2xl font-bold mt-1" data-testid="text-margin">
+                      {summary.marginPercent.toFixed(1)}%
+                    </p>
+                  </div>
+                  <div className="p-2.5 bg-blue-500/10 dark:bg-blue-500/20 rounded-lg shrink-0">
+                    <TrendingUp className="h-5 w-5 text-blue-600 dark:text-blue-400" />
                   </div>
                 </div>
               </CardContent>
             </Card>
           </div>
 
-          <Card className="premium-card">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between gap-4">
-                Budget Status
-                <Badge variant={budget.status === "locked" ? "default" : "outline"} className={budget.status === "locked" ? "neon-glow-sm" : ""}>
-                  {budget.status || "Draft"}
-                </Badge>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Labor Budget</span>
-                  <span className="font-medium tabular-nums">{formatCurrency(budget.laborBudget || 0)}</span>
+          <Collapsible open={expandedBudget} onOpenChange={setExpandedBudget}>
+            <CollapsibleTrigger asChild>
+              <Card className="premium-card cursor-pointer hover-elevate">
+                <CardContent className="p-4">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <Settings className="h-5 w-5 text-muted-foreground" />
+                      <span className="font-medium">Budget Management</span>
+                      <Badge variant="outline">{items.length} items</Badge>
+                    </div>
+                    {expandedBudget ? (
+                      <ChevronUp className="h-5 w-5 text-muted-foreground" />
+                    ) : (
+                      <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="mt-4 space-y-4">
+              {itemsLoading ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                  <span className="ml-2 text-muted-foreground">Loading budget items...</span>
                 </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Materials Budget</span>
-                  <span className="font-medium tabular-nums">{formatCurrency(budget.materialsBudget || 0)}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Overhead</span>
-                  <span className="font-medium tabular-nums">{formatCurrency(budget.overheadBudget || 0)}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Contingency</span>
-                  <span className="font-medium tabular-nums">{formatCurrency(budget.contingencyBudget || 0)}</span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+              ) : (
+              <Tabs value={activeTab} onValueChange={setActiveTab}>
+                <TabsList>
+                  <TabsTrigger value="summary" data-testid="tab-summary">Summary</TabsTrigger>
+                  <TabsTrigger value="items" data-testid="tab-items">Line Items</TabsTrigger>
+                  <TabsTrigger value="actuals" data-testid="tab-actuals">Actuals</TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="summary" className="mt-4 space-y-4">
+                  <Card className="premium-card">
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-sm font-medium">Cost by Category</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="space-y-3">
+                        {summary.byCategory.filter(c => c.planned > 0 || c.actual > 0).map(cat => {
+                          const percent = cat.planned > 0 ? (cat.actual / cat.planned) * 100 : 0;
+                          return (
+                            <div key={cat.category} className="space-y-1">
+                              <div className="flex items-center justify-between text-sm">
+                                <span>{cat.category}</span>
+                                <span className="text-muted-foreground">
+                                  {formatCurrency(cat.actual)} / {formatCurrency(cat.planned)}
+                                </span>
+                              </div>
+                              <div className="h-2 bg-muted rounded-full overflow-hidden">
+                                <div 
+                                  className={`h-full rounded-full transition-all ${
+                                    percent > 100 ? "bg-red-500" : percent > 80 ? "bg-amber-500" : "bg-green-500"
+                                  }`}
+                                  style={{ width: `${Math.min(percent, 100)}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                        {summary.byCategory.every(c => c.planned === 0 && c.actual === 0) && (
+                          <p className="text-sm text-muted-foreground text-center py-4">
+                            No budget items added yet
+                          </p>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card className="premium-card">
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-sm font-medium">Budget Status</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="flex items-center gap-3">
+                        {isLocked ? (
+                          <>
+                            <CheckCircle2 className="h-5 w-5 text-green-600" />
+                            <div>
+                              <p className="font-medium">Budget Locked</p>
+                              <p className="text-sm text-muted-foreground">
+                                Locked on {budget.lockedAt ? new Date(budget.lockedAt).toLocaleDateString() : "N/A"}
+                              </p>
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <AlertTriangle className="h-5 w-5 text-amber-500" />
+                            <div className="flex-1">
+                              <p className="font-medium">Draft Budget</p>
+                              <p className="text-sm text-muted-foreground">
+                                Lock the budget before marking the job as Active
+                              </p>
+                            </div>
+                            <Button 
+                              variant="outline" 
+                              onClick={() => lockBudgetMutation.mutate()}
+                              disabled={lockBudgetMutation.isPending || items.length === 0}
+                              data-testid="button-lock-budget"
+                            >
+                              {lockBudgetMutation.isPending ? (
+                                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                              ) : (
+                                <Lock className="h-4 w-4 mr-2" />
+                              )}
+                              Lock Budget
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+
+                <TabsContent value="items" className="mt-4 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-medium">Budget Line Items</h3>
+                    {!isLocked && (
+                      <Button onClick={openAddDialog} data-testid="button-add-budget-item">
+                        <Plus className="h-4 w-4 mr-2" />
+                        Add Item
+                      </Button>
+                    )}
+                  </div>
+
+                  {items.length === 0 ? (
+                    <Card className="premium-card">
+                      <CardContent className="py-8 text-center">
+                        <p className="text-muted-foreground">No budget items yet</p>
+                        {!isLocked && (
+                          <Button variant="outline" className="mt-4" onClick={openAddDialog}>
+                            <Plus className="h-4 w-4 mr-2" />
+                            Add First Item
+                          </Button>
+                        )}
+                      </CardContent>
+                    </Card>
+                  ) : (
+                    <Card className="premium-card overflow-hidden">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Description</TableHead>
+                            <TableHead>Category</TableHead>
+                            <TableHead className="text-right">Qty</TableHead>
+                            <TableHead className="text-right">Unit Cost</TableHead>
+                            <TableHead className="text-right">Planned</TableHead>
+                            <TableHead className="text-right">Actual</TableHead>
+                            <TableHead className="text-right">Variance</TableHead>
+                            <TableHead className="w-[100px]">Actions</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {items.map((item) => {
+                            const variance = (item.plannedCost || 0) - (item.actualCost || 0);
+                            return (
+                              <TableRow key={item.id} data-testid={`row-budget-item-${item.id}`}>
+                                <TableCell>
+                                  <div className="flex items-center gap-2">
+                                    <span>{item.description}</span>
+                                    {item.takeoffMeasurementId && (
+                                      <Badge variant="outline" className="text-xs">
+                                        <Link2 className="h-3 w-3 mr-1" />
+                                        Linked
+                                      </Badge>
+                                    )}
+                                  </div>
+                                </TableCell>
+                                <TableCell>
+                                  <Badge variant="secondary" className="capitalize">
+                                    {item.category || "Other"}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell className="text-right">
+                                  {item.quantity} {item.unit}
+                                </TableCell>
+                                <TableCell className="text-right">
+                                  {formatCurrency(item.unitCost)}
+                                </TableCell>
+                                <TableCell className="text-right font-medium">
+                                  {formatCurrency(item.plannedCost)}
+                                </TableCell>
+                                <TableCell className="text-right">
+                                  {formatCurrency(item.actualCost)}
+                                </TableCell>
+                                <TableCell className={`text-right ${
+                                  variance >= 0 ? "text-green-600" : "text-red-600"
+                                }`}>
+                                  {variance >= 0 ? "+" : ""}{formatCurrency(variance)}
+                                </TableCell>
+                                <TableCell>
+                                  {!isLocked && (
+                                    <div className="flex items-center gap-1">
+                                      <Button 
+                                        variant="ghost" 
+                                        size="icon"
+                                        onClick={() => handleLinkMeasurement(item)}
+                                        data-testid={`button-link-${item.id}`}
+                                      >
+                                        <Link2 className="h-4 w-4" />
+                                      </Button>
+                                      <Button 
+                                        variant="ghost" 
+                                        size="icon"
+                                        onClick={() => openEditDialog(item)}
+                                        data-testid={`button-edit-${item.id}`}
+                                      >
+                                        <Pencil className="h-4 w-4" />
+                                      </Button>
+                                      <Button 
+                                        variant="ghost" 
+                                        size="icon"
+                                        onClick={() => deleteItemMutation.mutate(item.id)}
+                                        data-testid={`button-delete-${item.id}`}
+                                      >
+                                        <Trash2 className="h-4 w-4" />
+                                      </Button>
+                                    </div>
+                                  )}
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    </Card>
+                  )}
+                </TabsContent>
+
+                <TabsContent value="actuals" className="mt-4">
+                  <Card className="premium-card">
+                    <CardHeader>
+                      <CardTitle className="text-sm font-medium">Actual Costs</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <p className="text-sm text-muted-foreground">
+                        Actual costs are synced from approved vendor bills and timesheet entries.
+                        Manual updates can be made to individual line items.
+                      </p>
+                      <div className="mt-4 pt-4 border-t">
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <p className="text-sm text-muted-foreground">Total Actual Cost</p>
+                            <p className="text-2xl font-bold">{formatCurrency(summary.totalActual)}</p>
+                          </div>
+                          <div>
+                            <p className="text-sm text-muted-foreground">Budget Remaining</p>
+                            <p className={`text-2xl font-bold ${
+                              summary.variance >= 0 ? "text-green-600" : "text-red-600"
+                            }`}>
+                              {formatCurrency(summary.variance)}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+              </Tabs>
+              )}
+            </CollapsibleContent>
+          </Collapsible>
         </>
       )}
 
-      <BudgetDrawer
-        open={drawerOpen}
-        onOpenChange={setDrawerOpen}
-        jobId={jobId}
-        jobName={job.name}
-      />
+      <Dialog open={itemDialogOpen} onOpenChange={setItemDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editingItem ? "Edit Budget Item" : "Add Budget Item"}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="description">Description</Label>
+              <Input
+                id="description"
+                value={itemForm.description}
+                onChange={(e) => setItemForm({ ...itemForm, description: e.target.value })}
+                placeholder="e.g., Plasterboard supply"
+                data-testid="input-item-description"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="category">Category</Label>
+                <Select 
+                  value={itemForm.category} 
+                  onValueChange={(v) => setItemForm({ ...itemForm, category: v })}
+                >
+                  <SelectTrigger id="category" data-testid="select-item-category">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CATEGORIES.map(cat => (
+                      <SelectItem key={cat.value} value={cat.value}>{cat.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="unit">Unit</Label>
+                <Select 
+                  value={itemForm.unit} 
+                  onValueChange={(v) => setItemForm({ ...itemForm, unit: v })}
+                >
+                  <SelectTrigger id="unit" data-testid="select-item-unit">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {UNITS.map(u => (
+                      <SelectItem key={u.value} value={u.value}>{u.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="quantity">Quantity</Label>
+                <Input
+                  id="quantity"
+                  type="number"
+                  value={itemForm.quantity}
+                  onChange={(e) => setItemForm({ ...itemForm, quantity: parseFloat(e.target.value) || 0 })}
+                  data-testid="input-item-quantity"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="unitCost">Unit Cost ($)</Label>
+                <Input
+                  id="unitCost"
+                  type="number"
+                  step="0.01"
+                  value={itemForm.unitCost}
+                  onChange={(e) => setItemForm({ ...itemForm, unitCost: parseFloat(e.target.value) || 0 })}
+                  data-testid="input-item-unit-cost"
+                />
+              </div>
+            </div>
+            <div className="pt-2 border-t">
+              <p className="text-sm text-muted-foreground mb-1">Planned Cost</p>
+              <p className="text-xl font-semibold" data-testid="text-calculated-cost">
+                {formatCurrency(itemForm.quantity * itemForm.unitCost)}
+              </p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setItemDialogOpen(false)}>Cancel</Button>
+            <Button 
+              onClick={handleSaveItem}
+              disabled={!itemForm.description || addItemMutation.isPending || updateItemMutation.isPending}
+              data-testid="button-save-item"
+            >
+              {(addItemMutation.isPending || updateItemMutation.isPending) && (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              )}
+              {editingItem ? "Save Changes" : "Add Item"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={linkMeasurementOpen} onOpenChange={setLinkMeasurementOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Link to Takeoff Measurement</DialogTitle>
+          </DialogHeader>
+          <div className="py-4">
+            {measurements.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-4">
+                No takeoff measurements found for this job
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-[300px] overflow-auto">
+                {measurements.map(m => (
+                  <Card 
+                    key={m.id} 
+                    className="cursor-pointer hover-elevate"
+                    onClick={() => applyMeasurementLink(m)}
+                  >
+                    <CardContent className="p-3 flex items-center justify-between">
+                      <div>
+                        <p className="font-medium">{m.name}</p>
+                        <p className="text-sm text-muted-foreground">
+                          {m.measurementType}: {m.value} {m.unit}
+                        </p>
+                      </div>
+                      <Badge variant="outline">{m.measurementType}</Badge>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
