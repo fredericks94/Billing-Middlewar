@@ -245,17 +245,47 @@ export default function CostingPage() {
     updateSettingsMutation.mutate({ [field]: value });
   };
 
-  const calculations = useMemo(() => {
-    if (!settings) return null;
-
-    const totalOnCostsPct = 
+  // Calculate on-cost percentage based on employment type
+  const getEmployeeOnCostPct = (employmentType: string | null | undefined, settings: BusinessCostingSettings) => {
+    // Universal on-costs apply to all employees
+    const universalOnCosts = 
       (settings.superannuationPct || 0) +
       (settings.workersCompPct || 0) +
       (settings.payrollTaxPct || 0) +
-      (settings.leaveLoadingPct || 0) +
-      (settings.sickLeavePct || 0) +
-      (settings.publicHolidaysPct || 0) +
       (settings.otherOnCostsPct || 0);
+    
+    // Full-time: gets annual leave, sick leave, and public holidays
+    // Part-time: NO annual/sick leave (per user requirement)
+    // Casual: NO annual/sick leave (leave loading already in hourly rate)
+    if (employmentType === "full_time") {
+      return universalOnCosts + 
+        (settings.leaveLoadingPct || 0) + // Annual leave provision
+        (settings.sickLeavePct || 0) +
+        (settings.publicHolidaysPct || 0);
+    }
+    
+    // Part-time and casual only get universal on-costs
+    return universalOnCosts;
+  };
+
+  const calculations = useMemo(() => {
+    if (!settings) return null;
+
+    // Universal on-costs (apply to all employees)
+    const universalOnCostsPct = 
+      (settings.superannuationPct || 0) +
+      (settings.workersCompPct || 0) +
+      (settings.payrollTaxPct || 0) +
+      (settings.otherOnCostsPct || 0);
+    
+    // Full-time specific on-costs
+    const fullTimeOnlyPct = 
+      (settings.leaveLoadingPct || 0) + // Annual leave provision
+      (settings.sickLeavePct || 0) +
+      (settings.publicHolidaysPct || 0);
+    
+    // Total for full-time employees
+    const fullTimeOnCostsPct = universalOnCostsPct + fullTimeOnlyPct;
 
     const activeEmployees = employees?.filter(e => e.status === "active") || [];
     // Count active field workers (field_worker role) for billable hours calculation
@@ -264,6 +294,12 @@ export default function CostingPage() {
     
     // Calculate effective hourly rate including casual leave loading
     const getEmpEffectiveRate = (e: Employee) => getEffectiveHourlyRate(e.hourlyRate || 0, e.employmentType, e.leaveLoadingRate);
+    
+    // Calculate weighted average on-cost percentage based on employee mix
+    const workersForCalc = activeFieldWorkers.length > 0 ? activeFieldWorkers : activeEmployees;
+    const weightedOnCostsPct = workersForCalc.length > 0
+      ? workersForCalc.reduce((sum, e) => sum + getEmployeeOnCostPct(e.employmentType, settings), 0) / workersForCalc.length
+      : fullTimeOnCostsPct; // Default to full-time if no employees
     
     const avgHourlyRate = activeFieldWorkers.length > 0
       ? activeFieldWorkers.reduce((sum, e) => sum + getEmpEffectiveRate(e), 0) / activeFieldWorkers.length
@@ -299,7 +335,7 @@ export default function CostingPage() {
     const totalHourlyAllowances = Object.values(allowancesByEmployee).reduce((sum, v) => sum + v, 0);
     const avgHourlyAllowances = numFieldWorkers > 0 ? totalHourlyAllowances / numFieldWorkers : 0;
 
-    const baseEmployeeCostPerHour = avgHourlyRate * (1 + totalOnCostsPct / 100);
+    const baseEmployeeCostPerHour = avgHourlyRate * (1 + weightedOnCostsPct / 100);
     const employeeCostPerHour = baseEmployeeCostPerHour + avgHourlyAllowances;
 
     const billableHoursPerYear = 
@@ -323,7 +359,10 @@ export default function CostingPage() {
     const grossProfit = chargeOutRate - totalCostPerHour;
 
     return {
-      totalOnCostsPct,
+      totalOnCostsPct: weightedOnCostsPct,
+      universalOnCostsPct,
+      fullTimeOnlyPct,
+      fullTimeOnCostsPct,
       avgHourlyRate,
       avgHourlyAllowances,
       baseEmployeeCostPerHour,
@@ -631,7 +670,7 @@ export default function CostingPage() {
                         <TableHead>Employee</TableHead>
                         <TableHead className="text-right">Base Rate</TableHead>
                         <TableHead className="text-right">Effective Rate</TableHead>
-                        <TableHead className="text-right">On-Costs ({formatPercent(calculations?.totalOnCostsPct || 0)})</TableHead>
+                        <TableHead className="text-right">On-Costs</TableHead>
                         <TableHead className="text-right">True Cost/Hr</TableHead>
                         <TableHead className="text-right">Overhead/Hr</TableHead>
                         <TableHead className="text-right">Total Cost/Hr</TableHead>
@@ -643,8 +682,12 @@ export default function CostingPage() {
                         const baseRate = emp.hourlyRate || 0;
                         const effectiveRate = getEffectiveHourlyRate(baseRate, emp.employmentType, emp.leaveLoadingRate);
                         const isCasual = emp.employmentType === "casual";
+                        const isFullTime = emp.employmentType === "full_time";
+                        const isPartTime = emp.employmentType === "part_time";
                         const leaveLoading = isCasual && emp.leaveLoadingRate ? emp.leaveLoadingRate : 0;
-                        const onCostAmount = effectiveRate * ((calculations?.totalOnCostsPct || 0) / 100);
+                        // Calculate on-cost % based on employment type
+                        const empOnCostPct = settings ? getEmployeeOnCostPct(emp.employmentType, settings) : 0;
+                        const onCostAmount = effectiveRate * (empOnCostPct / 100);
                         const trueCost = effectiveRate + onCostAmount;
                         const overheadPerHr = calculations?.overheadCostPerHour || 0;
                         const totalCost = trueCost + overheadPerHr;
@@ -653,11 +696,21 @@ export default function CostingPage() {
                         return (
                           <TableRow key={emp.id} data-testid={`row-employee-cost-${emp.id}`}>
                             <TableCell>
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
                                 <span className="font-medium">{emp.firstName} {emp.lastName}</span>
                                 {isCasual && (
                                   <Badge variant="outline" className="text-xs border-orange-500 text-orange-600">
                                     Casual +{leaveLoading}%
+                                  </Badge>
+                                )}
+                                {isFullTime && (
+                                  <Badge variant="outline" className="text-xs border-green-500 text-green-600">
+                                    Full-time
+                                  </Badge>
+                                )}
+                                {isPartTime && (
+                                  <Badge variant="outline" className="text-xs border-blue-500 text-blue-600">
+                                    Part-time
                                   </Badge>
                                 )}
                               </div>
@@ -670,7 +723,12 @@ export default function CostingPage() {
                                 <span className="text-muted-foreground">{formatCurrency(effectiveRate)}</span>
                               )}
                             </TableCell>
-                            <TableCell className="text-right text-muted-foreground">+{formatCurrency(onCostAmount)}</TableCell>
+                            <TableCell className="text-right">
+                              <div className="flex flex-col items-end">
+                                <span className="text-muted-foreground">+{formatCurrency(onCostAmount)}</span>
+                                <span className="text-xs text-muted-foreground">({formatPercent(empOnCostPct)})</span>
+                              </div>
+                            </TableCell>
                             <TableCell className="text-right font-medium">{formatCurrency(trueCost)}</TableCell>
                             <TableCell className="text-right text-muted-foreground">+{formatCurrency(overheadPerHr)}</TableCell>
                             <TableCell className="text-right font-semibold">{formatCurrency(totalCost)}</TableCell>
@@ -889,10 +947,14 @@ export default function CostingPage() {
                   </div>
 
                   <div className="space-y-4">
+                    <div className="mb-3 p-2 bg-green-500/10 border border-green-500/20 rounded-md">
+                      <p className="text-xs text-green-700 dark:text-green-400 font-medium">Full-time employees only</p>
+                    </div>
+                    
                     <div className="flex items-center justify-between">
                       <div>
-                        <label className="text-sm font-medium">Leave Loading</label>
-                        <p className="text-xs text-muted-foreground">Annual leave loading</p>
+                        <label className="text-sm font-medium">Annual Leave Provision</label>
+                        <p className="text-xs text-muted-foreground">4 weeks/year (Full-time only)</p>
                       </div>
                       <div className="flex items-center gap-2">
                         <Input
@@ -912,7 +974,7 @@ export default function CostingPage() {
                     <div className="flex items-center justify-between">
                       <div>
                         <label className="text-sm font-medium">Sick Leave Provision</label>
-                        <p className="text-xs text-muted-foreground">10 days per year</p>
+                        <p className="text-xs text-muted-foreground">10 days/year (Full-time only)</p>
                       </div>
                       <div className="flex items-center gap-2">
                         <Input
@@ -932,7 +994,7 @@ export default function CostingPage() {
                     <div className="flex items-center justify-between">
                       <div>
                         <label className="text-sm font-medium">Public Holidays</label>
-                        <p className="text-xs text-muted-foreground">~10 days per year</p>
+                        <p className="text-xs text-muted-foreground">~10 days/year (Full-time only)</p>
                       </div>
                       <div className="flex items-center gap-2">
                         <Input
@@ -952,7 +1014,7 @@ export default function CostingPage() {
                     <div className="flex items-center justify-between">
                       <div>
                         <label className="text-sm font-medium">Other On-Costs</label>
-                        <p className="text-xs text-muted-foreground">Training, uniforms, etc.</p>
+                        <p className="text-xs text-muted-foreground">Training, uniforms (All employees)</p>
                       </div>
                       <div className="flex items-center gap-2">
                         <Input
@@ -971,6 +1033,24 @@ export default function CostingPage() {
                   </div>
                 </div>
               )}
+
+              <Separator className="my-6" />
+              
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                <div className="bg-muted/30 rounded-lg p-3 text-center">
+                  <div className="text-lg font-bold text-green-600">{formatPercent(calculations?.fullTimeOnCostsPct || 0)}</div>
+                  <div className="text-xs text-muted-foreground">Full-time On-Costs</div>
+                </div>
+                <div className="bg-muted/30 rounded-lg p-3 text-center">
+                  <div className="text-lg font-bold text-orange-600">{formatPercent(calculations?.universalOnCostsPct || 0)}</div>
+                  <div className="text-xs text-muted-foreground">Casual On-Costs</div>
+                  <div className="text-xs text-muted-foreground">(+25% leave loading in rate)</div>
+                </div>
+                <div className="bg-muted/30 rounded-lg p-3 text-center">
+                  <div className="text-lg font-bold text-blue-600">{formatPercent(calculations?.universalOnCostsPct || 0)}</div>
+                  <div className="text-xs text-muted-foreground">Part-time On-Costs</div>
+                </div>
+              </div>
 
               <Separator className="my-6" />
 
