@@ -6,7 +6,7 @@ import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, con
 import crypto from "crypto";
 import { eq, and, sql, desc, isNull } from "drizzle-orm";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertBuilderSchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, updateCompanyBrandingSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, insertActivityEventSchema, jobScopeAnalysis, scopeAnalysisResultSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation, type ScopeAnalysisResult, type ImportItem } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertBuilderSchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, updateCompanyBrandingSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffLineSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, insertActivityEventSchema, jobScopeAnalysis, scopeAnalysisResultSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffLine, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation, type ScopeAnalysisResult, type ImportItem } from "@shared/schema";
 import { z } from "zod";
 import { insertCatalogItemSchema, insertQuoteTakeoffParamSchema, insertQuoteParamValueSchema, insertQuoteScopeSectionSchema, catalogItems, quoteTakeoffParams, quoteParamValues, quoteScopeSections } from "@shared/schema";
 import { evaluateFormula } from "@shared/formula";
@@ -8475,6 +8475,148 @@ Keep the tone professional but clear.`;
     } catch (error) {
       console.error("Error fetching AI job:", error);
       res.status(500).json({ error: "Failed to fetch AI job" });
+    }
+  });
+
+  // ============================================
+  // TAKEOFF LINES API ROUTES
+  // ============================================
+
+  // GET /api/jobs/:jobId/takeoff-lines - Get all takeoff lines for a job
+  app.get("/api/jobs/:jobId/takeoff-lines", async (req, res) => {
+    try {
+      const jobId = req.params.jobId;
+      const lines = await storage.getTakeoffLines(jobId);
+      res.json(lines);
+    } catch (error) {
+      console.error("Error fetching takeoff lines:", error);
+      res.status(500).json({ error: "Failed to fetch takeoff lines" });
+    }
+  });
+
+  // GET /api/takeoffs/:takeoffId/lines - Get takeoff lines for a specific takeoff
+  app.get("/api/takeoffs/:takeoffId/lines", async (req, res) => {
+    try {
+      const takeoffId = parseInt(req.params.takeoffId);
+      if (isNaN(takeoffId)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+      
+      const takeoff = await storage.getTakeoffById(takeoffId);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+      
+      const lines = await storage.getTakeoffLinesByTakeoff(takeoffId);
+      res.json(lines);
+    } catch (error) {
+      console.error("Error fetching takeoff lines:", error);
+      res.status(500).json({ error: "Failed to fetch takeoff lines" });
+    }
+  });
+
+  // POST /api/takeoff-lines - Create a new takeoff line
+  app.post("/api/takeoff-lines", async (req, res) => {
+    try {
+      const data = insertTakeoffLineSchema.parse(req.body);
+      const line = await storage.createTakeoffLine(data);
+      
+      await storage.createAuditLog({
+        eventType: "takeoff_line_created",
+        payload: { takeoffLineId: line.id, jobId: line.jobId, takeoffId: line.takeoffId, itemType: line.itemType },
+      });
+      
+      res.status(201).json(line);
+    } catch (error) {
+      console.error("Error creating takeoff line:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid takeoff line data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create takeoff line" });
+    }
+  });
+
+  // PATCH /api/takeoff-lines/:id - Update a takeoff line
+  app.patch("/api/takeoff-lines/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid takeoff line ID" });
+      }
+      
+      const data = insertTakeoffLineSchema.partial().parse(req.body);
+      const line = await storage.updateTakeoffLine(id, data);
+      
+      if (!line) {
+        return res.status(404).json({ error: "Takeoff line not found" });
+      }
+      
+      await storage.createAuditLog({
+        eventType: "takeoff_line_updated",
+        payload: { takeoffLineId: id, updates: data },
+      });
+      
+      res.json(line);
+    } catch (error) {
+      console.error("Error updating takeoff line:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid takeoff line data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update takeoff line" });
+    }
+  });
+
+  // DELETE /api/takeoff-lines/:id - Delete a takeoff line
+  app.delete("/api/takeoff-lines/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid takeoff line ID" });
+      }
+      
+      await storage.deleteTakeoffLine(id);
+      
+      await storage.createAuditLog({
+        eventType: "takeoff_line_deleted",
+        payload: { takeoffLineId: id },
+      });
+      
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting takeoff line:", error);
+      res.status(500).json({ error: "Failed to delete takeoff line" });
+    }
+  });
+
+  // POST /api/takeoff-lines/accept - Accept multiple lines with chosen quantity
+  app.post("/api/takeoff-lines/accept", async (req, res) => {
+    try {
+      const { ids, qtySource, manualQty } = req.body;
+      
+      // Validate input
+      if (!Array.isArray(ids) || ids.length === 0) {
+        return res.status(400).json({ error: "ids must be a non-empty array" });
+      }
+      
+      if (!['ai', 'user', 'manual'].includes(qtySource)) {
+        return res.status(400).json({ error: "qtySource must be 'ai', 'user', or 'manual'" });
+      }
+      
+      if (qtySource === 'manual' && manualQty === undefined) {
+        return res.status(400).json({ error: "manualQty is required when qtySource is 'manual'" });
+      }
+      
+      const lines = await storage.acceptTakeoffLines(ids, qtySource, manualQty);
+      
+      await storage.createAuditLog({
+        eventType: "takeoff_lines_accepted",
+        payload: { lineIds: ids, qtySource, manualQty, count: lines.length },
+      });
+      
+      res.json(lines);
+    } catch (error) {
+      console.error("Error accepting takeoff lines:", error);
+      res.status(500).json({ error: "Failed to accept takeoff lines" });
     }
   });
 

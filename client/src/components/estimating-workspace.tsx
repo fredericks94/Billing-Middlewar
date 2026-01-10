@@ -47,7 +47,9 @@ import {
   Check,
   Home,
 } from "lucide-react";
-import type { JobtreadJob, JobScopeAnalysis, ScopeLineItemAnalysis, TakeoffMeasurementItem, RoomAnalysis } from "@shared/schema";
+import type { JobtreadJob, JobScopeAnalysis, ScopeLineItemAnalysis, TakeoffMeasurementItem, RoomAnalysis, TakeoffLine } from "@shared/schema";
+import { TAKEOFF_ITEM_TYPES } from "@shared/schema";
+import { ExternalLink, Zap, CheckCircle2 } from "lucide-react";
 
 interface EstimatingWorkspaceProps {
   jobId: string;
@@ -150,6 +152,30 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   });
 
   const analysis = analysisData?.current;
+
+  // Query for existing takeoff for this job
+  const { data: existingTakeoffs } = useQuery<Array<{ id: number; name: string; jobId: string }>>({
+    queryKey: ["/api/takeoffs", { jobId }],
+    queryFn: async () => {
+      const res = await fetch(`/api/takeoffs?jobId=${jobId}`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+  });
+
+  const existingTakeoff = existingTakeoffs?.[0];
+
+  // Query for takeoff lines for this job
+  const { data: takeoffLines = [], isLoading: linesLoading } = useQuery<TakeoffLine[]>({
+    queryKey: ["/api/jobs", jobId, "takeoff-lines"],
+    queryFn: async () => {
+      const res = await fetch(`/api/jobs/${jobId}/takeoff-lines`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+  });
+
+  const acceptedLines = takeoffLines.filter(line => line.isAccepted);
 
   useEffect(() => {
     if (analysis?.lineItems && !isInitialized) {
@@ -294,6 +320,101 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
       toast({
         title: "Failed to create budget",
         description: error.message || "Could not create budget from analysis",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Create takeoff from existing plan file
+  const createTakeoffMutation = useMutation({
+    mutationFn: async () => {
+      if (!planFiles.length) throw new Error("No plan files available");
+      const planFile = planFiles[0];
+      const response = await apiRequest("POST", "/api/takeoffs/from-file", {
+        jobId: jobId,
+        jobFileId: planFile.id,
+        name: `Takeoff - ${job.name}`,
+      });
+      return response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", { jobId }] });
+      toast({
+        title: "Takeoff created",
+        description: "Opening the takeoff editor...",
+      });
+      window.open(`/takeoffs/${data.id}`, "_blank");
+    },
+    onError: (error) => {
+      toast({
+        title: "Failed to create takeoff",
+        description: error.message || "Could not create takeoff from plan",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Sync AI measurements to takeoff lines
+  const syncAiQuantitiesMutation = useMutation({
+    mutationFn: async () => {
+      if (!analysis?.takeoffMeasurements?.length) {
+        throw new Error("No AI measurements to sync");
+      }
+
+      const linesToCreate = analysis.takeoffMeasurements.map((m: TakeoffMeasurementItem) => ({
+        jobId,
+        takeoffId: existingTakeoff?.id || null,
+        level: m.level || "Ground",
+        room: m.area || "General",
+        itemType: m.measurementType || "other",
+        unit: m.unit || "sqm",
+        aiQty: m.value,
+        source: "ai",
+        description: `${m.area} - ${m.measurementType}`,
+      }));
+
+      for (const line of linesToCreate) {
+        await apiRequest("POST", "/api/takeoff-lines", line);
+      }
+
+      return linesToCreate.length;
+    },
+    onSuccess: (count) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "takeoff-lines"] });
+      toast({
+        title: "AI quantities synced",
+        description: `${count} takeoff line(s) created from AI analysis.`,
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Sync failed",
+        description: error.message || "Could not sync AI quantities",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Accept takeoff line with chosen quantity
+  const acceptLineMutation = useMutation({
+    mutationFn: async ({ lineIds, source }: { lineIds: number[]; source: "ai" | "user" }) => {
+      const response = await apiRequest("POST", "/api/takeoff-lines/accept", {
+        lineIds,
+        source,
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "takeoff-lines"] });
+      toast({
+        title: "Line accepted",
+        description: "Takeoff line quantity has been accepted.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Accept failed",
+        description: error.message || "Could not accept line",
         variant: "destructive",
       });
     },
@@ -851,46 +972,193 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                       </div>
                     ) : (
                       <>
-                        {analysis?.takeoffMeasurements && analysis.takeoffMeasurements.length > 0 ? (
-                          <ScrollArea className="max-h-[300px]">
+                        {/* Action buttons row */}
+                        <div className="flex items-center justify-between gap-4 flex-wrap pb-4 border-b border-muted/30">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {existingTakeoff ? (
+                              <Button
+                                variant="outline"
+                                onClick={() => window.open(`/takeoffs/${existingTakeoff.id}`, "_blank")}
+                                data-testid="button-open-takeoff-editor"
+                              >
+                                <ExternalLink className="h-4 w-4 mr-2" />
+                                Open Takeoff Editor
+                              </Button>
+                            ) : planFiles.length > 0 ? (
+                              <Button
+                                variant="outline"
+                                onClick={() => createTakeoffMutation.mutate()}
+                                disabled={createTakeoffMutation.isPending}
+                                data-testid="button-create-takeoff"
+                              >
+                                {createTakeoffMutation.isPending ? (
+                                  <>
+                                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                                    Creating...
+                                  </>
+                                ) : (
+                                  <>
+                                    <Plus className="h-4 w-4 mr-2" />
+                                    Create Takeoff
+                                  </>
+                                )}
+                              </Button>
+                            ) : null}
+
+                            {analysis?.takeoffMeasurements && analysis.takeoffMeasurements.length > 0 && (
+                              <Button
+                                variant="outline"
+                                onClick={() => syncAiQuantitiesMutation.mutate()}
+                                disabled={syncAiQuantitiesMutation.isPending}
+                                className="text-purple-400 border-purple-500/30 hover-elevate"
+                                data-testid="button-sync-ai-quantities"
+                              >
+                                {syncAiQuantitiesMutation.isPending ? (
+                                  <>
+                                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                                    Syncing...
+                                  </>
+                                ) : (
+                                  <>
+                                    <Zap className="h-4 w-4 mr-2" />
+                                    Sync AI Quantities
+                                  </>
+                                )}
+                              </Button>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <Badge variant="outline" className="text-xs">
+                              {takeoffLines.length} line{takeoffLines.length !== 1 ? "s" : ""}
+                            </Badge>
+                            <Badge 
+                              variant="outline" 
+                              className={`text-xs ${acceptedLines.length > 0 ? "bg-green-500/20 text-green-400 border-green-500/30" : ""}`}
+                            >
+                              {acceptedLines.length} accepted
+                            </Badge>
+                          </div>
+                        </div>
+
+                        {/* Takeoff Lines Reconciliation Table */}
+                        {takeoffLines.length > 0 ? (
+                          <ScrollArea className="max-h-[350px]">
                             <Table>
                               <TableHeader>
                                 <TableRow>
-                                  <TableHead>Item</TableHead>
-                                  <TableHead className="text-right">Value</TableHead>
+                                  <TableHead>Level</TableHead>
+                                  <TableHead>Room</TableHead>
+                                  <TableHead>Item Type</TableHead>
+                                  <TableHead className="text-right">AI Qty</TableHead>
+                                  <TableHead className="text-right">User Qty</TableHead>
+                                  <TableHead className="text-right">Accepted</TableHead>
                                   <TableHead>Unit</TableHead>
-                                  <TableHead>Source</TableHead>
+                                  <TableHead>Status</TableHead>
+                                  <TableHead className="w-[100px]">Action</TableHead>
                                 </TableRow>
                               </TableHeader>
                               <TableBody>
-                                {analysis.takeoffMeasurements.map((measurement: TakeoffMeasurementItem, idx: number) => (
-                                  <TableRow key={idx}>
-                                    <TableCell className="font-medium">{measurement.area} - {measurement.measurementType}</TableCell>
-                                    <TableCell className="text-right tabular-nums">{formatNumber(measurement.value)}</TableCell>
-                                    <TableCell>{measurement.unit}</TableCell>
-                                    <TableCell>
-                                      <Badge variant="outline" className="text-xs">AI Detected</Badge>
-                                    </TableCell>
-                                  </TableRow>
-                                ))}
+                                {takeoffLines.map((line) => {
+                                  const itemType = TAKEOFF_ITEM_TYPES.find(t => t.id === line.itemType);
+                                  const getStatusBadge = () => {
+                                    if (line.isAccepted) {
+                                      return <Badge className="bg-green-500/20 text-green-400 border-green-500/30 text-xs">Accepted</Badge>;
+                                    }
+                                    if (line.source === "ai") {
+                                      return <Badge className="bg-purple-500/20 text-purple-400 border-purple-500/30 text-xs">AI</Badge>;
+                                    }
+                                    return <Badge className="bg-cyan-500/20 text-cyan-400 border-cyan-500/30 text-xs">User</Badge>;
+                                  };
+
+                                  return (
+                                    <TableRow key={line.id} data-testid={`row-takeoff-line-${line.id}`}>
+                                      <TableCell className="text-sm">{line.level || "-"}</TableCell>
+                                      <TableCell className="text-sm">{line.room || "-"}</TableCell>
+                                      <TableCell className="text-sm font-medium">{itemType?.label || line.itemType}</TableCell>
+                                      <TableCell className="text-right tabular-nums text-purple-400">
+                                        {line.aiQty != null ? formatNumber(line.aiQty) : "-"}
+                                      </TableCell>
+                                      <TableCell className="text-right tabular-nums text-cyan-400">
+                                        {line.userQty != null ? formatNumber(line.userQty) : "-"}
+                                      </TableCell>
+                                      <TableCell className="text-right tabular-nums font-medium text-green-400">
+                                        {line.acceptedQty != null ? formatNumber(line.acceptedQty) : "-"}
+                                      </TableCell>
+                                      <TableCell className="text-sm">{line.unit}</TableCell>
+                                      <TableCell>{getStatusBadge()}</TableCell>
+                                      <TableCell>
+                                        {!line.isAccepted && (
+                                          <div className="flex items-center gap-1">
+                                            {line.aiQty != null && (
+                                              <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                className="h-7 px-2 text-xs text-purple-400 hover-elevate"
+                                                onClick={() => acceptLineMutation.mutate({ lineIds: [line.id], source: "ai" })}
+                                                disabled={acceptLineMutation.isPending}
+                                                data-testid={`button-accept-ai-${line.id}`}
+                                              >
+                                                <CheckCircle2 className="h-3 w-3 mr-1" />
+                                                AI
+                                              </Button>
+                                            )}
+                                            {line.userQty != null && (
+                                              <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                className="h-7 px-2 text-xs text-cyan-400 hover-elevate"
+                                                onClick={() => acceptLineMutation.mutate({ lineIds: [line.id], source: "user" })}
+                                                disabled={acceptLineMutation.isPending}
+                                                data-testid={`button-accept-user-${line.id}`}
+                                              >
+                                                <CheckCircle2 className="h-3 w-3 mr-1" />
+                                                User
+                                              </Button>
+                                            )}
+                                          </div>
+                                        )}
+                                      </TableCell>
+                                    </TableRow>
+                                  );
+                                })}
                               </TableBody>
                             </Table>
                           </ScrollArea>
+                        ) : analysis?.takeoffMeasurements && analysis.takeoffMeasurements.length > 0 ? (
+                          <div className="text-center py-6 text-muted-foreground">
+                            <Sparkles className="h-8 w-8 mx-auto mb-2 text-purple-400" />
+                            <p className="text-sm">AI detected {analysis.takeoffMeasurements.length} measurement(s)</p>
+                            <p className="text-xs mt-1">Click "Sync AI Quantities" to create takeoff lines</p>
+                          </div>
                         ) : (
                           <div className="text-center py-6 text-muted-foreground">
-                            <p className="text-sm">No detailed takeoff measurements in this analysis.</p>
-                            <p className="text-xs mt-1">Measurements will appear here when detected from plans.</p>
+                            <Ruler className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                            <p className="text-sm">No takeoff lines yet</p>
+                            <p className="text-xs mt-1">Use the takeoff editor to add measurements</p>
                           </div>
                         )}
-                        <div className="flex items-center justify-end gap-4 pt-2">
+
+                        <div className="flex items-center justify-between gap-4 pt-4 border-t border-muted/30">
+                          <div className="text-sm text-muted-foreground">
+                            {acceptedLines.length > 0 ? (
+                              <span className="text-green-400">
+                                <CheckCircle className="h-4 w-4 inline mr-1" />
+                                {acceptedLines.length} accepted line{acceptedLines.length !== 1 ? "s" : ""} ready for quote
+                              </span>
+                            ) : (
+                              <span>Accept quantities to continue</span>
+                            )}
+                          </div>
                           <Button
                             onClick={() => {
                               setCurrentStep("quote");
                               setExpandedSteps((prev) => new Set([...prev, "quote"]));
                             }}
+                            disabled={acceptedLines.length === 0}
                             data-testid="button-continue-to-quote"
                           >
-                            Continue to Quote
+                            Continue to Quote ({acceptedLines.length})
                             <ArrowRight className="h-4 w-4 ml-2" />
                           </Button>
                         </div>

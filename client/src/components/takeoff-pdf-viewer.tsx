@@ -1,0 +1,1073 @@
+import { useState, useRef, useCallback, useEffect, useMemo } from "react";
+import { Stage, Layer, Image as KonvaImage, Line, Circle, Group, Text, Rect } from "react-konva";
+import Konva from "konva";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
+  MousePointer2,
+  Ruler,
+  Move,
+  Square,
+  Hexagon,
+  Plus,
+  Minus,
+  ChevronLeft,
+  ChevronRight,
+  Target,
+  Trash2,
+  RotateCcw,
+  Hash,
+  Maximize2,
+} from "lucide-react";
+import type { TakeoffMeasurement, InsertTakeoffMeasurement } from "@shared/schema";
+import { TAKEOFF_ITEM_TYPES, TAKEOFF_CATEGORIES } from "@shared/schema";
+
+type MeasurementTool = "select" | "calibrate" | "length" | "area" | "wall_area" | "count";
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+interface CalibrationLine {
+  startX: number;
+  startY: number;
+  endX: number;
+  endY: number;
+  realLength: number;
+}
+
+interface TakeoffPdfViewerProps {
+  takeoffId: number;
+  jobId: string;
+  pdfUrl: string;
+  pageCount: number;
+  initialPage?: number;
+  measurements?: TakeoffMeasurement[];
+  onMeasurementCreate: (measurement: InsertTakeoffMeasurement) => Promise<void>;
+  onMeasurementUpdate: (id: number, data: Partial<TakeoffMeasurement>) => Promise<void>;
+  onMeasurementDelete: (id: number) => Promise<void>;
+  onCalibrationSave: (pageId: number, mmPerPx: number, calibrationLine: CalibrationLine) => Promise<void>;
+}
+
+const LEVEL_OPTIONS = ["Ground", "First", "Second", "Third", "Roof", "Basement"];
+
+const TOOL_CONFIG: Record<MeasurementTool, { label: string; icon: typeof MousePointer2; color: string }> = {
+  select: { label: "Select", icon: MousePointer2, color: "#6B7280" },
+  calibrate: { label: "Calibrate", icon: Target, color: "#F59E0B" },
+  length: { label: "Length", icon: Ruler, color: "#00B4D8" },
+  area: { label: "Area", icon: Hexagon, color: "#10B981" },
+  wall_area: { label: "Wall Area", icon: Square, color: "#8B5CF6" },
+  count: { label: "Count", icon: Hash, color: "#EC4899" },
+};
+
+function calculateDistance(p1: Point, p2: Point): number {
+  return Math.sqrt(Math.pow(p2.x - p1.x, 2) + Math.pow(p2.y - p1.y, 2));
+}
+
+function calculatePolylineLength(points: Point[]): number {
+  let total = 0;
+  for (let i = 0; i < points.length - 1; i++) {
+    total += calculateDistance(points[i], points[i + 1]);
+  }
+  return total;
+}
+
+function calculatePolygonArea(points: Point[]): number {
+  if (points.length < 3) return 0;
+  let area = 0;
+  for (let i = 0; i < points.length; i++) {
+    const j = (i + 1) % points.length;
+    area += points[i].x * points[j].y;
+    area -= points[j].x * points[i].y;
+  }
+  return Math.abs(area / 2);
+}
+
+function formatMeasurement(value: number, unit: string): string {
+  if (unit === "sqm") {
+    return `${value.toFixed(2)} m²`;
+  } else if (unit === "lm") {
+    if (value >= 1000) {
+      return `${(value / 1000).toFixed(2)} m`;
+    }
+    return `${value.toFixed(0)} mm`;
+  } else if (unit === "each") {
+    return `${value} items`;
+  }
+  return `${value.toFixed(2)} ${unit}`;
+}
+
+export default function TakeoffPdfViewer({
+  takeoffId,
+  jobId,
+  pdfUrl,
+  pageCount,
+  initialPage = 1,
+  measurements = [],
+  onMeasurementCreate,
+  onMeasurementUpdate,
+  onMeasurementDelete,
+  onCalibrationSave,
+}: TakeoffPdfViewerProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<Konva.Stage>(null);
+  
+  const [currentPage, setCurrentPage] = useState(initialPage);
+  const [activeTool, setActiveTool] = useState<MeasurementTool>("select");
+  const [selectedMeasurementId, setSelectedMeasurementId] = useState<number | null>(null);
+  
+  const [stageSize, setStageSize] = useState({ width: 800, height: 600 });
+  const [scale, setScale] = useState(1);
+  const [position, setPosition] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  
+  const [image, setImage] = useState<HTMLImageElement | null>(null);
+  const [imageSize, setImageSize] = useState({ width: 0, height: 0 });
+  
+  const [mmPerPx, setMmPerPx] = useState<number | null>(null);
+  const [calibrationLine, setCalibrationLine] = useState<CalibrationLine | null>(null);
+  
+  const [drawingPoints, setDrawingPoints] = useState<Point[]>([]);
+  const [isDrawing, setIsDrawing] = useState(false);
+  const [cursorPosition, setCursorPosition] = useState<Point | null>(null);
+  
+  const [calibrationDialogOpen, setCalibrationDialogOpen] = useState(false);
+  const [calibrationLength, setCalibrationLength] = useState("");
+  const [pendingCalibration, setPendingCalibration] = useState<{ start: Point; end: Point } | null>(null);
+  
+  const [wallHeightDialogOpen, setWallHeightDialogOpen] = useState(false);
+  const [wallHeight, setWallHeight] = useState("2400");
+  const [pendingWallMeasurement, setPendingWallMeasurement] = useState<Point[] | null>(null);
+  
+  const [editName, setEditName] = useState("");
+  const [editLevel, setEditLevel] = useState("");
+  const [editRoom, setEditRoom] = useState("");
+  const [editItemType, setEditItemType] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+
+  const currentPageMeasurements = useMemo(() => {
+    return measurements.filter((m) => m.pageId === currentPage);
+  }, [measurements, currentPage]);
+
+  const selectedMeasurement = useMemo(() => {
+    return measurements.find((m) => m.id === selectedMeasurementId);
+  }, [measurements, selectedMeasurementId]);
+
+  useEffect(() => {
+    if (selectedMeasurement) {
+      setEditName(selectedMeasurement.name || "");
+      setEditLevel(selectedMeasurement.level || "");
+      setEditRoom(selectedMeasurement.room || "");
+      setEditItemType(selectedMeasurement.itemType || "");
+      setEditNotes(selectedMeasurement.notes || "");
+    }
+  }, [selectedMeasurement]);
+
+  useEffect(() => {
+    const updateSize = () => {
+      if (containerRef.current) {
+        const rect = containerRef.current.getBoundingClientRect();
+        setStageSize({ width: rect.width, height: rect.height });
+      }
+    };
+    updateSize();
+    window.addEventListener("resize", updateSize);
+    return () => window.removeEventListener("resize", updateSize);
+  }, []);
+
+  useEffect(() => {
+    const pageUrl = `${pdfUrl}?page=${currentPage}`;
+    const img = new window.Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      setImage(img);
+      setImageSize({ width: img.width, height: img.height });
+      const scaleX = stageSize.width / img.width;
+      const scaleY = stageSize.height / img.height;
+      const newScale = Math.min(scaleX, scaleY, 1) * 0.9;
+      setScale(newScale);
+      setPosition({
+        x: (stageSize.width - img.width * newScale) / 2,
+        y: (stageSize.height - img.height * newScale) / 2,
+      });
+    };
+    img.onerror = () => {
+      console.error("Failed to load PDF image");
+    };
+    img.src = pageUrl;
+  }, [pdfUrl, currentPage, stageSize.width, stageSize.height]);
+
+  const handleWheel = useCallback((e: Konva.KonvaEventObject<WheelEvent>) => {
+    e.evt.preventDefault();
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    const oldScale = scale;
+    const pointer = stage.getPointerPosition();
+    if (!pointer) return;
+
+    const mousePointTo = {
+      x: (pointer.x - position.x) / oldScale,
+      y: (pointer.y - position.y) / oldScale,
+    };
+
+    const direction = e.evt.deltaY > 0 ? -1 : 1;
+    const scaleBy = 1.1;
+    const newScale = direction > 0 ? oldScale * scaleBy : oldScale / scaleBy;
+    const clampedScale = Math.max(0.1, Math.min(10, newScale));
+
+    setScale(clampedScale);
+    setPosition({
+      x: pointer.x - mousePointTo.x * clampedScale,
+      y: pointer.y - mousePointTo.y * clampedScale,
+    });
+  }, [scale, position]);
+
+  const getRelativePointerPosition = useCallback((): Point | null => {
+    const stage = stageRef.current;
+    if (!stage) return null;
+    const pointer = stage.getPointerPosition();
+    if (!pointer) return null;
+    return {
+      x: (pointer.x - position.x) / scale,
+      y: (pointer.y - position.y) / scale,
+    };
+  }, [position, scale]);
+
+  const handleStageClick = useCallback((e: Konva.KonvaEventObject<MouseEvent>) => {
+    if (e.evt.button !== 0) return;
+    
+    const clickedOnEmpty = e.target === e.target.getStage() || e.target.name() === "background";
+    
+    if (activeTool === "select") {
+      if (clickedOnEmpty) {
+        setSelectedMeasurementId(null);
+      }
+      return;
+    }
+
+    const point = getRelativePointerPosition();
+    if (!point) return;
+
+    if (activeTool === "calibrate") {
+      if (drawingPoints.length === 0) {
+        setDrawingPoints([point]);
+        setIsDrawing(true);
+      } else if (drawingPoints.length === 1) {
+        setPendingCalibration({ start: drawingPoints[0], end: point });
+        setCalibrationDialogOpen(true);
+        setDrawingPoints([]);
+        setIsDrawing(false);
+      }
+      return;
+    }
+
+    if (activeTool === "count") {
+      if (!mmPerPx) {
+        alert("Please calibrate the scale first");
+        return;
+      }
+      const existingCount = currentPageMeasurements.filter(
+        (m) => m.measurementType === "count"
+      ).length;
+      
+      const newMeasurement: InsertTakeoffMeasurement = {
+        takeoffId,
+        pageId: currentPage,
+        name: `Count ${existingCount + 1}`,
+        measurementType: "count",
+        category: "other",
+        value: 1,
+        unit: "each",
+        mmPerPx,
+        coordinates: {
+          type: "point",
+          points: [{ x: point.x, y: point.y }],
+        },
+        color: TOOL_CONFIG.count.color,
+      };
+      onMeasurementCreate(newMeasurement);
+      return;
+    }
+
+    if (activeTool === "length" || activeTool === "area" || activeTool === "wall_area") {
+      if (!mmPerPx) {
+        alert("Please calibrate the scale first");
+        return;
+      }
+      setDrawingPoints((prev) => [...prev, point]);
+      setIsDrawing(true);
+    }
+  }, [activeTool, drawingPoints, getRelativePointerPosition, mmPerPx, currentPage, takeoffId, onMeasurementCreate, currentPageMeasurements]);
+
+  const handleStageDoubleClick = useCallback(() => {
+    if (!isDrawing || drawingPoints.length < 2) return;
+    if (!mmPerPx) return;
+
+    if (activeTool === "length") {
+      const lengthPx = calculatePolylineLength(drawingPoints);
+      const lengthMm = lengthPx * mmPerPx;
+      
+      const newMeasurement: InsertTakeoffMeasurement = {
+        takeoffId,
+        pageId: currentPage,
+        name: `Length ${currentPageMeasurements.filter((m) => m.measurementType === "length").length + 1}`,
+        measurementType: "length",
+        category: "other",
+        value: lengthMm,
+        unit: "lm",
+        lengthMm,
+        mmPerPx,
+        coordinates: {
+          type: "line",
+          points: drawingPoints,
+        },
+        color: TOOL_CONFIG.length.color,
+      };
+      onMeasurementCreate(newMeasurement);
+    } else if (activeTool === "area" && drawingPoints.length >= 3) {
+      const areaPx = calculatePolygonArea(drawingPoints);
+      const areaMm2 = areaPx * mmPerPx * mmPerPx;
+      const areaSqm = areaMm2 / 1000000;
+      
+      const newMeasurement: InsertTakeoffMeasurement = {
+        takeoffId,
+        pageId: currentPage,
+        name: `Area ${currentPageMeasurements.filter((m) => m.measurementType === "area").length + 1}`,
+        measurementType: "area",
+        category: "ceilings",
+        value: areaSqm,
+        unit: "sqm",
+        mmPerPx,
+        coordinates: {
+          type: "polygon",
+          points: drawingPoints,
+        },
+        color: TOOL_CONFIG.area.color,
+      };
+      onMeasurementCreate(newMeasurement);
+    } else if (activeTool === "wall_area" && drawingPoints.length >= 2) {
+      setPendingWallMeasurement([...drawingPoints]);
+      setWallHeightDialogOpen(true);
+    }
+
+    if (activeTool !== "wall_area") {
+      setDrawingPoints([]);
+      setIsDrawing(false);
+    }
+  }, [isDrawing, drawingPoints, activeTool, mmPerPx, takeoffId, currentPage, onMeasurementCreate, currentPageMeasurements]);
+
+  const handleRightClick = useCallback((e: Konva.KonvaEventObject<MouseEvent>) => {
+    e.evt.preventDefault();
+    handleStageDoubleClick();
+  }, [handleStageDoubleClick]);
+
+  const handleStageMouseMove = useCallback(() => {
+    const point = getRelativePointerPosition();
+    if (point) {
+      setCursorPosition(point);
+    }
+  }, [getRelativePointerPosition]);
+
+  const handleCalibrationConfirm = useCallback(async () => {
+    if (!pendingCalibration || !calibrationLength) return;
+    
+    const realLengthMm = parseFloat(calibrationLength);
+    if (isNaN(realLengthMm) || realLengthMm <= 0) return;
+
+    const pixelDistance = calculateDistance(pendingCalibration.start, pendingCalibration.end);
+    const calculatedMmPerPx = realLengthMm / pixelDistance;
+
+    const calibLine: CalibrationLine = {
+      startX: pendingCalibration.start.x,
+      startY: pendingCalibration.start.y,
+      endX: pendingCalibration.end.x,
+      endY: pendingCalibration.end.y,
+      realLength: realLengthMm,
+    };
+
+    setMmPerPx(calculatedMmPerPx);
+    setCalibrationLine(calibLine);
+    await onCalibrationSave(currentPage, calculatedMmPerPx, calibLine);
+
+    setCalibrationDialogOpen(false);
+    setCalibrationLength("");
+    setPendingCalibration(null);
+    setActiveTool("select");
+  }, [pendingCalibration, calibrationLength, currentPage, onCalibrationSave]);
+
+  const handleWallMeasurementConfirm = useCallback(async () => {
+    if (!pendingWallMeasurement || !wallHeight || !mmPerPx) return;
+
+    const heightMm = parseFloat(wallHeight);
+    if (isNaN(heightMm) || heightMm <= 0) return;
+
+    const lengthPx = calculatePolylineLength(pendingWallMeasurement);
+    const lengthMm = lengthPx * mmPerPx;
+    const areaSqm = (lengthMm * heightMm) / 1000000;
+
+    const newMeasurement: InsertTakeoffMeasurement = {
+      takeoffId,
+      pageId: currentPage,
+      name: `Wall ${currentPageMeasurements.filter((m) => m.measurementType === "wall_area").length + 1}`,
+      measurementType: "wall_area",
+      category: "walls",
+      value: areaSqm,
+      unit: "sqm",
+      heightMm,
+      lengthMm,
+      mmPerPx,
+      coordinates: {
+        type: "line",
+        points: pendingWallMeasurement,
+      },
+      color: TOOL_CONFIG.wall_area.color,
+    };
+    
+    await onMeasurementCreate(newMeasurement);
+
+    setWallHeightDialogOpen(false);
+    setWallHeight("2400");
+    setPendingWallMeasurement(null);
+    setDrawingPoints([]);
+    setIsDrawing(false);
+  }, [pendingWallMeasurement, wallHeight, mmPerPx, takeoffId, currentPage, onMeasurementCreate, currentPageMeasurements]);
+
+  const handleMeasurementClick = useCallback((measurementId: number) => {
+    setSelectedMeasurementId(measurementId);
+    setActiveTool("select");
+  }, []);
+
+  const handlePropertyUpdate = useCallback(async () => {
+    if (!selectedMeasurementId) return;
+    
+    await onMeasurementUpdate(selectedMeasurementId, {
+      name: editName,
+      level: editLevel || null,
+      room: editRoom || null,
+      itemType: editItemType || null,
+      notes: editNotes || null,
+    });
+  }, [selectedMeasurementId, editName, editLevel, editRoom, editItemType, editNotes, onMeasurementUpdate]);
+
+  const handleDeleteMeasurement = useCallback(async () => {
+    if (!selectedMeasurementId) return;
+    await onMeasurementDelete(selectedMeasurementId);
+    setSelectedMeasurementId(null);
+  }, [selectedMeasurementId, onMeasurementDelete]);
+
+  const cancelDrawing = useCallback(() => {
+    setDrawingPoints([]);
+    setIsDrawing(false);
+    setCursorPosition(null);
+  }, []);
+
+  const zoomIn = useCallback(() => {
+    setScale((prev) => Math.min(prev * 1.2, 10));
+  }, []);
+
+  const zoomOut = useCallback(() => {
+    setScale((prev) => Math.max(prev / 1.2, 0.1));
+  }, []);
+
+  const resetView = useCallback(() => {
+    if (!image) return;
+    const scaleX = stageSize.width / image.width;
+    const scaleY = stageSize.height / image.height;
+    const newScale = Math.min(scaleX, scaleY, 1) * 0.9;
+    setScale(newScale);
+    setPosition({
+      x: (stageSize.width - image.width * newScale) / 2,
+      y: (stageSize.height - image.height * newScale) / 2,
+    });
+  }, [image, stageSize]);
+
+  const getCategoryColor = useCallback((category: string) => {
+    const cat = TAKEOFF_CATEGORIES.find((c) => c.id === category);
+    return cat?.color || "#6B7280";
+  }, []);
+
+  const renderMeasurement = (measurement: TakeoffMeasurement) => {
+    const coords = measurement.coordinates as { type: string; points: Point[] } | null;
+    if (!coords) return null;
+
+    const isSelected = measurement.id === selectedMeasurementId;
+    const color = measurement.color || getCategoryColor(measurement.category || "other");
+    const strokeWidth = isSelected ? 3 : 2;
+    const opacity = isSelected ? 1 : 0.8;
+
+    if (coords.type === "point") {
+      return (
+        <Group
+          key={measurement.id}
+          onClick={() => handleMeasurementClick(measurement.id)}
+        >
+          <Circle
+            x={coords.points[0].x}
+            y={coords.points[0].y}
+            radius={12}
+            fill={color}
+            stroke={isSelected ? "#FFFFFF" : color}
+            strokeWidth={strokeWidth}
+            opacity={opacity}
+          />
+          <Text
+            x={coords.points[0].x + 16}
+            y={coords.points[0].y - 8}
+            text={measurement.name}
+            fontSize={12}
+            fill={color}
+          />
+        </Group>
+      );
+    }
+
+    if (coords.type === "line") {
+      const flatPoints = coords.points.flatMap((p) => [p.x, p.y]);
+      return (
+        <Group
+          key={measurement.id}
+          onClick={() => handleMeasurementClick(measurement.id)}
+        >
+          <Line
+            points={flatPoints}
+            stroke={color}
+            strokeWidth={strokeWidth}
+            opacity={opacity}
+            lineCap="round"
+            lineJoin="round"
+          />
+          {coords.points.map((p, i) => (
+            <Circle
+              key={i}
+              x={p.x}
+              y={p.y}
+              radius={4}
+              fill={color}
+              stroke={isSelected ? "#FFFFFF" : undefined}
+              strokeWidth={isSelected ? 2 : 0}
+            />
+          ))}
+          <Text
+            x={coords.points[0].x + 8}
+            y={coords.points[0].y - 20}
+            text={`${measurement.name}: ${formatMeasurement(measurement.value, measurement.unit)}`}
+            fontSize={11}
+            fill={color}
+            fontStyle="bold"
+          />
+        </Group>
+      );
+    }
+
+    if (coords.type === "polygon") {
+      const flatPoints = coords.points.flatMap((p) => [p.x, p.y]);
+      const centroid = {
+        x: coords.points.reduce((sum, p) => sum + p.x, 0) / coords.points.length,
+        y: coords.points.reduce((sum, p) => sum + p.y, 0) / coords.points.length,
+      };
+      return (
+        <Group
+          key={measurement.id}
+          onClick={() => handleMeasurementClick(measurement.id)}
+        >
+          <Line
+            points={flatPoints}
+            stroke={color}
+            strokeWidth={strokeWidth}
+            opacity={opacity}
+            closed
+            fill={`${color}20`}
+          />
+          {coords.points.map((p, i) => (
+            <Circle
+              key={i}
+              x={p.x}
+              y={p.y}
+              radius={4}
+              fill={color}
+              stroke={isSelected ? "#FFFFFF" : undefined}
+              strokeWidth={isSelected ? 2 : 0}
+            />
+          ))}
+          <Text
+            x={centroid.x - 40}
+            y={centroid.y - 8}
+            text={`${formatMeasurement(measurement.value, measurement.unit)}`}
+            fontSize={12}
+            fill={color}
+            fontStyle="bold"
+          />
+        </Group>
+      );
+    }
+
+    return null;
+  };
+
+  const renderDrawingPreview = () => {
+    if (!isDrawing || drawingPoints.length === 0) return null;
+
+    const color = TOOL_CONFIG[activeTool]?.color || "#6B7280";
+    const allPoints = cursorPosition ? [...drawingPoints, cursorPosition] : drawingPoints;
+    const flatPoints = allPoints.flatMap((p) => [p.x, p.y]);
+
+    return (
+      <Group>
+        <Line
+          points={flatPoints}
+          stroke={color}
+          strokeWidth={2}
+          dash={[5, 5]}
+          closed={activeTool === "area"}
+          fill={activeTool === "area" ? `${color}20` : undefined}
+        />
+        {drawingPoints.map((p, i) => (
+          <Circle key={i} x={p.x} y={p.y} radius={5} fill={color} />
+        ))}
+        {cursorPosition && (
+          <Circle x={cursorPosition.x} y={cursorPosition.y} radius={4} fill={color} opacity={0.5} />
+        )}
+      </Group>
+    );
+  };
+
+  const renderCalibrationLine = () => {
+    if (!calibrationLine) return null;
+    return (
+      <Group>
+        <Line
+          points={[
+            calibrationLine.startX,
+            calibrationLine.startY,
+            calibrationLine.endX,
+            calibrationLine.endY,
+          ]}
+          stroke="#F59E0B"
+          strokeWidth={2}
+          dash={[10, 5]}
+        />
+        <Circle x={calibrationLine.startX} y={calibrationLine.startY} radius={6} fill="#F59E0B" />
+        <Circle x={calibrationLine.endX} y={calibrationLine.endY} radius={6} fill="#F59E0B" />
+        <Text
+          x={(calibrationLine.startX + calibrationLine.endX) / 2 - 30}
+          y={(calibrationLine.startY + calibrationLine.endY) / 2 - 20}
+          text={`${calibrationLine.realLength}mm`}
+          fontSize={12}
+          fill="#F59E0B"
+          fontStyle="bold"
+        />
+      </Group>
+    );
+  };
+
+  return (
+    <div className="flex flex-col h-full bg-background">
+      <div className="flex items-center justify-between gap-2 p-2 border-b bg-card">
+        <div className="flex items-center gap-1">
+          {(Object.keys(TOOL_CONFIG) as MeasurementTool[]).map((tool) => {
+            const config = TOOL_CONFIG[tool];
+            const Icon = config.icon;
+            return (
+              <Tooltip key={tool}>
+                <TooltipTrigger asChild>
+                  <Button
+                    data-testid={`button-tool-${tool}`}
+                    size="icon"
+                    variant={activeTool === tool ? "default" : "ghost"}
+                    onClick={() => {
+                      setActiveTool(tool);
+                      if (tool !== "select") {
+                        setSelectedMeasurementId(null);
+                      }
+                    }}
+                    style={{
+                      backgroundColor: activeTool === tool ? config.color : undefined,
+                    }}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{config.label}</TooltipContent>
+              </Tooltip>
+            );
+          })}
+          
+          <Separator orientation="vertical" className="h-6 mx-1" />
+          
+          {isDrawing && (
+            <Button
+              data-testid="button-cancel-drawing"
+              size="sm"
+              variant="ghost"
+              onClick={cancelDrawing}
+              className="text-destructive"
+            >
+              Cancel
+            </Button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          {mmPerPx && (
+            <Badge variant="secondary" className="text-xs">
+              Scale: {(1 / mmPerPx).toFixed(2)} px/mm
+            </Badge>
+          )}
+          
+          <Separator orientation="vertical" className="h-6" />
+          
+          <div className="flex items-center gap-1">
+            <Button
+              data-testid="button-zoom-out"
+              size="icon"
+              variant="ghost"
+              onClick={zoomOut}
+            >
+              <Minus className="h-4 w-4" />
+            </Button>
+            <span className="text-xs w-12 text-center">{Math.round(scale * 100)}%</span>
+            <Button
+              data-testid="button-zoom-in"
+              size="icon"
+              variant="ghost"
+              onClick={zoomIn}
+            >
+              <Plus className="h-4 w-4" />
+            </Button>
+            <Button
+              data-testid="button-reset-view"
+              size="icon"
+              variant="ghost"
+              onClick={resetView}
+            >
+              <Maximize2 className="h-4 w-4" />
+            </Button>
+          </div>
+
+          <Separator orientation="vertical" className="h-6" />
+
+          <div className="flex items-center gap-1">
+            <Button
+              data-testid="button-prev-page"
+              size="icon"
+              variant="ghost"
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              disabled={currentPage <= 1}
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <span className="text-sm w-20 text-center">
+              Page {currentPage} / {pageCount}
+            </span>
+            <Button
+              data-testid="button-next-page"
+              size="icon"
+              variant="ghost"
+              onClick={() => setCurrentPage((p) => Math.min(pageCount, p + 1))}
+              disabled={currentPage >= pageCount}
+            >
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-1 min-h-0">
+        <div
+          ref={containerRef}
+          className="flex-1 bg-slate-900 cursor-crosshair"
+          style={{
+            cursor: activeTool === "select" ? "default" : "crosshair",
+          }}
+        >
+          <Stage
+            ref={stageRef}
+            width={stageSize.width}
+            height={stageSize.height}
+            onWheel={handleWheel}
+            onClick={handleStageClick}
+            onDblClick={handleStageDoubleClick}
+            onContextMenu={handleRightClick}
+            onMouseMove={handleStageMouseMove}
+            draggable={activeTool === "select" && !selectedMeasurementId}
+            onDragStart={() => setIsDragging(true)}
+            onDragEnd={(e) => {
+              setIsDragging(false);
+              setPosition({ x: e.target.x(), y: e.target.y() });
+            }}
+            x={position.x}
+            y={position.y}
+            scaleX={scale}
+            scaleY={scale}
+          >
+            <Layer>
+              {image && (
+                <KonvaImage
+                  name="background"
+                  image={image}
+                  width={imageSize.width}
+                  height={imageSize.height}
+                />
+              )}
+              
+              {renderCalibrationLine()}
+              
+              {currentPageMeasurements.map(renderMeasurement)}
+              
+              {renderDrawingPreview()}
+            </Layer>
+          </Stage>
+        </div>
+
+        {selectedMeasurement && (
+          <Card className="w-72 border-l rounded-none flex flex-col">
+            <CardHeader className="p-3 pb-2">
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle className="text-sm font-semibold">Properties</CardTitle>
+                <Button
+                  data-testid="button-delete-measurement"
+                  size="icon"
+                  variant="ghost"
+                  onClick={handleDeleteMeasurement}
+                  className="h-7 w-7 text-destructive"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            </CardHeader>
+            <ScrollArea className="flex-1">
+              <CardContent className="p-3 pt-0 space-y-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Name</Label>
+                  <Input
+                    data-testid="input-measurement-name"
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    onBlur={handlePropertyUpdate}
+                    className="h-8 text-sm"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs">Level</Label>
+                  <Select
+                    value={editLevel}
+                    onValueChange={(value) => {
+                      setEditLevel(value);
+                      setTimeout(handlePropertyUpdate, 0);
+                    }}
+                  >
+                    <SelectTrigger data-testid="select-level" className="h-8 text-sm">
+                      <SelectValue placeholder="Select level" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {LEVEL_OPTIONS.map((level) => (
+                        <SelectItem key={level} value={level}>
+                          {level}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs">Room</Label>
+                  <Input
+                    data-testid="input-room"
+                    value={editRoom}
+                    onChange={(e) => setEditRoom(e.target.value)}
+                    onBlur={handlePropertyUpdate}
+                    placeholder="e.g., Bed 1, Kitchen"
+                    className="h-8 text-sm"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs">Item Type</Label>
+                  <Select
+                    value={editItemType}
+                    onValueChange={(value) => {
+                      setEditItemType(value);
+                      setTimeout(handlePropertyUpdate, 0);
+                    }}
+                  >
+                    <SelectTrigger data-testid="select-item-type" className="h-8 text-sm">
+                      <SelectValue placeholder="Select type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TAKEOFF_ITEM_TYPES.map((type) => (
+                        <SelectItem key={type.id} value={type.id}>
+                          {type.label} ({type.unit})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <Separator />
+
+                <div className="space-y-1">
+                  <Label className="text-xs text-muted-foreground">Calculated Value</Label>
+                  <div className="text-lg font-bold text-primary">
+                    {formatMeasurement(selectedMeasurement.value, selectedMeasurement.unit)}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    Type: {selectedMeasurement.measurementType}
+                  </div>
+                  {selectedMeasurement.heightMm && (
+                    <div className="text-xs text-muted-foreground">
+                      Wall height: {selectedMeasurement.heightMm}mm
+                    </div>
+                  )}
+                </div>
+
+                <Separator />
+
+                <div className="space-y-1">
+                  <Label className="text-xs">Notes</Label>
+                  <Textarea
+                    data-testid="textarea-notes"
+                    value={editNotes}
+                    onChange={(e) => setEditNotes(e.target.value)}
+                    onBlur={handlePropertyUpdate}
+                    placeholder="Add notes..."
+                    className="text-sm min-h-[60px]"
+                  />
+                </div>
+              </CardContent>
+            </ScrollArea>
+          </Card>
+        )}
+      </div>
+
+      <Dialog open={calibrationDialogOpen} onOpenChange={setCalibrationDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Set Calibration Length</DialogTitle>
+            <DialogDescription>
+              Enter the real-world length of the line you just drew. This will be used to calculate measurements on this page.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Length in millimeters</Label>
+              <Input
+                data-testid="input-calibration-length"
+                type="number"
+                value={calibrationLength}
+                onChange={(e) => setCalibrationLength(e.target.value)}
+                placeholder="e.g., 5000"
+                autoFocus
+              />
+              <p className="text-xs text-muted-foreground">
+                Common values: 1000mm = 1m, 5000mm = 5m, 10000mm = 10m
+              </p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              data-testid="button-cancel-calibration"
+              variant="outline"
+              onClick={() => {
+                setCalibrationDialogOpen(false);
+                setPendingCalibration(null);
+                setCalibrationLength("");
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              data-testid="button-confirm-calibration"
+              onClick={handleCalibrationConfirm}
+              disabled={!calibrationLength || parseFloat(calibrationLength) <= 0}
+            >
+              Confirm
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={wallHeightDialogOpen} onOpenChange={setWallHeightDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Set Wall Height</DialogTitle>
+            <DialogDescription>
+              Enter the height of the wall in millimeters. The area will be calculated as length × height.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Wall height in millimeters</Label>
+              <Input
+                data-testid="input-wall-height"
+                type="number"
+                value={wallHeight}
+                onChange={(e) => setWallHeight(e.target.value)}
+                placeholder="e.g., 2400"
+                autoFocus
+              />
+              <p className="text-xs text-muted-foreground">
+                Standard wall heights: 2400mm, 2700mm, 3000mm
+              </p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              data-testid="button-cancel-wall-height"
+              variant="outline"
+              onClick={() => {
+                setWallHeightDialogOpen(false);
+                setPendingWallMeasurement(null);
+                setDrawingPoints([]);
+                setIsDrawing(false);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              data-testid="button-confirm-wall-height"
+              onClick={handleWallMeasurementConfirm}
+              disabled={!wallHeight || parseFloat(wallHeight) <= 0}
+            >
+              Confirm
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {!mmPerPx && activeTool !== "calibrate" && (
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-amber-500/90 text-amber-950 px-4 py-2 rounded-md text-sm font-medium">
+          Please calibrate the scale before measuring. Select the Calibrate tool and draw a line of known length.
+        </div>
+      )}
+    </div>
+  );
+}

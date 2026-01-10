@@ -73,6 +73,8 @@ import {
   type InsertTakeoffPage,
   type TakeoffAiJob,
   type InsertTakeoffAiJob,
+  type TakeoffLine,
+  type InsertTakeoffLine,
   type ScopeOfWorks,
   type InsertScopeOfWorks,
   type JobBudget,
@@ -200,6 +202,7 @@ import {
   takeoffMeasurements,
   takeoffPages,
   takeoffAiJobs,
+  takeoffLines,
   travelSegments,
   scopeOfWorks,
   jobBudgets,
@@ -652,6 +655,14 @@ export interface IStorage {
   getLatestTakeoffAiJob(takeoffId: number, jobType: string): Promise<TakeoffAiJob | undefined>;
   createTakeoffAiJob(data: InsertTakeoffAiJob): Promise<TakeoffAiJob>;
   updateTakeoffAiJob(id: number, data: Partial<InsertTakeoffAiJob>): Promise<TakeoffAiJob | undefined>;
+  
+  // Takeoff Lines
+  getTakeoffLines(jobId: string): Promise<TakeoffLine[]>;
+  getTakeoffLinesByTakeoff(takeoffId: number): Promise<TakeoffLine[]>;
+  createTakeoffLine(line: InsertTakeoffLine): Promise<TakeoffLine>;
+  updateTakeoffLine(id: number, data: Partial<InsertTakeoffLine>): Promise<TakeoffLine | undefined>;
+  deleteTakeoffLine(id: number): Promise<void>;
+  acceptTakeoffLines(ids: number[], qty: 'ai' | 'user' | 'manual', manualQty?: number): Promise<TakeoffLine[]>;
   
   // Job Budgets
   getJobBudget(id: number): Promise<JobBudget | undefined>;
@@ -4927,6 +4938,77 @@ export class DatabaseStorage implements IStorage {
       .where(eq(takeoffAiJobs.id, id))
       .returning();
     return result;
+  }
+
+  // ============================================
+  // TAKEOFF LINES MODULE
+  // ============================================
+
+  async getTakeoffLines(jobId: string): Promise<TakeoffLine[]> {
+    return db.select().from(takeoffLines)
+      .where(eq(takeoffLines.jobId, jobId))
+      .orderBy(takeoffLines.id);
+  }
+
+  async getTakeoffLinesByTakeoff(takeoffId: number): Promise<TakeoffLine[]> {
+    return db.select().from(takeoffLines)
+      .where(eq(takeoffLines.takeoffId, takeoffId))
+      .orderBy(takeoffLines.id);
+  }
+
+  async createTakeoffLine(line: InsertTakeoffLine): Promise<TakeoffLine> {
+    const [result] = await db.insert(takeoffLines).values(line).returning();
+    return result;
+  }
+
+  async updateTakeoffLine(id: number, data: Partial<InsertTakeoffLine>): Promise<TakeoffLine | undefined> {
+    const [result] = await db.update(takeoffLines)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(takeoffLines.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteTakeoffLine(id: number): Promise<void> {
+    await db.delete(takeoffLines).where(eq(takeoffLines.id, id));
+  }
+
+  async acceptTakeoffLines(ids: number[], qty: 'ai' | 'user' | 'manual', manualQty?: number): Promise<TakeoffLine[]> {
+    const baseUpdate = {
+      isAccepted: true,
+      source: qty === 'ai' ? 'ai' : qty === 'user' ? 'user' : 'manual',
+      updatedAt: new Date(),
+    };
+
+    // Update all lines in the batch based on qty source
+    if (qty === 'ai') {
+      await db.update(takeoffLines)
+        .set({
+          ...baseUpdate,
+          acceptedQty: sql`${takeoffLines.aiQty}`,
+        })
+        .where(inArray(takeoffLines.id, ids));
+    } else if (qty === 'user') {
+      await db.update(takeoffLines)
+        .set({
+          ...baseUpdate,
+          acceptedQty: sql`${takeoffLines.userQty}`,
+        })
+        .where(inArray(takeoffLines.id, ids));
+    } else {
+      // Manual quantity
+      await db.update(takeoffLines)
+        .set({
+          ...baseUpdate,
+          acceptedQty: manualQty,
+        })
+        .where(inArray(takeoffLines.id, ids));
+    }
+
+    // Return updated records
+    return db.select().from(takeoffLines)
+      .where(inArray(takeoffLines.id, ids))
+      .orderBy(takeoffLines.id);
   }
 
   // ============================================
