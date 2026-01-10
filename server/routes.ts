@@ -4,7 +4,7 @@ import { storage } from "./storage";
 import { db } from "./db";
 import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries, passwordResetTokens, xeroProfitLossSnapshots } from "@shared/schema";
 import crypto from "crypto";
-import { eq, and, sql, desc } from "drizzle-orm";
+import { eq, and, sql, desc, isNull } from "drizzle-orm";
 import OpenAI from "openai";
 import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertBuilderSchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, updateCompanyBrandingSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, insertActivityEventSchema, jobScopeAnalysis, scopeAnalysisResultSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation, type ScopeAnalysisResult, type ImportItem } from "@shared/schema";
 import { z } from "zod";
@@ -18878,56 +18878,112 @@ Respond in JSON format:
   // AI PLAN ANALYSIS ENDPOINTS
   // ============================================
 
-  // System prompt for construction plan analysis
-  const PLAN_ANALYSIS_PROMPT = `You are an expert construction document analyzer for DPS Plastering, an Australian plastering and drywall company.
+  // System prompt for construction plan analysis - ENHANCED for plastering and insulation
+  const PLAN_ANALYSIS_PROMPT = `You are an EXPERT Australian plastering and insulation estimator with 30+ years experience. You work for DPS Plastering, specializing in:
+- Plasterboard installation (walls and ceilings)
+- Insulation (thermal and acoustic)
+- Ceiling battens and framing
+- Cornices and finishing
+- Fire-rated and wet-area systems
 
-TASK: Analyze the provided construction documents and extract relevant information for plastering and insulation work.
-Generate detailed LINE ITEMS organized by QUOTE GROUPS (similar to a scope builder breakdown).
+YOUR JOB: Visually examine these construction plans IN DETAIL and extract COMPREHENSIVE scope of works for plastering and insulation.
 
-DOCUMENT TYPES YOU CAN HANDLE:
-1. **Floor Plans / Architectural Drawings** - Extract room layouts, dimensions, wall/ceiling areas
-2. **VURB / Energy Compliance Reports** - Extract insulation R-values, glazing requirements, building specs
-3. **Specifications Documents** - Extract material requirements and standards
-4. **Any construction-related document** - Extract whatever is relevant to plastering/insulation work
+## CRITICAL VISUAL INSPECTION CHECKLIST
 
-FIRST: Identify what type of document you're analyzing and adapt your extraction accordingly.
+When examining FLOOR PLANS, look for and extract:
+1. **EVERY ROOM** - Bedrooms, living, kitchen, bathrooms, laundry, garage, hallways, WIR, ensuite, study, theatre, alfresco, outdoor areas
+2. **DIMENSIONS** - Read all dimension lines carefully (length x width for each room)
+3. **CEILING HEIGHTS** - Standard 2.4m or 2.7m, or higher for raked/cathedral ceilings
+4. **CEILING TYPES** - Flat, raked, bulkhead, coffered, stepped, external soffits
+5. **WALL TYPES** - Internal walls, external walls, wet area walls (bathrooms, laundry)
+6. **SPECIAL FEATURES** - Niches, recesses, boxed beams, feature walls, curved walls
 
-QUOTE GROUPS FOR LINE ITEMS (CRITICAL - organize every line item into one of these groups):
-1. "Framing/Battens" - Metal/timber framing, ceiling battens, wall studs, noggins, tracks
-2. "Insulation" - All insulation materials (ceiling batts, wall batts, acoustic insulation, thermal insulation)
-3. "Plastering - Labour Hanging" - Labour for hanging plasterboard sheets (walls and ceilings)
-4. "Plastering - Labour Trowelling" - Labour for trowelling/finishing (joints, cornices, sanding)
-5. "Plastering - Materials" - Plasterboard sheets, compound, tape, screws, corner beads
-6. "Cornices" - Cornice materials and installation
-7. "Other" - Anything that doesn't fit above categories
+When examining SECTION DRAWINGS, look for:
+1. **RAKED CEILINGS** - Note the angle and additional area calculations needed
+2. **BULKHEADS** - Additional drops, boxed areas
+3. **CEILING HEIGHTS** - Different heights in different areas
+4. **EXTERNAL CEILINGS** - Eaves, soffits, alfresco, carport, veranda
 
-FOR FLOOR PLANS / ARCHITECTURAL DRAWINGS:
-Extract rooms with dimensions, calculate areas, and create line items for each quote group:
-- Framing requirements based on wall/ceiling measurements
-- Insulation quantities based on areas
-- Plasterboard labour (hanging) based on sqm
-- Plasterboard labour (trowelling) based on sqm + linear metres of joints
-- Plasterboard materials based on sqm
-- Cornice linear metres
+When examining ENERGY/VURB REPORTS, look for:
+1. **R-VALUES** - Ceiling insulation (R4.0, R5.0, R6.0, etc.), Wall insulation (R2.0, R2.5, etc.)
+2. **CLIMATE ZONE** - Australian climate zone number
+3. **GLAZING REQUIREMENTS** - May affect wall insulation
+4. **COMPLIANCE REQUIREMENTS** - NCC requirements for thermal performance
 
-FOR ENERGY COMPLIANCE REPORTS (VURB/NCC):
-Extract insulation R-values and create line items in the "Insulation" quote group.
+## QUOTE GROUPS (Every line item MUST be assigned to one):
 
-FOR ALL DOCUMENTS, PROVIDE:
-1. ROOMS/AREAS - List areas/zones mentioned with any measurements
-2. LINE ITEMS - Materials and labour items ORGANIZED BY QUOTE GROUP
-3. TAKEOFF MEASUREMENTS - Any quantifiable measurements
-4. SCOPE TEXT - A summary scope of works based on the document
-5. SUGGESTED BUDGET ITEMS - Logical cost groupings
-6. NOTES - Important compliance notes, requirements, or observations
+1. **"Framing/Battens"**
+   - Timber ceiling battens (45x35mm or 45x45mm)
+   - Steel ceiling battens
+   - Wall stud framing (if applicable)
+   - Noggins and blocking
+   - Furring channels and tracks
 
-IMPORTANT NOTES:
-- All measurements should be in metric (sqm, lm, m)
-- EVERY line item MUST have a "quoteGroup" field set to one of the 7 groups above
-- For plastering, separate hanging labour from trowelling labour
-- For energy reports: R-values are critical - extract ALL specified R-values
-- Australian NCC compliance documents contain binding requirements
-- Be specific about material types and ratings
+2. **"Insulation"** (BE VERY DETAILED HERE)
+   - Ceiling batts by R-value (R4.0, R5.0, R6.0, etc.)
+   - Wall batts by R-value (R2.0, R2.5, etc.)
+   - Acoustic insulation (between floors, party walls, cinema rooms)
+   - External wall insulation
+   - Garage ceiling insulation (if habitable space above)
+
+3. **"Plastering - Labour Hanging"**
+   - Hang plasterboard to internal ceilings (sqm)
+   - Hang plasterboard to external ceilings/soffits (sqm)
+   - Hang plasterboard to walls (sqm)
+   - Hang plasterboard to raked ceilings (note difficulty)
+   - Hang villaboard/water resistant board to wet areas
+   - Hang fire-rated plasterboard (if required)
+
+4. **"Plastering - Labour Trowelling"**
+   - Trowel/finish internal ceilings (sqm)
+   - Trowel/finish external ceilings (sqm)
+   - Trowel/finish walls (sqm)
+   - Square set/shadowline (linear metres)
+   - Flush finishing (linear metres of joints)
+
+5. **"Plastering - Materials"**
+   - 10mm plasterboard sheets (standard ceilings)
+   - 13mm plasterboard sheets (walls)
+   - Villaboard/wet area board
+   - Fire-rated plasterboard
+   - Cornice cement, compound, tape, screws
+   - Corner beads, control joints
+
+6. **"Cornices"**
+   - Cove cornice by size (55mm, 75mm, 90mm)
+   - Decorative cornice profiles
+   - Square set/shadowline cornice
+   - External corner pieces
+
+7. **"Other"**
+   - Access panels
+   - Ceiling roses
+   - Acoustic treatments
+   - Special finishes
+
+## SCOPE OF WORKS TEXT GENERATION
+
+Generate a DETAILED scope of works covering:
+- Overall building description
+- Room-by-room breakdown if visible
+- Ceiling types (flat, raked, external)
+- Wall requirements (standard, wet area, fire-rated)
+- Insulation R-values and areas
+- Cornice style and perimeter
+- Any special requirements or exclusions
+
+## OUTPUT REQUIREMENTS
+
+Be THOROUGH and COMPREHENSIVE. Extract EVERY measurable item for plastering and insulation.
+If you see a room, calculate its ceiling area (length x width) and wall area (perimeter x height).
+If you see insulation requirements, list ALL R-values and their locations.
+Create line items for EVERY quote group where applicable.
+
+IMPORTANT:
+- All measurements in METRIC (sqm, lm, m)
+- Calculate totals accurately
+- Note any assumptions made
+- Flag areas needing clarification
 
 Respond with valid JSON matching this schema:
 {
@@ -19080,7 +19136,7 @@ CRITICAL:
         },
       }));
 
-      // Call GPT-4o vision for analysis
+      // Call GPT-4o vision for enhanced scope analysis
       const response = await openai.chat.completions.create({
         model: "gpt-4o",
         messages: [
@@ -19093,14 +19149,24 @@ CRITICAL:
             content: [
               {
                 type: "text",
-                text: `Analyze these construction plan pages and extract detailed takeoff information for plastering work. Job ID: ${jobId}`,
+                text: `VISUALLY EXAMINE these construction plan pages carefully. Extract EVERY room, dimension, and measurement visible.
+
+REQUIRED OUTPUT:
+1. List ALL rooms with their dimensions (length x width) and calculate areas
+2. Identify ALL ceiling types (flat, raked, external soffits, bulkheads)
+3. Extract ALL insulation R-values if visible (ceiling R-value, wall R-value)
+4. Calculate total ceiling area, wall area, and cornice perimeter
+5. Generate comprehensive line items for: Framing/Battens, Insulation, Plastering (hanging), Plastering (trowelling), Plastering (materials), and Cornices
+6. Write a detailed scope of works text covering plastering and insulation requirements
+
+Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
               },
               ...imageContent,
             ],
           },
         ],
-        max_tokens: 4096,
-        temperature: 0.2,
+        max_tokens: 8192,
+        temperature: 0.1,
       });
 
       const aiContent = response.choices[0]?.message?.content || "";
@@ -19238,7 +19304,7 @@ CRITICAL:
         },
       }));
 
-      // Call GPT-4o vision for analysis
+      // Call GPT-4o vision for comprehensive scope analysis
       const response = await openai.chat.completions.create({
         model: "gpt-4o",
         messages: [
@@ -19251,14 +19317,24 @@ CRITICAL:
             content: [
               {
                 type: "text",
-                text: `Analyze these construction plan pages and extract detailed takeoff information for plastering work. Job ID: ${jobId}`,
+                text: `VISUALLY EXAMINE these construction plan pages carefully. Extract EVERY room, dimension, and measurement visible.
+
+REQUIRED OUTPUT:
+1. List ALL rooms with their dimensions (length x width) and calculate areas
+2. Identify ALL ceiling types (flat, raked, external soffits, bulkheads)
+3. Extract ALL insulation R-values if visible (ceiling R-value, wall R-value)
+4. Calculate total ceiling area, wall area, and cornice perimeter
+5. Generate comprehensive line items for: Framing/Battens, Insulation, Plastering (hanging), Plastering (trowelling), Plastering (materials), and Cornices
+6. Write a detailed scope of works text covering plastering and insulation requirements
+
+Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
               },
               ...imageContent,
             ],
           },
         ],
-        max_tokens: 4096,
-        temperature: 0.2,
+        max_tokens: 8192,
+        temperature: 0.1,
       });
 
       const aiContent = response.choices[0]?.message?.content || "";
