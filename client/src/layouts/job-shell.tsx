@@ -142,7 +142,7 @@ export default function JobShell({ jobId }: JobShellProps) {
   const { data: job, isLoading: jobLoading } = useQuery<JobtreadJob>({
     queryKey: ["/api/jobtread/jobs", jobId],
     queryFn: async () => {
-      const res = await fetch(`/api/jobtread/jobs/${jobId}`);
+      const res = await fetch(`/api/jobtread/jobs/${jobId}`, { credentials: "include" });
       if (!res.ok) throw new Error("Failed to fetch job");
       return res.json();
     },
@@ -152,7 +152,7 @@ export default function JobShell({ jobId }: JobShellProps) {
   const { data: roleData } = useQuery<{ role: string }>({
     queryKey: ["/api/dashboard/role"],
     queryFn: async () => {
-      const res = await fetch("/api/dashboard/role");
+      const res = await fetch("/api/dashboard/role", { credentials: "include" });
       if (!res.ok) return { role: "field_worker" };
       return res.json();
     },
