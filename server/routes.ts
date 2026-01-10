@@ -5043,16 +5043,31 @@ export async function registerRoutes(
       const sessionUser = req.user as any;
       // Get user ID from claims.sub (Replit OIDC auth) or fallback to id
       const userId = sessionUser?.claims?.sub || sessionUser?.id;
+      const userEmail = sessionUser?.claims?.email || sessionUser?.email;
       
-      if (!userId) {
+      if (!userId && !userEmail) {
         return res.json({ role: "field_worker", permissions: ["view_own_data"] });
       }
       
       // Always fetch fresh user data from database to get current role (bypasses session cache)
-      const [dbUser] = await db.select().from(users).where(eq(users.id, userId));
+      // Try by ID first, then by email if not found
+      let [dbUser] = userId 
+        ? await db.select().from(users).where(eq(users.id, userId))
+        : [];
       
-      // Try to get employee record by user ID
-      const employee = await storage.getEmployeeByUserId(userId);
+      // If not found by ID, try by email
+      if (!dbUser && userEmail) {
+        [dbUser] = await db.select().from(users).where(eq(users.email, userEmail));
+      }
+      
+      // Try to get employee record by user ID first, then by email
+      let employee = userId ? await storage.getEmployeeByUserId(userId) : null;
+      
+      // If no employee found by userId, try by email
+      if (!employee && userEmail) {
+        const allEmployees = await storage.getEmployees();
+        employee = allEmployees.find(e => e.email?.toLowerCase() === userEmail.toLowerCase()) || null;
+      }
       
       // Priority: employee role > fresh DB user role > session role > default
       const role = employee?.role || dbUser?.role || sessionUser.role || "field_worker";
