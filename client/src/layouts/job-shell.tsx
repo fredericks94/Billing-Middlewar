@@ -149,28 +149,50 @@ export default function JobShell({ jobId }: JobShellProps) {
     staleTime: 60000, // 1 minute
   });
 
-  const { data: roleData } = useQuery<{ role: string }>({
+  const { data: roleData, isLoading: roleLoading } = useQuery<{ role: string }>({
     queryKey: ["/api/dashboard/role"],
     queryFn: async () => {
       const res = await fetch("/api/dashboard/role", { credentials: "include" });
-      if (!res.ok) return { role: "field_worker" };
+      if (!res.ok) {
+        const error = new Error("Role fetch failed") as any;
+        error.status = res.status;
+        throw error;
+      }
       return res.json();
     },
     staleTime: 300000, // 5 minutes
+    retry: (failureCount, error: any) => {
+      // Retry on 401 (auth not ready) up to 10 times
+      if (error?.status === 401) return failureCount < 10;
+      return failureCount < 3;
+    },
+    retryDelay: (attemptIndex) => Math.min(500 * (attemptIndex + 1), 3000),
   });
 
   const filteredTabConfig = useMemo(() => {
-    const userRole = roleData?.role || "field_worker";
+    // While role is loading, show all tabs to prevent flash of restricted view
+    if (roleLoading || !roleData?.role) {
+      return tabConfig;
+    }
+    const userRole = roleData.role;
     if (userRole === "field_worker") {
       return tabConfig.filter((tab) => FIELD_WORKER_ALLOWED_TABS.includes(tab.id));
     }
     return tabConfig;
-  }, [roleData?.role]);
+  }, [roleData?.role, roleLoading]);
 
   useEffect(() => {
     const newTab = getTabFromPath(location);
-    const userRole = roleData?.role || "field_worker";
     
+    // Don't redirect while role is loading - wait for auth to complete
+    if (roleLoading || !roleData?.role) {
+      if (newTab !== activeTab) {
+        setActiveTab(newTab);
+      }
+      return;
+    }
+    
+    const userRole = roleData.role;
     if (userRole === "field_worker" && !FIELD_WORKER_ALLOWED_TABS.includes(newTab)) {
       const defaultTab = FIELD_WORKER_ALLOWED_TABS[0];
       setActiveTab(defaultTab);
@@ -181,7 +203,7 @@ export default function JobShell({ jobId }: JobShellProps) {
     if (newTab !== activeTab) {
       setActiveTab(newTab);
     }
-  }, [location, activeTab, roleData?.role, jobId, setLocation]);
+  }, [location, activeTab, roleData?.role, roleLoading, jobId, setLocation]);
 
   const handleTabChange = (value: string) => {
     const tab = value as JobTab;

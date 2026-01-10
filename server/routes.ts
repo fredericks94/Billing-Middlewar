@@ -5057,8 +5057,8 @@ export async function registerRoutes(
       }));
       
       if (!userId && !userEmail) {
-        console.log("[Role Debug] No userId or userEmail found, defaulting to field_worker");
-        return res.json({ role: "field_worker", permissions: ["view_own_data"] });
+        console.log("[Role Debug] No userId or userEmail found, returning 401 (not authenticated yet)");
+        return res.status(401).json({ error: "Not authenticated", role: null });
       }
       
       // Always fetch fresh user data from database to get current role (bypasses session cache)

@@ -33,6 +33,23 @@ export function ViewAsRoleProvider({ children }: ViewAsRoleProviderProps) {
     gcTime: 0,
     refetchOnMount: 'always',
     refetchOnWindowFocus: true,
+    retry: (failureCount, error: any) => {
+      // Keep retrying on 401 (auth not ready yet) up to 10 times
+      if (error?.status === 401) {
+        return failureCount < 10;
+      }
+      return failureCount < 3;
+    },
+    retryDelay: (attemptIndex) => Math.min(500 * (attemptIndex + 1), 3000),
+    queryFn: async () => {
+      const res = await fetch("/api/dashboard/role", { credentials: "include" });
+      if (!res.ok) {
+        const error = new Error("Role fetch failed") as any;
+        error.status = res.status;
+        throw error;
+      }
+      return res.json();
+    },
   });
 
   // Use undefined during loading to indicate "not yet determined"
