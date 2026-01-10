@@ -90,6 +90,12 @@ Portal routes are namespaced: `/portal/client/:jobId`, `/portal/vendor/*`
   - Admin UI at /scope-builder for configuring branching trees
   - ScopeBuilderWizard component for quote creation flow
 - **Job Budgets**: Labor, materials, overhead, and contingency budgeting with budget vs. actual tracking.
+- **Budget Catalog Integration**: 
+  - "Add from Catalog" button opens searchable dialog to add items from materials catalog to budget
+  - "Save to Catalog" checkbox in add item dialog saves the item to master catalog for reuse
+  - "Push to Catalog" button on item rows allows saving existing budget items to catalog
+  - Automatic category and unit mapping between budget categories and catalog categories
+  - API endpoints: GET/POST /api/materials (catalog), POST /api/budgets/:id/items (budget items)
 - **Parameters/Formulas System**: Reusable calculation formulas for materials, labor, equipment, and overhead, sourcing from takeoffs or manual entry.
 - **Purchase Orders & Work Orders**: Creation and management with status workflows, linking to jobs and takeoffs/employees.
 - **Business Costing**: Employee cost calculator (base wage + on-costs), business overhead tracker, charge-out rate calculator, per-employee cost breakdown.

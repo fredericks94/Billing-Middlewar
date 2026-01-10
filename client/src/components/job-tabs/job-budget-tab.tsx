@@ -28,9 +28,14 @@ import {
   Loader2,
   ChevronDown,
   ChevronUp,
-  Settings
+  Settings,
+  PackagePlus,
+  Library,
+  Search
 } from "lucide-react";
-import type { JobtreadJob, Budget, BudgetItem, TakeoffMeasurement } from "@shared/schema";
+import type { JobtreadJob, Budget, BudgetItem, TakeoffMeasurement, MaterialCatalogItem } from "@shared/schema";
+import { Checkbox } from "@/components/ui/checkbox";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 interface JobBudgetTabProps {
   jobId: string;
@@ -76,6 +81,9 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
   const [editingItem, setEditingItem] = useState<BudgetItem | null>(null);
   const [linkMeasurementOpen, setLinkMeasurementOpen] = useState(false);
   const [selectedItemForLink, setSelectedItemForLink] = useState<BudgetItem | null>(null);
+  const [catalogDialogOpen, setCatalogDialogOpen] = useState(false);
+  const [catalogSearch, setCatalogSearch] = useState("");
+  const [saveToMasterCatalog, setSaveToMasterCatalog] = useState(false);
 
   const [itemForm, setItemForm] = useState({
     description: "",
@@ -125,6 +133,48 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
       return allMeasurements;
     },
     enabled: linkMeasurementOpen,
+  });
+
+  // Query materials catalog
+  const { data: catalogItems = [] } = useQuery<MaterialCatalogItem[]>({
+    queryKey: ["/api/materials"],
+    enabled: catalogDialogOpen,
+  });
+
+  // Filter catalog items based on search
+  const filteredCatalogItems = useMemo(() => {
+    if (!catalogSearch.trim()) return catalogItems;
+    const search = catalogSearch.toLowerCase();
+    return catalogItems.filter(item => 
+      item.name.toLowerCase().includes(search) ||
+      item.description?.toLowerCase().includes(search) ||
+      item.category?.toLowerCase().includes(search)
+    );
+  }, [catalogItems, catalogSearch]);
+
+  // Mutation to push item to catalog
+  const pushToCatalogMutation = useMutation({
+    mutationFn: async (item: BudgetItem) => {
+      return apiRequest("POST", "/api/materials", {
+        name: item.description,
+        description: item.notes || null,
+        category: item.category === "materials" ? "Materials" : 
+                  item.category === "labor" ? "Labor" :
+                  item.category === "equipment" ? "Equipment" :
+                  item.category === "subcontractor" ? "Subcontractor" : "Other",
+        unit: item.unit || "each",
+        baseCost: item.unitCost || 0,
+        sellPrice: item.unitCost ? item.unitCost * 1.2 : 0,
+        markupPct: 20,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/materials"] });
+      toast({ title: "Added to catalog", description: "Item has been saved to the materials catalog." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to add item to catalog", variant: "destructive" });
+    },
   });
 
   const createBudgetMutation = useMutation({
@@ -241,7 +291,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     setItemDialogOpen(true);
   };
 
-  const handleSaveItem = () => {
+  const handleSaveItem = async () => {
     const plannedCost = itemForm.quantity * itemForm.unitCost;
     const data = {
       description: itemForm.description,
@@ -255,11 +305,66 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
       quantitySource: "manual" as const,
     };
 
+    // Also save to catalog if checkbox is checked (only for new items)
+    if (saveToMasterCatalog && !editingItem) {
+      try {
+        await apiRequest("POST", "/api/materials", {
+          name: itemForm.description,
+          description: itemForm.notes || null,
+          category: itemForm.category === "materials" ? "Materials" : 
+                    itemForm.category === "labor" ? "Labor" :
+                    itemForm.category === "equipment" ? "Equipment" :
+                    itemForm.category === "subcontractor" ? "Subcontractor" : "Other",
+          unit: itemForm.unit || "each",
+          baseCost: itemForm.unitCost || 0,
+          sellPrice: itemForm.unitCost ? itemForm.unitCost * 1.2 : 0,
+          markupPct: 20,
+        });
+        toast({ title: "Added to catalog", description: "Item also saved to materials catalog." });
+        queryClient.invalidateQueries({ queryKey: ["/api/materials"] });
+      } catch (e) {
+        console.error("Failed to save to catalog:", e);
+      }
+    }
+
     if (editingItem) {
       updateItemMutation.mutate({ id: editingItem.id, data });
     } else {
       addItemMutation.mutate(data);
     }
+    setSaveToMasterCatalog(false);
+  };
+
+  // Add item from catalog to budget
+  const handleAddFromCatalog = (catalogItem: MaterialCatalogItem) => {
+    if (budget?.status === "locked") {
+      toast({ title: "Error", description: "Cannot modify a locked budget", variant: "destructive" });
+      return;
+    }
+    
+    const categoryMap: Record<string, string> = {
+      "Materials": "materials",
+      "Labor": "labor",
+      "Equipment": "equipment",
+      "Subcontractor": "subcontractor",
+      "Overhead": "overhead",
+    };
+    
+    const data = {
+      description: catalogItem.name,
+      category: categoryMap[catalogItem.category || ""] || "materials",
+      quantity: 1,
+      unit: catalogItem.unit || "each",
+      unitCost: catalogItem.baseCost || 0,
+      plannedCost: catalogItem.baseCost || 0,
+      plannedRevenue: catalogItem.sellPrice || 0,
+      notes: catalogItem.description || "",
+      quantitySource: "manual" as const,
+    };
+    
+    addItemMutation.mutate(data);
+    setCatalogDialogOpen(false);
+    setCatalogSearch("");
   };
 
   const handleLinkMeasurement = (item: BudgetItem) => {
@@ -608,13 +713,23 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                 </TabsContent>
 
                 <TabsContent value="items" className="mt-4 space-y-4">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <h3 className="font-medium">Budget Line Items</h3>
                     {!isLocked && (
-                      <Button onClick={openAddDialog} data-testid="button-add-budget-item">
-                        <Plus className="h-4 w-4 mr-2" />
-                        Add Item
-                      </Button>
+                      <div className="flex items-center gap-2">
+                        <Button 
+                          variant="outline" 
+                          onClick={() => setCatalogDialogOpen(true)} 
+                          data-testid="button-add-from-catalog"
+                        >
+                          <Library className="h-4 w-4 mr-2" />
+                          Add from Catalog
+                        </Button>
+                        <Button onClick={openAddDialog} data-testid="button-add-budget-item">
+                          <Plus className="h-4 w-4 mr-2" />
+                          Add Item
+                        </Button>
+                      </div>
                     )}
                   </div>
 
@@ -684,34 +799,49 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                                   {variance >= 0 ? "+" : ""}{formatCurrency(variance)}
                                 </TableCell>
                                 <TableCell>
-                                  {!isLocked && (
-                                    <div className="flex items-center gap-1">
-                                      <Button 
-                                        variant="ghost" 
-                                        size="icon"
-                                        onClick={() => handleLinkMeasurement(item)}
-                                        data-testid={`button-link-${item.id}`}
-                                      >
-                                        <Link2 className="h-4 w-4" />
-                                      </Button>
-                                      <Button 
-                                        variant="ghost" 
-                                        size="icon"
-                                        onClick={() => openEditDialog(item)}
-                                        data-testid={`button-edit-${item.id}`}
-                                      >
-                                        <Pencil className="h-4 w-4" />
-                                      </Button>
-                                      <Button 
-                                        variant="ghost" 
-                                        size="icon"
-                                        onClick={() => deleteItemMutation.mutate(item.id)}
-                                        data-testid={`button-delete-${item.id}`}
-                                      >
-                                        <Trash2 className="h-4 w-4" />
-                                      </Button>
-                                    </div>
-                                  )}
+                                  <div className="flex items-center gap-1">
+                                    <Button 
+                                      variant="ghost" 
+                                      size="icon"
+                                      onClick={() => pushToCatalogMutation.mutate(item)}
+                                      disabled={pushToCatalogMutation.isPending}
+                                      title="Save to Catalog"
+                                      data-testid={`button-push-catalog-${item.id}`}
+                                    >
+                                      <PackagePlus className="h-4 w-4" />
+                                    </Button>
+                                    {!isLocked && (
+                                      <>
+                                        <Button 
+                                          variant="ghost" 
+                                          size="icon"
+                                          onClick={() => handleLinkMeasurement(item)}
+                                          title="Link to Measurement"
+                                          data-testid={`button-link-${item.id}`}
+                                        >
+                                          <Link2 className="h-4 w-4" />
+                                        </Button>
+                                        <Button 
+                                          variant="ghost" 
+                                          size="icon"
+                                          onClick={() => openEditDialog(item)}
+                                          title="Edit Item"
+                                          data-testid={`button-edit-${item.id}`}
+                                        >
+                                          <Pencil className="h-4 w-4" />
+                                        </Button>
+                                        <Button 
+                                          variant="ghost" 
+                                          size="icon"
+                                          onClick={() => deleteItemMutation.mutate(item.id)}
+                                          title="Delete Item"
+                                          data-testid={`button-delete-${item.id}`}
+                                        >
+                                          <Trash2 className="h-4 w-4" />
+                                        </Button>
+                                      </>
+                                    )}
+                                  </div>
                                 </TableCell>
                               </TableRow>
                             );
@@ -837,6 +967,19 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                 {formatCurrency(itemForm.quantity * itemForm.unitCost)}
               </p>
             </div>
+            {!editingItem && (
+              <div className="flex items-center gap-2 pt-2">
+                <Checkbox
+                  id="saveToMasterCatalog"
+                  checked={saveToMasterCatalog}
+                  onCheckedChange={(checked) => setSaveToMasterCatalog(checked === true)}
+                  data-testid="checkbox-save-to-catalog"
+                />
+                <Label htmlFor="saveToMasterCatalog" className="text-sm cursor-pointer">
+                  Also save to master catalog for future use
+                </Label>
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setItemDialogOpen(false)}>Cancel</Button>
@@ -886,6 +1029,74 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
               </div>
             )}
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Catalog Selection Dialog */}
+      <Dialog open={catalogDialogOpen} onOpenChange={(open) => {
+        setCatalogDialogOpen(open);
+        if (!open) setCatalogSearch("");
+      }}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Add from Materials Catalog</DialogTitle>
+          </DialogHeader>
+          <div className="py-4 space-y-4">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search catalog items..."
+                value={catalogSearch}
+                onChange={(e) => setCatalogSearch(e.target.value)}
+                className="pl-10"
+                data-testid="input-catalog-search"
+              />
+            </div>
+            {filteredCatalogItems.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-8">
+                {catalogItems.length === 0 
+                  ? "No items in the materials catalog yet" 
+                  : "No matching items found"}
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-[400px] overflow-auto">
+                {filteredCatalogItems.map(item => (
+                  <Card 
+                    key={item.id} 
+                    className="cursor-pointer hover-elevate"
+                    onClick={() => handleAddFromCatalog(item)}
+                    data-testid={`catalog-item-${item.id}`}
+                  >
+                    <CardContent className="p-3">
+                      <div className="flex items-center justify-between gap-4">
+                        <div className="flex-1 min-w-0">
+                          <p className="font-medium truncate">{item.name}</p>
+                          {item.description && (
+                            <p className="text-sm text-muted-foreground truncate">
+                              {item.description}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                          <Badge variant="secondary" className="text-xs">
+                            {item.category || "Other"}
+                          </Badge>
+                          <span className="text-sm font-medium">
+                            {formatCurrency(item.baseCost)}/{item.unit || "ea"}
+                          </span>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCatalogDialogOpen(false)}>
+              Cancel
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

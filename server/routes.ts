@@ -4112,11 +4112,20 @@ export async function registerRoutes(
     }
   });
 
-  // Get a single job by jobtreadId
+  // Get a single job by jobtreadId OR numeric id
   app.get("/api/jobtread/jobs/:jobId", async (req, res) => {
     try {
       const { jobId } = req.params;
-      const job = await storage.getJobById(jobId);
+      
+      // First try to find by jobtreadId (string)
+      let job = await storage.getJobById(jobId);
+      
+      // If not found and jobId looks like a number, try numeric ID
+      if (!job && /^\d+$/.test(jobId)) {
+        const allJobs = await storage.getCachedJobtreadJobs();
+        job = allJobs.find(j => j.id === parseInt(jobId, 10));
+      }
+      
       if (!job) {
         return res.status(404).json({ error: "Job not found" });
       }
