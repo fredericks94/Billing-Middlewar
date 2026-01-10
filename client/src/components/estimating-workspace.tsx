@@ -57,8 +57,8 @@ import {
   Check,
   Home,
 } from "lucide-react";
-import type { JobtreadJob, JobScopeAnalysis, ScopeLineItemAnalysis, TakeoffMeasurementItem, RoomAnalysis, TakeoffLine } from "@shared/schema";
-import { TAKEOFF_ITEM_TYPES } from "@shared/schema";
+import type { JobtreadJob, JobScopeAnalysis, ScopeLineItemAnalysis, TakeoffMeasurementItem, RoomAnalysis, TakeoffLine } from "@shared/client-schema";
+import { TAKEOFF_ITEM_TYPES } from "@shared/client-schema";
 import { ExternalLink, Zap, CheckCircle2 } from "lucide-react";
 
 interface EstimatingWorkspaceProps {
@@ -280,8 +280,8 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
         category: item.category,
         quantity: item.quantity,
         unit: item.unit,
-        unitPrice: item.unitRate || 0,
-        amount: (item.quantity || 0) * (item.unitRate || 0),
+        unitPrice: item.ratePerUnit || 0,
+        amount: (item.quantity || 0) * (item.ratePerUnit || 0),
       }));
 
       const response = await apiRequest("POST", "/api/quotes", {
@@ -316,7 +316,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   const createBudgetMutation = useMutation({
     mutationFn: async () => {
       const totalCost = editableLineItems.reduce(
-        (sum, i) => sum + (i.quantity || 0) * (i.unitRate || 0),
+        (sum, i) => sum + (i.quantity || 0) * (i.ratePerUnit || 0),
         0
       );
 
@@ -332,8 +332,8 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
           description: item.description,
           quantity: item.quantity || 0,
           unit: item.unit || "sqm",
-          unitCost: item.unitRate || 0,
-          plannedCost: (item.quantity || 0) * (item.unitRate || 0),
+          unitCost: item.ratePerUnit || 0,
+          plannedCost: (item.quantity || 0) * (item.ratePerUnit || 0),
           category: item.category,
         });
       }
@@ -499,21 +499,26 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
       quantity: 0,
       unit: "sqm",
       category: "materials",
+      ratePerUnit: 0,
+      estimatedCost: 0,
     };
     setEditableLineItems((prev) => [...prev, newItem]);
   };
 
   const generateLineItemsFromTakeoffs = () => {
-    const newLineItems = acceptedLines.map((line, idx) => {
+    const newLineItems: EditableLineItem[] = acceptedLines.map((line, idx) => {
       const itemType = TAKEOFF_ITEM_TYPES.find(t => t.id === line.itemType);
+      const rate = line.rate || 0;
+      const qty = line.acceptedQty || 0;
       return {
         id: `takeoff-${line.id}-${idx}`,
         description: `${line.level || "General"} - ${line.room || "N/A"} - ${itemType?.label || line.itemType}`,
-        quantity: line.acceptedQty || 0,
+        quantity: qty,
         unit: line.unit,
         category: getCategoryFromItemType(line.itemType),
-        unitRate: line.rate || 0,
-      } as EditableLineItem;
+        ratePerUnit: rate,
+        estimatedCost: qty * rate,
+      };
     });
     setEditableLineItems(newLineItems);
     toast({
@@ -566,7 +571,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   const isFailed = analysis?.status === "failed";
 
   const totalQuoteAmount = editableLineItems.reduce(
-    (sum, item) => sum + (item.quantity || 0) * (item.unitRate || 0),
+    (sum, item) => sum + (item.quantity || 0) * (item.ratePerUnit || 0),
     0
   );
 
@@ -578,7 +583,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
         categories[cat] = { items: 0, total: 0 };
       }
       categories[cat].items++;
-      categories[cat].total += (item.quantity || 0) * (item.unitRate || 0);
+      categories[cat].total += (item.quantity || 0) * (item.ratePerUnit || 0);
     });
     return categories;
   }, [editableLineItems]);
@@ -1385,13 +1390,13 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                   <TableCell>
                                     <Input
                                       type="number"
-                                      value={item.unitRate || ""}
-                                      onChange={(e) => handleLineItemChange(item.id, "unitRate", parseFloat(e.target.value) || 0)}
+                                      value={item.ratePerUnit || ""}
+                                      onChange={(e) => handleLineItemChange(item.id, "ratePerUnit", parseFloat(e.target.value) || 0)}
                                       className="h-8 text-sm text-right w-24"
                                     />
                                   </TableCell>
                                   <TableCell className="text-right tabular-nums font-medium">
-                                    {formatCurrency((item.quantity || 0) * (item.unitRate || 0))}
+                                    {formatCurrency((item.quantity || 0) * (item.ratePerUnit || 0))}
                                   </TableCell>
                                   <TableCell>
                                     <Button

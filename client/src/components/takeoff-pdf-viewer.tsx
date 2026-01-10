@@ -45,8 +45,8 @@ import {
   Hash,
   Maximize2,
 } from "lucide-react";
-import type { TakeoffMeasurement, InsertTakeoffMeasurement } from "@shared/schema";
-import { TAKEOFF_ITEM_TYPES, TAKEOFF_CATEGORIES } from "@shared/schema";
+import type { TakeoffMeasurement, InsertTakeoffMeasurement } from "@shared/client-schema";
+import { TAKEOFF_ITEM_TYPES, TAKEOFF_CATEGORIES } from "@shared/client-schema";
 
 type MeasurementTool = "select" | "calibrate" | "length" | "area" | "wall_area" | "count";
 
