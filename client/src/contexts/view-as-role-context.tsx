@@ -63,11 +63,14 @@ export function ViewAsRoleProvider({ children }: ViewAsRoleProviderProps) {
       
       if (canUseViewAs) {
         // Directors: use stored preference if valid, otherwise use their actual role
-        if (stored && ["field_worker", "project_manager", "admin", "director"].includes(stored)) {
+        // BUT if stored role is "field_worker" and user is director, clear it 
+        // (likely leftover from broken role detection)
+        if (stored && stored !== "field_worker" && ["project_manager", "admin", "director"].includes(stored)) {
           setViewAsRoleState(stored as UserRole);
         } else {
-          // No stored preference - directors should see director view by default
+          // No stored preference OR stored was field_worker - directors should see director view by default
           setViewAsRoleState(actualRole);
+          localStorage.removeItem(STORAGE_KEY);
         }
       } else {
         // Non-directors: always use their actual role, clear any stored preference

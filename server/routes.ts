@@ -5045,7 +5045,19 @@ export async function registerRoutes(
       const userId = sessionUser?.claims?.sub || sessionUser?.id;
       const userEmail = sessionUser?.claims?.email || sessionUser?.email;
       
+      // Debug logging
+      console.log("[Role Debug] Session user:", JSON.stringify({
+        hasUser: !!sessionUser,
+        userId,
+        userEmail,
+        claims: sessionUser?.claims,
+        directId: sessionUser?.id,
+        directEmail: sessionUser?.email,
+        directRole: sessionUser?.role,
+      }));
+      
       if (!userId && !userEmail) {
+        console.log("[Role Debug] No userId or userEmail found, defaulting to field_worker");
         return res.json({ role: "field_worker", permissions: ["view_own_data"] });
       }
       
@@ -5055,22 +5067,28 @@ export async function registerRoutes(
         ? await db.select().from(users).where(eq(users.id, userId))
         : [];
       
+      console.log("[Role Debug] DB user by ID:", dbUser ? { id: dbUser.id, email: dbUser.email, role: dbUser.role } : "not found");
+      
       // If not found by ID, try by email
       if (!dbUser && userEmail) {
         [dbUser] = await db.select().from(users).where(eq(users.email, userEmail));
+        console.log("[Role Debug] DB user by email:", dbUser ? { id: dbUser.id, email: dbUser.email, role: dbUser.role } : "not found");
       }
       
       // Try to get employee record by user ID first, then by email
       let employee = userId ? await storage.getEmployeeByUserId(userId) : null;
+      console.log("[Role Debug] Employee by userId:", employee ? { id: employee.id, email: employee.email, role: employee.role } : "not found");
       
       // If no employee found by userId, try by email
       if (!employee && userEmail) {
         const allEmployees = await storage.getEmployees();
         employee = allEmployees.find(e => e.email?.toLowerCase() === userEmail.toLowerCase()) || null;
+        console.log("[Role Debug] Employee by email:", employee ? { id: employee.id, email: employee.email, role: employee.role } : "not found");
       }
       
       // Priority: employee role > fresh DB user role > session role > default
       const role = employee?.role || dbUser?.role || sessionUser.role || "field_worker";
+      console.log("[Role Debug] Final role determined:", role);
       
       const permissionsByRole: Record<string, string[]> = {
         field_worker: ["view_own_data", "clock_in_out", "view_own_timesheets"],
