@@ -1349,11 +1349,65 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                     arr.findIndex(b => b.id === a.id) === idx
                   );
                   
+                  // Calculate row slots for overlapping assignments to prevent vertical stacking issues
+                  const assignmentRowSlots = useMemo(() => {
+                    const slots: Record<number, number> = {};
+                    const sortedAssignments = [...uniqueAssignments].sort((a, b) => 
+                      a.assignedDate.localeCompare(b.assignedDate)
+                    );
+                    
+                    // Track which rows are occupied at each column
+                    const columnOccupancy: Map<number, number[]> = new Map();
+                    
+                    sortedAssignments.forEach(assignment => {
+                      const startCol = getColumnIndexForDate(assignment.assignedDate);
+                      const endCol = assignment.endDate ? getColumnIndexForDate(assignment.endDate) : startCol;
+                      const visibleStart = Math.max(0, startCol);
+                      const visibleEnd = Math.min(displayDays.length - 1, endCol);
+                      
+                      if (visibleStart > visibleEnd) return; // Assignment not visible
+                      
+                      // Find the first available row slot across all columns this assignment spans
+                      let rowSlot = 0;
+                      let foundSlot = false;
+                      while (!foundSlot) {
+                        foundSlot = true;
+                        for (let col = visibleStart; col <= visibleEnd; col++) {
+                          const occupiedRows = columnOccupancy.get(col) || [];
+                          if (occupiedRows.includes(rowSlot)) {
+                            foundSlot = false;
+                            rowSlot++;
+                            break;
+                          }
+                        }
+                      }
+                      
+                      // Mark this row as occupied for all columns the assignment spans
+                      for (let col = visibleStart; col <= visibleEnd; col++) {
+                        const occupiedRows = columnOccupancy.get(col) || [];
+                        occupiedRows.push(rowSlot);
+                        columnOccupancy.set(col, occupiedRows);
+                      }
+                      
+                      slots[assignment.id] = rowSlot;
+                    });
+                    
+                    return slots;
+                  }, [uniqueAssignments, displayDays.length]);
+                  
+                  // Calculate max row count for dynamic height
+                  const maxRowSlot = Math.max(0, ...Object.values(assignmentRowSlots));
+                  
+                  // Calculate minimum row height based on number of assignment slots
+                  const assignmentRowHeight = 28; // Height per assignment slot
+                  const minRowHeight = Math.max(56, 8 + (maxRowSlot + 1) * assignmentRowHeight + 8);
+                  
                   return (
                     <motion.div 
                       key={employee.id}
                       variants={listItemVariant}
                       className={`relative border-b border-border group/row ${empIdx % 2 === 0 ? "bg-background" : "bg-muted/10"}`}
+                      style={{ minHeight: minRowHeight }}
                     >
                       {/* Background Grid Layer - handles cell backgrounds, borders, and drop targets */}
                       <div 
@@ -1414,20 +1468,17 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                         })}
                       </div>
 
-                      {/* Assignment Overlay Layer - uses same grid to position assignments */}
+                      {/* Assignment Overlay Layer - positioned absolutely within the row */}
                       <div 
                         className="absolute inset-0 pointer-events-none"
                         style={{ 
                           display: 'grid', 
                           gridTemplateColumns: `100px repeat(${displayDays.length}, 1fr)`,
-                          alignItems: 'start',
+                          alignContent: 'start',
                           paddingTop: '8px'
                         }}
                       >
-                        {/* Explicitly positioned empty spacer for crew column to ensure grid alignment */}
-                        <div style={{ gridColumn: '1', gridRow: 1 }} />
-                        
-                        {/* Render assignments positioned by gridColumn */}
+                        {/* Render assignments positioned by gridColumn and absolute vertical position */}
                         {uniqueAssignments.map((assignment, assignIdx) => {
                           const job = getJobInfo(assignment.jobId);
                           const colors = getTaskColor(assignment.taskType || "General");
@@ -1451,6 +1502,10 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                           const gridColStart = visibleStart + 2;
                           const gridColEnd = gridColStart + spanCount;
                           
+                          // Get the row slot for this assignment (0-indexed)
+                          const rowSlot = assignmentRowSlots[assignment.id] || 0;
+                          const topOffset = rowSlot * assignmentRowHeight;
+                          
                           return (
                             <motion.div 
                               key={assignment.id}
@@ -1460,7 +1515,8 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                               className="pointer-events-auto px-1 overflow-hidden"
                               style={{ 
                                 gridColumn: `${gridColStart} / ${gridColEnd}`,
-                                gridRow: 1
+                                gridRow: 1,
+                                marginTop: topOffset
                               }}
                             >
                               <Tooltip>
@@ -1547,11 +1603,59 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                         arr.findIndex(b => b.id === a.id) === idx
                       );
                       
+                      // Calculate row slots for overlapping vendor assignments
+                      const vendorAssignmentRowSlots = useMemo(() => {
+                        const slots: Record<number, number> = {};
+                        const sortedAssignments = [...uniqueVendorAssignments].sort((a, b) => 
+                          a.assignedDate.localeCompare(b.assignedDate)
+                        );
+                        
+                        const columnOccupancy: Map<number, number[]> = new Map();
+                        
+                        sortedAssignments.forEach(assignment => {
+                          const startCol = getColumnIndexForDate(assignment.assignedDate);
+                          const endCol = assignment.endDate ? getColumnIndexForDate(assignment.endDate) : startCol;
+                          const visibleStart = Math.max(0, startCol);
+                          const visibleEnd = Math.min(displayDays.length - 1, endCol);
+                          
+                          if (visibleStart > visibleEnd) return;
+                          
+                          let rowSlot = 0;
+                          let foundSlot = false;
+                          while (!foundSlot) {
+                            foundSlot = true;
+                            for (let col = visibleStart; col <= visibleEnd; col++) {
+                              const occupiedRows = columnOccupancy.get(col) || [];
+                              if (occupiedRows.includes(rowSlot)) {
+                                foundSlot = false;
+                                rowSlot++;
+                                break;
+                              }
+                            }
+                          }
+                          
+                          for (let col = visibleStart; col <= visibleEnd; col++) {
+                            const occupiedRows = columnOccupancy.get(col) || [];
+                            occupiedRows.push(rowSlot);
+                            columnOccupancy.set(col, occupiedRows);
+                          }
+                          
+                          slots[assignment.id] = rowSlot;
+                        });
+                        
+                        return slots;
+                      }, [uniqueVendorAssignments, displayDays.length]);
+                      
+                      const vendorMaxRowSlot = Math.max(0, ...Object.values(vendorAssignmentRowSlots));
+                      const vendorAssignmentRowHeight = 28;
+                      const vendorMinRowHeight = Math.max(56, 8 + (vendorMaxRowSlot + 1) * vendorAssignmentRowHeight + 8);
+                      
                       return (
                         <motion.div 
                           key={vendor.id}
                           variants={listItemVariant}
                           className={`relative border-b border-border group/row ${vendorIdx % 2 === 0 ? "bg-background" : "bg-muted/10"}`}
+                          style={{ minHeight: vendorMinRowHeight }}
                         >
                           {/* Background Grid Layer */}
                           <div 
@@ -1622,12 +1726,10 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                             style={{ 
                               display: 'grid', 
                               gridTemplateColumns: `100px repeat(${displayDays.length}, 1fr)`,
-                              alignItems: 'start',
+                              alignContent: 'start',
                               paddingTop: '8px'
                             }}
                           >
-                            <div style={{ gridColumn: '1', gridRow: 1 }} />
-                            
                             {uniqueVendorAssignments.map((assignment, assignIdx) => {
                               const job = getJobInfo(assignment.jobId);
                               const colors = getTaskColor(assignment.taskType || "General");
@@ -1646,6 +1748,10 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                               const gridColStart = visibleStart + 2;
                               const gridColEnd = gridColStart + spanCount;
                               
+                              // Get the row slot for this assignment
+                              const rowSlot = vendorAssignmentRowSlots[assignment.id] || 0;
+                              const topOffset = rowSlot * vendorAssignmentRowHeight;
+                              
                               return (
                                 <motion.div 
                                   key={assignment.id}
@@ -1655,7 +1761,8 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                                   className="pointer-events-auto px-1 overflow-hidden"
                                   style={{ 
                                     gridColumn: `${gridColStart} / ${gridColEnd}`,
-                                    gridRow: 1
+                                    gridRow: 1,
+                                    marginTop: topOffset
                                   }}
                                 >
                                   <Tooltip>
