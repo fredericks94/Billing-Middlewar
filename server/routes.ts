@@ -124,8 +124,12 @@ async function extractPdfText(base64Content: string): Promise<string> {
   }
 }
 
-// Helper function to convert PDF to images for vision analysis (first 4 pages)
-async function convertPdfToImages(base64Content: string): Promise<Array<{ base64: string; mimeType: string }>> {
+// Helper function to convert PDF to images for vision analysis
+// options.dpi: DPI resolution (default 150)
+// options.maxPages: Maximum number of pages to convert (default 4)
+async function convertPdfToImages(base64Content: string, options?: { dpi?: number; maxPages?: number }): Promise<Array<{ base64: string; mimeType: string }>> {
+  const dpi = options?.dpi || 150;
+  const maxPages = options?.maxPages || 4;
   const tempDir = os.tmpdir();
   const timestamp = Date.now();
   const pdfPath = path.join(tempDir, `invoice_${timestamp}.pdf`);
@@ -146,13 +150,13 @@ async function convertPdfToImages(base64Content: string): Promise<Array<{ base64
     
     fs.writeFileSync(pdfPath, buffer);
     
-    // Convert first 4 pages to PNG using pdftoppm (from poppler)
+    // Convert pages to PNG using pdftoppm (from poppler)
     // -png: output PNG format
-    // -f 1 -l 4: first 4 pages (Gyprock orders often have items on page 2+)
-    // -r 150: 150 DPI resolution (good balance of quality/size)
+    // -f 1 -l maxPages: first N pages
+    // -r dpi: DPI resolution
     try {
-      execSync(`pdftoppm -png -f 1 -l 4 -r 150 "${pdfPath}" "${outputPrefix}"`, {
-        timeout: 60000, // 60 second timeout for multiple pages
+      execSync(`pdftoppm -png -f 1 -l ${maxPages} -r ${dpi} "${pdfPath}" "${outputPrefix}"`, {
+        timeout: 120000, // 120 second timeout for more pages at higher DPI
         stdio: ['pipe', 'pipe', 'pipe'],
       });
     } catch (execError: any) {
@@ -165,10 +169,11 @@ async function convertPdfToImages(base64Content: string): Promise<Array<{ base64
     
     // Collect all generated page images - try multiple naming patterns
     // pdftoppm outputs: prefix-1.png OR prefix-01.png depending on page count
-    const pngPatterns = [
-      `${outputPrefix}-1.png`, `${outputPrefix}-2.png`, `${outputPrefix}-3.png`, `${outputPrefix}-4.png`,
-      `${outputPrefix}-01.png`, `${outputPrefix}-02.png`, `${outputPrefix}-03.png`, `${outputPrefix}-04.png`,
-    ];
+    const pngPatterns: string[] = [];
+    for (let i = 1; i <= maxPages; i++) {
+      pngPatterns.push(`${outputPrefix}-${i}.png`);
+      pngPatterns.push(`${outputPrefix}-${i.toString().padStart(2, '0')}.png`);
+    }
     
     for (const outputPath of pngPatterns) {
       if (fs.existsSync(outputPath)) {
@@ -521,57 +526,163 @@ async function processAiAnalysisJob(aiJobId: number, takeoff: Takeoff) {
     }
     const pdfBase64 = pdfBuffer.toString('base64');
     
-    await storage.updateTakeoffAiJob(aiJobId, { progress: 30 });
+    await storage.updateTakeoffAiJob(aiJobId, { progress: 25 });
 
-    // Convert PDF to images
-    const images = await convertPdfToImages(pdfBase64);
+    // Extract OCR text from PDF for additional context
+    let ocrText = '';
+    try {
+      ocrText = await extractPdfText(pdfBase64);
+      console.log(`Extracted ${ocrText.length} characters of OCR text from PDF`);
+    } catch (ocrError) {
+      console.warn('OCR text extraction failed, continuing with images only:', ocrError);
+    }
+
+    await storage.updateTakeoffAiJob(aiJobId, { progress: 35 });
+
+    // Convert PDF to images with higher resolution for building plans
+    const images = await convertPdfToImages(pdfBase64, { dpi: 220, maxPages: 10 });
     if (images.length === 0) {
       throw new Error("Failed to convert PDF to images");
     }
 
     await storage.updateTakeoffAiJob(aiJobId, { progress: 50 });
 
-    // Call OpenAI for material detection
+    // Build user message with OCR text if available
+    const ocrSection = ocrText.length > 0 
+      ? `\n\n=== EXTRACTED TEXT FROM PDF (use this for schedules, legends, notes) ===\n${ocrText.substring(0, 15000)}`
+      : '';
+
+    // Call OpenAI for detailed scope analysis
     const response = await openai.chat.completions.create({
       model: "gpt-4o",
       messages: [
         {
           role: "system",
-          content: `You are an expert construction plan analyst for DPS Plastering, specializing in plastering, drywall, and ceiling work.
+          content: `You are an expert construction plan analyst for DPS Plastering, specializing in plastering, drywall, insulation, and ceiling work in Australia.
 
-Analyze the construction plan image and identify:
-1. SCALE: Look for scale notations like "1:100", "Scale: 1cm = 1m", or scale bars. Extract the exact scale text you find.
-2. MATERIALS NEEDED: Identify areas that require plastering work including:
-   - Wall areas (internal/external plasterboard)
-   - Ceiling areas (standard, acoustic, fire-rated)
-   - Cornice types (cove, square, decorative)
-   - Insulation areas
-   - Framing/battens (steel stud, timber, ceiling battens)
+Your task is to perform a COMPREHENSIVE analysis of building plans to extract ALL information needed for accurate plastering and insulation quotations.
+
+CRITICAL EXTRACTION REQUIREMENTS:
+
+1. SCALE INFORMATION:
+   - Look for scale notations: "1:100", "1:50", "Scale: 1cm = 1m", or graphical scale bars
+   - Note if different pages have different scales
+   - Extract the exact scale text found
+
+2. ROOM-BY-ROOM BREAKDOWN:
+   - Identify EVERY room/area shown on the plans
+   - Extract room names and dimensions (length x width)
+   - Note floor area for each room if calculable
+   - Include garage, laundry, wet areas, corridors, entries
+
+3. CEILING DETAILS (CRITICAL FOR QUOTES):
+   - Ceiling TYPE for each area: flat, raked (specify pitch), bulkhead, stepped, cathedral, coffered, suspended
+   - Ceiling HEIGHT for each area in mm (e.g., 2440, 2700, 3000, or variable for raked)
+   - Note any ceiling height variations within rooms
+   - Identify any dropped/lowered ceiling sections (bulkheads)
+   - Look for ceiling legends or schedules in the drawings
+
+4. WALL DETAILS:
+   - Wall types: internal partitions, external walls, wet area walls, fire-rated walls
+   - Wall finishes: standard plasterboard, moisture-resistant (MR), fire-rated (FR), acoustic
+   - Identify any shaft walls, party walls, or specialty walls
+   - Note plasterboard thickness requirements (10mm, 13mm, 16mm)
+
+5. INSULATION SPECIFICATIONS:
+   - R-values for walls (e.g., R2.0, R2.5, R2.7)
+   - R-values for ceilings (e.g., R4.0, R5.0, R6.0)
+   - Insulation locations: walls, ceiling, under floor
+   - Types: batts, blown-in, rigid board
+   - Check for acoustic insulation requirements
+
+6. SPECIAL FEATURES:
+   - Wet areas: bathrooms, ensuites, laundry, kitchen splashbacks
+   - External ceilings: alfresco, verandah, porch (specify if insulated/lined)
+   - Fire ratings: FRL requirements, fire-rated assemblies
+   - Acoustic requirements: between rooms, party walls
+   - Shadowline or square-set (no cornice) areas
+
+7. MATERIAL SCHEDULES & LEGENDS:
+   - Extract any wall/ceiling/finish schedules from the plans
+   - Note material specifications listed in legends
+   - Capture any notes about specific products or requirements
+
+8. CORNICE & FINISHING:
+   - Cornice types: cove (size), square, decorative profiles
+   - Areas with no cornice (shadowline/square-set)
+   - Any specialty finishes or trims
 
 Return JSON with this exact structure:
 {
   "scaleDetected": {
     "rawText": "The exact scale text found on the plan",
-    "ratio": 100, // numeric ratio like 100 for 1:100
-    "unit": "mm", // mm, cm, m
+    "ratio": 100,
+    "unit": "mm",
     "confidence": 0.9
+  },
+  "rooms": [
+    {
+      "name": "Room name (e.g., Master Bedroom, Living, Kitchen)",
+      "dimensions": "5.2m x 4.0m",
+      "floorArea": 20.8,
+      "ceilingType": "flat | raked | bulkhead | cathedral | stepped",
+      "ceilingHeight": "2700mm or range for raked",
+      "ceilingDetails": "Any special ceiling notes (pitch, features)",
+      "wallType": "standard | wet area | fire-rated",
+      "wallFinish": "Standard plasterboard 10mm",
+      "insulationWall": "R2.5 batts or null if not specified",
+      "insulationCeiling": "R5.0 batts or null if not specified",
+      "specialFeatures": ["wet area", "external ceiling", "fire-rated", "acoustic"]
+    }
+  ],
+  "ceilingSchedule": [
+    {
+      "code": "Schedule code if shown (e.g., C1, C2)",
+      "description": "Ceiling type description",
+      "height": "2700",
+      "finish": "Plasterboard with paint finish",
+      "areas": ["List of rooms with this ceiling type"]
+    }
+  ],
+  "insulationSchedule": {
+    "walls": [
+      { "location": "External walls", "rValue": "R2.5", "type": "Glasswool batts" }
+    ],
+    "ceilings": [
+      { "location": "All ceilings", "rValue": "R5.0", "type": "Glasswool batts" }
+    ]
   },
   "materials": [
     {
       "category": "Plastering | Ceilings | Cornices | Insulation | Framing",
-      "itemType": "Specific item type like 'Standard Plasterboard 10mm' or 'Cove Cornice 75mm'",
-      "description": "Brief description of where this material is needed",
-      "estimatedArea": 50.5, // estimated area in sqm if applicable
+      "itemType": "Specific item type",
+      "description": "Where this material is needed",
+      "estimatedArea": 50.5,
       "confidence": 0.85
     }
   ],
-  "notes": "Any relevant observations about the plan"
+  "specialAreas": {
+    "wetAreas": ["List of wet areas identified"],
+    "externalCeilings": ["Alfresco, verandah, etc."],
+    "fireRated": ["Areas requiring fire rating"],
+    "acoustic": ["Areas requiring acoustic treatment"]
+  },
+  "notes": "Any additional relevant observations, warnings, or unclear items that need manual verification"
 }`
         },
         {
           role: "user",
           content: [
-            { type: "text", text: `Analyze this construction plan for ${takeoff.jobName || 'a plastering project'}. Identify the scale and all materials needed for plastering, ceilings, cornices, insulation, and framing work.` },
+            { type: "text", text: `Analyze these construction plans for ${takeoff.jobName || 'a plastering project'}. 
+            
+Extract ALL information needed for a plastering and insulation quote including:
+- Room-by-room breakdown with dimensions
+- Ceiling types and heights for every area
+- Wall types and finishes
+- Insulation R-values and locations
+- Special features (wet areas, external ceilings, fire ratings)
+- Material schedules from legends
+- Scale information${ocrSection}` },
             ...images.map(img => ({
               type: "image_url" as const,
               image_url: {
@@ -583,7 +694,7 @@ Return JSON with this exact structure:
         }
       ],
       response_format: { type: "json_object" },
-      max_tokens: 4000,
+      max_tokens: 8000,
       temperature: 0.2,
     });
 
