@@ -1,6 +1,6 @@
-const CACHE_NAME = 'crewiq-v1';
-const STATIC_CACHE_NAME = 'crewiq-static-v1';
-const API_CACHE_NAME = 'crewiq-api-v1';
+const CACHE_NAME = 'crewiq-v2';
+const STATIC_CACHE_NAME = 'crewiq-static-v2';
+const API_CACHE_NAME = 'crewiq-api-v2';
 
 const STATIC_ASSETS = [
   '/',
