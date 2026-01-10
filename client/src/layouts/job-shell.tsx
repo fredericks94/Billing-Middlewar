@@ -24,7 +24,7 @@ import {
   Settings,
   ClipboardCheck
 } from "lucide-react";
-import type { JobtreadJob } from "@shared/schema";
+import type { JobtreadJob } from "@shared/client-schema";
 
 const JobOverviewTab = lazy(() => import("@/components/job-tabs/job-overview-tab"));
 const JobEstimatingTab = lazy(() => import("@/components/job-tabs/job-estimating-tab"));

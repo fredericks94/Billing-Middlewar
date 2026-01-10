@@ -13,8 +13,8 @@ import {
   MoreVertical, Eye, Brain, Loader2,
   MousePointer, Square, Hash, Pentagon, DollarSign, BoxSelect, Link2, Check
 } from "lucide-react";
-import type { JobtreadJob, TakeoffMeasurement } from "@shared/schema";
-import { TAKEOFF_CATEGORIES } from "@shared/schema";
+import type { JobtreadJob, TakeoffMeasurement } from "@shared/client-schema";
+import { TAKEOFF_CATEGORIES } from "@shared/client-schema";
 import { TakeoffDrawer } from "@/components/job-workflows/takeoff-drawer";
 import {
   DropdownMenu,

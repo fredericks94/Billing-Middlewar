@@ -1,4 +1,4 @@
-import type { JobtreadJob } from "@shared/schema";
+import type { JobtreadJob } from "@shared/client-schema";
 import EstimatingWorkspace from "@/components/estimating-workspace";
 
 interface JobEstimatingTabProps {

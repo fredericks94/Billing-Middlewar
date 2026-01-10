@@ -227,13 +227,13 @@ export interface JobtreadJob {
   paidInvoices: number | null;
   customStatus: string | null;
   customJobType: string | null;
-  customFields: Record<string, unknown> | null;
+  customFields: Record<string, string> | null;
   travelApplies: boolean | null;
   geofenceLat: number | null;
   geofenceLng: number | null;
   geofenceRadiusMeters: number | null;
   clientContactId: number | null;
   builderId: number | null;
-  lastFetchedAt: Date | null;
+  lastFetchedAt: Date;
   createdAt: Date;
 }
