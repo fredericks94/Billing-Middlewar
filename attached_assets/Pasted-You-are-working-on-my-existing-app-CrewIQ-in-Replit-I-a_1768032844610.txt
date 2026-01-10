@@ -1,0 +1,133 @@
+You are working on my existing app (CrewIQ) in Replit. I already have a Job page with tabs and an Estimating Workspace at route:
+
+/jobs/:jobId/estimating
+
+It currently has steps:
+1) Plans upload
+2) AI Scope
+3) Takeoffs
+4) Quote
+5) Budget Preview
+
+I want you to implement a JobTread-style estimating workflow with a Bluebeam-style takeoff tool + AI scope/takeoff/materials.
+
+GOAL (end-to-end):
+- Upload multiple plan PDFs (architectural + RCP + elevations + energy report if available).
+- AI analyses the plans and outputs:
+  1) scope of works line items (NO pricing at this stage)
+  2) room-by-room breakdown: ceiling height, plaster types, insulation types, cornice/squareset, angles, tearaway, window reveals, door details, wet areas
+  3) suggested takeoff quantities per room (m²/lm where explicitly shown in plans)
+  4) overall materials list
+- Takeoffs page must include a Bluebeam-style measuring tool (calibrate scale and measure lengths/areas/wall areas). These manual quantities must be editable and saved.
+- Takeoffs page must show BOTH quantities:
+  - AI quantity
+  - My measured quantity
+  - Difference
+  - Accepted quantity (final)
+- When I click “Finish Takeoff”, it pushes accepted quantities forward:
+  - populates Quote page with scope line items
+  - pushes allowed values to Budget after I set prices in Quote
+  - creates a draft Materials list for Purchase Orders
+
+IMPORTANT: “Bluebeam-style measuring” is required:
+- PDF viewer with page navigation
+- Calibrate scale using 2 clicks + known dimension in mm (store mm-per-pixel per page)
+- Measure tools:
+  - Length polyline -> lm
+  - Area polygon -> m²
+  - Wall Area: polyline length x height (mm input) -> m²
+- Each measurement must be tagged:
+  - Level (e.g. Ground/First)
+  - Room (e.g. Bed 1)
+  - ItemType (Ceiling Area, Wall Area, Cornice, Squareset, External Angles, Reveals, Insulation Ceiling, Insulation External Walls, Other)
+  - Page number
+- Store raw points + calibration so I can audit later.
+
+TECH STACK REQUIREMENTS:
+- Use PDF.js on the frontend for the measuring UI.
+- Backend must call OpenAI API (Responses API) to analyze plan PDFs and return structured JSON.
+- Plans must be accepted as MULTIPLE files. Store them against the job in the database/storage.
+
+DATABASE / DATA MODEL (create tables/collections as needed):
+1) JobPlanFiles:
+   - id, jobId, filename, storageUrl, uploadedAt
+2) AiEstimate:
+   - id, jobId, createdAt, roomsJson, scopeLineItemsJson, aiTakeoffLinesJson, materialsJson, confidence, missingInfoQuestionsJson
+3) Measurements:
+   - id, jobId, page, level, room, itemType, kind(length|area), value (m or m2), heightMm (optional), pointsJson, mmPerPx, createdAt
+4) TakeoffLines (reconciliation):
+   - id, jobId, level, room, itemType, unit(m2|lm),
+     aiQty, userQty, acceptedQty, source(ai|user|manual), updatedAt
+5) QuoteDraft:
+   - quoteId, jobId, status
+   - QuoteLines: id, quoteId, description, qty, unit, rate, amount, included
+6) Budget:
+   - BudgetLines: category(material/labour), description, allowance
+7) PurchaseOrderDraft:
+   - POLines: description, qty, unit, unitPrice(optional)
+
+UI CHANGES (very specific):
+A) Estimating page (/jobs/:jobId/estimating)
+- Step 1 Plans:
+  - update uploader to allow multiple PDFs
+  - show uploaded file list with delete
+- Step 2 AI Scope:
+  - Add “Analyze” / “Re-analyze” button
+  - When complete, show:
+    - Total area (sum from AI takeoff if available)
+    - Rooms count
+    - Confidence %
+    - Missing info questions (collapsible)
+  - If AI returns 0 rooms like currently, show an error banner and a “View raw extraction” panel for debugging.
+- Step 3 Takeoffs:
+  - Add a split view:
+    LEFT: Takeoff reconciliation table (Level/Room/Item/Unit/AI Qty/My Qty/Diff/Accepted Qty + accept toggles)
+    RIGHT: PDF measuring tool (PDF.js canvas) with calibration + measurement tools + measurement list
+  - A “Finish Takeoff” button saves acceptedQty and locks the step.
+- Step 4 Quote:
+  - Auto-create a quote draft from AI scope line items.
+  - UI lets me:
+    - approve/delete line items
+    - edit qty and prices
+    - click “Send to Budget” (create budget allowances)
+    - click “Save Material List” (creates PO draft lines)
+    - click “Finish Quote” (mark quote sent/complete)
+- Step 5 Budget Preview:
+  - Show totals from the approved quote and material/labour allowances.
+
+BACKEND ENDPOINTS (create/adjust):
+1) POST /api/jobs/:jobId/plans (multipart, multiple files)
+2) GET /api/jobs/:jobId/plans
+3) POST /api/jobs/:jobId/ai/analyze
+   - inputs: jobId, plan file ids, notes(optional)
+   - output: structured JSON:
+     { project, rooms[], scope_line_items[], ai_takeoff_lines[], materials[], missing_info_questions[], confidence }
+4) GET /api/jobs/:jobId/ai/latest
+5) POST /api/jobs/:jobId/measurements (create many)
+6) GET /api/jobs/:jobId/measurements
+7) POST /api/jobs/:jobId/takeoff/reconcile
+   - merges AI takeoff + summed manual measurements into TakeoffLines
+8) POST /api/jobs/:jobId/takeoff/commit
+   - saves acceptedQty for all lines
+9) POST /api/jobs/:jobId/quote/create-from-scope
+10) PATCH /api/quotes/:quoteId (edit lines)
+11) POST /api/jobs/:jobId/budget/from-quote
+12) POST /api/jobs/:jobId/po/draft-from-materials
+
+OPENAI / AI OUTPUT REQUIREMENTS:
+- Must return structured JSON (use function calling / JSON schema).
+- Must produce the room-by-room scope exactly like:
+  Level > Room > Ceiling height > Plaster (ceilings/walls, MR/FC wet areas) > Insulation (ceiling/external/acoustic) > Cornice/Squareset > Details (angles, tearaway, reveals, doors)
+- Scope line items must be quote-ready, no pricing embedded.
+- AI takeoff quantities must only be included when explicitly stated in plans. Otherwise null and add a missing-info question.
+
+ACCEPTANCE CRITERIA (must pass):
+1) I can upload 3+ PDFs to a job and they persist.
+2) Clicking “Analyze” populates rooms + scope line items (not 0 rooms unless truly no data; in that case show debug view).
+3) Takeoffs page lets me calibrate and measure lengths/areas and tag them by room.
+4) The reconciliation table shows AI Qty vs My Qty and lets me set Accepted Qty.
+5) Clicking “Finish Takeoff” pushes scope items into Quote automatically.
+6) I can edit quote, send to budget, and create a PO draft from materials.
+
+DELIVERABLE:
+Implement this in my existing codebase, using the current UI style. Create the new components/pages, database tables, and API routes. Keep it working end-to-end on Replit.

@@ -1463,12 +1463,21 @@ export const takeoffMeasurements = pgTable("takeoff_measurements", {
   
   // Measurement details
   name: text("name").notNull(),
-  measurementType: text("measurement_type").notNull(), // area, length, count, rectangle
+  measurementType: text("measurement_type").notNull(), // area, length, count, rectangle, wall_area
   category: text("category").default("other"), // walls, ceilings, floors, cornices, insulation, doors, windows, other
+  
+  // Enhanced tagging for Bluebeam-style takeoffs
+  level: text("level"), // Ground, First, Second, Roof, etc.
+  room: text("room"), // Bed 1, Kitchen, Living, Ensuite, etc.
+  itemType: text("item_type"), // References TAKEOFF_ITEM_TYPES: ceiling_area, wall_area, cornice, etc.
   
   // Values (in real-world units after scale conversion)
   value: real("value").notNull(), // sqm, lm, or count
   unit: text("unit").notNull(), // sqm, lm, each
+  
+  // Wall area calculation (length x height)
+  heightMm: real("height_mm"), // Height in mm for wall area calculations
+  lengthMm: real("length_mm"), // Measured length in mm for reference
   
   // Pricing/estimating
   rate: real("rate"), // Rate per unit ($/m², $/m, $/each)
@@ -1482,6 +1491,9 @@ export const takeoffMeasurements = pgTable("takeoff_measurements", {
   materialQuantity: real("material_quantity"),
   materialUnit: text("material_unit"),
   wasteFactor: real("waste_factor").default(1.1), // 10% waste default
+  
+  // Scale calibration reference (mmPerPx at time of measurement)
+  mmPerPx: real("mm_per_px"), // Store the scale used for this measurement
   
   // Visual data for marking on plans (JSON coordinates in PDF pixels)
   coordinates: jsonb("coordinates").$type<{
@@ -4777,3 +4789,229 @@ export const insertDocumentTemplateSchema = createInsertSchema(documentTemplates
 
 export type DocumentTemplate = typeof documentTemplates.$inferSelect;
 export type InsertDocumentTemplate = z.infer<typeof insertDocumentTemplateSchema>;
+
+// ----- ENHANCED ESTIMATING WORKFLOW -----
+
+// Takeoff Item Types for construction (more granular than categories)
+export const TAKEOFF_ITEM_TYPES = [
+  { id: "ceiling_area", label: "Ceiling Area", unit: "sqm", category: "ceilings" },
+  { id: "wall_area", label: "Wall Area", unit: "sqm", category: "walls" },
+  { id: "cornice", label: "Cornice", unit: "lm", category: "cornices" },
+  { id: "squareset", label: "Squareset/Shadow Line", unit: "lm", category: "cornices" },
+  { id: "external_angles", label: "External Angles", unit: "lm", category: "cornices" },
+  { id: "internal_angles", label: "Internal Angles", unit: "lm", category: "cornices" },
+  { id: "reveals", label: "Window/Door Reveals", unit: "sqm", category: "walls" },
+  { id: "insulation_ceiling", label: "Insulation - Ceiling", unit: "sqm", category: "insulation" },
+  { id: "insulation_external_walls", label: "Insulation - External Walls", unit: "sqm", category: "insulation" },
+  { id: "insulation_acoustic", label: "Insulation - Acoustic", unit: "sqm", category: "insulation" },
+  { id: "tearaway", label: "Tearaway Bead", unit: "lm", category: "other" },
+  { id: "bulkhead", label: "Bulkhead", unit: "sqm", category: "ceilings" },
+  { id: "raking_ceiling", label: "Raking Ceiling", unit: "sqm", category: "ceilings" },
+  { id: "other", label: "Other/Misc", unit: "each", category: "other" },
+] as const;
+
+export type TakeoffItemType = typeof TAKEOFF_ITEM_TYPES[number]["id"];
+
+// Takeoff Lines - Reconciliation between AI quantities and user measurements
+export const takeoffLines = pgTable("takeoff_lines", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(),
+  takeoffId: integer("takeoff_id"),
+  
+  // Location tagging
+  level: text("level"), // Ground, First, Roof, etc.
+  room: text("room"), // Bed 1, Kitchen, Living, etc.
+  itemType: text("item_type").notNull(), // References TAKEOFF_ITEM_TYPES
+  
+  // Unit of measure
+  unit: text("unit").notNull(), // sqm, lm, each
+  
+  // Quantities
+  aiQty: real("ai_qty"), // Quantity from AI analysis
+  userQty: real("user_qty"), // Quantity from user measurements
+  acceptedQty: real("accepted_qty"), // Final accepted quantity
+  
+  // Source tracking
+  source: text("source").notNull().default("manual"), // ai, user, manual
+  
+  // Additional details
+  description: text("description"),
+  notes: text("notes"),
+  
+  // Link to specific measurements (JSON array of measurement IDs)
+  measurementIds: jsonb("measurement_ids").$type<number[]>(),
+  
+  // Pricing (optional - can be set later in quote)
+  rate: real("rate"),
+  amount: real("amount"),
+  
+  // Status
+  isAccepted: boolean("is_accepted").default(false),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertTakeoffLineSchema = createInsertSchema(takeoffLines).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type TakeoffLine = typeof takeoffLines.$inferSelect;
+export type InsertTakeoffLine = z.infer<typeof insertTakeoffLineSchema>;
+
+// Purchase Order Drafts - Created from materials list
+export const purchaseOrderDrafts = pgTable("purchase_order_drafts", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(),
+  
+  // Draft info
+  name: text("name"),
+  vendorId: integer("vendor_id"),
+  vendorName: text("vendor_name"),
+  
+  // Status
+  status: text("status").notNull().default("draft"), // draft, sent, converted
+  
+  // Totals
+  subtotal: real("subtotal").default(0),
+  tax: real("tax").default(0),
+  total: real("total").default(0),
+  
+  // Notes
+  notes: text("notes"),
+  
+  // Source tracking
+  sourceType: text("source_type").default("materials"), // materials, takeoff, manual
+  sourceAnalysisId: integer("source_analysis_id"), // References jobScopeAnalysis.id
+  
+  createdBy: text("created_by"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertPurchaseOrderDraftSchema = createInsertSchema(purchaseOrderDrafts).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type PurchaseOrderDraft = typeof purchaseOrderDrafts.$inferSelect;
+export type InsertPurchaseOrderDraft = z.infer<typeof insertPurchaseOrderDraftSchema>;
+
+// Purchase Order Draft Lines
+export const purchaseOrderDraftLines = pgTable("purchase_order_draft_lines", {
+  id: serial("id").primaryKey(),
+  draftId: integer("draft_id").notNull(),
+  
+  // Item details
+  description: text("description").notNull(),
+  quantity: real("quantity").notNull().default(1),
+  unit: text("unit"), // sqm, lm, each, roll, sheet, etc.
+  unitPrice: real("unit_price"),
+  amount: real("amount"),
+  
+  // Link to catalog
+  catalogItemId: integer("catalog_item_id"),
+  
+  // Link to takeoff line
+  takeoffLineId: integer("takeoff_line_id"),
+  
+  // Sorting
+  sortOrder: integer("sort_order").default(0),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertPurchaseOrderDraftLineSchema = createInsertSchema(purchaseOrderDraftLines).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type PurchaseOrderDraftLine = typeof purchaseOrderDraftLines.$inferSelect;
+export type InsertPurchaseOrderDraftLine = z.infer<typeof insertPurchaseOrderDraftLineSchema>;
+
+// Quote Drafts - Created from scope line items (separate from formal quotes)
+export const quoteDrafts = pgTable("quote_drafts", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(),
+  
+  // Draft info
+  name: text("name"),
+  description: text("description"),
+  
+  // Status
+  status: text("status").notNull().default("draft"), // draft, sent, accepted, converted
+  
+  // Totals
+  subtotal: real("subtotal").default(0),
+  margin: real("margin").default(0),
+  marginPercent: real("margin_percent").default(20),
+  tax: real("tax").default(0),
+  total: real("total").default(0),
+  
+  // Notes
+  notes: text("notes"),
+  termsAndConditions: text("terms_and_conditions"),
+  
+  // Source tracking
+  sourceScopeAnalysisId: integer("source_scope_analysis_id"), // References jobScopeAnalysis.id
+  
+  // Sent info
+  sentAt: timestamp("sent_at"),
+  acceptedAt: timestamp("accepted_at"),
+  
+  createdBy: text("created_by"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertQuoteDraftSchema = createInsertSchema(quoteDrafts).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type QuoteDraft = typeof quoteDrafts.$inferSelect;
+export type InsertQuoteDraft = z.infer<typeof insertQuoteDraftSchema>;
+
+// Quote Draft Lines
+export const quoteDraftLines = pgTable("quote_draft_lines", {
+  id: serial("id").primaryKey(),
+  quoteDraftId: integer("quote_draft_id").notNull(),
+  
+  // Item details
+  description: text("description").notNull(),
+  quantity: real("quantity").notNull().default(1),
+  unit: text("unit"), // sqm, lm, each, hours, etc.
+  unitRate: real("unit_rate").default(0),
+  amount: real("amount").default(0),
+  
+  // Category
+  category: text("category"), // labour, materials, equipment, subcontractor
+  
+  // Include/exclude from quote
+  included: boolean("included").default(true),
+  
+  // Link to takeoff line
+  takeoffLineId: integer("takeoff_line_id"),
+  
+  // Link to scope line item index
+  scopeLineItemIndex: integer("scope_line_item_index"),
+  
+  // Sorting
+  sortOrder: integer("sort_order").default(0),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertQuoteDraftLineSchema = createInsertSchema(quoteDraftLines).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type QuoteDraftLine = typeof quoteDraftLines.$inferSelect;
+export type InsertQuoteDraftLine = z.infer<typeof insertQuoteDraftLineSchema>;

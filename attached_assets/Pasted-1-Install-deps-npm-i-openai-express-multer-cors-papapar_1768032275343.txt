@@ -1,0 +1,517 @@
+1) Install deps
+npm i openai express multer cors papaparse fuse.js
+
+
+Replit Secrets:
+
+OPENAI_API_KEY
+
+package.json:
+
+{ "type": "module" }
+
+2) server.js (MULTI plans + takeoff + materials + pricing)
+import express from "express";
+import cors from "cors";
+import multer from "multer";
+import OpenAI, { toFile } from "openai";
+import Papa from "papaparse";
+import Fuse from "fuse.js";
+
+const app = express();
+app.use(cors());
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 25 * 1024 * 1024, files: 12 },
+});
+
+const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+
+/**
+ * The model outputs:
+ * - room breakdown like you expect
+ * - take-off quantities (m², lm)
+ * - materials list (generic descriptions)
+ *
+ * Then we optionally price materials using your CSV (fuzzy match).
+ */
+const tools = [
+  {
+    type: "function",
+    name: "extract_takeoff_and_materials",
+    strict: true,
+    description:
+      "Extract plastering + insulation scope, take-off quantities, and a materials list. No guessing: use null/0 and add questions for missing info.",
+    parameters: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        project: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            title: { type: ["string", "null"] },
+            address: { type: ["string", "null"] },
+            revision: { type: ["string", "null"] },
+          },
+          required: ["title", "address", "revision"],
+        },
+
+        assumptions: { type: "array", items: { type: "string" } },
+
+        rooms: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              level: { type: ["string", "null"] },
+              name: { type: "string" },
+              ceiling_height_mm: { type: ["number", "null"] },
+
+              plaster: {
+                type: "object",
+                additionalProperties: false,
+                properties: {
+                  ceilings_lining: { type: ["string", "null"] },
+                  walls_lining: { type: ["string", "null"] },
+                  finish_level: { type: ["string", "null"] },
+                  cornice_or_squareset: { type: ["string", "null"] },
+                  wet_area_notes: { type: ["string", "null"] },
+                },
+                required: [
+                  "ceilings_lining",
+                  "walls_lining",
+                  "finish_level",
+                  "cornice_or_squareset",
+                  "wet_area_notes",
+                ],
+              },
+
+              insulation: {
+                type: "object",
+                additionalProperties: false,
+                properties: {
+                  ceiling: { type: ["string", "null"] },
+                  external_walls: { type: ["string", "null"] },
+                  internal_acoustic: { type: ["string", "null"] },
+                },
+                required: ["ceiling", "external_walls", "internal_acoustic"],
+              },
+
+              details: {
+                type: "object",
+                additionalProperties: false,
+                properties: {
+                  external_angles: { type: ["string", "null"] },
+                  tearaway: { type: ["string", "null"] },
+                  window_reveals: { type: ["string", "null"] },
+                  door_details: { type: ["string", "null"] },
+                  ceiling_features: { type: ["string", "null"] },
+                },
+                required: [
+                  "external_angles",
+                  "tearaway",
+                  "window_reveals",
+                  "door_details",
+                  "ceiling_features",
+                ],
+              },
+
+              // TAKE-OFF (numbers you can check)
+              takeoff: {
+                type: "object",
+                additionalProperties: false,
+                properties: {
+                  ceiling_area_m2: { type: ["number", "null"] },
+                  wall_area_m2: { type: ["number", "null"] },
+                  cornice_lm: { type: ["number", "null"] },
+                  squareset_lm: { type: ["number", "null"] },
+                  external_angles_lm: { type: ["number", "null"] },
+                  window_reveals_lm: { type: ["number", "null"] },
+                  insulation_ceiling_m2: { type: ["number", "null"] },
+                  insulation_external_walls_m2: { type: ["number", "null"] },
+                },
+                required: [
+                  "ceiling_area_m2",
+                  "wall_area_m2",
+                  "cornice_lm",
+                  "squareset_lm",
+                  "external_angles_lm",
+                  "window_reveals_lm",
+                  "insulation_ceiling_m2",
+                  "insulation_external_walls_m2",
+                ],
+              },
+            },
+            required: [
+              "level",
+              "name",
+              "ceiling_height_mm",
+              "plaster",
+              "insulation",
+              "details",
+              "takeoff",
+            ],
+          },
+        },
+
+        // Quote-ready scope line items (no pricing)
+        scope_line_items: { type: "array", items: { type: "string" } },
+
+        // Materials list for ordering/pricing
+        materials: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              description: { type: "string" }, // e.g. "10mm standard plasterboard 1200x3600"
+              unit: { type: "string" },        // "ea", "m2", "lm", "bag"
+              qty: { type: "number" },
+              basis: { type: ["string", "null"] }, // brief note (e.g. "ceilings 145m2 + 10% waste")
+            },
+            required: ["description", "unit", "qty", "basis"],
+          },
+        },
+
+        missing_info_questions: { type: "array", items: { type: "string" } },
+        confidence_notes: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Call out where take-off is estimated from incomplete dims/scale and needs checking.",
+        },
+      },
+      required: [
+        "project",
+        "assumptions",
+        "rooms",
+        "scope_line_items",
+        "materials",
+        "missing_info_questions",
+        "confidence_notes",
+      ],
+    },
+  },
+];
+
+function parsePriceListCsv(buffer) {
+  const text = buffer.toString("utf8");
+  const parsed = Papa.parse(text, { header: true, skipEmptyLines: true });
+  const rows = parsed.data || [];
+
+  // Try to auto-detect likely columns
+  const cols = parsed.meta?.fields || [];
+  const pick = (candidates) => candidates.find((c) => cols.includes(c)) || null;
+
+  const colCode =
+    pick(["Code", "Item Code", "Product Code", "SKU", "Stock Code"]) || null;
+  const colDesc =
+    pick(["Description", "Item Description", "Product Description", "Item"]) ||
+    null;
+  const colPrice =
+    pick(["Price", "Unit Price", "Sell Price", "Net Price", "Rate"]) || null;
+
+  if (!colDesc || !colPrice) {
+    return { rows: [], info: { colCode, colDesc, colPrice } };
+  }
+
+  // Normalize
+  const normalized = rows
+    .map((r) => ({
+      code: colCode ? String(r[colCode] ?? "").trim() : "",
+      desc: String(r[colDesc] ?? "").trim(),
+      price: Number(String(r[colPrice] ?? "").replace(/[^0-9.\-]/g, "")) || 0,
+      raw: r,
+    }))
+    .filter((r) => r.desc && r.price);
+
+  return { rows: normalized, info: { colCode, colDesc, colPrice } };
+}
+
+function priceMaterials(materials, priceRows) {
+  if (!priceRows?.length) return { priced: materials, warnings: ["No price list loaded."] };
+
+  const fuse = new Fuse(priceRows, {
+    keys: ["desc", "code"],
+    includeScore: true,
+    threshold: 0.35, // tighter match to reduce garbage
+  });
+
+  const priced = [];
+  const warnings = [];
+
+  for (const m of materials) {
+    const query = m.description;
+    const hits = fuse.search(query).slice(0, 1);
+    if (!hits.length) {
+      warnings.push(`No match in price list for: "${m.description}"`);
+      priced.push({ ...m, matched_code: null, unit_price: null, ext_price: null });
+      continue;
+    }
+
+    const best = hits[0].item;
+    const unit_price = best.price;
+    const ext_price = Number((unit_price * m.qty).toFixed(2));
+
+    priced.push({
+      ...m,
+      matched_code: best.code || null,
+      matched_desc: best.desc,
+      unit_price,
+      ext_price,
+    });
+  }
+
+  return { priced, warnings };
+}
+
+app.get("/", (req, res) => res.sendFile(process.cwd() + "/index.html"));
+
+/**
+ * Upload fields:
+ * - plans: multiple PDFs/images
+ * - pricelist: optional CSV for pricing
+ */
+app.post(
+  "/api/takeoff",
+  upload.fields([
+    { name: "plans", maxCount: 10 },
+    { name: "pricelist", maxCount: 1 },
+  ]),
+  async (req, res) => {
+    try {
+      const plans = req.files?.plans || [];
+      const pricelistFile = (req.files?.pricelist || [])[0] || null;
+      const notes = (req.body?.notes || "").toString();
+
+      if (!plans.length) {
+        return res.status(400).json({ error: "Upload plans using field name 'plans'." });
+      }
+
+      // Upload plan files to OpenAI
+      const planFileIds = [];
+      for (const f of plans) {
+        const isPdf = f.mimetype === "application/pdf";
+        const isImage = f.mimetype?.startsWith("image/");
+        if (!isPdf && !isImage) continue;
+
+        const up = await client.files.create({
+          file: await toFile(f.buffer, f.originalname),
+          purpose: "user_data",
+        });
+        planFileIds.push(up.id);
+      }
+
+      if (!planFileIds.length) {
+        return res.status(400).json({ error: "No valid plan PDFs/images were uploaded." });
+      }
+
+      // Build model input: multiple input_file parts
+      const contentParts = planFileIds.map((id) => ({ type: "input_file", file_id: id }));
+      contentParts.push({
+        type: "input_text",
+        text:
+          `Extract: (1) room-by-room scope, (2) take-off quantities, (3) materials list.\n` +
+          `No pricing in the model output.\n` +
+          (notes ? `User notes:\n${notes}\n` : ""),
+      });
+
+      const instructions = `
+You are Estimator: AU residential plastering + insulation estimator.
+Output MUST be a tool call to extract_takeoff_and_materials.
+Style required:
+- Room breakdown like: LEVEL > ROOM > Ceiling height > Ceilings/Walls > Insulation > Cornice/Squareset > Details (angles/tearaway/reveals/doors).
+- Then produce scope_line_items (quote-ready).
+- Then materials (qty + unit + basis). Use sensible waste factors only if clearly stated as an assumption.
+TAKE-OFF RULES:
+- If dimensions/areas are explicitly stated in plans/schedules, use them.
+- If not stated, do not invent. Put null and add a missing_info_question.
+- If you estimated from partial info (e.g. room schedule only), add a confidence_note.
+`;
+
+      const response = await client.responses.create({
+        model: "gpt-5",
+        instructions,
+        tools,
+        tool_choice: { type: "function", name: "extract_takeoff_and_materials" },
+        input: [{ role: "user", content: contentParts }],
+      });
+
+      const call = response.output?.find(
+        (item) => item.type === "function_call" && item.name === "extract_takeoff_and_materials"
+      );
+      if (!call) return res.status(500).json({ error: "No structured output returned." });
+
+      const structured = JSON.parse(call.arguments);
+
+      // Pricing (optional)
+      let pricedMaterials = structured.materials;
+      let pricingWarnings = [];
+      let priceListInfo = null;
+
+      if (pricelistFile) {
+        const { rows, info } = parsePriceListCsv(pricelistFile.buffer);
+        priceListInfo = info;
+
+        const priced = priceMaterials(structured.materials || [], rows);
+        pricedMaterials = priced.priced;
+        pricingWarnings = priced.warnings;
+      }
+
+      // Totals (if priced)
+      const total =
+        pricedMaterials?.some((m) => typeof m.ext_price === "number")
+          ? Number(
+              pricedMaterials.reduce((sum, m) => sum + (m.ext_price || 0), 0).toFixed(2)
+            )
+          : null;
+
+      res.json({
+        project: structured.project,
+        assumptions: structured.assumptions,
+        rooms: structured.rooms,
+        scope_line_items: structured.scope_line_items,
+
+        takeoff_rooms: structured.rooms?.map((r) => ({
+          level: r.level,
+          room: r.name,
+          ceiling_height_mm: r.ceiling_height_mm,
+          takeoff: r.takeoff,
+        })),
+
+        materials: pricedMaterials,
+        materials_total: total,
+        pricing_warnings: pricingWarnings,
+        pricelist_columns_detected: priceListInfo,
+
+        missing_info_questions: structured.missing_info_questions,
+        confidence_notes: structured.confidence_notes,
+      });
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ error: "Take-off failed." });
+    }
+  }
+);
+
+app.listen(process.env.PORT || 3000, () => console.log("Running on port 3000"));
+
+3) index.html (multi-upload + optional price list CSV)
+<!doctype html>
+<html>
+  <body style="font-family: Arial, sans-serif; max-width: 980px; margin: 24px auto;">
+    <h2>Plans → Scope + Take-off + Materials (Optional Pricing)</h2>
+
+    <div style="margin-bottom: 12px;">
+      <div><b>Plans (multiple PDFs/images):</b></div>
+      <input id="plans" type="file" accept="application/pdf,image/*" multiple />
+    </div>
+
+    <div style="margin-bottom: 12px;">
+      <div><b>Price list (optional CSV):</b></div>
+      <input id="pricelist" type="file" accept=".csv,text/csv" />
+      <div style="font-size: 12px; opacity: 0.8;">If provided, materials will be matched + priced from this CSV.</div>
+    </div>
+
+    <div style="margin-bottom: 12px;">
+      <div><b>Notes (optional):</b></div>
+      <textarea id="notes" rows="4" style="width: 100%;" placeholder="Anything to prioritise? e.g. 'Squareset throughout', 'Wet areas FC to showers', etc."></textarea>
+    </div>
+
+    <button id="go">Generate</button>
+
+    <h3>Scope line items</h3>
+    <pre id="scope" style="background:#f6f6f6; padding:12px; border-radius:8px; white-space:pre-wrap;"></pre>
+
+    <h3>Room breakdown (like you get from me)</h3>
+    <pre id="rooms" style="background:#f6f6f6; padding:12px; border-radius:8px; white-space:pre-wrap;"></pre>
+
+    <h3>Take-off (per room)</h3>
+    <pre id="takeoff" style="background:#f6f6f6; padding:12px; border-radius:8px; white-space:pre-wrap;"></pre>
+
+    <h3>Materials (priced if CSV supplied)</h3>
+    <pre id="mats" style="background:#f6f6f6; padding:12px; border-radius:8px; white-space:pre-wrap;"></pre>
+
+    <h3>Missing info questions</h3>
+    <pre id="qs" style="background:#f6f6f6; padding:12px; border-radius:8px; white-space:pre-wrap;"></pre>
+
+    <h3>Confidence notes</h3>
+    <pre id="conf" style="background:#f6f6f6; padding:12px; border-radius:8px; white-space:pre-wrap;"></pre>
+
+    <script>
+      const fmtRoom = (r) => {
+        const lvl = r.level ?? "Unspecified level";
+        const h = r.ceiling_height_mm ? `${r.ceiling_height_mm}mm` : "Height not shown";
+        const t = r.takeoff || {};
+        return [
+          `LEVEL: ${lvl}`,
+          `ROOM: ${r.name}`,
+          `- Ceiling height: ${h}`,
+          `- Ceilings: ${r.plaster?.ceilings_lining ?? "Not shown"} | Finish: ${r.plaster?.finish_level ?? "Not shown"}`,
+          `- Walls: ${r.plaster?.walls_lining ?? "Not shown"} | Wet: ${r.plaster?.wet_area_notes ?? "None/Not shown"}`,
+          `- Cornice/Squareset: ${r.plaster?.cornice_or_squareset ?? "Not shown"}`,
+          `- Insulation: Ceiling ${r.insulation?.ceiling ?? "Not shown"} | Ext walls ${r.insulation?.external_walls ?? "Not shown"} | Acoustic ${r.insulation?.internal_acoustic ?? "Not shown"}`,
+          `- Details: angles ${r.details?.external_angles ?? "Not shown"}, tearaway ${r.details?.tearaway ?? "Not shown"}, reveals ${r.details?.window_reveals ?? "Not shown"}, doors ${r.details?.door_details ?? "Not shown"}, features ${r.details?.ceiling_features ?? "None/Not shown"}`,
+          `- TAKE-OFF: ceiling ${t.ceiling_area_m2 ?? "null"} m², walls ${t.wall_area_m2 ?? "null"} m², cornice ${t.cornice_lm ?? "null"} lm, squareset ${t.squareset_lm ?? "null"} lm, angles ${t.external_angles_lm ?? "null"} lm, reveals ${t.window_reveals_lm ?? "null"} lm, insul ceiling ${t.insulation_ceiling_m2 ?? "null"} m², insul ext walls ${t.insulation_external_walls_m2 ?? "null"} m²`,
+          ""
+        ].join("\n");
+      };
+
+      document.getElementById("go").onclick = async () => {
+        const plans = document.getElementById("plans").files;
+        if (!plans.length) return alert("Select one or more plan PDFs/images.");
+
+        const fd = new FormData();
+        for (const f of plans) fd.append("plans", f);
+
+        const pricelist = document.getElementById("pricelist").files[0];
+        if (pricelist) fd.append("pricelist", pricelist);
+
+        fd.append("notes", document.getElementById("notes").value || "");
+
+        for (const id of ["scope","rooms","takeoff","mats","qs","conf"]) {
+          document.getElementById(id).textContent = "Working...";
+        }
+
+        const r = await fetch("/api/takeoff", { method: "POST", body: fd });
+        const data = await r.json();
+        if (!r.ok) {
+          document.getElementById("scope").textContent = JSON.stringify(data, null, 2);
+          return;
+        }
+
+        document.getElementById("scope").textContent =
+          (data.scope_line_items || []).map(x => `- ${x}`).join("\n");
+
+        document.getElementById("rooms").textContent =
+          (data.rooms || []).map(fmtRoom).join("\n");
+
+        document.getElementById("takeoff").textContent =
+          JSON.stringify(data.takeoff_rooms || [], null, 2);
+
+        const matsLines = (data.materials || []).map(m => {
+          const price = (m.unit_price != null) ? ` @ ${m.unit_price} = ${m.ext_price}` : "";
+          const code = m.matched_code ? ` [${m.matched_code}]` : "";
+          const match = m.matched_desc ? ` -> ${m.matched_desc}` : "";
+          return `- ${m.qty} ${m.unit} ${m.description}${code}${match}${price}\n  basis: ${m.basis || ""}`;
+        });
+
+        const total = (data.materials_total != null) ? `\n\nTOTAL: ${data.materials_total}` : "";
+        const warns = (data.pricing_warnings || []).length
+          ? `\n\nPRICING WARNINGS:\n${data.pricing_warnings.map(w => "- " + w).join("\n")}`
+          : "";
+
+        document.getElementById("mats").textContent = matsLines.join("\n") + total + warns;
+
+        document.getElementById("qs").textContent =
+          (data.missing_info_questions || []).map(x => `- ${x}`).join("\n");
+
+        document.getElementById("conf").textContent =
+          (data.confidence_notes || []).map(x => `- ${x}`).join("\n");
+      };
+    </script>
+  </body>
+</html>
