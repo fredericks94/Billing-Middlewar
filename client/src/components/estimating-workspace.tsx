@@ -21,6 +21,16 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { fadeInUp, staggerContainer, listItemVariant, tabContentVariant } from "@/lib/motion";
@@ -109,6 +119,26 @@ function getCategoryColor(category: string): string {
   }
 }
 
+function getCategoryFromItemType(itemTypeId: string): string {
+  const itemType = TAKEOFF_ITEM_TYPES.find(t => t.id === itemTypeId);
+  if (!itemType) return "Other";
+  
+  const category = itemType.category;
+  switch (category?.toLowerCase()) {
+    case "ceilings":
+      return "Ceilings";
+    case "walls":
+      return "Walls";
+    case "cornices":
+      return "Cornices";
+    case "insulation":
+      return "Insulation";
+    case "other":
+    default:
+      return "Other";
+  }
+}
+
 export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceProps) {
   const { toast } = useToast();
   const [currentStep, setCurrentStep] = useState<WorkspaceStep>("plans");
@@ -116,6 +146,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   const [editableLineItems, setEditableLineItems] = useState<EditableLineItem[]>([]);
   const [isInitialized, setIsInitialized] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [showRefreshConfirmation, setShowRefreshConfirmation] = useState(false);
   
   const takeoffsRef = useRef<HTMLDivElement>(null);
 
@@ -470,6 +501,30 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
       category: "materials",
     };
     setEditableLineItems((prev) => [...prev, newItem]);
+  };
+
+  const generateLineItemsFromTakeoffs = () => {
+    const newLineItems = acceptedLines.map((line, idx) => {
+      const itemType = TAKEOFF_ITEM_TYPES.find(t => t.id === line.itemType);
+      return {
+        id: `takeoff-${line.id}-${idx}`,
+        description: `${line.level || "General"} - ${line.room || "N/A"} - ${itemType?.label || line.itemType}`,
+        quantity: line.acceptedQty || 0,
+        unit: line.unit,
+        category: getCategoryFromItemType(line.itemType),
+        unitRate: line.rate || 0,
+      } as EditableLineItem;
+    });
+    setEditableLineItems(newLineItems);
+    toast({
+      title: "Generated from takeoffs",
+      description: `${newLineItems.length} line item(s) created from accepted takeoff lines.`,
+    });
+  };
+
+  const handleRefreshFromTakeoffs = () => {
+    generateLineItemsFromTakeoffs();
+    setShowRefreshConfirmation(false);
   };
 
   const toggleStep = (step: WorkspaceStep) => {
@@ -1215,28 +1270,74 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                   >
                     {editableLineItems.length === 0 ? (
                       <div className="text-center py-8 text-muted-foreground">
-                        <FileSpreadsheet className="h-10 w-10 mx-auto mb-3 opacity-50" />
-                        <p className="text-sm">Complete AI scope analysis to generate line items</p>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="mt-3"
-                          onClick={handleAddLineItem}
-                        >
-                          <Plus className="h-4 w-4 mr-1" />
-                          Add Item Manually
-                        </Button>
+                        {acceptedLines.length > 0 ? (
+                          <>
+                            <Sparkles className="h-10 w-10 mx-auto mb-3 text-cyan-400" />
+                            <p className="text-sm font-medium text-foreground mb-4">
+                              Ready to generate quote line items!
+                            </p>
+                            <p className="text-xs mb-4">
+                              {acceptedLines.length} accepted takeoff line{acceptedLines.length !== 1 ? 's' : ''} available
+                            </p>
+                            <div className="flex items-center gap-2 justify-center">
+                              <Button
+                                onClick={generateLineItemsFromTakeoffs}
+                                className="bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 hover-elevate"
+                                data-testid="button-generate-from-takeoffs"
+                              >
+                                <Sparkles className="h-4 w-4 mr-2" />
+                                Generate from Takeoffs
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={handleAddLineItem}
+                              >
+                                <Plus className="h-4 w-4 mr-1" />
+                                Add Manually
+                              </Button>
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <FileSpreadsheet className="h-10 w-10 mx-auto mb-3 opacity-50" />
+                            <p className="text-sm">Complete AI scope analysis to generate line items</p>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="mt-3"
+                              onClick={handleAddLineItem}
+                            >
+                              <Plus className="h-4 w-4 mr-1" />
+                              Add Item Manually
+                            </Button>
+                          </>
+                        )}
                       </div>
                     ) : (
                       <>
-                        <div className="flex items-center justify-between gap-4">
+                        <div className="flex items-center justify-between gap-4 flex-wrap pb-3 border-b border-muted/30">
                           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                             Editable Line Items
                           </p>
-                          <Button size="sm" variant="outline" onClick={handleAddLineItem}>
-                            <Plus className="h-4 w-4 mr-1" />
-                            Add Item
-                          </Button>
+                          <div className="flex items-center gap-2">
+                            {acceptedLines.length > 0 && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setShowRefreshConfirmation(true)}
+                                className="text-cyan-400 border-cyan-500/30 hover-elevate"
+                                data-testid="button-refresh-from-takeoffs"
+                              >
+                                <RefreshCw className="h-4 w-4 mr-1" />
+                                Refresh from Takeoffs
+                              </Button>
+                            )}
+                            <Button size="sm" variant="outline" onClick={handleAddLineItem}>
+                              <Plus className="h-4 w-4 mr-1" />
+                              Add Item
+                            </Button>
+                          </div>
                         </div>
                         <ScrollArea className="max-h-[400px]">
                           <Table>
@@ -1495,6 +1596,27 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
           </Card>
         </Collapsible>
       </div>
+
+      <AlertDialog open={showRefreshConfirmation} onOpenChange={setShowRefreshConfirmation}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Refresh from Takeoffs?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will replace your current {editableLineItems.length} line item{editableLineItems.length !== 1 ? 's' : ''} with {acceptedLines.length} new line{acceptedLines.length !== 1 ? 's' : ''} generated from the accepted takeoff measurements. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleRefreshFromTakeoffs}
+              className="bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 hover:bg-cyan-500/30"
+              data-testid="button-confirm-refresh-takeoffs"
+            >
+              Replace Line Items
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
