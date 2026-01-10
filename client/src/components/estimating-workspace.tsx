@@ -395,7 +395,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
       const linesToCreate = analysis.takeoffMeasurements.map((m: TakeoffMeasurementItem) => ({
         jobId,
         takeoffId: existingTakeoff?.id || null,
-        level: m.level || "Ground",
+        level: "Ground",
         room: m.area || "General",
         itemType: m.measurementType || "other",
         unit: m.unit || "sqm",
