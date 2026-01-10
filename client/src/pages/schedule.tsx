@@ -1349,14 +1349,13 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                     arr.findIndex(b => b.id === a.id) === idx
                   );
                   
-                  // Calculate row slots for overlapping assignments to prevent vertical stacking issues
-                  const assignmentRowSlots = useMemo(() => {
+                  // Calculate row slots for overlapping assignments (computed directly, not via useMemo)
+                  const assignmentRowSlots = (() => {
                     const slots: Record<number, number> = {};
                     const sortedAssignments = [...uniqueAssignments].sort((a, b) => 
                       a.assignedDate.localeCompare(b.assignedDate)
                     );
                     
-                    // Track which rows are occupied at each column
                     const columnOccupancy: Map<number, number[]> = new Map();
                     
                     sortedAssignments.forEach(assignment => {
@@ -1365,9 +1364,8 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                       const visibleStart = Math.max(0, startCol);
                       const visibleEnd = Math.min(displayDays.length - 1, endCol);
                       
-                      if (visibleStart > visibleEnd) return; // Assignment not visible
+                      if (visibleStart > visibleEnd) return;
                       
-                      // Find the first available row slot across all columns this assignment spans
                       let rowSlot = 0;
                       let foundSlot = false;
                       while (!foundSlot) {
@@ -1382,7 +1380,6 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                         }
                       }
                       
-                      // Mark this row as occupied for all columns the assignment spans
                       for (let col = visibleStart; col <= visibleEnd; col++) {
                         const occupiedRows = columnOccupancy.get(col) || [];
                         occupiedRows.push(rowSlot);
@@ -1393,13 +1390,13 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                     });
                     
                     return slots;
-                  }, [uniqueAssignments, displayDays.length]);
+                  })();
                   
                   // Calculate max row count for dynamic height
                   const maxRowSlot = Math.max(0, ...Object.values(assignmentRowSlots));
                   
                   // Calculate minimum row height based on number of assignment slots
-                  const assignmentRowHeight = 28; // Height per assignment slot
+                  const assignmentRowHeight = 28;
                   const minRowHeight = Math.max(56, 8 + (maxRowSlot + 1) * assignmentRowHeight + 8);
                   
                   return (
@@ -1603,8 +1600,8 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                         arr.findIndex(b => b.id === a.id) === idx
                       );
                       
-                      // Calculate row slots for overlapping vendor assignments
-                      const vendorAssignmentRowSlots = useMemo(() => {
+                      // Calculate row slots for overlapping vendor assignments (computed directly, not via useMemo)
+                      const vendorAssignmentRowSlots = (() => {
                         const slots: Record<number, number> = {};
                         const sortedAssignments = [...uniqueVendorAssignments].sort((a, b) => 
                           a.assignedDate.localeCompare(b.assignedDate)
@@ -1644,7 +1641,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                         });
                         
                         return slots;
-                      }, [uniqueVendorAssignments, displayDays.length]);
+                      })();
                       
                       const vendorMaxRowSlot = Math.max(0, ...Object.values(vendorAssignmentRowSlots));
                       const vendorAssignmentRowHeight = 28;
