@@ -44,9 +44,11 @@ export function ViewAsRoleProvider({ children }: ViewAsRoleProviderProps) {
 
   const [viewAsRole, setViewAsRoleState] = useState<UserRole>(() => {
     // During initial render, check localStorage first
+    // BUT skip "field_worker" as it's likely stale from broken role detection
     if (typeof window !== "undefined") {
       const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored && ["field_worker", "project_manager", "admin", "director"].includes(stored)) {
+      // Only use stored value if it's NOT field_worker (field_worker is often stale)
+      if (stored && stored !== "field_worker" && ["project_manager", "admin", "director"].includes(stored)) {
         return stored as UserRole;
       }
     }
@@ -61,19 +63,29 @@ export function ViewAsRoleProvider({ children }: ViewAsRoleProviderProps) {
       setHasInitialized(true);
       const stored = localStorage.getItem(STORAGE_KEY);
       
+      console.log('[ViewAsRole] Initializing:', {
+        actualRole,
+        canUseViewAs,
+        storedValue: stored,
+        apiRole: roleData.role
+      });
+      
       if (canUseViewAs) {
         // Directors: use stored preference if valid, otherwise use their actual role
         // BUT if stored role is "field_worker" and user is director, clear it 
         // (likely leftover from broken role detection)
         if (stored && stored !== "field_worker" && ["project_manager", "admin", "director"].includes(stored)) {
+          console.log('[ViewAsRole] Director using stored preference:', stored);
           setViewAsRoleState(stored as UserRole);
         } else {
           // No stored preference OR stored was field_worker - directors should see director view by default
+          console.log('[ViewAsRole] Director defaulting to actual role, clearing stale value:', stored);
           setViewAsRoleState(actualRole);
           localStorage.removeItem(STORAGE_KEY);
         }
       } else {
         // Non-directors: always use their actual role, clear any stored preference
+        console.log('[ViewAsRole] Non-director, using actual role:', actualRole);
         setViewAsRoleState(actualRole);
         localStorage.removeItem(STORAGE_KEY);
       }
