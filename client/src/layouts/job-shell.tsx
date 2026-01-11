@@ -172,9 +172,11 @@ export default function JobShell({ jobId }: JobShellProps) {
   const filteredTabConfig = useMemo(() => {
     // While role is loading, show all tabs to prevent flash of restricted view
     if (roleLoading || !roleData?.role) {
+      console.log('[JobShell] Role loading or no data, showing all tabs:', { roleLoading, roleData });
       return tabConfig;
     }
     const userRole = roleData.role;
+    console.log('[JobShell] Role determined:', userRole, 'showing', userRole === 'field_worker' ? 6 : 'all', 'tabs');
     if (userRole === "field_worker") {
       return tabConfig.filter((tab) => FIELD_WORKER_ALLOWED_TABS.includes(tab.id));
     }
