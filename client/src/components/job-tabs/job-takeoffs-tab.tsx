@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useLocation } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -139,6 +139,9 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
   // Select Plan dialog state
   const [selectPlanDialogOpen, setSelectPlanDialogOpen] = useState(false);
   
+  // Track page creation to prevent duplicate requests
+  const creatingPagesRef = useRef<Set<string>>(new Set());
+  
   const { data: takeoffs, isLoading } = useQuery<Takeoff[]>({
     queryKey: ["/api/takeoffs", jobId],
     queryFn: async () => {
@@ -246,6 +249,109 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
   });
 
   const currentPageData = pages?.find(p => p.pageNumber === currentPage);
+
+  // Track if PDF has reported its page count (not the initial default of 1)
+  const [pdfPagesReported, setPdfPagesReported] = useState(false);
+  
+  // Handler to track when PDF viewer reports actual page count
+  const handleTotalPagesChange = (numPages: number) => {
+    setTotalPages(numPages);
+    if (numPages > 0) {
+      setPdfPagesReported(true);
+    }
+  };
+  
+  // Reset page tracking state when takeoff or plan file changes
+  // This ensures we wait for the new PDF to report its page count before creating pages
+  const currentPlanPath = selectedTakeoff?.planFilePath;
+  useEffect(() => {
+    setPdfPagesReported(false);
+    setTotalPages(1); // Reset to default
+    // Clear the creation tracking ref for this takeoff
+    creatingPagesRef.current.clear();
+  }, [selectedTakeoffId, currentPlanPath]);
+  
+  // Track if page sync is in progress to prevent concurrent runs
+  const [pageSyncInProgress, setPageSyncInProgress] = useState(false);
+  
+  // Auto-sync pages in database when PDF loads and reports its page count
+  // This ensures takeoff_pages records exist before measurements can be saved
+  // Also handles cleanup when a new plan has fewer pages than the old one
+  useEffect(() => {
+    const syncPagesWithPdf = async () => {
+      // Wait until PDF has actually reported its page count (not just the default)
+      // Note: pages can be [] (empty array) when no pages exist yet - that's valid
+      // Only skip if pages is undefined (still loading the query)
+      if (!selectedTakeoffId || !selectedTakeoff?.planFilePath || !pdfPagesReported || totalPages < 1 || pages === undefined) {
+        return;
+      }
+      
+      // Prevent concurrent runs
+      if (pageSyncInProgress) return;
+      
+      // Create a sync key based on takeoff and expected total pages
+      const syncKey = `sync-${selectedTakeoffId}-${totalPages}`;
+      if (creatingPagesRef.current.has(syncKey)) return;
+      
+      // Find pages to create and pages to delete
+      const existingPageNumbers = new Set(pages.map(p => p.pageNumber));
+      const missingPages: number[] = [];
+      const excessPages: TakeoffPage[] = [];
+      
+      for (let i = 1; i <= totalPages; i++) {
+        if (!existingPageNumbers.has(i)) {
+          missingPages.push(i);
+        }
+      }
+      
+      for (const page of pages) {
+        if (page.pageNumber > totalPages) {
+          excessPages.push(page);
+        }
+      }
+      
+      // Nothing to do if pages are already in sync
+      if (missingPages.length === 0 && excessPages.length === 0) return;
+      
+      // Mark as syncing to prevent concurrent operations
+      creatingPagesRef.current.add(syncKey);
+      setPageSyncInProgress(true);
+      
+      console.log(`[Takeoff] Syncing pages for takeoff ${selectedTakeoffId}: creating ${missingPages.length}, deleting ${excessPages.length}`);
+      
+      try {
+        // First, delete excess pages (if plan was replaced with fewer pages)
+        for (const page of excessPages) {
+          try {
+            await apiRequest("DELETE", `/api/takeoff-pages/${page.id}`);
+            console.log(`[Takeoff] Deleted excess page ${page.pageNumber} (id: ${page.id})`);
+          } catch (err) {
+            console.error(`[Takeoff] Failed to delete page ${page.pageNumber}:`, err);
+          }
+        }
+        
+        // Then, create missing pages
+        for (const pageNum of missingPages) {
+          await apiRequest("POST", `/api/takeoffs/${selectedTakeoffId}/pages`, {
+            takeoffId: selectedTakeoffId,
+            pageNumber: pageNum,
+            scaleUnit: "mm",
+          });
+        }
+        
+        // Refresh pages query after syncing
+        queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", selectedTakeoffId, "pages"] });
+      } catch (error) {
+        console.error("[Takeoff] Failed to sync pages:", error);
+        // Remove the key so retry is possible
+        creatingPagesRef.current.delete(syncKey);
+      } finally {
+        setPageSyncInProgress(false);
+      }
+    };
+    
+    syncPagesWithPdf();
+  }, [selectedTakeoffId, selectedTakeoff?.planFilePath, pdfPagesReported, totalPages, pages, pageSyncInProgress]);
 
   // Fetch measurements
   const { data: measurements, isLoading: measurementsLoading } = useQuery<TakeoffMeasurement[]>({
@@ -366,9 +472,23 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
   };
 
   const handleMeasurementComplete = async (data: { type: string; coordinates: unknown; pixelValue: number }) => {
-    if (!selectedTakeoffId || !currentPageData) return;
+    console.log("[Takeoff] handleMeasurementComplete called with:", data);
+    console.log("[Takeoff] selectedTakeoffId:", selectedTakeoffId, "currentPageData:", currentPageData, "pages:", pages);
+    
+    if (!selectedTakeoffId) {
+      console.error("[Takeoff] No takeoff selected");
+      toast({ title: "Error", description: "Please select a takeoff first", variant: "destructive" });
+      return;
+    }
+    
+    if (!currentPageData) {
+      console.error("[Takeoff] Page data not ready - pages may still be loading");
+      toast({ title: "Please wait", description: "PDF page is still loading. Please try again in a moment.", variant: "destructive" });
+      return;
+    }
     
     const ppu = currentPageData.pixelsPerUnit;
+    console.log("[Takeoff] pixelsPerUnit:", ppu);
     if (!ppu) {
       toast({ title: "Not calibrated", description: "Please calibrate the scale first", variant: "destructive" });
       setCurrentTool("calibrate");
@@ -842,7 +962,7 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
                   currentPage={currentPage}
                   onPageChange={handlePageChange}
                   totalPages={totalPages}
-                  onTotalPagesChange={setTotalPages}
+                  onTotalPagesChange={handleTotalPagesChange}
                   pixelsPerUnit={currentPageData?.pixelsPerUnit || undefined}
                   scaleUnit={currentPageData?.scaleUnit || "mm"}
                   mode={currentTool}
