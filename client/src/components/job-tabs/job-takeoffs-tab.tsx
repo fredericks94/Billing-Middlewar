@@ -11,7 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { 
   Plus, Ruler, FileText, Upload, Trash2, ChevronRight, ChevronDown,
   MoreVertical, Eye, Brain, Loader2,
-  MousePointer, Square, Hash, Pentagon, DollarSign, BoxSelect, Link2, Check
+  MousePointer, Square, Hash, Pentagon, DollarSign, BoxSelect, Link2, Check, FolderOpen
 } from "lucide-react";
 import type { JobtreadJob, TakeoffMeasurement } from "@shared/client-schema";
 import { TAKEOFF_CATEGORIES } from "@shared/client-schema";
@@ -134,6 +134,9 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
   const [linkToQuoteOpen, setLinkToQuoteOpen] = useState(false);
   const [selectedCategoriesForQuote, setSelectedCategoriesForQuote] = useState<Set<string>>(new Set());
   
+  // Select Plan dialog state
+  const [selectPlanDialogOpen, setSelectPlanDialogOpen] = useState(false);
+  
   const { data: takeoffs, isLoading } = useQuery<Takeoff[]>({
     queryKey: ["/api/takeoffs", jobId],
     queryFn: async () => {
@@ -186,6 +189,28 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
     setCreatingFromFile(file.id);
     createFromFileMutation.mutate({ fileId: file.id, filename: file.filename });
   };
+
+  // Attach plan to existing takeoff
+  const attachPlanMutation = useMutation({
+    mutationFn: async ({ takeoffId, fileId }: { takeoffId: number; fileId: number }) => {
+      const response = await apiRequest("POST", `/api/takeoffs/${takeoffId}/attach-plan`, { fileId });
+      return response.json();
+    },
+    onSuccess: async (_data, variables) => {
+      // Invalidate all takeoff-related queries to ensure UI updates
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", jobId] }),
+        queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", variables.takeoffId] }),
+        queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", variables.takeoffId, "pages"] }),
+        queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "files"] }),
+      ]);
+      toast({ title: "Plan attached", description: "You can now start measuring." });
+      setSelectPlanDialogOpen(false);
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
 
   // Auto-select first takeoff when list loads
   useEffect(() => {
@@ -770,22 +795,37 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
               ) : !selectedTakeoff.planFilePath ? (
                 <div className="h-full flex flex-col items-center justify-center text-muted-foreground">
                   <FileText className="h-12 w-12 mb-4 opacity-30" />
-                  <p className="text-sm mb-2">No plan uploaded</p>
-                  <div className="relative">
-                    <input 
-                      type="file" 
-                      accept="application/pdf" 
-                      onChange={handlePdfUpload} 
-                      className="absolute inset-0 opacity-0 cursor-pointer" 
-                      disabled={isUploading}
-                    />
-                    <Button variant="outline" disabled={isUploading}>
-                      {isUploading ? (
-                        <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Uploading...</>
-                      ) : (
-                        <><Upload className="h-4 w-4 mr-2" />Upload PDF Plan</>
-                      )}
-                    </Button>
+                  <p className="text-sm mb-4">No PDF plan attached to this takeoff</p>
+                  <div className="flex flex-col gap-3 items-center">
+                    {availablePlans.length > 0 && (
+                      <Button 
+                        variant="default" 
+                        onClick={() => setSelectPlanDialogOpen(true)}
+                        data-testid="button-select-from-plans"
+                      >
+                        <FolderOpen className="h-4 w-4 mr-2" />
+                        Select from Job Plans ({availablePlans.length})
+                      </Button>
+                    )}
+                    <div className="relative">
+                      <input 
+                        type="file" 
+                        accept="application/pdf" 
+                        onChange={handlePdfUpload} 
+                        className="absolute inset-0 opacity-0 cursor-pointer" 
+                        disabled={isUploading}
+                      />
+                      <Button variant="outline" disabled={isUploading}>
+                        {isUploading ? (
+                          <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Uploading...</>
+                        ) : (
+                          <><Upload className="h-4 w-4 mr-2" />Upload New PDF Plan</>
+                        )}
+                      </Button>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-2">
+                      Upload plans in the Files tab first, or upload a new one here
+                    </p>
                   </div>
                 </div>
               ) : (
@@ -1181,6 +1221,50 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
               ) : (
                 <>Create Quote Items</>
               )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Select Plan Dialog */}
+      <Dialog open={selectPlanDialogOpen} onOpenChange={setSelectPlanDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Select a Plan</DialogTitle>
+            <DialogDescription>
+              Choose a plan from your job files to use for this takeoff.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-60 overflow-y-auto space-y-2 py-4">
+            {availablePlans.map((file) => (
+              <div
+                key={file.id}
+                className="flex items-center gap-3 p-3 rounded-lg border hover:bg-muted/50 cursor-pointer transition-colors"
+                onClick={() => {
+                  if (selectedTakeoffId) {
+                    attachPlanMutation.mutate({ takeoffId: selectedTakeoffId, fileId: file.id });
+                  }
+                }}
+                data-testid={`select-plan-${file.id}`}
+              >
+                <div className="p-2 rounded-md bg-primary/10">
+                  <FileText className="h-5 w-5 text-primary" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="font-medium text-sm truncate">{file.filename}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Uploaded {new Date(file.createdAt).toLocaleDateString()}
+                  </p>
+                </div>
+                {attachPlanMutation.isPending && (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                )}
+              </div>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSelectPlanDialogOpen(false)}>
+              Cancel
             </Button>
           </DialogFooter>
         </DialogContent>

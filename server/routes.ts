@@ -8127,6 +8127,61 @@ Keep the tone professional but clear.`;
     }
   });
 
+  // POST /api/takeoffs/:id/attach-plan - Attach existing job file to takeoff
+  app.post("/api/takeoffs/:id/attach-plan", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+
+      const { fileId } = req.body;
+      if (!fileId) {
+        return res.status(400).json({ error: "fileId is required" });
+      }
+
+      const existing = await storage.getTakeoffById(id);
+      if (!existing) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+
+      const [jobFile] = await db.select().from(jobFiles).where(eq(jobFiles.id, parseInt(fileId)));
+      if (!jobFile) {
+        return res.status(404).json({ error: "Job file not found" });
+      }
+
+      if (jobFile.jobId !== existing.jobId) {
+        return res.status(403).json({ error: "File does not belong to the same job as this takeoff" });
+      }
+
+      const storagePath = jobFile.storageKey;
+      if (!storagePath) {
+        return res.status(400).json({ error: "Job file has no storage key" });
+      }
+
+      const takeoff = await storage.updateTakeoff(id, {
+        planFilePath: storagePath,
+        planFileName: jobFile.filename,
+        planContentType: jobFile.mimeType || "application/pdf",
+      });
+
+      await storage.createAuditLog({
+        eventType: "takeoff_plan_attached",
+        payload: { takeoffId: id, fileId, filename: jobFile.filename },
+      });
+
+      const signedUrl = await getAttachmentDownloadUrl(storagePath, 3600);
+
+      res.json({
+        ...takeoff,
+        planFilePath: signedUrl,
+      });
+    } catch (error) {
+      console.error("Error attaching plan to takeoff:", error);
+      res.status(500).json({ error: "Failed to attach plan to takeoff" });
+    }
+  });
+
   // PATCH /api/takeoffs/:id - Update takeoff
   app.patch("/api/takeoffs/:id", async (req, res) => {
     try {
