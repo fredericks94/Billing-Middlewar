@@ -60,7 +60,7 @@ import {
 } from "lucide-react";
 import type { JobtreadJob, JobScopeAnalysis, ScopeLineItemAnalysis, TakeoffMeasurementItem, RoomAnalysis, TakeoffLine } from "@shared/client-schema";
 import { TAKEOFF_ITEM_TYPES } from "@shared/client-schema";
-import { ExternalLink, Zap, CheckCircle2, Info, Link2 } from "lucide-react";
+import { ExternalLink, Zap, CheckCircle2, Link2 } from "lucide-react";
 
 interface EstimatingWorkspaceProps {
   jobId: string;
