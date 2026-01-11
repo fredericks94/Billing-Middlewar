@@ -1378,6 +1378,17 @@ export const takeoffs = pgTable("takeoffs", {
     estimatedArea?: number;
     confidence: number;
   }>>(),
+  aiTakeoffItems: jsonb("ai_takeoff_items").$type<Array<{
+    category: string; // walls, ceilings, cornices, insulation, doors_windows, other
+    itemType: string; // wall_internal, ceiling_flat, cornice_cove_90, internal_corner, etc.
+    name: string; // Descriptive name for quote
+    location: string; // Where this applies
+    quantity: number;
+    unit: string; // sqm, lm, each
+    heightMm?: number;
+    notes?: string;
+    confidence: number;
+  }>>(),
   aiScopeGenerated: boolean("ai_scope_generated").default(false),
   
   // Status

@@ -661,6 +661,19 @@ Return JSON with this exact structure:
       "confidence": 0.85
     }
   ],
+  "takeoffItems": [
+    {
+      "category": "walls | ceilings | cornices | insulation | doors_windows | other",
+      "itemType": "wall_internal | wall_external | wall_wet_area | wall_fire_rated | wall_acoustic | ceiling_flat | ceiling_raked | ceiling_bulkhead | ceiling_external | cornice_cove_55 | cornice_cove_75 | cornice_cove_90 | cornice_square | internal_corner | external_corner | shadowline | insulation_wall | insulation_ceiling | door_frames | window_reveals | control_joint | access_panel",
+      "name": "Descriptive name for quote (e.g., 'Internal Wall Plasterboard - Living Areas')",
+      "location": "Where this applies (e.g., 'Ground Floor Living, Kitchen, Dining')",
+      "quantity": 125.5,
+      "unit": "sqm | lm | each",
+      "heightMm": 2700,
+      "notes": "Any relevant details (board type, thickness, R-value, special requirements)",
+      "confidence": 0.85
+    }
+  ],
   "specialAreas": {
     "wetAreas": ["List of wet areas identified"],
     "externalCeilings": ["Alfresco, verandah, etc."],
@@ -682,7 +695,39 @@ Extract ALL information needed for a plastering and insulation quote including:
 - Insulation R-values and locations
 - Special features (wet areas, external ceilings, fire ratings)
 - Material schedules from legends
-- Scale information${ocrSection}` },
+- Scale information
+
+CRITICAL - GENERATE DETAILED TAKEOFF LINE ITEMS:
+Calculate and provide a comprehensive list of takeoffItems with actual quantities. For a typical home, you should generate 15-30+ line items covering:
+
+WALLS (calculate from room dimensions):
+- Internal wall plasterboard area (length x height for each wall)
+- External wall plasterboard area (inside face of external walls)
+- Wet area MR plasterboard (bathrooms, ensuites, laundry, kitchen splashbacks)
+- Fire-rated walls if applicable
+- Internal corners count (typically 4+ per room)
+- External corners count (where walls meet at external angles)
+
+CEILINGS (calculate from floor areas):
+- Flat ceiling areas (by height: 2700mm, 3000mm, variable)
+- Raked ceiling areas with pitch noted
+- Bulkhead/lowered ceiling areas
+- External ceiling areas (alfresco, verandah, porch)
+
+CORNICES:
+- Cornice linear meters (perimeter of each room by type)
+- Shadowline linear meters where applicable
+- Square-set areas
+
+INSULATION (by R-value and location):
+- Wall insulation sqm by R-value
+- Ceiling insulation sqm by R-value
+
+DOORS & WINDOWS:
+- Door frame count
+- Window reveal linear meters
+
+Calculate quantities based on room dimensions shown. Use standard ceiling heights (2400-2700mm) if not specified.${ocrSection}` },
             ...images.map(img => ({
               type: "image_url" as const,
               image_url: {
@@ -725,6 +770,11 @@ Extract ALL information needed for a plastering and insulation quote including:
       updateData.aiMaterialList = result.materials;
     }
 
+    // Store takeoffItems if present (new enhanced format with quantities)
+    if (result.takeoffItems && Array.isArray(result.takeoffItems)) {
+      updateData.aiTakeoffItems = result.takeoffItems;
+    }
+
     await storage.updateTakeoff(takeoff.id, updateData);
 
     // Mark job as completed
@@ -738,6 +788,12 @@ Extract ALL information needed for a plastering and insulation quote including:
         scaleUnit: result.scaleDetected?.unit,
         confidence: result.scaleDetected?.confidence,
         materials: result.materials,
+        takeoffItems: result.takeoffItems,
+        rooms: result.rooms,
+        ceilingSchedule: result.ceilingSchedule,
+        insulationSchedule: result.insulationSchedule,
+        specialAreas: result.specialAreas,
+        notes: result.notes,
       },
     });
 
