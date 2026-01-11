@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { useLocation } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { 
   Plus, Ruler, FileText, Upload, Trash2, ChevronRight, ChevronDown,
   MoreVertical, Eye, Brain, Loader2,
-  MousePointer, Square, Hash, Pentagon, DollarSign, BoxSelect, Link2, Check, FolderOpen
+  MousePointer, Square, Hash, Pentagon, DollarSign, BoxSelect, Link2, Check, FolderOpen, Sparkles
 } from "lucide-react";
 import type { JobtreadJob, TakeoffMeasurement } from "@shared/client-schema";
 import { TAKEOFF_CATEGORIES } from "@shared/client-schema";
@@ -105,6 +106,7 @@ interface JobFile {
 
 export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedTakeoffId, setSelectedTakeoffId] = useState<number | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -590,6 +592,12 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
+      <div className="flex items-center gap-2 p-2 m-2 rounded-lg bg-purple-500/10 border border-purple-500/20 text-sm flex-shrink-0">
+        <Link2 className="h-4 w-4 text-purple-400 shrink-0" />
+        <span className="text-muted-foreground">
+          Takeoffs are linked to the <button onClick={() => setLocation(`/jobs/${jobId}/estimating`)} className="text-purple-400 hover:underline font-medium"><Sparkles className="h-3 w-3 inline mr-1" />Estimating workflow</button> - measurements flow into quotes automatically.
+        </span>
+      </div>
       <ResizablePanelGroup direction="horizontal" className="flex-1">
         {/* Left Panel - Takeoff List */}
         <ResizablePanel defaultSize={18} minSize={15} maxSize={25}>
