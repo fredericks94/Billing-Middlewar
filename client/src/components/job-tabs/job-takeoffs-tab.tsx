@@ -149,6 +149,7 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
       if (!res.ok) return [];
       return res.json();
     },
+    staleTime: 1000 * 60 * 5, // 5 minutes - takeoffs don't change frequently
   });
 
   // Fetch existing job files (plans) that can be used for takeoffs
@@ -159,6 +160,7 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
       if (!res.ok) return [];
       return res.json();
     },
+    staleTime: 1000 * 60 * 5, // 5 minutes - files don't change frequently
   });
 
   // Filter to PDF plans that don't already have a takeoff
@@ -235,6 +237,7 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
       return res.json();
     },
     enabled: !!selectedTakeoffId,
+    staleTime: 1000 * 60 * 2, // 2 minutes - may update during AI analysis
   });
 
   // Fetch pages for selected takeoff
@@ -246,6 +249,7 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
       return res.json();
     },
     enabled: !!selectedTakeoffId,
+    staleTime: 1000 * 30, // 30 seconds - pages created during sync
   });
 
   const currentPageData = pages?.find(p => p.pageNumber === currentPage);
@@ -362,6 +366,7 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
       return res.json();
     },
     enabled: !!selectedTakeoffId,
+    staleTime: 1000 * 30, // 30 seconds - measurements update during drawing
   });
 
   const deleteTakeoffMutation = useMutation({
