@@ -19,7 +19,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Users, Plus, Search, Edit, Trash2, HardHat, Building2, UserCog, DollarSign, Phone, Mail, CheckCircle2, XCircle, Eye, Shield, Upload, Fuel, Send, Loader2 } from "lucide-react";
+import { Users, Plus, Search, Edit, Trash2, HardHat, Building2, UserCog, DollarSign, Phone, Mail, CheckCircle2, XCircle, Eye, Shield, Upload, Fuel, Send, Loader2, RefreshCw } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { Employee, InsertEmployee } from "@shared/schema";
 import { ImportWizard } from "@/components/import-wizard";
@@ -212,13 +212,21 @@ export default function EmployeesPage() {
     onSuccess: (data) => {
       setInvitingEmployeeId(null);
       queryClient.invalidateQueries({ queryKey: ["/api/employees"] });
+      
+      // Show success with temp password if provided (dev mode)
+      const description = data.tempPassword 
+        ? `${data.message}\n\nTemporary password: ${data.tempPassword}`
+        : data.message || "Employee has been invited to the app.";
+      
       toast({
         title: "Invitation sent",
-        description: data.message || "Employee has been invited to the app.",
+        description,
+        duration: 10000, // Show longer so user can copy password
       });
     },
-    onError: (error) => {
+    onError: (error: Error) => {
       setInvitingEmployeeId(null);
+      console.error("Invite error:", error);
       toast({
         title: "Error",
         description: error.message || "Failed to send invitation.",
@@ -515,7 +523,7 @@ export default function EmployeesPage() {
                           </TableCell>
                           <TableCell>
                             <div className="flex items-center gap-1">
-                              {employee.email && (
+                              {employee.email && !employee.userId && (
                                 <Tooltip>
                                   <TooltipTrigger asChild>
                                     <Button
@@ -536,6 +544,29 @@ export default function EmployeesPage() {
                                     </Button>
                                   </TooltipTrigger>
                                   <TooltipContent>Invite to App</TooltipContent>
+                                </Tooltip>
+                              )}
+                              {employee.email && employee.userId && (
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Button
+                                      size="icon"
+                                      variant="ghost"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        inviteMutation.mutate(employee.id);
+                                      }}
+                                      disabled={invitingEmployeeId === employee.id}
+                                      data-testid={`button-reinvite-employee-${employee.id}`}
+                                    >
+                                      {invitingEmployeeId === employee.id ? (
+                                        <Loader2 className="h-4 w-4 animate-spin" />
+                                      ) : (
+                                        <RefreshCw className="h-4 w-4 text-muted-foreground" />
+                                      )}
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent>Reset Password</TooltipContent>
                                 </Tooltip>
                               )}
                               <Button
