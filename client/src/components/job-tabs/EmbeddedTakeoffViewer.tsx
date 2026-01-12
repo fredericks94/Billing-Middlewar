@@ -46,8 +46,11 @@ import {
   Wand2,
   AlertCircle,
   CheckCircle2,
-  RefreshCw
+  RefreshCw,
+  Fence,
+  Settings2
 } from "lucide-react";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import type { Takeoff, TakeoffMeasurement, InsertTakeoffMeasurement, TakeoffPage, ScopeOfWorks } from "@shared/schema";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -152,6 +155,12 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
   const [calibrationLine, setCalibrationLine] = useState<{ startX: number; startY: number; endX: number; endY: number } | null>(null);
   const [calibrationInputValue, setCalibrationInputValue] = useState("");
   const [calibrationUnit, setCalibrationUnit] = useState("mm");
+  const [calibrationMode, setCalibrationMode] = useState<"line" | "ratio">("line");
+  const [scaleRatioInput, setScaleRatioInput] = useState("");
+  
+  const [perimeterMode, setPerimeterMode] = useState<"linear" | "wall-area">("linear");
+  const [ceilingHeight, setCeilingHeight] = useState("2.4");
+  const [isPerimeterSettingsOpen, setIsPerimeterSettingsOpen] = useState(false);
 
   const [isScopeDialogOpen, setIsScopeDialogOpen] = useState(false);
   const [selectedScope, setSelectedScope] = useState<ScopeOfWorks | null>(null);
@@ -377,13 +386,18 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
   });
 
   const calibratePageMutation = useMutation({
-    mutationFn: async ({ pageId, realLength, unit, calibrationLine }: { 
+    mutationFn: async (params: { 
       pageId: number; 
-      realLength: number; 
+      realLength?: number; 
       unit: string;
-      calibrationLine: { startX: number; startY: number; endX: number; endY: number };
+      calibrationLine?: { startX: number; startY: number; endX: number; endY: number };
+      scaleRatio?: number;
     }) => {
-      const response = await apiRequest("POST", `/api/takeoff-pages/${pageId}/calibrate`, { realLength, unit, calibrationLine });
+      const { pageId, realLength, unit, calibrationLine, scaleRatio } = params;
+      const body = scaleRatio !== undefined 
+        ? { scaleRatio, unit }
+        : { realLength, unit, calibrationLine };
+      const response = await apiRequest("POST", `/api/takeoff-pages/${pageId}/calibrate`, body);
       return response.json();
     },
     onSuccess: () => {
@@ -391,6 +405,7 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
       setIsCalibrationDialogOpen(false);
       setCalibrationLine(null);
       setCalibrationInputValue("");
+      setScaleRatioInput("");
       setCurrentTool("select");
       toast({ title: "Calibration saved", description: "Page scale has been calibrated." });
     },
@@ -620,6 +635,43 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
   };
 
   const handleSaveCalibration = () => {
+    if (calibrationMode === "ratio") {
+      const match = scaleRatioInput.match(/^1\s*[:=]\s*(\d+(?:\.\d+)?)$/);
+      if (!match) {
+        toast({ title: "Invalid Format", description: "Please enter a valid scale ratio (e.g., 1:100)", variant: "destructive" });
+        return;
+      }
+      const scaleValue = parseFloat(match[1]);
+      if (scaleValue <= 0) {
+        toast({ title: "Invalid Scale", description: "Scale value must be greater than zero.", variant: "destructive" });
+        return;
+      }
+      
+      const pageId = currentPageData?.id;
+      if (!pageId && takeoffId) {
+        createPageMutation.mutate({ pageNumber: currentPage }, {
+          onSuccess: (newPage: TakeoffPage) => {
+            calibratePageMutation.mutate({
+              pageId: newPage.id,
+              scaleRatio: scaleValue,
+              unit: "mm",
+            });
+          },
+        });
+        return;
+      }
+      if (!pageId) {
+        toast({ title: "Error", description: "Page not found.", variant: "destructive" });
+        return;
+      }
+      calibratePageMutation.mutate({
+        pageId,
+        scaleRatio: scaleValue,
+        unit: "mm",
+      });
+      return;
+    }
+    
     if (!calibrationLine || !calibrationInputValue || !currentPageData?.id) {
       if (!currentPageData && takeoffId) {
         createPageMutation.mutate({ pageNumber: currentPage }, {
@@ -673,6 +725,25 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
         const conversionFactor = metersPerUnit[unit] || 1;
         value = areaInCalibrationUnit * (conversionFactor * conversionFactor);
       }
+    } else if (data.type === "perimeter") {
+      // Perimeter can be linear meters or wall area based on perimeterMode
+      if (perimeterMode === "wall-area") {
+        measurementType = "area";
+        measurementUnit = "sqm";
+        if (pixelsPerUnit) {
+          const perimeterInCalibrationUnit = data.pixelValue / pixelsPerUnit;
+          const perimeterInMeters = perimeterInCalibrationUnit * (metersPerUnit[unit] || 1);
+          const height = parseFloat(ceilingHeight) || 2.4;
+          value = perimeterInMeters * height; // Wall area = perimeter × ceiling height
+        }
+      } else {
+        measurementType = "length";
+        measurementUnit = "lm";
+        if (pixelsPerUnit) {
+          const perimeterInCalibrationUnit = data.pixelValue / pixelsPerUnit;
+          value = perimeterInCalibrationUnit * (metersPerUnit[unit] || 1);
+        }
+      }
     } else if (data.type === "count") {
       measurementType = "count";
       measurementUnit = "each";
@@ -680,7 +751,10 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
     }
 
     const measurementCount = (measurements?.length || 0) + 1;
-    const defaultName = `${measurementType === "area" ? "Area" : measurementType === "length" ? "Length" : "Count"} ${measurementCount}`;
+    const typeName = data.type === "perimeter" 
+      ? (perimeterMode === "wall-area" ? "Wall Area" : "Perimeter")
+      : (measurementType === "area" ? "Area" : measurementType === "length" ? "Length" : "Count");
+    const defaultName = `${typeName} ${measurementCount}`;
 
     addMeasurementFromViewerMutation.mutate({
       name: defaultName,
@@ -801,14 +875,56 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
 
             <div className="h-4 w-px bg-border mx-1" />
 
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button size="icon" variant={currentTool === "calibrate" ? "default" : "ghost"} onClick={() => setCurrentTool("calibrate")} data-testid="btn-tool-calibrate">
-                  <Ruler className="h-4 w-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Scale Calibration (C)</TooltipContent>
-            </Tooltip>
+            <Popover>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <PopoverTrigger asChild>
+                    <Button 
+                      size="icon" 
+                      variant={currentTool === "calibrate" ? "default" : "ghost"} 
+                      onClick={() => {
+                        if (currentTool !== "calibrate") {
+                          setCurrentTool("calibrate");
+                        }
+                      }}
+                      data-testid="btn-tool-calibrate"
+                    >
+                      <Ruler className="h-4 w-4" />
+                    </Button>
+                  </PopoverTrigger>
+                </TooltipTrigger>
+                <TooltipContent>Scale Calibration (C)</TooltipContent>
+              </Tooltip>
+              <PopoverContent className="w-52 p-2" align="start">
+                <div className="space-y-2">
+                  <Button 
+                    variant="ghost" 
+                    size="sm" 
+                    className="w-full justify-start"
+                    onClick={() => {
+                      setCurrentTool("calibrate");
+                    }}
+                    data-testid="btn-draw-calibration-line"
+                  >
+                    <Ruler className="h-4 w-4 mr-2" />
+                    Draw calibration line
+                  </Button>
+                  <Button 
+                    variant="ghost" 
+                    size="sm" 
+                    className="w-full justify-start"
+                    onClick={() => {
+                      setCalibrationMode("ratio");
+                      setIsCalibrationDialogOpen(true);
+                    }}
+                    data-testid="btn-enter-scale-ratio"
+                  >
+                    <Scale className="h-4 w-4 mr-2" />
+                    Enter scale (1:100)
+                  </Button>
+                </div>
+              </PopoverContent>
+            </Popover>
 
             <div className="h-4 w-px bg-border mx-1" />
 
@@ -848,6 +964,64 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
               <TooltipContent>Point Count (N)</TooltipContent>
             </Tooltip>
 
+            <Popover open={isPerimeterSettingsOpen} onOpenChange={setIsPerimeterSettingsOpen}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <PopoverTrigger asChild>
+                    <Button 
+                      size="icon" 
+                      variant={currentTool === "perimeter" ? "default" : "ghost"} 
+                      onClick={() => {
+                        if (currentTool !== "perimeter") {
+                          setCurrentTool("perimeter");
+                        } else {
+                          setIsPerimeterSettingsOpen(true);
+                        }
+                      }}
+                      data-testid="btn-tool-perimeter"
+                    >
+                      <Fence className="h-4 w-4" />
+                    </Button>
+                  </PopoverTrigger>
+                </TooltipTrigger>
+                <TooltipContent>Perimeter / Wall Area (E)</TooltipContent>
+              </Tooltip>
+              <PopoverContent className="w-64 p-3" align="start">
+                <div className="space-y-3">
+                  <p className="text-sm font-medium">Perimeter Settings</p>
+                  <div className="space-y-2">
+                    <Label className="text-xs text-muted-foreground">Measurement Output</Label>
+                    <Select value={perimeterMode} onValueChange={(v: "linear" | "wall-area") => setPerimeterMode(v)}>
+                      <SelectTrigger className="h-8" data-testid="select-perimeter-mode">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="linear">Linear Meters (lm)</SelectItem>
+                        <SelectItem value="wall-area">Wall Area (m²)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {perimeterMode === "wall-area" && (
+                    <div className="space-y-2">
+                      <Label className="text-xs text-muted-foreground">Ceiling Height (m)</Label>
+                      <Input
+                        type="number"
+                        step="0.1"
+                        value={ceilingHeight}
+                        onChange={(e) => setCeilingHeight(e.target.value)}
+                        className="h-8"
+                        placeholder="e.g., 2.4"
+                        data-testid="input-ceiling-height"
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        Wall area = perimeter × height
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </PopoverContent>
+            </Popover>
+
             <div className="h-4 w-px bg-border mx-1" />
 
             <Popover>
@@ -884,10 +1058,11 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
               <span className="font-medium capitalize">{currentTool}</span>
               <span className="ml-2 opacity-70">
                 {currentTool === "select" && "Click and drag to pan"}
-                {currentTool === "calibrate" && "Draw a known dimension"}
+                {currentTool === "calibrate" && "Draw a known dimension or enter scale ratio"}
                 {currentTool === "line" && "Click and drag to measure length"}
                 {currentTool === "rectangle" && "Click and drag for area"}
                 {currentTool === "polygon" && "Click to add points, double-click to close"}
+                {currentTool === "perimeter" && `Trace room perimeter → ${perimeterMode === "linear" ? "lm" : "wall m²"}`}
                 {currentTool === "count" && "Click to add count points"}
               </span>
             </div>
@@ -1314,36 +1489,81 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
           <DialogHeader>
             <DialogTitle>Calibrate Scale</DialogTitle>
             <DialogDescription>
-              Enter the real-world length of the line you drew to calibrate measurements for this page.
+              Set the scale for accurate measurements on this page.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
-            <div className="flex items-end gap-2">
-              <div className="flex-1">
-                <Label>Length</Label>
+          <Tabs value={calibrationMode} onValueChange={(v) => setCalibrationMode(v as "line" | "ratio")} className="w-full">
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="line" data-testid="tab-calibration-line">Draw Line</TabsTrigger>
+              <TabsTrigger value="ratio" data-testid="tab-calibration-ratio">Enter Scale</TabsTrigger>
+            </TabsList>
+            <TabsContent value="line" className="space-y-4 mt-4">
+              {calibrationLine ? (
+                <div className="flex items-end gap-2">
+                  <div className="flex-1">
+                    <Label>Length of drawn line</Label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      placeholder="e.g., 1000"
+                      value={calibrationInputValue}
+                      onChange={(e) => setCalibrationInputValue(e.target.value)}
+                      data-testid="input-calibration-length"
+                    />
+                  </div>
+                  <div className="w-24">
+                    <Label>Unit</Label>
+                    <Select value={calibrationUnit} onValueChange={setCalibrationUnit}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {SCALE_UNITS.map((unit) => (<SelectItem key={unit.value} value={unit.value}>{unit.label}</SelectItem>))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              ) : (
+                <div className="text-center py-4 text-muted-foreground">
+                  <Ruler className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                  <p className="text-sm">Use the calibration tool to draw a line on a known dimension first.</p>
+                </div>
+              )}
+            </TabsContent>
+            <TabsContent value="ratio" className="space-y-4 mt-4">
+              <div className="space-y-2">
+                <Label>Scale Ratio</Label>
                 <Input
-                  type="number"
-                  step="0.01"
-                  placeholder="e.g., 1000"
-                  value={calibrationInputValue}
-                  onChange={(e) => setCalibrationInputValue(e.target.value)}
-                  data-testid="input-calibration-length"
+                  type="text"
+                  placeholder="e.g., 1:100, 1:50, 1:200"
+                  value={scaleRatioInput}
+                  onChange={(e) => setScaleRatioInput(e.target.value)}
+                  data-testid="input-scale-ratio"
                 />
               </div>
-              <div className="w-24">
-                <Label>Unit</Label>
-                <Select value={calibrationUnit} onValueChange={setCalibrationUnit}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {SCALE_UNITS.map((unit) => (<SelectItem key={unit.value} value={unit.value}>{unit.label}</SelectItem>))}
-                  </SelectContent>
-                </Select>
+              <div className="grid grid-cols-4 gap-2">
+                {["1:50", "1:100", "1:200", "1:500"].map((ratio) => (
+                  <Button
+                    key={ratio}
+                    variant={scaleRatioInput === ratio ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setScaleRatioInput(ratio)}
+                    data-testid={`btn-scale-${ratio.replace(":", "-")}`}
+                  >
+                    {ratio}
+                  </Button>
+                ))}
               </div>
-            </div>
-          </div>
+              <p className="text-xs text-muted-foreground bg-muted/50 p-2 rounded">
+                For best accuracy, draw a calibration line on a known dimension. Scale ratio uses standard PDF rendering assumptions.
+              </p>
+            </TabsContent>
+          </Tabs>
           <DialogFooter>
-            <Button variant="outline" onClick={() => { setIsCalibrationDialogOpen(false); setCalibrationLine(null); }}>Cancel</Button>
-            <Button onClick={handleSaveCalibration} disabled={!calibrationInputValue || calibratePageMutation.isPending}>
+            <Button variant="outline" onClick={() => { setIsCalibrationDialogOpen(false); setCalibrationLine(null); setScaleRatioInput(""); }}>Cancel</Button>
+            <Button 
+              onClick={handleSaveCalibration} 
+              disabled={(calibrationMode === "line" && (!calibrationInputValue || !calibrationLine)) || (calibrationMode === "ratio" && !scaleRatioInput) || calibratePageMutation.isPending}
+              data-testid="btn-save-calibration"
+            >
               {calibratePageMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Save Calibration
             </Button>
