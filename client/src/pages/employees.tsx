@@ -232,13 +232,18 @@ export default function EmployeesPage() {
       setInvitingEmployeeId(null);
       queryClient.invalidateQueries({ queryKey: ["/api/employees"] });
       
+      // Update the editing employee's userId so the UI shows "Linked"
+      if (editingEmployee && invitingEmployeeId === editingEmployee.id) {
+        setEditingEmployee({ ...editingEmployee, userId: "linked" });
+      }
+      
       // Show success with temp password if provided (dev mode)
       const description = data.tempPassword 
         ? `${data.message}\n\nTemporary password: ${data.tempPassword}`
         : data.message || "Employee has been invited to the app.";
       
       toast({
-        title: "Invitation sent",
+        title: "User account created",
         description,
         duration: 10000, // Show longer so user can copy password
       });
@@ -248,7 +253,7 @@ export default function EmployeesPage() {
       console.error("Invite error:", error);
       toast({
         title: "Error",
-        description: error.message || "Failed to send invitation.",
+        description: error.message || "Failed to create user account.",
         variant: "destructive",
       });
     },
@@ -902,6 +907,55 @@ export default function EmployeesPage() {
                   </FormItem>
                 )}
               />
+
+              {/* Create User Account button - show when editing employee with email but no linked user */}
+              {editingEmployee && editingEmployee.email && !editingEmployee.userId && (
+                <div className="rounded-md border border-primary/30 bg-primary/5 p-4">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <p className="text-sm font-medium">No Login Account</p>
+                      <p className="text-xs text-muted-foreground">
+                        This employee doesn't have a login account yet. Create one to allow them to access the system.
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="default"
+                      size="sm"
+                      disabled={inviteMutation.isPending && invitingEmployeeId === editingEmployee.id}
+                      onClick={() => {
+                        inviteMutation.mutate(editingEmployee.id);
+                      }}
+                      data-testid="button-create-user-account"
+                    >
+                      {inviteMutation.isPending && invitingEmployeeId === editingEmployee.id ? (
+                        <>
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                          Creating...
+                        </>
+                      ) : (
+                        <>
+                          <Users className="h-4 w-4 mr-2" />
+                          Create Account
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {/* Show linked user status */}
+              {editingEmployee && editingEmployee.userId && (
+                <div className="rounded-md border border-success/30 bg-success/5 p-4">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-success" />
+                    <p className="text-sm font-medium text-success">Login Account Linked</p>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    This employee has a linked user account and can log in to the system.
+                  </p>
+                </div>
+              )}
 
               <DialogFooter className="gap-2 pt-4">
                 <Button
