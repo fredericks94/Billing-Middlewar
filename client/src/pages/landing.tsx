@@ -116,7 +116,6 @@ export default function LandingPage() {
         <FloatingOrb className="w-[300px] h-[300px] bg-primary/10 bottom-1/3 left-1/4" delay={4} />
         <FloatingOrb className="w-[350px] h-[350px] bg-accent/10 -bottom-32 right-1/3" delay={1} />
       </div>
-
       <nav className="fixed top-0 left-0 right-0 z-50 nav-glass">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-20">
@@ -160,7 +159,6 @@ export default function LandingPage() {
           </div>
         </div>
       </nav>
-
       <section className="relative pt-40 pb-32 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto text-center relative z-10">
           <motion.div
@@ -274,7 +272,6 @@ export default function LandingPage() {
           </motion.div>
         </div>
       </section>
-
       <section id="features" className="py-24 px-4 sm:px-6 lg:px-8 relative" data-testid="section-features">
         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-primary/5 to-transparent pointer-events-none" />
         <div className="max-w-7xl mx-auto relative z-10">
@@ -334,7 +331,6 @@ export default function LandingPage() {
           </motion.div>
         </div>
       </section>
-
       <section id="how-it-works" className="py-24 px-4 sm:px-6 lg:px-8" data-testid="section-how-it-works">
         <div className="max-w-7xl mx-auto relative z-10">
           <motion.div 
@@ -361,7 +357,7 @@ export default function LandingPage() {
               className="text-center group"
             >
               <div className="relative inline-block mb-8">
-                <div className="w-24 h-24 rounded-3xl premium-gradient flex items-center justify-center text-4xl font-bold text-white group-hover:emerald-glow transition-all duration-300">
+                <div className="w-24 h-24 rounded-3xl premium-gradient flex items-center justify-center text-4xl font-bold text-white group-hover:emerald-glow transition-all duration-300 bg-[#00dba8]">
                   1
                 </div>
               </div>
@@ -409,7 +405,6 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
-
       <section id="pricing" className="py-24 px-4 sm:px-6 lg:px-8 relative">
         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-primary/5 to-transparent pointer-events-none" />
         <div className="max-w-7xl mx-auto relative z-10">
@@ -532,7 +527,6 @@ export default function LandingPage() {
           </motion.p>
         </div>
       </section>
-
       <section id="benefits" className="py-24 px-4 sm:px-6 lg:px-8 relative">
         <div className="absolute inset-0 bg-gradient-to-t from-transparent via-accent/5 to-transparent pointer-events-none" />
         <div className="max-w-7xl mx-auto relative z-10">
@@ -575,7 +569,6 @@ export default function LandingPage() {
           </motion.div>
         </div>
       </section>
-
       <section className="py-24 px-4 sm:px-6 lg:px-8">
         <div className="max-w-4xl mx-auto text-center relative z-10">
           <motion.div
@@ -603,7 +596,6 @@ export default function LandingPage() {
           </motion.div>
         </div>
       </section>
-
       <footer className="py-12 px-4 sm:px-6 lg:px-8 border-t border-white/5">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-3">
