@@ -7,10 +7,6 @@ import { seedScopeData } from "./seed-scope-data";
 const app = express();
 const httpServer = createServer(app);
 
-// Feature flag for Next.js routing
-const useNext = process.env.USE_NEXT === "true";
-const dev = process.env.NODE_ENV !== "production";
-
 declare module "http" {
   interface IncomingMessage {
     rawBody: unknown;
@@ -82,45 +78,14 @@ app.use((req, res, next) => {
     throw err;
   });
 
-  // importantly only setup vite in development and after
-  // setting up all the other routes so the catch-all route
+  // Setup Vite in development and static serving in production
+  // after setting up all the other routes so the catch-all route
   // doesn't interfere with the other routes
-  if (useNext) {
-    // Next.js mode: Next owns all routes except /legacy and /api
-    const nextModule = await import("next");
-    const next = nextModule.default;
-    const nextApp = next({ dev });
-    const nextHandler = nextApp.getRequestHandler();
-    await nextApp.prepare();
-    
-    if (dev) {
-      // Development: Vite serves /legacy SPA, Next.js handles everything else
-      const { setupVite } = await import("./vite");
-      // Note: Vite still uses wildcard but Next.js is mounted after for non-legacy routes
-      // We need to handle /legacy explicitly before Next.js takes over
-      const legacyRouter = express.Router();
-      
-      // Create a mini-app for legacy routes
-      const legacyApp = express();
-      await setupVite(httpServer, legacyApp);
-      app.use("/legacy", legacyApp);
-    } else {
-      // Production: Static SPA for /legacy, Next.js for everything else
-      serveStatic(app, true); // legacyOnly mode
-    }
-    
-    // Next.js handles all other routes (after /api and /legacy are handled)
-    app.all("*", (req, res) => {
-      return nextHandler(req, res);
-    });
+  if (process.env.NODE_ENV === "production") {
+    serveStatic(app);
   } else {
-    // Legacy mode: Original SPA-everywhere behavior
-    if (process.env.NODE_ENV === "production") {
-      serveStatic(app);
-    } else {
-      const { setupVite } = await import("./vite");
-      await setupVite(httpServer, app);
-    }
+    const { setupVite } = await import("./vite");
+    await setupVite(httpServer, app);
   }
 
   // ALWAYS serve the app on the port specified in the environment variable PORT
