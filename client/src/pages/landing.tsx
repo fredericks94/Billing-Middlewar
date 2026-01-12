@@ -574,7 +574,7 @@ export default function LandingPage() {
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
-            className="glass-card rounded-3xl p-12 md:p-16 emerald-glow-subtle"
+            className="glass-card rounded-3xl p-12 md:p-16 emerald-glow-subtle bg-[#0f172a]"
           >
             <h2 className="text-4xl md:text-5xl font-bold mb-6 text-on-dark">
               Ready to Transform Your
