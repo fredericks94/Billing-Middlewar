@@ -6563,13 +6563,49 @@ Keep the tone professional but clear.`;
         },
       });
       
-      // TODO: In production, send an email with the temporary password
-      // For now, just return success message
+      // Send welcome email with login credentials
+      const protocol = req.headers['x-forwarded-proto'] || 'https';
+      const host = req.headers.host || 'localhost:5000';
+      const loginUrl = `${protocol}://${host}/login`;
+      
+      let emailSent = false;
+      try {
+        await outlook.sendEmail({
+          to: [employee.email],
+          subject: "Welcome to CrewIQ - Your Account is Ready",
+          body: `
+            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+              <h2 style="color: #10b981;">Welcome to CrewIQ!</h2>
+              <p>Hi ${employee.firstName || 'there'},</p>
+              <p>You've been invited to join CrewIQ, our smart construction management platform. Your account has been created and you can now log in.</p>
+              <div style="background: #f5f5f5; padding: 20px; border-radius: 8px; margin: 20px 0;">
+                <p style="margin: 5px 0;"><strong>Email:</strong> ${employee.email}</p>
+                <p style="margin: 5px 0;"><strong>Temporary Password:</strong> ${tempPassword}</p>
+              </div>
+              <div style="text-align: center; margin: 30px 0;">
+                <a href="${loginUrl}" style="background-color: #10b981; color: white; padding: 12px 30px; text-decoration: none; border-radius: 6px; display: inline-block; font-weight: bold;">Log In Now</a>
+              </div>
+              <p style="color: #666;">For security, we recommend changing your password after your first login.</p>
+              <hr style="border: none; border-top: 1px solid #eee; margin: 30px 0;">
+              <p style="color: #999; font-size: 12px;">CrewIQ - Smart Construction Management</p>
+            </div>
+          `,
+          isHtml: true,
+        });
+        emailSent = true;
+        console.log(`[Invite] Email sent to ${employee.email}`);
+      } catch (emailError) {
+        console.error(`[Invite] Failed to send email to ${employee.email}:`, emailError);
+      }
+      
       console.log(`[Invite] Employee ${employee.firstName} ${employee.lastName} invited. Temp password: ${tempPassword}`);
       
       res.json({ 
         success: true, 
-        message: `Invitation sent to ${employee.email}. They can now log in with their email.`,
+        message: emailSent 
+          ? `Invitation email sent to ${employee.email} with login credentials.`
+          : `Account created for ${employee.email}. Email could not be sent - please share the temporary password manually.`,
+        emailSent,
         // In development, include temp password for testing
         ...(process.env.NODE_ENV === "development" && { tempPassword }),
       });
