@@ -4414,6 +4414,51 @@ export async function registerRoutes(
     }
   });
 
+  // Delete a job (admin/director only)
+  app.delete("/api/jobs/:jobId", async (req, res) => {
+    try {
+      const user = (req as any).user;
+      if (!user) {
+        return res.status(401).json({ error: "Authentication required" });
+      }
+      
+      // Only admins and directors can delete jobs
+      if (user.role !== "admin" && user.role !== "director") {
+        return res.status(403).json({ error: "Only administrators and directors can delete jobs" });
+      }
+      
+      const { jobId } = req.params;
+      
+      // Get the job first to verify it exists and get its name for logging
+      const job = await storage.getJobtreadJob(jobId);
+      if (!job) {
+        return res.status(404).json({ error: "Job not found" });
+      }
+      
+      // Delete the job from the database
+      await db.delete(jobtreadJobs).where(eq(jobtreadJobs.jobtreadId, jobId));
+      
+      // Also delete related data (cascading cleanup)
+      // Delete favorite entries for this job
+      await db.delete(favoriteJobs).where(eq(favoriteJobs.jobId, jobId));
+      
+      await storage.createAuditLog({
+        eventType: "job_deleted",
+        payload: { 
+          jobId, 
+          jobName: job.name,
+          deletedBy: user.id,
+          deletedByEmail: user.email,
+        },
+      });
+      
+      res.json({ success: true, message: "Job deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting job:", error);
+      res.status(500).json({ error: "Failed to delete job" });
+    }
+  });
+
   // ============== SCHEDULER ROUTES ==============
   
   // Get scheduler status

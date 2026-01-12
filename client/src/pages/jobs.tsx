@@ -35,8 +35,12 @@ import {
   DollarSign,
   FileText,
   UserPlus,
-  Upload
+  Upload,
+  Trash2,
+  Loader2
 } from "lucide-react";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { JobtreadJob, FavoriteJob, Contact } from "@shared/schema";
 import { useAuth } from "@/hooks/use-auth";
 import { ImportWizard } from "@/components/import-wizard";
@@ -290,6 +294,10 @@ export default function JobsPage() {
   const [newJobAddress, setNewJobAddress] = useState("");
   const [previewJobId, setPreviewJobId] = useState<string | null>(null);
   const [showImportWizard, setShowImportWizard] = useState(false);
+  const [deletingJob, setDeletingJob] = useState<JobtreadJob | null>(null);
+
+  // Check if user is admin or director for delete permissions
+  const canDeleteJobs = viewAsRole === "admin" || viewAsRole === "director";
 
   const { data: jobs, isLoading: jobsLoading } = useQuery<JobtreadJob[]>({
     queryKey: ["/api/jobtread/cached-jobs"],
@@ -424,6 +432,27 @@ export default function JobsPage() {
       toast({
         title: "Error",
         description: error.message || "Failed to create job.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteJobMutation = useMutation({
+    mutationFn: async (jobId: string) => {
+      await apiRequest("DELETE", `/api/jobs/${encodeURIComponent(jobId)}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobtread/cached-jobs"] });
+      setDeletingJob(null);
+      toast({
+        title: "Job Deleted",
+        description: "The job has been permanently deleted.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete job.",
         variant: "destructive",
       });
     },
@@ -857,17 +886,40 @@ export default function JobsPage() {
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={(e) => e.stopPropagation()}
-                              asChild
-                              data-testid={`button-view-${job.jobtreadId}`}
-                            >
-                              <Link href={`/jobs/${job.jobtreadId}`}>
-                                <Eye className="h-4 w-4" />
-                              </Link>
-                            </Button>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={(e) => e.stopPropagation()}
+                                  asChild
+                                  data-testid={`button-view-${job.jobtreadId}`}
+                                >
+                                  <Link href={`/jobs/${job.jobtreadId}`}>
+                                    <Eye className="h-4 w-4" />
+                                  </Link>
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>View Job</TooltipContent>
+                            </Tooltip>
+                            {canDeleteJobs && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setDeletingJob(job);
+                                    }}
+                                    data-testid={`button-delete-${job.jobtreadId}`}
+                                  >
+                                    <Trash2 className="h-4 w-4 text-destructive" />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>Delete Job</TooltipContent>
+                              </Tooltip>
+                            )}
                             <ArrowRight className="h-4 w-4 text-primary opacity-0 group-hover:opacity-100 mr-2 group-hover:mr-0 group-hover:ml-1 transition-all duration-200" />
                           </div>
                         </TableCell>
@@ -1100,6 +1152,39 @@ export default function JobsPage() {
           }}
         />
       )}
+
+      <AlertDialog open={!!deletingJob} onOpenChange={() => setDeletingJob(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <Trash2 className="h-5 w-5 text-destructive" />
+              Delete Job
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete <strong>{deletingJob?.name}</strong>?
+              This will permanently remove the job and all associated data including
+              timesheets, budgets, takeoffs, and documents. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-cancel-delete">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => deletingJob && deleteJobMutation.mutate(deletingJob.jobtreadId)}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="button-confirm-delete"
+            >
+              {deleteJobMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                "Delete Job"
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
