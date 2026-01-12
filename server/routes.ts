@@ -6927,9 +6927,22 @@ Keep the tone professional but clear.`;
     try {
       const filters: { employeeId?: number; jobId?: string; status?: string; startDate?: Date; endDate?: Date } = {};
       
-      if (req.query.employeeId) {
+      // Role-based filtering: field workers can only see their own time entries
+      const sessionUser = req.user as any;
+      const userId = sessionUser?.claims?.sub;
+      let currentEmployee: Employee | null = null;
+      
+      if (userId) {
+        currentEmployee = await storage.getEmployeeByUserId(userId);
+      }
+      
+      // If field worker, force filter to their own employee ID
+      if (currentEmployee && currentEmployee.role === "field_worker") {
+        filters.employeeId = currentEmployee.id;
+      } else if (req.query.employeeId) {
         filters.employeeId = parseInt(req.query.employeeId as string);
       }
+      
       if (req.query.jobId) {
         filters.jobId = req.query.jobId as string;
       }
@@ -7491,9 +7504,22 @@ Keep the tone professional but clear.`;
         endDate?: Date;
       } = {};
       
-      if (req.query.employeeId) {
+      // Role-based filtering: field workers can only see their own travel segments
+      const sessionUser = req.user as any;
+      const userId = sessionUser?.claims?.sub;
+      let currentEmployee: Employee | null = null;
+      
+      if (userId) {
+        currentEmployee = await storage.getEmployeeByUserId(userId);
+      }
+      
+      // If field worker, force filter to their own employee ID
+      if (currentEmployee && currentEmployee.role === "field_worker") {
+        filters.employeeId = currentEmployee.id;
+      } else if (req.query.employeeId) {
         filters.employeeId = parseInt(req.query.employeeId as string);
       }
+      
       if (req.query.jobId) {
         filters.jobId = req.query.jobId as string;
       }
@@ -11559,7 +11585,22 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
         return res.status(400).json({ error: "weekStart and weekEnd query parameters are required" });
       }
       
-      const summary = await storage.getWeeklyPayrollSummary(weekStart, weekEnd);
+      // Role-based filtering: field workers can only see their own payroll
+      const sessionUser = req.user as any;
+      const userId = sessionUser?.claims?.sub;
+      let currentEmployee: Employee | null = null;
+      
+      if (userId) {
+        currentEmployee = await storage.getEmployeeByUserId(userId);
+      }
+      
+      let summary = await storage.getWeeklyPayrollSummary(weekStart, weekEnd);
+      
+      // If field worker, filter to only their own data
+      if (currentEmployee && currentEmployee.role === "field_worker") {
+        summary = summary.filter((row: any) => row.employeeId === currentEmployee!.id);
+      }
+      
       res.json(summary);
     } catch (error) {
       console.error("Error fetching weekly payroll summary:", error);
@@ -11576,7 +11617,21 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
         return res.status(400).json({ error: "weekStart and weekEnd query parameters are required" });
       }
       
-      const summary = await storage.getWeeklyPayrollSummary(weekStart, weekEnd);
+      // Role-based filtering: field workers can only export their own payroll
+      const sessionUser = req.user as any;
+      const userId = sessionUser?.claims?.sub;
+      let currentEmployee: Employee | null = null;
+      
+      if (userId) {
+        currentEmployee = await storage.getEmployeeByUserId(userId);
+      }
+      
+      let summary = await storage.getWeeklyPayrollSummary(weekStart, weekEnd);
+      
+      // If field worker, filter to only their own data
+      if (currentEmployee && currentEmployee.role === "field_worker") {
+        summary = summary.filter((row: any) => row.employeeId === currentEmployee!.id);
+      }
       
       const csvHeaders = [
         "Employee Name",

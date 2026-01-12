@@ -585,23 +585,26 @@ export default function TimesheetsPage() {
         <div className="jt-toolbar-divider" />
 
         <div className="flex items-center gap-2 flex-wrap flex-1">
-          {isLoadingEmployees ? (
-            <Skeleton className="h-8 w-32" />
-          ) : (
-            <Select value={selectedEmployeeId} onValueChange={setSelectedEmployeeId}>
-              <SelectTrigger className="h-8 w-36 text-xs" data-testid="select-filter-employee">
-                <Users className="h-3 w-3 mr-1" />
-                <SelectValue placeholder="All Employees" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">All Employees</SelectItem>
-                {employees?.map((emp) => (
-                  <SelectItem key={emp.id} value={emp.id.toString()}>
-                    {emp.firstName} {emp.lastName}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          {/* Employee filter only visible to non-field workers */}
+          {actualRole !== "field_worker" && (
+            isLoadingEmployees ? (
+              <Skeleton className="h-8 w-32" />
+            ) : (
+              <Select value={selectedEmployeeId} onValueChange={setSelectedEmployeeId}>
+                <SelectTrigger className="h-8 w-36 text-xs" data-testid="select-filter-employee">
+                  <Users className="h-3 w-3 mr-1" />
+                  <SelectValue placeholder="All Employees" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">All Employees</SelectItem>
+                  {employees?.map((emp) => (
+                    <SelectItem key={emp.id} value={emp.id.toString()}>
+                      {emp.firstName} {emp.lastName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )
           )}
 
           {isLoadingJobs ? (
