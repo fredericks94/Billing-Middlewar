@@ -19296,12 +19296,40 @@ YOUR JOB: Visually examine these construction plans IN DETAIL and extract COMPRE
 
 ## CRITICAL VISUAL INSPECTION CHECKLIST
 
-When examining FLOOR PLANS, look for and extract:
-1. **EVERY ROOM** - Bedrooms, living, kitchen, bathrooms, laundry, garage, hallways, WIR, ensuite, study, theatre, alfresco, outdoor areas
+**ROOM EXTRACTION IS CRITICAL - DO NOT GROUP ROOMS BY FLOOR LEVEL!**
+
+You MUST extract EACH INDIVIDUAL ROOM separately - NOT floor levels or zones. Each labeled space on the plan is a separate room entry.
+
+When examining FLOOR PLANS, look for and extract EVERY INDIVIDUAL ROOM:
+1. **BEDROOMS** - Bed 1, Bed 2, Bed 3, Bed 4, Master, Bedroom 1, Bedroom 2, etc. (EACH is a separate room)
+2. **LIVING AREAS** - Living, Lounge, Family, Theatre, Rumpus, Media Room (EACH is a separate room)
+3. **KITCHEN/DINING** - Kitchen, Dining, Meals, Pantry, Scullery (EACH is a separate room)
+4. **WET AREAS** - Bathroom, Ensuite, WC, Powder Room, Toilet (EACH is a separate room)
+5. **UTILITY** - Laundry, Garage, Store, Linen, WIR, Robe, Walk-in-Robe (EACH is a separate room)
+6. **CIRCULATION** - Entry, Foyer, Hallway, Corridor, Stairs, Landing (EACH is a separate room)
+7. **OUTDOOR** - Alfresco, Patio, Porch, Veranda, Balcony, Deck (EACH is a separate room)
+8. **OTHER** - Study, Office, Nook, Activity, Games, Gym (EACH is a separate room)
+
+**WRONG OUTPUT EXAMPLE (DO NOT DO THIS):**
+- "Ground Floor" - 227 sqm  ❌ (This groups multiple rooms together)
+- "First Floor" - 180 sqm  ❌ (This groups multiple rooms together)
+
+**CORRECT OUTPUT EXAMPLE (DO THIS):**
+- "Living" - 35.5 sqm  ✓
+- "Kitchen" - 18.2 sqm  ✓
+- "Dining" - 22.0 sqm  ✓
+- "Bedroom 1" - 16.8 sqm  ✓
+- "Bedroom 2" - 14.2 sqm  ✓
+- "Bathroom" - 8.5 sqm  ✓
+- "Ensuite" - 6.2 sqm  ✓
+- "Garage" - 42.0 sqm  ✓
+
+For EACH room, extract:
+1. **NAME** - Exact room label from the plan (e.g., "Bed 1", "Living", "WIR")
 2. **DIMENSIONS** - Read all dimension lines carefully (length x width for each room)
-3. **CEILING HEIGHTS** - Standard 2.4m or 2.7m, or higher for raked/cathedral ceilings
-4. **CEILING TYPES** - Flat, raked, bulkhead, coffered, stepped, external soffits
-5. **WALL TYPES** - Internal walls, external walls, wet area walls (bathrooms, laundry)
+3. **CEILING HEIGHT** - Standard 2.4m or 2.7m, or higher for raked/cathedral ceilings
+4. **CEILING TYPE** - Flat, raked, bulkhead, coffered, stepped, external soffits
+5. **WALL TYPE** - Standard, wet area (bathrooms, laundry), fire-rated
 6. **SPECIAL FEATURES** - Niches, recesses, boxed beams, feature walls, curved walls
 
 When examining SECTION DRAWINGS, look for:
