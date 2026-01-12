@@ -3,7 +3,6 @@ import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
 import { seedScopeData } from "./seed-scope-data";
-import next from "next";
 
 const app = express();
 const httpServer = createServer(app);
@@ -88,6 +87,8 @@ app.use((req, res, next) => {
   // doesn't interfere with the other routes
   if (useNext) {
     // Next.js mode: Next owns all routes except /legacy and /api
+    const nextModule = await import("next");
+    const next = nextModule.default;
     const nextApp = next({ dev });
     const nextHandler = nextApp.getRequestHandler();
     await nextApp.prepare();
