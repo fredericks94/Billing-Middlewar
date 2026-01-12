@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -209,6 +209,86 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
   }, [takeoffPages, currentPage]);
 
   const pdfUrl = planUrlData?.url || null;
+
+  const [pdfPagesReported, setPdfPagesReported] = useState(false);
+  const [pageSyncInProgress, setPageSyncInProgress] = useState(false);
+  const creatingPagesRef = useRef<Set<string>>(new Set());
+
+  const handleTotalPagesChange = (numPages: number) => {
+    setTotalPages(numPages);
+    if (numPages > 0) {
+      setPdfPagesReported(true);
+    }
+  };
+
+  const currentPlanPath = takeoff?.planFilePath;
+  useEffect(() => {
+    setPdfPagesReported(false);
+    setTotalPages(1);
+    creatingPagesRef.current.clear();
+  }, [takeoffId, currentPlanPath]);
+
+  useEffect(() => {
+    const syncPagesWithPdf = async () => {
+      if (!takeoffId || !takeoff?.planFilePath || !pdfPagesReported || totalPages < 1 || takeoffPages === undefined) {
+        return;
+      }
+      if (pageSyncInProgress) return;
+      
+      const syncKey = `sync-${takeoffId}-${totalPages}`;
+      if (creatingPagesRef.current.has(syncKey)) return;
+      
+      const existingPageNumbers = new Set(takeoffPages.map(p => p.pageNumber));
+      const missingPages: number[] = [];
+      const excessPages: TakeoffPage[] = [];
+      
+      for (let i = 1; i <= totalPages; i++) {
+        if (!existingPageNumbers.has(i)) {
+          missingPages.push(i);
+        }
+      }
+      
+      for (const page of takeoffPages) {
+        if (page.pageNumber > totalPages) {
+          excessPages.push(page);
+        }
+      }
+      
+      if (missingPages.length === 0 && excessPages.length === 0) return;
+      
+      creatingPagesRef.current.add(syncKey);
+      setPageSyncInProgress(true);
+      
+      console.log(`[EmbeddedTakeoff] Syncing pages: creating ${missingPages.length}, deleting ${excessPages.length}`);
+      
+      try {
+        for (const page of excessPages) {
+          try {
+            await apiRequest("DELETE", `/api/takeoff-pages/${page.id}`);
+          } catch (err) {
+            console.error(`[EmbeddedTakeoff] Failed to delete page ${page.pageNumber}:`, err);
+          }
+        }
+        
+        for (const pageNum of missingPages) {
+          await apiRequest("POST", `/api/takeoffs/${takeoffId}/pages`, {
+            takeoffId,
+            pageNumber: pageNum,
+            scaleUnit: "mm",
+          });
+        }
+        
+        queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "pages"] });
+      } catch (error) {
+        console.error("[EmbeddedTakeoff] Failed to sync pages:", error);
+        creatingPagesRef.current.delete(syncKey);
+      } finally {
+        setPageSyncInProgress(false);
+      }
+    };
+    
+    syncPagesWithPdf();
+  }, [takeoffId, takeoff?.planFilePath, pdfPagesReported, totalPages, takeoffPages, pageSyncInProgress]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -869,7 +949,7 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
                   currentPage={currentPage}
                   onPageChange={handlePageChange}
                   totalPages={totalPages}
-                  onTotalPagesChange={setTotalPages}
+                  onTotalPagesChange={handleTotalPagesChange}
                   pixelsPerUnit={currentPageData?.pixelsPerUnit || undefined}
                   scaleUnit={currentPageData?.scaleUnit || "mm"}
                   mode={currentTool}
@@ -950,10 +1030,10 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
                     <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Detected Materials</p>
                     <div className="p-3 rounded-md border bg-muted/30">
                       <ul className="text-sm space-y-1">
-                        {(takeoff.aiMaterialList as string[]).map((material, idx) => (
+                        {(takeoff.aiMaterialList as Array<{ category: string; itemType: string; description: string; estimatedArea?: number; confidence: number }>).map((material, idx) => (
                           <li key={idx} className="flex items-center gap-2">
                             <Check className="h-3 w-3 text-primary flex-shrink-0" />
-                            <span>{material}</span>
+                            <span>{material.description || `${material.category}: ${material.itemType}`}</span>
                           </li>
                         ))}
                       </ul>
