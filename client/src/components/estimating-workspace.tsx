@@ -1352,19 +1352,20 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                             </Button>
                           </div>
                         </div>
-                        <ScrollArea className="max-h-[400px]">
-                          <Table>
-                            <TableHeader>
-                              <TableRow>
-                                <TableHead className="w-[35%]">Description</TableHead>
-                                <TableHead className="text-right">Qty</TableHead>
-                                <TableHead>Unit</TableHead>
-                                <TableHead>Category</TableHead>
-                                <TableHead className="text-right">Rate</TableHead>
-                                <TableHead className="text-right">Total</TableHead>
-                                <TableHead className="w-10"></TableHead>
-                              </TableRow>
-                            </TableHeader>
+                        <div className="overflow-x-auto -mx-4 px-4">
+                          <ScrollArea className="max-h-[400px]">
+                            <Table className="min-w-[700px]">
+                              <TableHeader>
+                                <TableRow>
+                                  <TableHead className="min-w-[180px]">Description</TableHead>
+                                  <TableHead className="text-right min-w-[80px]">Qty</TableHead>
+                                  <TableHead className="min-w-[60px]">Unit</TableHead>
+                                  <TableHead className="min-w-[90px]">Category</TableHead>
+                                  <TableHead className="text-right min-w-[90px]">Rate</TableHead>
+                                  <TableHead className="text-right min-w-[90px]">Total</TableHead>
+                                  <TableHead className="w-10"></TableHead>
+                                </TableRow>
+                              </TableHeader>
                             <TableBody>
                               {editableLineItems.map((item) => (
                                 <TableRow key={item.id}>
@@ -1419,10 +1420,11 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                 </TableRow>
                               ))}
                             </TableBody>
-                          </Table>
-                        </ScrollArea>
+                            </Table>
+                          </ScrollArea>
+                        </div>
 
-                        <div className="flex items-center justify-between gap-4 pt-3 border-t">
+                        <div className="flex items-center justify-between gap-4 pt-3 border-t flex-wrap">
                           <div className="text-lg font-semibold">
                             Total: {formatCurrency(totalQuoteAmount)}
                           </div>
