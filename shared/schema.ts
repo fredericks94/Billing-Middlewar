@@ -3494,7 +3494,8 @@ export type InsertJobQuoteLineItem = z.infer<typeof insertJobQuoteLineItemSchema
 // Contacts - Client/customer records (single client per job)
 export const contacts = pgTable("contacts", {
   id: serial("id").primaryKey(),
-  name: text("name").notNull(),
+  name: text("name").notNull(), // Contact person name
+  company: text("company"), // Company/business name
   email: text("email"),
   phone: text("phone"),
   billingAddress: text("billing_address"),

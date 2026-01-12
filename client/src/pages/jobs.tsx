@@ -473,7 +473,8 @@ export default function JobsPage() {
       customerName = newJobCustomer.trim();
     } else if (newJobCustomerId) {
       const selectedContact = contacts.find(c => String(c.id) === newJobCustomerId);
-      customerName = selectedContact?.name || "";
+      // Use company name if available, otherwise use contact name
+      customerName = selectedContact?.company || selectedContact?.name || "";
     }
     
     createJobMutation.mutate({
@@ -988,7 +989,12 @@ export default function JobsPage() {
                       <SelectItem key={contact.id} value={String(contact.id)}>
                         <div className="flex items-center gap-2">
                           <Building2 className="h-3.5 w-3.5 text-muted-foreground" />
-                          <span>{contact.name}</span>
+                          <span>
+                            {contact.company || contact.name}
+                            {contact.company && contact.name && (
+                              <span className="text-muted-foreground ml-1">({contact.name})</span>
+                            )}
+                          </span>
                         </div>
                       </SelectItem>
                     ))}
