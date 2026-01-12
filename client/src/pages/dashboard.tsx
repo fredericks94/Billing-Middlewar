@@ -332,6 +332,29 @@ export default function Dashboard() {
     );
   }
 
+  // If no employee profile is linked, show a message
+  if (!roleData?.employeeId) {
+    return (
+      <div className="p-6 flex items-center justify-center min-h-[60vh]">
+        <Card className="border max-w-md w-full">
+          <CardContent className="p-8 text-center">
+            <div className="mx-auto w-16 h-16 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center mb-4">
+              <AlertTriangle className="h-8 w-8 text-amber-600 dark:text-amber-400" />
+            </div>
+            <h2 className="text-xl font-semibold mb-2">Employee Profile Not Linked</h2>
+            <p className="text-muted-foreground mb-6">
+              Your user account is not linked to an employee profile. Please contact your administrator to set up your employee profile.
+            </p>
+            <div className="text-sm text-muted-foreground">
+              <span className="font-medium">Logged in as:</span>{" "}
+              <span className="text-foreground">{roleData?.role || "Unknown"}</span>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   if (viewAsRole === "field_worker") {
     return <FieldWorkerDashboard />;
   }

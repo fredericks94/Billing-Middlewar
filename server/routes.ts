@@ -5180,10 +5180,20 @@ export async function registerRoutes(
       let employee = userId ? await storage.getEmployeeByUserId(userId) : null;
       console.log("[Role Debug] Employee by userId:", employee ? { id: employee.id, email: employee.email, role: employee.role } : "not found");
       
-      // If no employee found by userId, try by email
+      // If no employee found by userId, try by email and auto-link
       if (!employee && userEmail) {
         const allEmployees = await storage.getEmployees();
-        employee = allEmployees.find(e => e.email?.toLowerCase() === userEmail.toLowerCase()) || null;
+        const matchedEmployee = allEmployees.find(e => e.email?.toLowerCase() === userEmail.toLowerCase());
+        
+        if (matchedEmployee) {
+          // Auto-link this employee to the current user
+          if (userId && !matchedEmployee.userId) {
+            employee = await storage.updateEmployee(matchedEmployee.id, { userId });
+            console.log(`[Role Debug] Auto-linked employee ${matchedEmployee.id} to user ${userId} via email match`);
+          } else {
+            employee = matchedEmployee;
+          }
+        }
         console.log("[Role Debug] Employee by email:", employee ? { id: employee.id, email: employee.email, role: employee.role } : "not found");
       }
       
