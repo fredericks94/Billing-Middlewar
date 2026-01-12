@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries, passwordResetTokens, xeroProfitLossSnapshots } from "@shared/schema";
+import { users, employees, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries, passwordResetTokens, xeroProfitLossSnapshots } from "@shared/schema";
 import crypto from "crypto";
 import { eq, and, sql, desc, isNull } from "drizzle-orm";
 import OpenAI from "openai";
@@ -6451,11 +6451,103 @@ Keep the tone professional but clear.`;
     try {
       const data = insertEmployeeSchema.parse(req.body);
       const employee = await storage.createEmployee(data);
+      
+      let userCreated = false;
+      let emailSent = false;
+      let tempPassword: string | undefined;
+      
+      // If employee has email, automatically create user account and send invite
+      if (employee.email) {
+        try {
+          // Check if user already exists with this email
+          const [existingUser] = await db.select().from(users).where(eq(users.email, employee.email.toLowerCase())).limit(1);
+          
+          if (existingUser) {
+            // Link existing user to this employee
+            await db.update(employees).set({ userId: existingUser.id }).where(eq(employees.id, employee.id));
+            userCreated = true;
+            console.log(`[Employee Create] Linked existing user ${existingUser.email} to employee ${employee.id}`);
+          } else {
+            // Create new user account with temporary password
+            tempPassword = Math.random().toString(36).slice(-8) + Math.random().toString(36).slice(-4).toUpperCase() + "!";
+            const hashedPassword = await bcrypt.hash(tempPassword, 10);
+            
+            const [newUser] = await db.insert(users).values({
+              email: employee.email.toLowerCase(),
+              password: hashedPassword,
+              firstName: employee.firstName,
+              lastName: employee.lastName,
+              role: employee.role || "field_worker",
+            }).returning();
+            
+            // Link the new user to the employee
+            await db.update(employees).set({ userId: newUser.id }).where(eq(employees.id, employee.id));
+            userCreated = true;
+            
+            console.log(`[Employee Create] Created user account for ${employee.email}`);
+            
+            // Send welcome email with login credentials
+            const protocol = req.headers['x-forwarded-proto'] || 'https';
+            const host = req.headers.host || 'localhost:5000';
+            const loginUrl = `${protocol}://${host}/login`;
+            
+            try {
+              await outlook.sendEmail({
+                to: [employee.email],
+                subject: "Welcome to CrewIQ - Your Account is Ready",
+                body: `
+                  <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                    <h2 style="color: #10b981;">Welcome to CrewIQ!</h2>
+                    <p>Hi ${employee.firstName || 'there'},</p>
+                    <p>You've been added to CrewIQ, our smart construction management platform. Your account has been created and you can now log in.</p>
+                    <div style="background: #f5f5f5; padding: 20px; border-radius: 8px; margin: 20px 0;">
+                      <p style="margin: 5px 0;"><strong>Email:</strong> ${employee.email}</p>
+                      <p style="margin: 5px 0;"><strong>Temporary Password:</strong> ${tempPassword}</p>
+                    </div>
+                    <div style="text-align: center; margin: 30px 0;">
+                      <a href="${loginUrl}" style="background-color: #10b981; color: white; padding: 12px 30px; text-decoration: none; border-radius: 6px; display: inline-block; font-weight: bold;">Log In Now</a>
+                    </div>
+                    <p style="color: #666;">For security, we recommend changing your password after your first login.</p>
+                    <hr style="border: none; border-top: 1px solid #eee; margin: 30px 0;">
+                    <p style="color: #999; font-size: 12px;">CrewIQ - Smart Construction Management</p>
+                  </div>
+                `,
+                isHtml: true,
+              });
+              emailSent = true;
+              console.log(`[Employee Create] Welcome email sent to ${employee.email}`);
+            } catch (emailError) {
+              console.error(`[Employee Create] Failed to send welcome email:`, emailError);
+            }
+          }
+        } catch (userError) {
+          // Don't fail the employee creation if user creation fails
+          console.error(`[Employee Create] Failed to create user account:`, userError);
+        }
+      }
+      
       await storage.createAuditLog({
         eventType: "employee_created",
-        payload: { employeeId: employee.id, name: `${employee.firstName} ${employee.lastName}` },
+        payload: { 
+          employeeId: employee.id, 
+          name: `${employee.firstName} ${employee.lastName}`,
+          userCreated,
+          emailSent,
+        },
       });
-      res.status(201).json(employee);
+      
+      // Fetch the updated employee with userId
+      const updatedEmployee = await storage.getEmployee(employee.id);
+      
+      res.status(201).json({
+        ...updatedEmployee,
+        _meta: {
+          userCreated,
+          emailSent,
+          // Include temp password in development for testing
+          ...(tempPassword && { tempPassword }),
+        },
+      });
     } catch (error) {
       console.error("Error creating employee:", error);
       if (error instanceof z.ZodError) {

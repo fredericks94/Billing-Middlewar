@@ -138,14 +138,33 @@ export default function EmployeesPage() {
       const response = await apiRequest("POST", "/api/employees", data);
       return response.json();
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["/api/employees"] });
       setIsDialogOpen(false);
       form.reset();
-      toast({
-        title: "Employee created",
-        description: "New employee has been added successfully.",
-      });
+      
+      // Check if user account was created
+      const meta = data._meta;
+      if (meta?.userCreated) {
+        const description = meta.tempPassword 
+          ? `Employee added with login account. Welcome email sent.\n\nTemporary password: ${meta.tempPassword}`
+          : meta.emailSent 
+            ? "Employee added with login account. Welcome email sent with login credentials."
+            : "Employee added and linked to existing user account.";
+        
+        toast({
+          title: "Employee created with login access",
+          description,
+          duration: meta.tempPassword ? 15000 : 5000,
+        });
+      } else {
+        toast({
+          title: "Employee created",
+          description: data.email 
+            ? "Employee added. Login account will be created once email is verified."
+            : "Employee added without login access (no email provided).",
+        });
+      }
     },
     onError: (error) => {
       toast({
