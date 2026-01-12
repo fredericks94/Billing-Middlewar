@@ -6527,7 +6527,7 @@ Keep the tone professional but clear.`;
       // Check if user exists in users table
       const [existingUser] = await db.select().from(users).where(eq(users.email, employee.email.toLowerCase())).limit(1);
       
-      let userId: number;
+      let userId: string;
       
       if (existingUser) {
         // Update existing user's password (reset it)
