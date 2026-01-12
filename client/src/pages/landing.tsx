@@ -431,7 +431,7 @@ export default function LandingPage() {
               viewport={{ once: true }}
               transition={{ delay: 0.1 }}
             >
-              <Card className="glass-card border-0 h-full overflow-hidden">
+              <Card className="glass-card border-0 h-full overflow-hidden bg-[#0e2130]">
                 <CardContent className="p-8 bg-[#0e2130]">
                   <div className="text-center mb-8">
                     <Badge variant="outline" className="mb-4 border-on-dark-muted text-on-dark-muted">Monthly</Badge>
@@ -457,8 +457,7 @@ export default function LandingPage() {
                     ))}
                   </ul>
                   <Button 
-                    className="w-full"
-                    variant="outline"
+                    className="w-full bg-[#00dba8] hover:bg-[#00c99a] text-[#0e2130] font-semibold border-0"
                     onClick={() => window.location.href = "/register"}
                     data-testid="button-pricing-monthly"
                   >
