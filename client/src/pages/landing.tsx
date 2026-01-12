@@ -393,7 +393,7 @@ export default function LandingPage() {
               className="text-center group"
             >
               <div className="relative inline-block mb-8">
-                <div className="w-24 h-24 rounded-3xl premium-gradient flex items-center justify-center text-4xl font-bold text-white group-hover:emerald-glow transition-all duration-300">
+                <div className="w-24 h-24 rounded-3xl premium-gradient flex items-center justify-center text-4xl font-bold text-white group-hover:emerald-glow transition-all duration-300 bg-[#00dba8]">
                   3
                 </div>
               </div>
@@ -432,7 +432,7 @@ export default function LandingPage() {
               transition={{ delay: 0.1 }}
             >
               <Card className="glass-card border-0 h-full overflow-hidden">
-                <CardContent className="p-8">
+                <CardContent className="p-8 bg-[#0e2130]">
                   <div className="text-center mb-8">
                     <Badge variant="outline" className="mb-4 border-on-dark-muted text-on-dark-muted">Monthly</Badge>
                     <div className="flex items-baseline justify-center gap-1">
@@ -479,11 +479,11 @@ export default function LandingPage() {
                 <div className="absolute top-0 left-0 right-0 bg-gradient-to-r from-primary to-accent text-white text-center py-2 text-sm font-medium">
                   Save 20% - Best Value
                 </div>
-                <CardContent className="p-8 pt-14">
+                <CardContent className="p-8 pt-14 bg-[#0e2130]">
                   <div className="text-center mb-8">
                     <Badge className="mb-4 premium-gradient text-white border-0">Annual</Badge>
                     <div className="flex items-baseline justify-center gap-1">
-                      <span className="text-5xl font-bold text-gradient-hero">$119</span>
+                      <span className="text-5xl font-bold bg-[#0e2030] text-[#f8fafc]">$119</span>
                       <span className="text-on-dark-muted">/month</span>
                     </div>
                     <p className="text-sm text-on-dark-muted mt-2">First user (billed annually)</p>
