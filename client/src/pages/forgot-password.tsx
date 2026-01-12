@@ -105,7 +105,7 @@ export default function ForgotPasswordPage() {
           </p>
         </div>
 
-        <Card className="glass-card border-0">
+        <Card className="glass-card border-0 bg-[#0e2130]">
           <CardContent className="p-6">
             {emailSent ? (
               <div className="text-center py-4">

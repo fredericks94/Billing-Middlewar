@@ -191,7 +191,7 @@ export default function RegisterPage() {
           </div>
         </div>
 
-        <Card className="glass-card border-0">
+        <Card className="glass-card border-0 bg-[#0e2130]">
           <CardContent className="p-6">
             <Form {...form}>
               <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">

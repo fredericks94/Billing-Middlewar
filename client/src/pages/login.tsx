@@ -103,7 +103,7 @@ export default function LoginPage() {
           <p className="text-on-dark-muted">Sign in to your CrewIQ account</p>
         </div>
 
-        <Card className="glass-card border-0">
+        <Card className="glass-card border-0 bg-[#0e2130]">
           <CardContent className="p-6">
             <form onSubmit={handleLogin} className="space-y-4">
               <div className="space-y-2">

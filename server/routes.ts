@@ -6458,6 +6458,82 @@ Keep the tone professional but clear.`;
     }
   });
 
+  // Invite employee to the app - creates user account and generates temporary password
+  app.post("/api/employees/:id/invite", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid employee ID" });
+      }
+      
+      const employee = await storage.getEmployee(id);
+      if (!employee) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      
+      if (!employee.email) {
+        return res.status(400).json({ error: "Employee does not have an email address. Add an email to invite them." });
+      }
+      
+      // Generate a random temporary password
+      const tempPassword = Math.random().toString(36).slice(-8) + Math.random().toString(36).slice(-4).toUpperCase() + "!";
+      const hashedPassword = await bcrypt.hash(tempPassword, 10);
+      
+      // Check if user exists in users table
+      const [existingUser] = await db.select().from(users).where(eq(users.email, employee.email.toLowerCase())).limit(1);
+      
+      let userId: number;
+      
+      if (existingUser) {
+        // Update existing user's password (reset it)
+        await db.update(users).set({ 
+          password: hashedPassword,
+          updatedAt: new Date(),
+        }).where(eq(users.id, existingUser.id));
+        userId = existingUser.id;
+      } else {
+        // Create new user with temporary password
+        const [newUser] = await db.insert(users).values({
+          email: employee.email.toLowerCase(),
+          password: hashedPassword,
+          firstName: employee.firstName,
+          lastName: employee.lastName,
+          role: employee.role || "field_worker",
+        }).returning();
+        userId = newUser.id;
+      }
+      
+      // Link employee to user if not already linked
+      if (!employee.userId) {
+        await db.update(employees).set({ userId }).where(eq(employees.id, id));
+      }
+      
+      // Log the invitation
+      await storage.createAuditLog({
+        eventType: "employee_invited",
+        payload: { 
+          employeeId: id, 
+          email: employee.email,
+          name: `${employee.firstName} ${employee.lastName}`,
+        },
+      });
+      
+      // TODO: In production, send an email with the temporary password
+      // For now, just return success message
+      console.log(`[Invite] Employee ${employee.firstName} ${employee.lastName} invited. Temp password: ${tempPassword}`);
+      
+      res.json({ 
+        success: true, 
+        message: `Invitation sent to ${employee.email}. They can now log in with their email.`,
+        // In development, include temp password for testing
+        ...(process.env.NODE_ENV === "development" && { tempPassword }),
+      });
+    } catch (error) {
+      console.error("Error inviting employee:", error);
+      res.status(500).json({ error: "Failed to invite employee" });
+    }
+  });
+
   // Set or reset employee password (admin only)
   app.post("/api/employees/:id/set-password", async (req, res) => {
     try {

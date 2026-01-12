@@ -19,7 +19,8 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Users, Plus, Search, Edit, Trash2, HardHat, Building2, UserCog, DollarSign, Phone, Mail, CheckCircle2, XCircle, Eye, Shield, Upload, Fuel } from "lucide-react";
+import { Users, Plus, Search, Edit, Trash2, HardHat, Building2, UserCog, DollarSign, Phone, Mail, CheckCircle2, XCircle, Eye, Shield, Upload, Fuel, Send, Loader2 } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { Employee, InsertEmployee } from "@shared/schema";
 import { ImportWizard } from "@/components/import-wizard";
 
@@ -195,6 +196,32 @@ export default function EmployeesPage() {
       toast({
         title: "Error",
         description: error.message || "Failed to delete employee.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const [invitingEmployeeId, setInvitingEmployeeId] = useState<number | null>(null);
+
+  const inviteMutation = useMutation({
+    mutationFn: async (employeeId: number) => {
+      setInvitingEmployeeId(employeeId);
+      const response = await apiRequest("POST", `/api/employees/${employeeId}/invite`);
+      return response.json();
+    },
+    onSuccess: (data) => {
+      setInvitingEmployeeId(null);
+      queryClient.invalidateQueries({ queryKey: ["/api/employees"] });
+      toast({
+        title: "Invitation sent",
+        description: data.message || "Employee has been invited to the app.",
+      });
+    },
+    onError: (error) => {
+      setInvitingEmployeeId(null);
+      toast({
+        title: "Error",
+        description: error.message || "Failed to send invitation.",
         variant: "destructive",
       });
     },
@@ -488,6 +515,29 @@ export default function EmployeesPage() {
                           </TableCell>
                           <TableCell>
                             <div className="flex items-center gap-1">
+                              {employee.email && (
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Button
+                                      size="icon"
+                                      variant="ghost"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        inviteMutation.mutate(employee.id);
+                                      }}
+                                      disabled={invitingEmployeeId === employee.id}
+                                      data-testid={`button-invite-employee-${employee.id}`}
+                                    >
+                                      {invitingEmployeeId === employee.id ? (
+                                        <Loader2 className="h-4 w-4 animate-spin" />
+                                      ) : (
+                                        <Send className="h-4 w-4 text-primary" />
+                                      )}
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent>Invite to App</TooltipContent>
+                                </Tooltip>
+                              )}
                               <Button
                                 size="icon"
                                 variant="ghost"
