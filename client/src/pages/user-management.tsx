@@ -8,9 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Users, Shield, Clock, DollarSign, Check, AlertTriangle, UserPlus } from "lucide-react";
+import { Users, Shield, Clock, DollarSign, Check, AlertTriangle, UserPlus, UserCheck, UserX } from "lucide-react";
 import { useState } from "react";
 import { formatDistanceToNow } from "date-fns";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 interface Employee {
   id: number;
@@ -18,6 +19,7 @@ interface Employee {
   lastName: string;
   email: string | null;
   userId: string | null;
+  role: string | null;
 }
 
 interface Role {
@@ -229,6 +231,11 @@ export default function UserManagementPage() {
   };
 
   const isLoading = profilesLoading || rolesLoading;
+  
+  // Calculate employee-based stats
+  const employeesWithAccounts = employees?.filter(e => e.userId).length || 0;
+  const totalEmployees = employees?.length || 0;
+  const employeesWithoutEmails = employees?.filter(e => !e.email).length || 0;
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
@@ -247,44 +254,51 @@ export default function UserManagementPage() {
             <UserPlus className="h-4 w-4 mr-2" />
             {fixAccountsMutation.isPending 
               ? "Creating..." 
-              : `Fix ${employeesNeedingAccounts} Account${employeesNeedingAccounts > 1 ? 's' : ''}`
+              : `Create ${employeesNeedingAccounts} Account${employeesNeedingAccounts > 1 ? 's' : ''}`
             }
           </Button>
         )}
       </div>
 
+      {/* Account Status Summary */}
+      {employees && employees.length > 0 && (
+        <Alert className={employeesNeedingAccounts > 0 ? "border-amber-500" : "border-green-500"}>
+          {employeesNeedingAccounts > 0 ? (
+            <AlertTriangle className="h-4 w-4 text-amber-500" />
+          ) : (
+            <UserCheck className="h-4 w-4 text-green-500" />
+          )}
+          <AlertTitle>
+            {employeesNeedingAccounts > 0 
+              ? `${employeesNeedingAccounts} employee${employeesNeedingAccounts > 1 ? 's' : ''} need${employeesNeedingAccounts === 1 ? 's' : ''} login accounts`
+              : "All employees have login accounts"
+            }
+          </AlertTitle>
+          <AlertDescription>
+            {employeesWithAccounts} of {totalEmployees} employees can log in. 
+            {employeesWithoutEmails > 0 && ` ${employeesWithoutEmails} employee${employeesWithoutEmails > 1 ? 's are' : ' is'} missing email addresses.`}
+            {profiles && profiles.length > 0 && ` ${profiles.length} user${profiles.length > 1 ? 's have' : ' has'} logged in at least once.`}
+          </AlertDescription>
+        </Alert>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Users</CardTitle>
-            <Users className="h-4 w-4 text-muted-foreground" />
+            <CardTitle className="text-sm font-medium">Can Log In</CardTitle>
+            <UserCheck className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold" data-testid="text-total-users">
-              {isLoading ? <Skeleton className="h-8 w-12" /> : profiles?.length || 0}
+              {isLoading ? <Skeleton className="h-8 w-12" /> : employeesWithAccounts}
             </div>
+            <p className="text-xs text-muted-foreground">of {totalEmployees} employees</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Admins</CardTitle>
-            <Shield className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold" data-testid="text-admin-count">
-              {isLoading ? (
-                <Skeleton className="h-8 w-12" />
-              ) : (
-                profiles?.filter((p) => p.role?.name === "admin").length || 0
-              )}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Active Users</CardTitle>
+            <CardTitle className="text-sm font-medium">Have Logged In</CardTitle>
             <Clock className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
@@ -292,25 +306,44 @@ export default function UserManagementPage() {
               {isLoading ? (
                 <Skeleton className="h-8 w-12" />
               ) : (
-                profiles?.filter((p) => p.isActive).length || 0
+                profiles?.length || 0
               )}
             </div>
+            <p className="text-xs text-muted-foreground">at least once</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">With Limits</CardTitle>
-            <DollarSign className="h-4 w-4 text-muted-foreground" />
+            <CardTitle className="text-sm font-medium">Need Accounts</CardTitle>
+            <UserX className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold" data-testid="text-limit-count">
+            <div className="text-2xl font-bold" data-testid="text-need-accounts">
               {isLoading ? (
                 <Skeleton className="h-8 w-12" />
               ) : (
-                profiles?.filter((p) => p.approvalLimit !== null).length || 0
+                employeesNeedingAccounts
               )}
             </div>
+            <p className="text-xs text-muted-foreground">with email, no account</p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Directors/Admins</CardTitle>
+            <Shield className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold" data-testid="text-admin-count">
+              {isLoading ? (
+                <Skeleton className="h-8 w-12" />
+              ) : (
+                employees?.filter((e) => e.role === "director" || e.role === "admin").length || 0
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">privileged access</p>
           </CardContent>
         </Card>
       </div>
