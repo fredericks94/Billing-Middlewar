@@ -1553,12 +1553,16 @@ export async function registerRoutes(
       let uploadingEmployee: Employee | null = null;
       
       try {
-        const userId = (req.user as any)?.claims?.sub;
-        if (userId) {
-          const employee = await storage.getEmployeeByUserId(userId);
-          if (employee && employee.role === "field_worker") {
-            uploadedByEmployeeId = employee.id;
-            uploadingEmployee = employee;
+        const sessionUserId = req.session?.userId;
+        if (sessionUserId) {
+          const [dbUser] = await db.select().from(users).where(eq(users.id, sessionUserId));
+          if (dbUser) {
+            const allEmployees = await storage.getEmployees();
+            const employee = allEmployees.find(e => e.email?.toLowerCase() === dbUser.email?.toLowerCase());
+            if (employee && employee.role === "field_worker") {
+              uploadedByEmployeeId = employee.id;
+              uploadingEmployee = employee;
+            }
           }
         }
       } catch (employeeLookupError) {
@@ -1911,13 +1915,16 @@ export async function registerRoutes(
   app.get("/api/emails", async (req, res) => {
     try {
       // Role-based access: Only admin, director, project_manager can see invoices
-      const sessionUser = req.user as any;
-      const userId = sessionUser?.claims?.sub || sessionUser?.id;
+      const sessionUserId = req.session?.userId;
       
-      if (userId) {
-        const employee = await storage.getEmployeeByUserId(userId);
-        if (employee && employee.role === "field_worker") {
-          return res.json([]); // Field workers don't see invoice emails
+      if (sessionUserId) {
+        const [dbUser] = await db.select().from(users).where(eq(users.id, sessionUserId));
+        if (dbUser) {
+          const allEmployees = await storage.getEmployees();
+          const employee = allEmployees.find(e => e.email?.toLowerCase() === dbUser.email?.toLowerCase());
+          if (employee && employee.role === "field_worker") {
+            return res.json([]); // Field workers don't see invoice emails
+          }
         }
       }
       
@@ -2030,7 +2037,7 @@ export async function registerRoutes(
         filePath: saveResult.objectPath,
         fileType: file.mimetype,
         fileSize: file.size,
-        uploadedBy: (req.user as any)?.claims?.sub || null,
+        uploadedBy: req.session?.userId || null,
       });
 
       await storage.createAuditLog({
@@ -2040,7 +2047,7 @@ export async function registerRoutes(
           emailId,
           fileName: file.originalname,
           fileSize: file.size,
-          userId: (req.user as any)?.claims?.sub || "anonymous",
+          userId: req.session?.userId || "anonymous",
         },
       });
 
@@ -2068,7 +2075,7 @@ export async function registerRoutes(
           attachmentId: id,
           emailId: attachment.emailId,
           fileName: attachment.fileName,
-          userId: (req.user as any)?.claims?.sub || "anonymous",
+          userId: req.session?.userId || "anonymous",
         },
       });
 
@@ -2171,7 +2178,7 @@ export async function registerRoutes(
           amount: split.amount,
           percentage: split.percentage || null,
           notes: split.notes || null,
-          createdBy: (req.user as any)?.claims?.sub || null,
+          createdBy: req.session?.userId || null,
         });
         createdSplits.push(created);
       }
@@ -2185,7 +2192,7 @@ export async function registerRoutes(
           emailId,
           splitCount: createdSplits.length,
           totalAmount,
-          userId: (req.user as any)?.claims?.sub || "anonymous",
+          userId: req.session?.userId || "anonymous",
         },
       });
 
@@ -2212,7 +2219,7 @@ export async function registerRoutes(
         eventType: "invoice_splits_cleared",
         payload: {
           emailId,
-          userId: (req.user as any)?.claims?.sub || "anonymous",
+          userId: req.session?.userId || "anonymous",
         },
       });
 
@@ -2235,7 +2242,7 @@ export async function registerRoutes(
       }
       
       const amount = emailBefore.total || 0;
-      const userId = (req.user as any)?.claims?.sub || "system";
+      const userId = req.session?.userId || "system";
       
       // Check if user can approve this amount
       const approvalDecision = await approvalService.determineApprovalAction(userId, id);
@@ -2416,7 +2423,7 @@ export async function registerRoutes(
     try {
       const id = parseInt(req.params.id);
       const { reason, notes } = req.body as { reason?: string; notes?: string };
-      const userId = (req.user as any)?.claims?.sub || "system";
+      const userId = req.session?.userId || "system";
       
       const emailBefore = await storage.getProcessedEmailById(id);
       if (!emailBefore) {
@@ -2557,7 +2564,7 @@ export async function registerRoutes(
   app.get("/api/approval/check", async (req, res) => {
     try {
       const amount = parseFloat(req.query.amount as string);
-      const userId = (req.user as any)?.claims?.sub;
+      const userId = req.session?.userId;
       
       if (isNaN(amount)) {
         return res.status(400).json({ error: "Valid amount is required" });
@@ -4282,26 +4289,32 @@ export async function registerRoutes(
   // Get all cached jobs - with role-based filtering (FAIL CLOSED)
   app.get("/api/jobtread/cached-jobs", async (req, res) => {
     try {
-      const sessionUser = req.user as any;
-      const userId = sessionUser?.claims?.sub || sessionUser?.id;
+      const sessionUserId = req.session?.userId;
       
       // Get all jobs first
       let jobs = await storage.getCachedJobtreadJobs();
       
       // SECURITY: Always check user role and FAIL CLOSED
-      if (!userId) {
-        console.log("[Role Filter] No userId - returning empty jobs (fail closed)");
+      if (!sessionUserId) {
+        console.log("[Role Filter] No sessionUserId - returning empty jobs (fail closed)");
         return res.json([]);
       }
       
       // Get employee and determine their ACTUAL role (ignore any client-side "view as" role)
-      const employee = await storage.getEmployeeByUserId(userId);
-      const [dbUser] = await db.select().from(users).where(eq(users.id, userId));
+      const [dbUser] = await db.select().from(users).where(eq(users.id, sessionUserId));
+      if (!dbUser) {
+        console.log("[Role Filter] User not found - returning empty jobs (fail closed)");
+        return res.json([]);
+      }
+      
+      // Find employee by email
+      const allEmployeesForAuth = await storage.getEmployees();
+      const employee = allEmployeesForAuth.find(e => e.email?.toLowerCase() === dbUser.email?.toLowerCase());
       
       // Determine actual role - employee role takes priority
       const actualRole = employee?.role || dbUser?.role || "field_worker";
       
-      console.log(`[Role Filter] User ${userId} actual role: ${actualRole}`);
+      console.log(`[Role Filter] User ${sessionUserId} actual role: ${actualRole}`);
       
       // Field workers only see jobs they're assigned to or have time entries on
       if (actualRole === "field_worker") {
@@ -4318,7 +4331,7 @@ export async function registerRoutes(
         // Get jobs where this user is a member
         const memberJobs = await db.select({ jobId: jobMembers.jobId })
           .from(jobMembers)
-          .where(eq(jobMembers.userId, userId));
+          .where(eq(jobMembers.userId, sessionUserId));
         const memberJobIds = new Set(memberJobs.map(m => m.jobId));
         
         // Filter jobs to only those the field worker has access to
@@ -4772,12 +4785,13 @@ export async function registerRoutes(
   });
   
   // Get current user's profile
-  app.get("/api/user-profiles/me", async (req: any, res) => {
+  app.get("/api/user-profiles/me", async (req, res) => {
     try {
-      if (!req.user?.claims?.sub) {
+      const sessionUserId = req.session?.userId;
+      if (!sessionUserId) {
         return res.status(401).json({ error: "Not authenticated" });
       }
-      const profile = await storage.getUserProfile(req.user.claims.sub);
+      const profile = await storage.getUserProfile(sessionUserId);
       if (!profile) {
         return res.status(404).json({ error: "Profile not found" });
       }
@@ -5202,64 +5216,34 @@ export async function registerRoutes(
   // Get user's role and permissions for role-based dashboard
   app.get("/api/dashboard/role", async (req, res) => {
     try {
-      const sessionUser = req.user as any;
-      // Get user ID from claims.sub (Replit OIDC auth) or fallback to id
-      const userId = sessionUser?.claims?.sub || sessionUser?.id;
-      const userEmail = sessionUser?.claims?.email || sessionUser?.email;
+      // Get userId from session (set by email/password login)
+      const sessionUserId = req.session?.userId;
       
       // Debug logging
-      console.log("[Role Debug] Session user:", JSON.stringify({
-        hasUser: !!sessionUser,
-        userId,
-        userEmail,
-        claims: sessionUser?.claims,
-        directId: sessionUser?.id,
-        directEmail: sessionUser?.email,
-        directRole: sessionUser?.role,
-      }));
+      console.log("[Role Debug] Session userId:", sessionUserId);
       
-      if (!userId && !userEmail) {
-        console.log("[Role Debug] No userId or userEmail found, returning 401 (not authenticated yet)");
+      if (!sessionUserId) {
+        console.log("[Role Debug] No sessionUserId found, returning 401 (not authenticated yet)");
         return res.status(401).json({ error: "Not authenticated", role: null });
       }
       
-      // Always fetch fresh user data from database to get current role (bypasses session cache)
-      // Try by ID first, then by email if not found
-      let [dbUser] = userId 
-        ? await db.select().from(users).where(eq(users.id, userId))
-        : [];
+      // Fetch user from database
+      const [dbUser] = await db.select().from(users).where(eq(users.id, sessionUserId));
       
-      console.log("[Role Debug] DB user by ID:", dbUser ? { id: dbUser.id, email: dbUser.email, role: dbUser.role } : "not found");
+      console.log("[Role Debug] DB user:", dbUser ? { id: dbUser.id, email: dbUser.email, role: dbUser.role } : "not found");
       
-      // If not found by ID, try by email
-      if (!dbUser && userEmail) {
-        [dbUser] = await db.select().from(users).where(eq(users.email, userEmail));
-        console.log("[Role Debug] DB user by email:", dbUser ? { id: dbUser.id, email: dbUser.email, role: dbUser.role } : "not found");
+      if (!dbUser) {
+        return res.status(401).json({ error: "User not found", role: null });
       }
       
-      // Try to get employee record by user ID first, then by email
-      let employee = userId ? await storage.getEmployeeByUserId(userId) : null;
-      console.log("[Role Debug] Employee by userId:", employee ? { id: employee.id, email: employee.email, role: employee.role } : "not found");
+      // Find employee by email (the reliable identifier)
+      const allEmployees = await storage.getEmployees();
+      const employee = allEmployees.find(e => e.email?.toLowerCase() === dbUser.email?.toLowerCase());
       
-      // If no employee found by userId, try by email and auto-link
-      if (!employee && userEmail) {
-        const allEmployees = await storage.getEmployees();
-        const matchedEmployee = allEmployees.find(e => e.email?.toLowerCase() === userEmail.toLowerCase());
-        
-        if (matchedEmployee) {
-          // Auto-link this employee to the current user
-          if (userId && !matchedEmployee.userId) {
-            employee = await storage.updateEmployee(matchedEmployee.id, { userId });
-            console.log(`[Role Debug] Auto-linked employee ${matchedEmployee.id} to user ${userId} via email match`);
-          } else {
-            employee = matchedEmployee;
-          }
-        }
-        console.log("[Role Debug] Employee by email:", employee ? { id: employee.id, email: employee.email, role: employee.role } : "not found");
-      }
+      console.log("[Role Debug] Employee by email:", employee ? { id: employee.id, email: employee.email, role: employee.role } : "not found");
       
-      // Priority: employee role > fresh DB user role > session role > default
-      const role = employee?.role || dbUser?.role || sessionUser.role || "field_worker";
+      // Priority: employee role > DB user role > default
+      const role = employee?.role || dbUser?.role || "field_worker";
       console.log("[Role Debug] Final role determined:", role);
       
       const permissionsByRole: Record<string, string[]> = {
@@ -5283,13 +5267,16 @@ export async function registerRoutes(
   // Field worker dashboard data
   app.get("/api/dashboard/field-worker", async (req, res) => {
     try {
-      const user = req.user as any;
       let employeeId = parseInt(req.query.employeeId as string);
       
-      // If no employeeId provided, try to get from user
-      if (!employeeId && user) {
-        const employee = await storage.getEmployeeByUserId(user.id);
-        employeeId = employee?.id || 0;
+      // If no employeeId provided, try to get from session user
+      if (!employeeId && req.session?.userId) {
+        const [dbUser] = await db.select().from(users).where(eq(users.id, req.session.userId));
+        if (dbUser) {
+          const allEmployees = await storage.getEmployees();
+          const employee = allEmployees.find(e => e.email?.toLowerCase() === dbUser.email?.toLowerCase());
+          employeeId = employee?.id || 0;
+        }
       }
       
       if (!employeeId) {
@@ -5535,13 +5522,16 @@ Write exactly 2 short, encouraging sentences (max 30 words total) summarizing th
   // Field worker weekly schedule
   app.get("/api/dashboard/field-worker/schedule", async (req, res) => {
     try {
-      const user = req.user as any;
       let employeeId = parseInt(req.query.employeeId as string);
       
-      // If no employeeId provided, try to get from user
-      if (!employeeId && user) {
-        const employee = await storage.getEmployeeByUserId(user.id);
-        employeeId = employee?.id || 0;
+      // If no employeeId provided, try to get from session user
+      if (!employeeId && req.session?.userId) {
+        const [dbUser] = await db.select().from(users).where(eq(users.id, req.session.userId));
+        if (dbUser) {
+          const allEmployees = await storage.getEmployees();
+          const employee = allEmployees.find(e => e.email?.toLowerCase() === dbUser.email?.toLowerCase());
+          employeeId = employee?.id || 0;
+        }
       }
       
       if (!employeeId) {
@@ -6414,17 +6404,20 @@ Keep the tone professional but clear.`;
   // Employee Endpoints
   app.get("/api/employees", async (req, res) => {
     try {
-      const sessionUser = req.user as any;
-      const userId = sessionUser?.claims?.sub || sessionUser?.id;
+      // Get userId from session (set by email/password login)
+      const sessionUserId = req.session?.userId;
       
       let employeesList = await storage.getEmployees();
       
       // Field workers only see themselves
-      if (userId) {
-        const currentEmployee = await storage.getEmployeeByUserId(userId);
-        if (currentEmployee && currentEmployee.role === "field_worker") {
-          employeesList = employeesList.filter(e => e.id === currentEmployee.id);
-          console.log(`[Role Filter] Field worker ${currentEmployee.id} sees only their own employee record`);
+      if (sessionUserId) {
+        const [dbUser] = await db.select().from(users).where(eq(users.id, sessionUserId));
+        if (dbUser) {
+          const currentEmployee = employeesList.find(e => e.email?.toLowerCase() === dbUser.email?.toLowerCase());
+          if (currentEmployee && currentEmployee.role === "field_worker") {
+            employeesList = employeesList.filter(e => e.id === currentEmployee.id);
+            console.log(`[Role Filter] Field worker ${currentEmployee.id} sees only their own employee record`);
+          }
         }
       }
       
@@ -6437,68 +6430,51 @@ Keep the tone professional but clear.`;
 
   app.get("/api/employees/me", async (req, res) => {
     try {
-      const sessionUser = req.user as any;
-      const userId = sessionUser?.claims?.sub || sessionUser?.id;
-      const userEmail = sessionUser?.claims?.email || sessionUser?.email;
+      // Get userId from session (set by email/password login)
+      const sessionUserId = req.session?.userId;
       
-      console.log(`[Employee Lookup] User ID: ${userId}, Email: ${userEmail}`);
+      console.log(`[Employee Lookup] Session userId: ${sessionUserId}`);
       
-      if (!userId) {
+      if (!sessionUserId) {
         return res.status(401).json({ error: "Not authenticated" });
       }
       
-      // First try to find employee by userId
-      let employee = await storage.getEmployeeByUserId(userId);
-      console.log(`[Employee Lookup] Found by userId: ${employee ? `${employee.firstName} ${employee.lastName} (${employee.id})` : 'None'}`);
-      
-      // If not found by userId, try to find by email and auto-link
-      if (!employee && userEmail) {
-        const allEmployees = await storage.getEmployees();
-        const matchedEmployee = allEmployees.find(
-          emp => emp.email?.toLowerCase() === userEmail.toLowerCase()
-        );
-        
-        console.log(`[Employee Lookup] Email match: ${matchedEmployee ? `${matchedEmployee.firstName} ${matchedEmployee.lastName} (${matchedEmployee.id}), current userId: ${matchedEmployee.userId || 'none'}` : 'None'}`);
-        
-        if (matchedEmployee) {
-          // Check if employee has a DIFFERENT userId already (wrong link)
-          if (matchedEmployee.userId && matchedEmployee.userId !== userId) {
-            console.log(`[Employee Lookup] WARNING: Employee ${matchedEmployee.id} has WRONG userId (${matchedEmployee.userId}), re-linking to correct user (${userId})`);
-          }
-          
-          // Auto-link (or re-link) this employee to the current user
-          employee = await storage.updateEmployee(matchedEmployee.id, { userId });
-          console.log(`[Employee Lookup] Auto-linked employee ${matchedEmployee.id} to user ${userId} via email match`);
-        }
+      // Fetch user from database
+      const [dbUser] = await db.select().from(users).where(eq(users.id, sessionUserId));
+      if (!dbUser) {
+        return res.status(401).json({ error: "User not found" });
       }
       
+      console.log(`[Employee Lookup] DB User: ${dbUser.email}`);
+      
+      // Find employee by email (the reliable identifier)
+      const allEmployees = await storage.getEmployees();
+      let employee = allEmployees.find(e => e.email?.toLowerCase() === dbUser.email?.toLowerCase());
+      
+      console.log(`[Employee Lookup] Employee by email: ${employee ? `${employee.firstName} ${employee.lastName} (${employee.id})` : 'None'}`);
+      
       // Special handling for admin user - auto-create employee profile if needed
-      if (!employee && userEmail) {
+      if (!employee && dbUser.email) {
         const adminEmail = process.env.ADMIN_EMAIL;
-        if (adminEmail && userEmail.toLowerCase() === adminEmail.toLowerCase()) {
+        if (adminEmail && dbUser.email.toLowerCase() === adminEmail.toLowerCase()) {
           // Check if there's a director/admin employee we can link to
-          const allEmployees = await storage.getEmployees();
           const adminEmployee = allEmployees.find(
             emp => emp.role === 'director' || emp.role === 'admin' || emp.role === 'manager'
           );
           
-          if (adminEmployee && !adminEmployee.userId) {
-            // Link the admin to an existing admin employee
-            employee = await storage.updateEmployee(adminEmployee.id, { userId });
-            console.log(`Auto-linked admin employee ${adminEmployee.id} to admin user ${userId}`);
-          } else if (!adminEmployee) {
+          if (adminEmployee) {
+            employee = adminEmployee;
+            console.log(`Using admin employee ${adminEmployee.id} for admin user`);
+          } else {
             // Create a new admin employee profile
-            const firstName = sessionUser?.claims?.first_name || sessionUser?.firstName || 'Admin';
-            const lastName = sessionUser?.claims?.last_name || sessionUser?.lastName || 'User';
             employee = await storage.createEmployee({
-              firstName,
-              lastName,
-              email: userEmail,
+              firstName: dbUser.firstName || 'Admin',
+              lastName: dbUser.lastName || 'User',
+              email: dbUser.email,
               role: 'director',
               hourlyRate: 50,
-              userId,
             });
-            console.log(`Auto-created admin employee ${employee.id} for user ${userId}`);
+            console.log(`Auto-created admin employee ${employee.id} for user ${sessionUserId}`);
           }
         }
       }
@@ -6692,11 +6668,23 @@ Keep the tone professional but clear.`;
   // Diagnostic endpoint - shows employee-user linking status
   app.get("/api/employees/diagnose-links", async (req, res) => {
     try {
-      const sessionUser = req.user as any;
-      const userId = sessionUser?.claims?.sub || sessionUser?.id;
+      // Get userId from session (set by email/password login)
+      const sessionUserId = req.session?.userId;
+      if (!sessionUserId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      
+      // Fetch user from database
+      const [dbUser] = await db.select().from(users).where(eq(users.id, sessionUserId));
+      if (!dbUser) {
+        return res.status(401).json({ error: "User not found" });
+      }
+      
+      // Find employee by email to check role
+      const allEmployeesForAuth = await storage.getEmployees();
+      const currentEmployee = allEmployeesForAuth.find(e => e.email?.toLowerCase() === dbUser.email?.toLowerCase());
       
       // Only directors can access diagnostics
-      const currentEmployee = await storage.getEmployeeByUserId(userId);
       if (!currentEmployee || !['director', 'admin'].includes(currentEmployee.role)) {
         return res.status(403).json({ error: "Only directors can access diagnostics" });
       }
@@ -6759,11 +6747,23 @@ Keep the tone professional but clear.`;
   // Re-link an employee to the correct user by email match
   app.post("/api/employees/:id/relink", async (req, res) => {
     try {
-      const sessionUser = req.user as any;
-      const userId = sessionUser?.claims?.sub || sessionUser?.id;
+      // Get userId from session (set by email/password login)
+      const sessionUserId = req.session?.userId;
+      if (!sessionUserId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      
+      // Fetch user from database
+      const [dbUser] = await db.select().from(users).where(eq(users.id, sessionUserId));
+      if (!dbUser) {
+        return res.status(401).json({ error: "User not found" });
+      }
+      
+      // Find employee by email to check role
+      const allEmployeesForAuth = await storage.getEmployees();
+      const currentEmployee = allEmployeesForAuth.find(e => e.email?.toLowerCase() === dbUser.email?.toLowerCase());
       
       // Only directors can relink
-      const currentEmployee = await storage.getEmployeeByUserId(userId);
       if (!currentEmployee || !['director', 'admin'].includes(currentEmployee.role)) {
         return res.status(403).json({ error: "Only directors can relink employees" });
       }
@@ -7138,15 +7138,22 @@ Keep the tone professional but clear.`;
   // Get current user's leave requests only
   app.get("/api/leave-requests/my", async (req, res) => {
     try {
-      const sessionUser = req.user as any;
-      const userId = sessionUser?.claims?.sub || sessionUser?.id;
+      // Get userId from session (set by email/password login)
+      const sessionUserId = req.session?.userId;
       
-      if (!userId) {
+      if (!sessionUserId) {
         return res.status(401).json({ error: "Not authenticated" });
       }
       
-      // Find the employee for this user
-      let employee = await storage.getEmployeeByUserId(userId);
+      // Fetch user from database
+      const [dbUser] = await db.select().from(users).where(eq(users.id, sessionUserId));
+      if (!dbUser) {
+        return res.status(401).json({ error: "User not found" });
+      }
+      
+      // Find employee by email (the reliable identifier)
+      const allEmployees = await storage.getEmployees();
+      const employee = allEmployees.find(e => e.email?.toLowerCase() === dbUser.email?.toLowerCase());
       
       if (!employee) {
         return res.json([]); // No employee profile, return empty array
@@ -7354,12 +7361,15 @@ Keep the tone professional but clear.`;
       const filters: { employeeId?: number; jobId?: string; status?: string; startDate?: Date; endDate?: Date } = {};
       
       // Role-based filtering: field workers can only see their own time entries
-      const sessionUser = req.user as any;
-      const userId = sessionUser?.claims?.sub;
+      const sessionUserId = req.session?.userId;
       let currentEmployee: Employee | null = null;
       
-      if (userId) {
-        currentEmployee = await storage.getEmployeeByUserId(userId);
+      if (sessionUserId) {
+        const [dbUser] = await db.select().from(users).where(eq(users.id, sessionUserId));
+        if (dbUser) {
+          const allEmployees = await storage.getEmployees();
+          currentEmployee = allEmployees.find(e => e.email?.toLowerCase() === dbUser.email?.toLowerCase()) || null;
+        }
       }
       
       // If field worker, force filter to their own employee ID
@@ -7408,12 +7418,20 @@ Keep the tone professional but clear.`;
   app.get("/api/time-entries/gps-tracking", async (req, res) => {
     try {
       // Enforce role-based access - only project_manager, admin, director can view
-      const sessionUser = req.user as any;
-      const userId = sessionUser?.claims?.sub;
-      if (!userId) {
+      const sessionUserId = req.session?.userId;
+      if (!sessionUserId) {
         return res.status(401).json({ error: "Not authenticated" });
       }
-      const currentEmployee = await storage.getEmployeeByUserId(userId);
+      
+      // Fetch user from database
+      const [dbUser] = await db.select().from(users).where(eq(users.id, sessionUserId));
+      if (!dbUser) {
+        return res.status(401).json({ error: "User not found" });
+      }
+      
+      // Find employee by email to check role
+      const allEmployeesForAuth = await storage.getEmployees();
+      const currentEmployee = allEmployeesForAuth.find(e => e.email?.toLowerCase() === dbUser.email?.toLowerCase());
       const allowedRoles = ["project_manager", "admin", "director"];
       if (!currentEmployee || !allowedRoles.includes(currentEmployee.role)) {
         return res.status(403).json({ error: "Access denied. Supervisor access required." });
@@ -7808,7 +7826,7 @@ Keep the tone professional but clear.`;
       }
       
       // Get user info for audit
-      const approvedBy = (req as any).user?.claims?.sub || "system";
+      const approvedBy = req.session?.userId || "system";
       
       await storage.approveTimeEntries(ids, approvedBy);
       
@@ -7879,8 +7897,21 @@ Keep the tone professional but clear.`;
       }
       
       // Check user role - only admin and director can delete
-      const sessionUser = req.user as any;
-      const userRole = sessionUser?.role || sessionUser?.claims?.metadata?.role;
+      const sessionUserId = req.session?.userId;
+      if (!sessionUserId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      
+      const [dbUser] = await db.select().from(users).where(eq(users.id, sessionUserId));
+      if (!dbUser) {
+        return res.status(401).json({ error: "User not found" });
+      }
+      
+      // Find employee by email to check role
+      const allEmployeesForAuth = await storage.getEmployees();
+      const currentEmployee = allEmployeesForAuth.find(e => e.email?.toLowerCase() === dbUser.email?.toLowerCase());
+      const userRole = currentEmployee?.role || dbUser.role || "field_worker";
+      
       if (!["admin", "director"].includes(userRole)) {
         return res.status(403).json({ error: "Only admin or director can delete time entries" });
       }
@@ -7892,7 +7923,7 @@ Keep the tone professional but clear.`;
       
       await storage.deleteTimeEntry(id);
       
-      const deletedBy = sessionUser?.claims?.sub || "system";
+      const deletedBy = dbUser.email || sessionUserId;
       await storage.createAuditLog({
         eventType: "time_entry_deleted",
         payload: { entryId: id, employeeId: entry.employeeId, deletedBy },
@@ -7931,12 +7962,15 @@ Keep the tone professional but clear.`;
       } = {};
       
       // Role-based filtering: field workers can only see their own travel segments
-      const sessionUser = req.user as any;
-      const userId = sessionUser?.claims?.sub;
+      const sessionUserId = req.session?.userId;
       let currentEmployee: Employee | null = null;
       
-      if (userId) {
-        currentEmployee = await storage.getEmployeeByUserId(userId);
+      if (sessionUserId) {
+        const [dbUser] = await db.select().from(users).where(eq(users.id, sessionUserId));
+        if (dbUser) {
+          const allEmployees = await storage.getEmployees();
+          currentEmployee = allEmployees.find(e => e.email?.toLowerCase() === dbUser.email?.toLowerCase()) || null;
+        }
       }
       
       // If field worker, force filter to their own employee ID
@@ -8242,7 +8276,7 @@ Keep the tone professional but clear.`;
         return res.status(404).json({ error: "Travel segment not found" });
       }
       
-      const approvedBy = (req as any).user?.claims?.sub || "system";
+      const approvedBy = req.session?.userId || "system";
       const approved = await storage.approveTravelSegment(id, approvedBy);
       
       await storage.createAuditLog({
@@ -8275,7 +8309,7 @@ Keep the tone professional but clear.`;
         return res.status(404).json({ error: "Travel segment not found" });
       }
       
-      const rejectedBy = (req as any).user?.claims?.sub || "system";
+      const rejectedBy = req.session?.userId || "system";
       const rejected = await storage.rejectTravelSegment(id, rejectedBy, reason);
       
       await storage.createAuditLog({
@@ -12012,12 +12046,15 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
       }
       
       // Role-based filtering: field workers can only see their own payroll
-      const sessionUser = req.user as any;
-      const userId = sessionUser?.claims?.sub;
+      const sessionUserId = req.session?.userId;
       let currentEmployee: Employee | null = null;
       
-      if (userId) {
-        currentEmployee = await storage.getEmployeeByUserId(userId);
+      if (sessionUserId) {
+        const [dbUser] = await db.select().from(users).where(eq(users.id, sessionUserId));
+        if (dbUser) {
+          const allEmployees = await storage.getEmployees();
+          currentEmployee = allEmployees.find(e => e.email?.toLowerCase() === dbUser.email?.toLowerCase()) || null;
+        }
       }
       
       let summary = await storage.getWeeklyPayrollSummary(weekStart, weekEnd);
@@ -12044,12 +12081,15 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
       }
       
       // Role-based filtering: field workers can only export their own payroll
-      const sessionUser = req.user as any;
-      const userId = sessionUser?.claims?.sub;
+      const sessionUserId = req.session?.userId;
       let currentEmployee: Employee | null = null;
       
-      if (userId) {
-        currentEmployee = await storage.getEmployeeByUserId(userId);
+      if (sessionUserId) {
+        const [dbUser] = await db.select().from(users).where(eq(users.id, sessionUserId));
+        if (dbUser) {
+          const allEmployees = await storage.getEmployees();
+          currentEmployee = allEmployees.find(e => e.email?.toLowerCase() === dbUser.email?.toLowerCase()) || null;
+        }
       }
       
       let summary = await storage.getWeeklyPayrollSummary(weekStart, weekEnd);
@@ -12846,12 +12886,20 @@ Be thorough in extracting all hazards and their control measures. If risk levels
   app.get("/api/swms-signatures", async (req, res) => {
     try {
       // Enforce role-based access - only project_manager, admin, director can view
-      const sessionUser = req.user as any;
-      const userId = sessionUser?.claims?.sub;
-      if (!userId) {
+      const sessionUserId = req.session?.userId;
+      if (!sessionUserId) {
         return res.status(401).json({ error: "Not authenticated" });
       }
-      const currentEmployee = await storage.getEmployeeByUserId(userId);
+      
+      // Fetch user from database
+      const [dbUser] = await db.select().from(users).where(eq(users.id, sessionUserId));
+      if (!dbUser) {
+        return res.status(401).json({ error: "User not found" });
+      }
+      
+      // Find employee by email to check role
+      const allEmployeesForAuth = await storage.getEmployees();
+      const currentEmployee = allEmployeesForAuth.find(e => e.email?.toLowerCase() === dbUser.email?.toLowerCase());
       const allowedRoles = ["project_manager", "admin", "director"];
       if (!currentEmployee || !allowedRoles.includes(currentEmployee.role)) {
         return res.status(403).json({ error: "Access denied. Supervisor access required." });
