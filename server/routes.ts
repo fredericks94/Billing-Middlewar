@@ -5960,6 +5960,23 @@ Write exactly 2 short, encouraging sentences (max 30 words total) summarizing th
   // Sync Xero bills (ACCPAY) for a specific year
   app.post("/api/financials/sync-xero-bills", async (req, res) => {
     try {
+      // Check if Xero is configured first
+      if (!xero.isConfigured()) {
+        return res.status(400).json({ 
+          error: "Failed to sync Xero bills", 
+          details: "Xero is not configured. Please set XERO_CLIENT_ID and XERO_CLIENT_SECRET." 
+        });
+      }
+      
+      // Check if Xero is connected
+      const xeroStatus = await xero.getConnectionStatus();
+      if (!xeroStatus.connected) {
+        return res.status(400).json({ 
+          error: "Failed to sync Xero bills", 
+          details: "Xero is not connected. Please authorize Xero in Settings > Integrations." 
+        });
+      }
+      
       const year = parseInt(req.body.year || req.query.year as string) || new Date().getFullYear();
       
       await storage.updateFinancialSyncStatus("xero_bills", {
@@ -6015,6 +6032,23 @@ Write exactly 2 short, encouraging sentences (max 30 words total) summarizing th
   // Sync Xero sales invoices (ACCREC) for a specific year
   app.post("/api/financials/sync-xero-sales", async (req, res) => {
     try {
+      // Check if Xero is configured first
+      if (!xero.isConfigured()) {
+        return res.status(400).json({ 
+          error: "Failed to sync Xero sales invoices", 
+          details: "Xero is not configured. Please set XERO_CLIENT_ID and XERO_CLIENT_SECRET." 
+        });
+      }
+      
+      // Check if Xero is connected
+      const xeroStatus = await xero.getConnectionStatus();
+      if (!xeroStatus.connected) {
+        return res.status(400).json({ 
+          error: "Failed to sync Xero sales invoices", 
+          details: "Xero is not connected. Please authorize Xero in Settings > Integrations." 
+        });
+      }
+      
       const year = parseInt(req.body.year || req.query.year as string) || new Date().getFullYear();
       
       await storage.updateFinancialSyncStatus("xero_sales", {
@@ -12698,22 +12732,40 @@ Return a JSON object with this exact structure:
 
 Be thorough in extracting all hazards and their control measures. If risk levels are not specified, estimate based on typical construction industry standards.`;
 
-      const completion = await openai.chat.completions.create({
-        model: "gpt-4o",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: `Please analyze this SWMS document and extract the structured data:\n\n${content.substring(0, 15000)}` }
-        ],
-        response_format: { type: "json_object" },
-        temperature: 0.3,
-      });
+      let completion;
+      try {
+        completion = await openai.chat.completions.create({
+          model: "gpt-4o",
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: `Please analyze this SWMS document and extract the structured data:\n\n${content.substring(0, 15000)}` }
+          ],
+          response_format: { type: "json_object" },
+          temperature: 0.3,
+        });
+      } catch (aiError: any) {
+        console.error("OpenAI API error:", aiError);
+        const errorMsg = aiError?.message || "AI service unavailable";
+        return res.status(503).json({ 
+          error: "AI service temporarily unavailable", 
+          details: errorMsg.includes("503") || errorMsg.includes("Service") 
+            ? "The AI service is temporarily unavailable. Please try again in a few moments."
+            : errorMsg
+        });
+      }
 
       const responseText = completion.choices[0]?.message?.content;
       if (!responseText) {
         return res.status(500).json({ error: "AI did not return a response" });
       }
 
-      const extractedData = JSON.parse(responseText);
+      let extractedData;
+      try {
+        extractedData = JSON.parse(responseText);
+      } catch (parseError) {
+        console.error("Failed to parse AI response:", responseText);
+        return res.status(500).json({ error: "AI returned invalid response format" });
+      }
       
       // Validate the extracted data
       const validTaskTypes = ['framing', 'plastering', 'insulation', 'ceilings', 'cornices', 'general'];
