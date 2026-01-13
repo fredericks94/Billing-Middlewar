@@ -178,6 +178,8 @@ export function PdfMeasurementViewer({
   const [panStart, setPanStart] = useState({ x: 0, y: 0 });
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
+  const renderTaskRef = useRef<{ cancelled: boolean }>({ cancelled: false });
   
   const [drawingState, setDrawingState] = useState<DrawingState>({
     isDrawing: false,
@@ -211,12 +213,27 @@ export function PdfMeasurementViewer({
   const renderPage = useCallback(async () => {
     if (!pdfDoc || !canvasRef.current) return;
     
+    // Cancel any previous render task
+    renderTaskRef.current.cancelled = true;
+    const thisTask = { cancelled: false };
+    renderTaskRef.current = thisTask;
+    
+    setError(null); // Clear any previous error when starting a new render
+    
     try {
       const page = await pdfDoc.getPage(currentPage);
-      const canvas = canvasRef.current;
-      const context = canvas.getContext("2d");
       
-      if (!context) return;
+      // Check if this render was cancelled (user switched pages)
+      if (thisTask.cancelled) return;
+      
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      
+      const context = canvas.getContext("2d");
+      if (!context) {
+        setError("Failed to get canvas context");
+        return;
+      }
       
       // Render PDF at a fixed base scale for quality - zoom is applied via CSS transform
       const viewport = page.getViewport({ scale: BASE_RENDER_SCALE });
@@ -236,11 +253,24 @@ export function PdfMeasurementViewer({
         canvas: canvas,
       };
       
-      await page.render(renderContext as any).promise;
+      const renderTask = page.render(renderContext as any);
+      await renderTask.promise;
+      
+      // Clear any retry count on successful render
+      setRetryCount(0);
     } catch (err: unknown) {
+      // Check if this was a cancelled render (not an actual error)
+      if (thisTask.cancelled) return;
+      
       const errorMessage = err instanceof Error ? err.message : String(err);
+      
+      // Don't show error if render was cancelled
+      if (errorMessage.includes("Rendering cancelled")) {
+        return;
+      }
+      
       console.error("Error rendering page:", errorMessage);
-      setError("Failed to render page");
+      setError(`Failed to render page: ${errorMessage}`);
     }
   }, [pdfDoc, currentPage, onPageDimensions]); // zoom removed - it's applied via CSS, not PDF rendering
 
@@ -1353,8 +1383,21 @@ export function PdfMeasurementViewer({
         )}
         
         {error && (
-          <div className="absolute inset-0 flex items-center justify-center bg-background/80 z-10">
-            <div className="text-destructive">{error}</div>
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-background/80 z-10 gap-3">
+            <div className="text-destructive text-sm font-medium">Page Rendering Error</div>
+            <div className="text-destructive/80 text-xs max-w-md text-center">{error}</div>
+            <Button 
+              size="sm" 
+              variant="outline"
+              onClick={() => {
+                setError(null);
+                setRetryCount(prev => prev + 1);
+                renderPage();
+              }}
+              data-testid="button-retry-render"
+            >
+              Retry
+            </Button>
           </div>
         )}
         

@@ -78,6 +78,32 @@ interface TakeoffPdfViewerProps {
 
 const LEVEL_OPTIONS = ["Ground", "First", "Second", "Third", "Roof", "Basement"];
 
+// Common architectural drawing scales (scale:1 means 1mm on drawing = X mm in reality)
+const PRESET_SCALES = [
+  { label: "1:10", ratio: 10 },
+  { label: "1:20", ratio: 20 },
+  { label: "1:50", ratio: 50 },
+  { label: "1:100", ratio: 100 },
+  { label: "1:200", ratio: 200 },
+  { label: "1:500", ratio: 500 },
+  { label: "1:1000", ratio: 1000 },
+];
+
+// Standard paper sizes in mm (longEdge x shortEdge for consistent calculations)
+// We store the larger dimension as longEdge and smaller as shortEdge
+const PAPER_SIZES = [
+  { label: "A0", longEdge: 1189, shortEdge: 841 },
+  { label: "A1", longEdge: 841, shortEdge: 594 },
+  { label: "A2", longEdge: 594, shortEdge: 420 },
+  { label: "A3", longEdge: 420, shortEdge: 297 },
+  { label: "A4", longEdge: 297, shortEdge: 210 },
+  { label: "ARCH A", longEdge: 305, shortEdge: 229 },
+  { label: "ARCH B", longEdge: 457, shortEdge: 305 },
+  { label: "ARCH C", longEdge: 610, shortEdge: 457 },
+  { label: "ARCH D", longEdge: 914, shortEdge: 610 },
+  { label: "ARCH E", longEdge: 1219, shortEdge: 914 },
+];
+
 const TOOL_CONFIG: Record<MeasurementTool, { label: string; icon: typeof MousePointer2; color: string }> = {
   select: { label: "Select", icon: MousePointer2, color: "#6B7280" },
   calibrate: { label: "Calibrate", icon: Target, color: "#F59E0B" },
@@ -164,7 +190,11 @@ export default function TakeoffPdfViewer({
   
   const [wallHeightDialogOpen, setWallHeightDialogOpen] = useState(false);
   const [wallHeight, setWallHeight] = useState("2400");
+  const [toolbarWallHeight, setToolbarWallHeight] = useState("2400");
   const [pendingWallMeasurement, setPendingWallMeasurement] = useState<Point[] | null>(null);
+  const [selectedPresetScale, setSelectedPresetScale] = useState<string>("");
+  const [selectedPaperSize, setSelectedPaperSize] = useState<string>("A3");
+  const [scaleDialogOpen, setScaleDialogOpen] = useState(false);
   
   const [editName, setEditName] = useState("");
   const [editLevel, setEditLevel] = useState("");
@@ -260,6 +290,46 @@ export default function TakeoffPdfViewer({
       y: (pointer.y - position.y) / scale,
     };
   }, [position, scale]);
+
+  // Auto-create wall measurement using toolbar wall height when double-clicking
+  const handleWallMeasurementAutoCreate = useCallback(async (wallPoints: Point[]) => {
+    if (!mmPerPx) return;
+
+    const heightMm = parseFloat(toolbarWallHeight);
+    if (isNaN(heightMm) || heightMm <= 0) {
+      // Fall back to dialog if toolbar height is invalid
+      setPendingWallMeasurement(wallPoints);
+      setWallHeightDialogOpen(true);
+      return;
+    }
+
+    const lengthPx = calculatePolylineLength(wallPoints);
+    const lengthMm = lengthPx * mmPerPx;
+    const areaSqm = (lengthMm * heightMm) / 1000000;
+
+    const newMeasurement: InsertTakeoffMeasurement = {
+      takeoffId,
+      pageId: currentPage,
+      name: `Wall ${currentPageMeasurements.filter((m) => m.measurementType === "wall_area").length + 1}`,
+      measurementType: "wall_area",
+      category: "walls",
+      value: areaSqm,
+      unit: "sqm",
+      heightMm,
+      lengthMm,
+      mmPerPx,
+      coordinates: {
+        type: "line",
+        points: wallPoints,
+      },
+      color: TOOL_CONFIG.wall_area.color,
+    };
+    
+    await onMeasurementCreate(newMeasurement);
+
+    setDrawingPoints([]);
+    setIsDrawing(false);
+  }, [toolbarWallHeight, mmPerPx, takeoffId, currentPage, onMeasurementCreate, currentPageMeasurements]);
 
   const handleStageClick = useCallback((e: Konva.KonvaEventObject<MouseEvent>) => {
     if (e.evt.button !== 0) return;
@@ -374,15 +444,14 @@ export default function TakeoffPdfViewer({
       };
       onMeasurementCreate(newMeasurement);
     } else if (activeTool === "wall_area" && drawingPoints.length >= 2) {
-      setPendingWallMeasurement([...drawingPoints]);
-      setWallHeightDialogOpen(true);
+      // Use toolbar wall height directly without dialog
+      handleWallMeasurementAutoCreate([...drawingPoints]);
+      return;
     }
 
-    if (activeTool !== "wall_area") {
-      setDrawingPoints([]);
-      setIsDrawing(false);
-    }
-  }, [isDrawing, drawingPoints, activeTool, mmPerPx, takeoffId, currentPage, onMeasurementCreate, currentPageMeasurements]);
+    setDrawingPoints([]);
+    setIsDrawing(false);
+  }, [isDrawing, drawingPoints, activeTool, mmPerPx, takeoffId, currentPage, onMeasurementCreate, currentPageMeasurements, handleWallMeasurementAutoCreate]);
 
   const handleRightClick = useCallback((e: Konva.KonvaEventObject<MouseEvent>) => {
     e.evt.preventDefault();
@@ -422,6 +491,37 @@ export default function TakeoffPdfViewer({
     setPendingCalibration(null);
     setActiveTool("select");
   }, [pendingCalibration, calibrationLength, currentPage, onCalibrationSave]);
+
+  const applyPresetScale = useCallback(async () => {
+    const preset = PRESET_SCALES.find(s => s.label === selectedPresetScale);
+    const paper = PAPER_SIZES.find(p => p.label === selectedPaperSize);
+    if (!preset || !paper || !imageSize.width || !imageSize.height) return;
+    
+    // Match the image's longer edge to the paper's longer edge
+    // This works regardless of orientation (landscape or portrait)
+    const imageLongerEdge = Math.max(imageSize.width, imageSize.height);
+    
+    // The paper's long edge corresponds to the image's longer edge in pixels
+    // So: paperLongEdgeMm / imageLongerEdgePx = mm per pixel on the drawing
+    const mmPerPxOnPaper = paper.longEdge / imageLongerEdge;
+    
+    // Apply the scale ratio: 1mm on drawing = scaleRatio mm in reality
+    // So 1 pixel = mmPerPxOnPaper * scaleRatio mm in reality
+    const calculatedMmPerPx = mmPerPxOnPaper * preset.ratio;
+    
+    setMmPerPx(calculatedMmPerPx);
+    setCalibrationLine(null); // Clear any manual calibration line
+    setScaleDialogOpen(false);
+    
+    // Save the preset scale calibration
+    await onCalibrationSave(currentPage, calculatedMmPerPx, {
+      startX: 0,
+      startY: 0, 
+      endX: 0,
+      endY: 0,
+      realLength: preset.ratio, // Store the scale ratio for reference
+    });
+  }, [selectedPresetScale, selectedPaperSize, imageSize, currentPage, onCalibrationSave]);
 
   const handleWallMeasurementConfirm = useCallback(async () => {
     if (!pendingWallMeasurement || !wallHeight || !mmPerPx) return;
@@ -735,12 +835,39 @@ export default function TakeoffPdfViewer({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          {mmPerPx && (
-            <Badge variant="secondary" className="text-xs">
-              Scale: {(1 / mmPerPx).toFixed(2)} px/mm
-            </Badge>
-          )}
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1">
+            <Label className="text-xs text-muted-foreground whitespace-nowrap">Scale:</Label>
+            <Button
+              data-testid="button-set-scale"
+              size="sm"
+              variant="outline"
+              onClick={() => setScaleDialogOpen(true)}
+              className="h-8 text-xs"
+            >
+              {selectedPresetScale || (mmPerPx ? "Calibrated" : "Set Scale")}
+            </Button>
+            {mmPerPx && (
+              <Badge variant="secondary" className="text-xs">
+                {selectedPresetScale ? `${selectedPaperSize}` : `${(1 / mmPerPx).toFixed(2)} px/mm`}
+              </Badge>
+            )}
+          </div>
+          
+          <Separator orientation="vertical" className="h-6" />
+          
+          <div className="flex items-center gap-1">
+            <Label className="text-xs text-muted-foreground whitespace-nowrap">Wall Height:</Label>
+            <Input
+              data-testid="input-toolbar-wall-height"
+              type="number"
+              value={toolbarWallHeight}
+              onChange={(e) => setToolbarWallHeight(e.target.value)}
+              className="h-8 w-20 text-xs"
+              placeholder="2400"
+            />
+            <span className="text-xs text-muted-foreground">mm</span>
+          </div>
           
           <Separator orientation="vertical" className="h-6" />
           
@@ -1063,9 +1190,104 @@ export default function TakeoffPdfViewer({
         </DialogContent>
       </Dialog>
 
+      <Dialog open={scaleDialogOpen} onOpenChange={setScaleDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Set Drawing Scale</DialogTitle>
+            <DialogDescription>
+              Select the paper size and drawing scale to calculate measurements. This is based on the original printed drawing dimensions.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Paper Size</Label>
+              <Select
+                value={selectedPaperSize}
+                onValueChange={setSelectedPaperSize}
+              >
+                <SelectTrigger data-testid="select-paper-size">
+                  <SelectValue placeholder="Select paper size" />
+                </SelectTrigger>
+                <SelectContent>
+                  {PAPER_SIZES.map((p) => (
+                    <SelectItem key={p.label} value={p.label}>
+                      {p.label} ({p.longEdge}mm × {p.shortEdge}mm)
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Drawing Scale</Label>
+              <Select
+                value={selectedPresetScale}
+                onValueChange={setSelectedPresetScale}
+              >
+                <SelectTrigger data-testid="select-drawing-scale">
+                  <SelectValue placeholder="Select scale" />
+                </SelectTrigger>
+                <SelectContent>
+                  {PRESET_SCALES.map((s) => (
+                    <SelectItem key={s.label} value={s.label}>
+                      {s.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="bg-muted/50 p-3 rounded-md space-y-1">
+              <p className="text-sm font-medium">Preview</p>
+              {selectedPresetScale && selectedPaperSize && imageSize.width > 0 && (
+                (() => {
+                  const paper = PAPER_SIZES.find(p => p.label === selectedPaperSize);
+                  const scale = PRESET_SCALES.find(s => s.label === selectedPresetScale);
+                  if (!paper || !scale) return null;
+                  const imageLongerEdge = Math.max(imageSize.width, imageSize.height);
+                  const mmPerPxOnPaper = paper.longEdge / imageLongerEdge;
+                  const calculatedMmPerPx = mmPerPxOnPaper * scale.ratio;
+                  const pxPer100mm = Math.round(100 / calculatedMmPerPx);
+                  return (
+                    <>
+                      <p className="text-xs text-muted-foreground">
+                        Image: {imageSize.width} × {imageSize.height} px ({imageSize.width >= imageSize.height ? 'landscape' : 'portrait'})
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        At {selectedPresetScale} on {selectedPaperSize}, 100mm measures ~{pxPer100mm}px on screen
+                      </p>
+                    </>
+                  );
+                })()
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Tip: For highest accuracy, use the Calibrate tool to draw a line of known length on the drawing.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button
+              data-testid="button-use-calibration"
+              variant="outline"
+              onClick={() => {
+                setScaleDialogOpen(false);
+                setActiveTool("calibrate");
+              }}
+            >
+              Use Calibration Tool
+            </Button>
+            <Button
+              data-testid="button-apply-scale"
+              onClick={applyPresetScale}
+              disabled={!selectedPresetScale || !selectedPaperSize}
+            >
+              Apply Scale
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {!mmPerPx && activeTool !== "calibrate" && (
         <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-amber-500/90 text-amber-950 px-4 py-2 rounded-md text-sm font-medium">
-          Please calibrate the scale before measuring. Select the Calibrate tool and draw a line of known length.
+          Please calibrate the scale before measuring. Select the Calibrate tool and draw a line of known length, or use Set Scale.
         </div>
       )}
     </div>
