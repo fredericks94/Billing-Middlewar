@@ -126,16 +126,19 @@ export function ViewAsRoleProvider({ children }: ViewAsRoleProviderProps) {
 
   const isViewingAsOther = canUseViewAs && viewAsRole !== actualRole;
 
-  // During loading or before initialization, use the viewAsRole state (which defaults to "director")
-  // This prevents privileged users from being locked out while the API loads
-  // Once initialized, non-directors will be corrected to their actual role
-  const effectiveViewAsRole = !hasInitialized ? viewAsRole : (canUseViewAs ? viewAsRole : actualRole);
+  // SECURITY: During loading, default to LEAST privilege (field_worker) not highest
+  // This prevents field workers from briefly seeing director-level access
+  // Directors will be upgraded once the API responds
+  const effectiveViewAsRole = !hasInitialized ? actualRole : (canUseViewAs ? viewAsRole : actualRole);
 
   const value: ViewAsRoleContextValue = {
-    actualRole: hasInitialized ? actualRole : viewAsRole,
+    // SECURITY: Always use actual role from API, never the viewAsRole default
+    // This ensures field workers never appear as directors even briefly
+    actualRole: actualRole,
     viewAsRole: effectiveViewAsRole,
     isViewingAsOther,
-    canUseViewAs,
+    // SECURITY: Only allow View As when confirmed as director by API
+    canUseViewAs: hasInitialized && canUseViewAs,
     setViewAsRole,
     resetViewAsRole,
   };

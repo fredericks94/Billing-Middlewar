@@ -1910,6 +1910,17 @@ export async function registerRoutes(
   // Get all processed emails - supports filtering by status
   app.get("/api/emails", async (req, res) => {
     try {
+      // Role-based access: Only admin, director, project_manager can see invoices
+      const sessionUser = req.user as any;
+      const userId = sessionUser?.claims?.sub || sessionUser?.id;
+      
+      if (userId) {
+        const employee = await storage.getEmployeeByUserId(userId);
+        if (employee && employee.role === "field_worker") {
+          return res.json([]); // Field workers don't see invoice emails
+        }
+      }
+      
       const status = req.query.status as string | undefined;
       let emails = await storage.getProcessedEmails();
       
@@ -4268,10 +4279,60 @@ export async function registerRoutes(
 
 // ============== JOBTREAD JOBS ROUTES ==============
 
-  // Get all cached jobs
+  // Get all cached jobs - with role-based filtering (FAIL CLOSED)
   app.get("/api/jobtread/cached-jobs", async (req, res) => {
     try {
-      const jobs = await storage.getCachedJobtreadJobs();
+      const sessionUser = req.user as any;
+      const userId = sessionUser?.claims?.sub || sessionUser?.id;
+      
+      // Get all jobs first
+      let jobs = await storage.getCachedJobtreadJobs();
+      
+      // SECURITY: Always check user role and FAIL CLOSED
+      if (!userId) {
+        console.log("[Role Filter] No userId - returning empty jobs (fail closed)");
+        return res.json([]);
+      }
+      
+      // Get employee and determine their ACTUAL role (ignore any client-side "view as" role)
+      const employee = await storage.getEmployeeByUserId(userId);
+      const [dbUser] = await db.select().from(users).where(eq(users.id, userId));
+      
+      // Determine actual role - employee role takes priority
+      const actualRole = employee?.role || dbUser?.role || "field_worker";
+      
+      console.log(`[Role Filter] User ${userId} actual role: ${actualRole}`);
+      
+      // Field workers only see jobs they're assigned to or have time entries on
+      if (actualRole === "field_worker") {
+        if (!employee) {
+          // No employee record linked - return empty (fail closed)
+          console.log("[Role Filter] Field worker without employee record - returning empty jobs");
+          return res.json([]);
+        }
+        
+        // Get jobs where this employee has time entries
+        const timeEntries = await storage.getTimeEntries({ employeeId: employee.id });
+        const jobIdsWithTime = new Set(timeEntries.map(e => e.jobId).filter(Boolean));
+        
+        // Get jobs where this user is a member
+        const memberJobs = await db.select({ jobId: jobMembers.jobId })
+          .from(jobMembers)
+          .where(eq(jobMembers.userId, userId));
+        const memberJobIds = new Set(memberJobs.map(m => m.jobId));
+        
+        // Filter jobs to only those the field worker has access to
+        const totalJobs = jobs.length;
+        jobs = jobs.filter(job => 
+          jobIdsWithTime.has(job.jobtreadId) || 
+          memberJobIds.has(job.jobtreadId) ||
+          jobIdsWithTime.has(String(job.id)) ||
+          memberJobIds.has(String(job.id))
+        );
+        
+        console.log(`[Role Filter] Field worker ${employee.id} sees ${jobs.length} of ${totalJobs} jobs`);
+      }
+      
       res.json(jobs);
     } catch (error) {
       console.error("Error fetching cached jobs:", error);
@@ -6353,8 +6414,21 @@ Keep the tone professional but clear.`;
   // Employee Endpoints
   app.get("/api/employees", async (req, res) => {
     try {
-      const employees = await storage.getEmployees();
-      res.json(employees);
+      const sessionUser = req.user as any;
+      const userId = sessionUser?.claims?.sub || sessionUser?.id;
+      
+      let employeesList = await storage.getEmployees();
+      
+      // Field workers only see themselves
+      if (userId) {
+        const currentEmployee = await storage.getEmployeeByUserId(userId);
+        if (currentEmployee && currentEmployee.role === "field_worker") {
+          employeesList = employeesList.filter(e => e.id === currentEmployee.id);
+          console.log(`[Role Filter] Field worker ${currentEmployee.id} sees only their own employee record`);
+        }
+      }
+      
+      res.json(employeesList);
     } catch (error) {
       console.error("Error fetching employees:", error);
       res.status(500).json({ error: "Failed to fetch employees" });
