@@ -5247,10 +5247,10 @@ export async function registerRoutes(
       console.log("[Role Debug] Final role determined:", role);
       
       const permissionsByRole: Record<string, string[]> = {
-        field_worker: ["view_own_data", "clock_in_out", "view_own_timesheets"],
-        project_manager: ["view_own_data", "clock_in_out", "view_own_timesheets", "view_projects", "manage_jobs"],
-        admin: ["view_own_data", "clock_in_out", "view_own_timesheets", "view_projects", "manage_jobs", "approve_timesheets", "manage_invoices", "export_payroll"],
-        director: ["view_own_data", "clock_in_out", "view_own_timesheets", "view_projects", "manage_jobs", "approve_timesheets", "manage_invoices", "export_payroll", "view_all_data", "manage_settings"],
+        field_worker: ["view_own_data", "clock_in_out", "view_own_timesheets", "view_jobs"],
+        project_manager: ["view_own_data", "clock_in_out", "view_own_timesheets", "view_projects", "view_jobs", "manage_jobs"],
+        admin: ["view_own_data", "clock_in_out", "view_own_timesheets", "view_projects", "view_jobs", "manage_jobs", "approve_timesheets", "manage_invoices", "export_payroll"],
+        director: ["view_own_data", "clock_in_out", "view_own_timesheets", "view_projects", "view_jobs", "manage_jobs", "approve_timesheets", "manage_invoices", "export_payroll", "view_all_data", "manage_settings"],
       };
       
       res.json({ 

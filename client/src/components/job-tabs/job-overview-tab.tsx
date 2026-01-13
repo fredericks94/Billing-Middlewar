@@ -20,6 +20,7 @@ import {
   ExternalLink
 } from "lucide-react";
 import type { JobtreadJob, JobSwmsDocument, SwmsSignature } from "@shared/schema";
+import { useViewAsRole } from "@/contexts/view-as-role-context";
 
 interface JobOverviewTabProps {
   jobId: string;
@@ -75,6 +76,8 @@ interface SwmsDocWithSignatures extends JobSwmsDocument {
 
 export default function JobOverviewTab({ jobId, job }: JobOverviewTabProps) {
   const { toast } = useToast();
+  const { viewAsRole } = useViewAsRole();
+  const isFieldWorker = viewAsRole === "field_worker";
   
   const { data: budget, isLoading: budgetLoading } = useQuery({
     queryKey: ["/api/budgets", jobId],
@@ -145,14 +148,16 @@ export default function JobOverviewTab({ jobId, job }: JobOverviewTabProps) {
 
   return (
     <div className="p-4 space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <MetricCard
-          title="Budget"
-          value={budgetLoading ? "..." : formatCurrency(budget?.totalBudget || 0)}
-          icon={DollarSign}
-          subtitle={budget?.status || "No budget"}
-          testId="metric-budget"
-        />
+      <div className={`grid grid-cols-1 md:grid-cols-2 ${isFieldWorker ? "lg:grid-cols-2" : "lg:grid-cols-4"} gap-4`}>
+        {!isFieldWorker && (
+          <MetricCard
+            title="Budget"
+            value={budgetLoading ? "..." : formatCurrency(budget?.totalBudget || 0)}
+            icon={DollarSign}
+            subtitle={budget?.status || "No budget"}
+            testId="metric-budget"
+          />
+        )}
         <MetricCard
           title="Time Logged"
           value={timeLoading ? "..." : `${totalHours.toFixed(1)}h`}
@@ -160,13 +165,15 @@ export default function JobOverviewTab({ jobId, job }: JobOverviewTabProps) {
           subtitle={`${timeEntries?.length || 0} entries`}
           testId="metric-time"
         />
-        <MetricCard
-          title="Documents"
-          value="0"
-          icon={FileText}
-          subtitle="Quotes, POs, invoices"
-          testId="metric-documents"
-        />
+        {!isFieldWorker && (
+          <MetricCard
+            title="Documents"
+            value="0"
+            icon={FileText}
+            subtitle="Quotes, POs, invoices"
+            testId="metric-documents"
+          />
+        )}
         <MetricCard
           title="Progress"
           value="0%"
