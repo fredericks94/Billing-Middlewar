@@ -817,12 +817,16 @@ export interface IStorage {
   getWeeklyPayrollSummary(weekStart: Date, weekEnd: Date): Promise<Array<{ 
     employeeId: number; 
     employeeName: string; 
+    hourlyRate: number;
     grossHours: number;
     smokoMinutes: number;
     netHours: number;
     regularHours: number; 
     overtimeHours: number; 
+    regularPay: number;
+    overtimePay: number;
     travelHours: number; 
+    travelPay: number;
     allowances: Record<string, number>; 
     fuelTotal: number; 
     reimbursementsTotal: number;
@@ -5745,12 +5749,16 @@ export class DatabaseStorage implements IStorage {
   async getWeeklyPayrollSummary(weekStart: Date, weekEnd: Date): Promise<Array<{ 
     employeeId: number; 
     employeeName: string; 
+    hourlyRate: number;
     grossHours: number;
     smokoMinutes: number;
     netHours: number;
     regularHours: number; 
     overtimeHours: number; 
+    regularPay: number;
+    overtimePay: number;
     travelHours: number; 
+    travelPay: number;
     allowances: Record<string, number>; 
     fuelTotal: number; 
     reimbursementsTotal: number;
@@ -5768,12 +5776,16 @@ export class DatabaseStorage implements IStorage {
     const results: Array<{ 
       employeeId: number; 
       employeeName: string; 
+      hourlyRate: number;
       grossHours: number;
       smokoMinutes: number;
       netHours: number;
       regularHours: number; 
       overtimeHours: number; 
+      regularPay: number;
+      overtimePay: number;
       travelHours: number; 
+      travelPay: number;
       allowances: Record<string, number>; 
       fuelTotal: number; 
       reimbursementsTotal: number;
@@ -5847,15 +5859,26 @@ export class DatabaseStorage implements IStorage {
       const fuelTotal = employeeFuelTransactions.reduce((sum, ft) => sum + (ft.amount || 0), 0);
       const reimbursementsTotal = employeeReimbursements.reduce((sum, r) => sum + (r.amount || 0), 0);
       
+      // Get employee hourly rate and calculate pay
+      const hourlyRate = employee.hourlyRate || 0;
+      const OVERTIME_MULTIPLIER = 1.5;
+      const regularPay = regularHours * hourlyRate;
+      const overtimePay = overtimeHours * hourlyRate * OVERTIME_MULTIPLIER;
+      const travelPay = travelHours * hourlyRate; // Travel paid at regular rate
+      
       results.push({
         employeeId: employee.id,
         employeeName: `${employee.firstName} ${employee.lastName}`,
+        hourlyRate,
         grossHours,
         smokoMinutes: totalSmokoMinutes,
         netHours,
         regularHours,
         overtimeHours,
+        regularPay,
+        overtimePay,
         travelHours,
+        travelPay,
         allowances,
         fuelTotal,
         reimbursementsTotal,
