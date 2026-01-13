@@ -179,7 +179,8 @@ export function PdfMeasurementViewer({
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
-  const renderTaskRef = useRef<{ cancelled: boolean }>({ cancelled: false });
+  const renderTaskRef = useRef<{ task: any; cancelled: boolean } | null>(null);
+  const isRenderingRef = useRef(false);
   
   const [drawingState, setDrawingState] = useState<DrawingState>({
     isDrawing: false,
@@ -210,30 +211,68 @@ export function PdfMeasurementViewer({
     }
   }, [pdfUrl, onTotalPagesChange]);
 
-  const renderPage = useCallback(async () => {
+  const renderPage = useCallback(async (retryAttempt = 0) => {
     if (!pdfDoc || !canvasRef.current) return;
     
-    // Cancel any previous render task
-    renderTaskRef.current.cancelled = true;
-    const thisTask = { cancelled: false };
-    renderTaskRef.current = thisTask;
+    const MAX_RETRIES = 3;
+    const MAX_WAIT_TIME = 10000; // 10 seconds max wait for previous render
     
-    setError(null); // Clear any previous error when starting a new render
+    // Cancel any previous render task properly
+    if (renderTaskRef.current) {
+      renderTaskRef.current.cancelled = true;
+      if (renderTaskRef.current.task && typeof renderTaskRef.current.task.cancel === 'function') {
+        try {
+          renderTaskRef.current.task.cancel();
+          // Wait for the cancelled task to complete
+          await renderTaskRef.current.task.promise.catch(() => {});
+        } catch (e) {
+          // Ignore cancel errors
+        }
+      }
+    }
+    
+    // Wait for any ongoing render to complete before starting a new one
+    const waitStart = Date.now();
+    while (isRenderingRef.current) {
+      if (Date.now() - waitStart > MAX_WAIT_TIME) {
+        console.warn('Timed out waiting for previous render to complete, aborting');
+        return; // Bail out instead of proceeding - user can trigger retry
+      }
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    
+    const thisTask = { task: null as any, cancelled: false };
+    renderTaskRef.current = thisTask;
+    isRenderingRef.current = true;
+    
+    if (retryAttempt === 0) {
+      setError(null); // Clear any previous error when starting a new render
+    }
     
     try {
       const page = await pdfDoc.getPage(currentPage);
       
       // Check if this render was cancelled (user switched pages)
-      if (thisTask.cancelled) return;
+      if (thisTask.cancelled) {
+        isRenderingRef.current = false;
+        return;
+      }
       
       const canvas = canvasRef.current;
-      if (!canvas) return;
+      if (!canvas) {
+        isRenderingRef.current = false;
+        return;
+      }
       
       const context = canvas.getContext("2d");
       if (!context) {
         setError("Failed to get canvas context");
+        isRenderingRef.current = false;
         return;
       }
+      
+      // Clear the canvas before rendering
+      context.clearRect(0, 0, canvas.width, canvas.height);
       
       // Render PDF at a fixed base scale for quality - zoom is applied via CSS transform
       const viewport = page.getViewport({ scale: BASE_RENDER_SCALE });
@@ -250,27 +289,44 @@ export function PdfMeasurementViewer({
       const renderContext = {
         canvasContext: context,
         viewport: viewport,
-        canvas: canvas,
       };
       
       const renderTask = page.render(renderContext as any);
+      thisTask.task = renderTask;
+      
       await renderTask.promise;
       
       // Clear any retry count on successful render
       setRetryCount(0);
     } catch (err: unknown) {
       // Check if this was a cancelled render (not an actual error)
-      if (thisTask.cancelled) return;
+      if (thisTask.cancelled) {
+        isRenderingRef.current = false;
+        return;
+      }
       
       const errorMessage = err instanceof Error ? err.message : String(err);
       
       // Don't show error if render was cancelled
       if (errorMessage.includes("Rendering cancelled")) {
+        isRenderingRef.current = false;
         return;
+      }
+      
+      // For canvas conflicts, wait and retry automatically
+      if (errorMessage.includes("Cannot use the same canvas")) {
+        isRenderingRef.current = false;
+        if (retryAttempt < MAX_RETRIES) {
+          console.log(`Canvas conflict, retrying render (attempt ${retryAttempt + 1}/${MAX_RETRIES})`);
+          await new Promise(resolve => setTimeout(resolve, 100 * (retryAttempt + 1)));
+          return renderPage(retryAttempt + 1);
+        }
       }
       
       console.error("Error rendering page:", errorMessage);
       setError(`Failed to render page: ${errorMessage}`);
+    } finally {
+      isRenderingRef.current = false;
     }
   }, [pdfDoc, currentPage, onPageDimensions]); // zoom removed - it's applied via CSS, not PDF rendering
 
