@@ -8,9 +8,17 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Users, Shield, Clock, DollarSign, Check } from "lucide-react";
+import { Users, Shield, Clock, DollarSign, Check, AlertTriangle, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { formatDistanceToNow } from "date-fns";
+
+interface Employee {
+  id: number;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  userId: string | null;
+}
 
 interface Role {
   id: number;
@@ -167,6 +175,34 @@ export default function UserManagementPage() {
     queryKey: ["/api/roles"],
   });
 
+  const { data: employees } = useQuery<Employee[]>({
+    queryKey: ["/api/employees"],
+  });
+
+  const employeesNeedingAccounts = employees?.filter(e => e.email && !e.userId).length || 0;
+
+  const fixAccountsMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", `/api/employees/fix-user-links`);
+      return response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/employees"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/user-profiles"] });
+      toast({
+        title: "Accounts Created",
+        description: data.message || `Created user accounts for ${employeesNeedingAccounts} employees.`,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to fix user accounts.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const updateProfileMutation = useMutation({
     mutationFn: async ({ userId, updates }: { userId: string; updates: Partial<UserProfile> }) => {
       const response = await apiRequest("PATCH", `/api/user-profiles/${userId}`, updates);
@@ -196,11 +232,25 @@ export default function UserManagementPage() {
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <h1 className="text-2xl font-semibold" data-testid="text-page-title">User Management</h1>
           <p className="text-muted-foreground">Manage team member roles and permissions</p>
         </div>
+        {employeesNeedingAccounts > 0 && (
+          <Button
+            onClick={() => fixAccountsMutation.mutate()}
+            disabled={fixAccountsMutation.isPending}
+            className="bg-amber-600 hover:bg-amber-700"
+            data-testid="button-fix-user-accounts"
+          >
+            <UserPlus className="h-4 w-4 mr-2" />
+            {fixAccountsMutation.isPending 
+              ? "Creating..." 
+              : `Fix ${employeesNeedingAccounts} Account${employeesNeedingAccounts > 1 ? 's' : ''}`
+            }
+          </Button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
