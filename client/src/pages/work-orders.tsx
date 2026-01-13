@@ -194,7 +194,7 @@ export default function WorkOrdersPage() {
   });
 
   const { data: jobs } = useQuery<JobtreadJob[]>({
-    queryKey: ["/api/jobtread/jobs"],
+    queryKey: ["/api/jobtread/cached-jobs"],
   });
 
   const { data: employees } = useQuery<Employee[]>({

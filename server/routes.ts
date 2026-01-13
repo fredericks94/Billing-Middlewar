@@ -4316,35 +4316,9 @@ export async function registerRoutes(
       
       console.log(`[Role Filter] User ${sessionUserId} actual role: ${actualRole}`);
       
-      // Field workers only see jobs they're assigned to or have time entries on
-      if (actualRole === "field_worker") {
-        if (!employee) {
-          // No employee record linked - return empty (fail closed)
-          console.log("[Role Filter] Field worker without employee record - returning empty jobs");
-          return res.json([]);
-        }
-        
-        // Get jobs where this employee has time entries
-        const timeEntries = await storage.getTimeEntries({ employeeId: employee.id });
-        const jobIdsWithTime = new Set(timeEntries.map(e => e.jobId).filter(Boolean));
-        
-        // Get jobs where this user is a member
-        const memberJobs = await db.select({ jobId: jobMembers.jobId })
-          .from(jobMembers)
-          .where(eq(jobMembers.userId, sessionUserId));
-        const memberJobIds = new Set(memberJobs.map(m => m.jobId));
-        
-        // Filter jobs to only those the field worker has access to
-        const totalJobs = jobs.length;
-        jobs = jobs.filter(job => 
-          jobIdsWithTime.has(job.jobtreadId) || 
-          memberJobIds.has(job.jobtreadId) ||
-          jobIdsWithTime.has(String(job.id)) ||
-          memberJobIds.has(String(job.id))
-        );
-        
-        console.log(`[Role Filter] Field worker ${employee.id} sees ${jobs.length} of ${totalJobs} jobs`);
-      }
+      // Field workers can see all jobs (but financial info is hidden on the frontend)
+      // No server-side filtering needed - the frontend hides financial data for field workers
+      console.log(`[Role Filter] User ${sessionUserId} role ${actualRole} sees all ${jobs.length} jobs`);
       
       res.json(jobs);
     } catch (error) {

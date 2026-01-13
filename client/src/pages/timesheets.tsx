@@ -119,7 +119,7 @@ export default function TimesheetsPage() {
   });
 
   const { data: jobs, isLoading: isLoadingJobs } = useQuery<JobtreadJob[]>({
-    queryKey: ["/api/jobtread/jobs"],
+    queryKey: ["/api/jobtread/cached-jobs"],
   });
 
   const queryParams = useMemo(() => {

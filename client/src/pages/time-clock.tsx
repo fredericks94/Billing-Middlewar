@@ -346,7 +346,7 @@ export default function TimeClockPage() {
   });
 
   const { data: jobs, isLoading: isLoadingJobs } = useQuery<JobApiResponse[]>({
-    queryKey: ["/api/jobtread/jobs"],
+    queryKey: ["/api/jobtread/cached-jobs"],
   });
 
   const { data: employees } = useQuery<Employee[]>({

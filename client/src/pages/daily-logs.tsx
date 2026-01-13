@@ -474,7 +474,7 @@ export default function DailyLogsPage() {
   });
   
   const { data: jobs, isLoading: isLoadingJobs } = useQuery<{ id: string; name: string; number?: string; address?: string; status?: string }[]>({
-    queryKey: ["/api/jobtread/jobs"],
+    queryKey: ["/api/jobtread/cached-jobs"],
   });
   
   const { data: employees } = useQuery<Employee[]>({
