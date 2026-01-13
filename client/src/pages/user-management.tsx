@@ -22,6 +22,24 @@ interface Employee {
   role: string | null;
 }
 
+interface LinkDiagnostic {
+  employeeId: number;
+  employeeName: string;
+  employeeEmail: string | null;
+  employeeUserId: string | null;
+  linkedUserEmail: string | null;
+  userByEmailId: string | null;
+  status: 'ok' | 'mismatch' | 'broken' | 'unlinked' | 'no_account' | 'no_email' | 'unknown';
+  issue: string | null;
+}
+
+interface DiagnosticsResult {
+  total: number;
+  ok: number;
+  issues: LinkDiagnostic[];
+  all: LinkDiagnostic[];
+}
+
 interface Role {
   id: number;
   name: string;
@@ -181,7 +199,36 @@ export default function UserManagementPage() {
     queryKey: ["/api/employees"],
   });
 
+  const { data: diagnostics, isLoading: diagnosticsLoading, refetch: refetchDiagnostics } = useQuery<DiagnosticsResult>({
+    queryKey: ["/api/employees/diagnose-links"],
+  });
+
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
+
   const employeesNeedingAccounts = employees?.filter(e => e.email && !e.userId).length || 0;
+
+  const relinkMutation = useMutation({
+    mutationFn: async (employeeId: number) => {
+      const response = await apiRequest("POST", `/api/employees/${employeeId}/relink`);
+      return response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/employees"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/employees/diagnose-links"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/user-profiles"] });
+      toast({
+        title: "Account Relinked",
+        description: `${data.employee.firstName} ${data.employee.lastName} is now linked to ${data.linkedUser.email}`,
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Relink Failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
 
   const fixAccountsMutation = useMutation({
     mutationFn: async () => {
@@ -347,6 +394,92 @@ export default function UserManagementPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Diagnostics Section */}
+      {diagnostics && diagnostics.issues.length > 0 && (
+        <Alert className="border-amber-500">
+          <AlertTriangle className="h-4 w-4 text-amber-500" />
+          <AlertTitle>
+            {diagnostics.issues.length} employee{diagnostics.issues.length > 1 ? 's have' : ' has'} account linking issues
+          </AlertTitle>
+          <AlertDescription className="flex items-center gap-4 flex-wrap">
+            <span>Some employees cannot log in due to broken or missing account links.</span>
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={() => setShowDiagnostics(!showDiagnostics)}
+              data-testid="button-toggle-diagnostics"
+            >
+              {showDiagnostics ? 'Hide Details' : 'Show Details'}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {showDiagnostics && diagnostics && diagnostics.issues.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-amber-500" />
+              Account Linking Issues
+            </CardTitle>
+            <CardDescription>
+              Employees with broken or missing account links. Click "Fix Link" to reconnect their account.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Employee</TableHead>
+                  <TableHead>Email</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Issue</TableHead>
+                  <TableHead>Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {diagnostics.issues.map((diag) => (
+                  <TableRow key={diag.employeeId} data-testid={`row-diagnostic-${diag.employeeId}`}>
+                    <TableCell className="font-medium">{diag.employeeName}</TableCell>
+                    <TableCell>{diag.employeeEmail || '-'}</TableCell>
+                    <TableCell>
+                      <Badge variant={
+                        diag.status === 'unlinked' || diag.status === 'broken' || diag.status === 'mismatch' 
+                          ? 'destructive' 
+                          : diag.status === 'no_account' 
+                            ? 'secondary' 
+                            : 'outline'
+                      }>
+                        {diag.status}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground max-w-xs truncate">
+                      {diag.issue}
+                    </TableCell>
+                    <TableCell>
+                      {(diag.status === 'unlinked' || diag.status === 'broken' || diag.status === 'mismatch') && diag.userByEmailId && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => relinkMutation.mutate(diag.employeeId)}
+                          disabled={relinkMutation.isPending}
+                          data-testid={`button-relink-${diag.employeeId}`}
+                        >
+                          Fix Link
+                        </Button>
+                      )}
+                      {diag.status === 'no_account' && (
+                        <span className="text-xs text-muted-foreground">Use "Create Accounts" button</span>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>

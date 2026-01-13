@@ -6441,12 +6441,15 @@ Keep the tone professional but clear.`;
       const userId = sessionUser?.claims?.sub || sessionUser?.id;
       const userEmail = sessionUser?.claims?.email || sessionUser?.email;
       
+      console.log(`[Employee Lookup] User ID: ${userId}, Email: ${userEmail}`);
+      
       if (!userId) {
         return res.status(401).json({ error: "Not authenticated" });
       }
       
       // First try to find employee by userId
       let employee = await storage.getEmployeeByUserId(userId);
+      console.log(`[Employee Lookup] Found by userId: ${employee ? `${employee.firstName} ${employee.lastName} (${employee.id})` : 'None'}`);
       
       // If not found by userId, try to find by email and auto-link
       if (!employee && userEmail) {
@@ -6455,10 +6458,17 @@ Keep the tone professional but clear.`;
           emp => emp.email?.toLowerCase() === userEmail.toLowerCase()
         );
         
+        console.log(`[Employee Lookup] Email match: ${matchedEmployee ? `${matchedEmployee.firstName} ${matchedEmployee.lastName} (${matchedEmployee.id}), current userId: ${matchedEmployee.userId || 'none'}` : 'None'}`);
+        
         if (matchedEmployee) {
-          // Auto-link this employee to the current user
+          // Check if employee has a DIFFERENT userId already (wrong link)
+          if (matchedEmployee.userId && matchedEmployee.userId !== userId) {
+            console.log(`[Employee Lookup] WARNING: Employee ${matchedEmployee.id} has WRONG userId (${matchedEmployee.userId}), re-linking to correct user (${userId})`);
+          }
+          
+          // Auto-link (or re-link) this employee to the current user
           employee = await storage.updateEmployee(matchedEmployee.id, { userId });
-          console.log(`Auto-linked employee ${matchedEmployee.id} to user ${userId} via email match`);
+          console.log(`[Employee Lookup] Auto-linked employee ${matchedEmployee.id} to user ${userId} via email match`);
         }
       }
       
@@ -6676,6 +6686,122 @@ Keep the tone professional but clear.`;
     } catch (error) {
       console.error("Error deleting employee:", error);
       res.status(500).json({ error: "Failed to delete employee" });
+    }
+  });
+
+  // Diagnostic endpoint - shows employee-user linking status
+  app.get("/api/employees/diagnose-links", async (req, res) => {
+    try {
+      const sessionUser = req.user as any;
+      const userId = sessionUser?.claims?.sub || sessionUser?.id;
+      
+      // Only directors can access diagnostics
+      const currentEmployee = await storage.getEmployeeByUserId(userId);
+      if (!currentEmployee || !['director', 'admin'].includes(currentEmployee.role)) {
+        return res.status(403).json({ error: "Only directors can access diagnostics" });
+      }
+      
+      const allEmployees = await storage.getEmployees();
+      const allUsers = await db.select().from(users);
+      
+      const diagnostics = allEmployees.map(emp => {
+        const linkedUser = allUsers.find(u => u.id === emp.userId);
+        const userByEmail = allUsers.find(u => u.email?.toLowerCase() === emp.email?.toLowerCase());
+        
+        let status = 'unknown';
+        let issue = null;
+        
+        if (emp.userId && linkedUser) {
+          if (linkedUser.email?.toLowerCase() === emp.email?.toLowerCase()) {
+            status = 'ok';
+          } else {
+            status = 'mismatch';
+            issue = `Employee email (${emp.email}) doesn't match linked user email (${linkedUser.email})`;
+          }
+        } else if (emp.userId && !linkedUser) {
+          status = 'broken';
+          issue = `Employee has userId (${emp.userId}) but user doesn't exist`;
+        } else if (!emp.userId && userByEmail) {
+          status = 'unlinked';
+          issue = `User exists with email (${userByEmail.email}) but not linked to employee`;
+        } else if (!emp.userId && emp.email) {
+          status = 'no_account';
+          issue = 'Employee has email but no user account exists';
+        } else if (!emp.email) {
+          status = 'no_email';
+          issue = 'Employee has no email address';
+        }
+        
+        return {
+          employeeId: emp.id,
+          employeeName: `${emp.firstName} ${emp.lastName}`,
+          employeeEmail: emp.email,
+          employeeUserId: emp.userId,
+          linkedUserEmail: linkedUser?.email || null,
+          userByEmailId: userByEmail?.id || null,
+          status,
+          issue
+        };
+      });
+      
+      res.json({
+        total: allEmployees.length,
+        ok: diagnostics.filter(d => d.status === 'ok').length,
+        issues: diagnostics.filter(d => d.status !== 'ok'),
+        all: diagnostics
+      });
+    } catch (error) {
+      console.error("Error diagnosing employee links:", error);
+      res.status(500).json({ error: "Failed to diagnose employee links" });
+    }
+  });
+  
+  // Re-link an employee to the correct user by email match
+  app.post("/api/employees/:id/relink", async (req, res) => {
+    try {
+      const sessionUser = req.user as any;
+      const userId = sessionUser?.claims?.sub || sessionUser?.id;
+      
+      // Only directors can relink
+      const currentEmployee = await storage.getEmployeeByUserId(userId);
+      if (!currentEmployee || !['director', 'admin'].includes(currentEmployee.role)) {
+        return res.status(403).json({ error: "Only directors can relink employees" });
+      }
+      
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid employee ID" });
+      }
+      
+      const employee = await storage.getEmployee(id);
+      if (!employee) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      
+      if (!employee.email) {
+        return res.status(400).json({ error: "Employee has no email address" });
+      }
+      
+      // Find user by email
+      const [userByEmail] = await db.select().from(users).where(eq(users.email, employee.email.toLowerCase())).limit(1);
+      
+      if (!userByEmail) {
+        return res.status(404).json({ error: `No user account found for email: ${employee.email}` });
+      }
+      
+      // Update the employee to link to the correct user
+      const updated = await storage.updateEmployee(id, { userId: userByEmail.id });
+      
+      console.log(`[Relink] Employee ${id} (${employee.firstName} ${employee.lastName}) relinked to user ${userByEmail.id} (${userByEmail.email})`);
+      
+      res.json({
+        success: true,
+        employee: updated,
+        linkedUser: { id: userByEmail.id, email: userByEmail.email }
+      });
+    } catch (error) {
+      console.error("Error relinking employee:", error);
+      res.status(500).json({ error: "Failed to relink employee" });
     }
   });
 
