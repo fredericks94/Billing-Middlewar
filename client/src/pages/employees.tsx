@@ -259,6 +259,33 @@ export default function EmployeesPage() {
     },
   });
 
+  const [isFixingLinks, setIsFixingLinks] = useState(false);
+  
+  const fixUserLinksMutation = useMutation({
+    mutationFn: async () => {
+      setIsFixingLinks(true);
+      const response = await apiRequest("POST", `/api/employees/fix-user-links`);
+      return response.json();
+    },
+    onSuccess: (data) => {
+      setIsFixingLinks(false);
+      queryClient.invalidateQueries({ queryKey: ["/api/employees"] });
+      toast({
+        title: "User accounts fixed",
+        description: data.message || "All employees now have user accounts.",
+        duration: 8000,
+      });
+    },
+    onError: (error: Error) => {
+      setIsFixingLinks(false);
+      toast({
+        title: "Error",
+        description: error.message || "Failed to fix user accounts.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleOpenDialog = (employee?: Employee) => {
     if (employee) {
       setEditingEmployee(employee);
@@ -323,6 +350,7 @@ export default function EmployeesPage() {
   const activeCount = employees?.filter((e) => e.status === "active").length || 0;
   const fieldCount = employees?.filter((e) => e.role === "field_worker").length || 0;
   const managerCount = employees?.filter((e) => e.role === "project_manager").length || 0;
+  const employeesNeedingAccounts = employees?.filter((e) => e.email && !e.userId).length || 0;
 
   return (
     <div className="jt-page gradient-mesh min-h-full">
@@ -332,6 +360,22 @@ export default function EmployeesPage() {
           <p className="text-sm text-muted-foreground">Manage your team members for time tracking</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          {employeesNeedingAccounts > 0 && (
+            <Button 
+              variant="outline"
+              onClick={() => fixUserLinksMutation.mutate()}
+              disabled={isFixingLinks}
+              className="border-amber-500 text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950"
+              data-testid="button-fix-user-links"
+            >
+              {isFixingLinks ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <Shield className="h-4 w-4 mr-2" />
+              )}
+              Fix {employeesNeedingAccounts} Account{employeesNeedingAccounts > 1 ? 's' : ''}
+            </Button>
+          )}
           <Button 
             variant="outline" 
             onClick={() => setShowImportWizard(true)} 

@@ -6605,6 +6605,94 @@ Keep the tone professional but clear.`;
     }
   });
 
+  // Fix all employees without user accounts - creates accounts and sends invites
+  app.post("/api/employees/fix-user-links", async (req, res) => {
+    try {
+      // Get all employees with emails but no user accounts
+      const allEmployees = await storage.getEmployees();
+      const employeesNeedingFix = allEmployees.filter(e => e.email && !e.userId);
+      
+      const results: { employee: string; success: boolean; error?: string }[] = [];
+      
+      for (const employee of employeesNeedingFix) {
+        try {
+          // Check if user already exists with this email
+          const [existingUser] = await db.select().from(users).where(eq(users.email, employee.email!.toLowerCase())).limit(1);
+          
+          if (existingUser) {
+            // Just link the existing user
+            await db.update(employees).set({ userId: existingUser.id }).where(eq(employees.id, employee.id));
+            results.push({ employee: `${employee.firstName} ${employee.lastName}`, success: true });
+            console.log(`[Fix Links] Linked existing user ${existingUser.email} to employee ${employee.id}`);
+          } else {
+            // Create new user account with temporary password
+            const tempPassword = Math.random().toString(36).slice(-8) + Math.random().toString(36).slice(-4).toUpperCase() + "!";
+            const hashedPassword = await bcrypt.hash(tempPassword, 10);
+            
+            const [newUser] = await db.insert(users).values({
+              email: employee.email!.toLowerCase(),
+              password: hashedPassword,
+              firstName: employee.firstName,
+              lastName: employee.lastName,
+              role: employee.role || "field_worker",
+            }).returning();
+            
+            // Link the new user to the employee
+            await db.update(employees).set({ userId: newUser.id }).where(eq(employees.id, employee.id));
+            
+            console.log(`[Fix Links] Created user account for ${employee.email}, temp password: ${tempPassword}`);
+            
+            // Send welcome email
+            const protocol = req.headers['x-forwarded-proto'] || 'https';
+            const host = req.headers.host || 'localhost:5000';
+            const loginUrl = `${protocol}://${host}/login`;
+            
+            try {
+              await outlook.sendEmail({
+                to: [employee.email!],
+                subject: "Welcome to CrewIQ - Your Account is Ready",
+                body: `
+                  <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                    <h2 style="color: #10b981;">Welcome to CrewIQ!</h2>
+                    <p>Hi ${employee.firstName || 'there'},</p>
+                    <p>Your account has been created. You can now log in.</p>
+                    <div style="background: #f5f5f5; padding: 20px; border-radius: 8px; margin: 20px 0;">
+                      <p style="margin: 5px 0;"><strong>Email:</strong> ${employee.email}</p>
+                      <p style="margin: 5px 0;"><strong>Temporary Password:</strong> ${tempPassword}</p>
+                    </div>
+                    <div style="text-align: center; margin: 30px 0;">
+                      <a href="${loginUrl}" style="background-color: #10b981; color: white; padding: 12px 30px; text-decoration: none; border-radius: 6px; display: inline-block; font-weight: bold;">Log In Now</a>
+                    </div>
+                    <p style="color: #666;">For security, please change your password after logging in.</p>
+                  </div>
+                `,
+                isHtml: true,
+              });
+              console.log(`[Fix Links] Welcome email sent to ${employee.email}`);
+            } catch (emailError) {
+              console.error(`[Fix Links] Failed to send email to ${employee.email}:`, emailError);
+            }
+            
+            results.push({ employee: `${employee.firstName} ${employee.lastName}`, success: true });
+          }
+        } catch (err: any) {
+          console.error(`[Fix Links] Failed to fix ${employee.firstName} ${employee.lastName}:`, err);
+          results.push({ employee: `${employee.firstName} ${employee.lastName}`, success: false, error: err.message });
+        }
+      }
+      
+      res.json({
+        success: true,
+        message: `Fixed ${results.filter(r => r.success).length} of ${employeesNeedingFix.length} employees`,
+        totalNeedingFix: employeesNeedingFix.length,
+        results,
+      });
+    } catch (error) {
+      console.error("Error fixing employee user links:", error);
+      res.status(500).json({ error: "Failed to fix employee user links" });
+    }
+  });
+
   // Invite employee to the app - creates user account and generates temporary password
   app.post("/api/employees/:id/invite", async (req, res) => {
     try {
