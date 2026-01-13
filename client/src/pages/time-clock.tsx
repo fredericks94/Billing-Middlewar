@@ -833,11 +833,25 @@ export default function TimeClockPage() {
       return;
     }
 
+    // If we don't have a valid employeeId, we cannot check SWMS - block clock-in
+    if (!employeeId || employeeId === 0) {
+      console.error("Cannot check SWMS: No valid employee ID");
+      toast({
+        title: "Error",
+        description: "Unable to verify employee. Please try again or contact support.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     try {
+      console.log(`[SWMS Check] Checking for job=${selectedJobId}, employee=${employeeId}`);
       const response = await apiRequest("GET", `/api/job-swms/check-signed/${selectedJobId}/${employeeId}`);
       const data = await response.json();
+      console.log(`[SWMS Check] Response:`, data);
       
       if (!data.allSigned && data.pendingSignatures && data.pendingSignatures.length > 0) {
+        console.log(`[SWMS Check] Opening SWMS dialog with ${data.pendingSignatures.length} pending signatures`);
         setSwmsDialog({
           open: true,
           position,
@@ -847,10 +861,16 @@ export default function TimeClockPage() {
         return;
       }
       
+      console.log(`[SWMS Check] All signed, proceeding with clock-in`);
       clockInMutation.mutate({ position, geofence });
     } catch (error) {
       console.error("Error checking SWMS status:", error);
-      clockInMutation.mutate({ position, geofence });
+      // Don't proceed with clock-in on error - require SWMS check to succeed
+      toast({
+        title: "SWMS Check Failed",
+        description: "Unable to verify SWMS signatures. Please try again.",
+        variant: "destructive",
+      });
     }
   };
 
