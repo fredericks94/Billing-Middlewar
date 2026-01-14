@@ -23,10 +23,20 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       setAuthenticated(state.authenticated);
     });
 
-    const handleTimeEntry = () => {
+    const handleTimeEntry = (event: any) => {
       queryClient.invalidateQueries({ queryKey: ["/api/timesheets/live"] });
       queryClient.invalidateQueries({ queryKey: ["/api/time-entries"] });
       queryClient.invalidateQueries({ queryKey: ["/api/dashboard"] });
+      
+      // When time entries change, also refresh labor actuals for the affected job
+      const jobId = event.data?.timeEntry?.jobId || event.data?.jobId;
+      if (jobId) {
+        queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "labor-actuals"] });
+      }
+      // Also invalidate all labor-actuals queries since we may not always have jobId
+      queryClient.invalidateQueries({ predicate: (query) => 
+        Array.isArray(query.queryKey) && query.queryKey.includes("labor-actuals")
+      });
     };
 
     const handleJob = () => {
