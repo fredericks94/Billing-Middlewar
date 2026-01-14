@@ -2,8 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Clock, MapPin, FileText, Play } from "lucide-react";
+import { Clock, MapPin, FileText, Play, Wifi, WifiOff } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useRealtime, useRealtimeTimesheets } from "@/hooks/use-realtime";
 
 type LiveEntry = {
   id: number;
@@ -60,9 +61,12 @@ function getAvatarColor(name: string): string {
 }
 
 export function LiveTimesheets() {
+  const { connected } = useRealtime();
+  useRealtimeTimesheets();
+  
   const { data, isLoading, error } = useQuery<LiveTimesheetsData>({
     queryKey: ["/api/timesheets/live"],
-    refetchInterval: 30000,
+    refetchInterval: connected ? 60000 : 30000,
   });
 
   if (isLoading) {
@@ -109,23 +113,33 @@ export function LiveTimesheets() {
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-6 px-4 py-3 bg-muted/30 rounded-lg border">
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-medium">{data.summary.totalEntries}</span>
-          <span className="text-sm text-muted-foreground">entries</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <Clock className="h-4 w-4 text-muted-foreground" />
-          <span className="text-sm font-medium">{data.summary.totalHours}</span>
-          <span className="text-sm text-muted-foreground">total hours</span>
-        </div>
-        {data.summary.activeCount > 0 && (
+      <div className="flex items-center justify-between gap-6 px-4 py-3 bg-muted/30 rounded-lg border">
+        <div className="flex items-center gap-6">
           <div className="flex items-center gap-2">
-            <Play className="h-4 w-4 text-green-600 fill-green-600" />
-            <span className="text-sm font-medium text-green-600">{data.summary.activeCount}</span>
-            <span className="text-sm text-muted-foreground">clocked in</span>
+            <span className="text-sm font-medium">{data.summary.totalEntries}</span>
+            <span className="text-sm text-muted-foreground">entries</span>
           </div>
-        )}
+          <div className="flex items-center gap-2">
+            <Clock className="h-4 w-4 text-muted-foreground" />
+            <span className="text-sm font-medium">{data.summary.totalHours}</span>
+            <span className="text-sm text-muted-foreground">total hours</span>
+          </div>
+          {data.summary.activeCount > 0 && (
+            <div className="flex items-center gap-2">
+              <Play className="h-4 w-4 text-green-600 fill-green-600" />
+              <span className="text-sm font-medium text-green-600">{data.summary.activeCount}</span>
+              <span className="text-sm text-muted-foreground">clocked in</span>
+            </div>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5" title={connected ? "Live sync active" : "Polling mode"}>
+          {connected ? (
+            <Wifi className="h-4 w-4 text-green-600" />
+          ) : (
+            <WifiOff className="h-4 w-4 text-muted-foreground" />
+          )}
+          <span className="text-xs text-muted-foreground">{connected ? "Live" : "Polling"}</span>
+        </div>
       </div>
 
       <div className="border rounded-lg overflow-hidden">
