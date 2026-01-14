@@ -48,13 +48,13 @@ function FeatureCard({
 }) {
   return (
     <motion.div variants={fadeInUp}>
-      <Card className="h-full border border-border/50 bg-card/50 backdrop-blur-sm hover:bg-card transition-colors duration-200">
+      <Card className="h-full border border-zinc-800 bg-zinc-900/50 backdrop-blur-sm hover:bg-zinc-900 transition-colors duration-200">
         <CardContent className="p-6">
           <div className="mb-4 inline-flex items-center justify-center w-10 h-10 rounded-lg bg-primary/10 text-primary">
             {icon}
           </div>
-          <h3 className="text-lg font-semibold mb-2 text-foreground">{title}</h3>
-          <p className="text-muted-foreground text-sm leading-relaxed">{description}</p>
+          <h3 className="text-lg font-semibold mb-2 text-white">{title}</h3>
+          <p className="text-zinc-400 text-sm leading-relaxed">{description}</p>
         </CardContent>
       </Card>
     </motion.div>
@@ -67,16 +67,16 @@ function StatCard({ value, label, icon }: { value: string; label: string; icon: 
       <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-primary/10 mb-3">
         {icon}
       </div>
-      <div className="text-3xl font-bold text-foreground mb-1">{value}</div>
-      <div className="text-sm text-muted-foreground">{label}</div>
+      <div className="text-3xl font-bold text-white mb-1">{value}</div>
+      <div className="text-sm text-zinc-400">{label}</div>
     </motion.div>
   );
 }
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen bg-background overflow-hidden scroll-smooth">
-      <nav className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-md border-b border-border">
+    <div className="min-h-screen bg-zinc-950 overflow-hidden scroll-smooth">
+      <nav className="fixed top-0 left-0 right-0 z-50 bg-zinc-950/80 backdrop-blur-md border-b border-zinc-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             <motion.div
@@ -92,10 +92,10 @@ export default function LandingPage() {
               />
             </motion.div>
             <div className="hidden md:flex items-center gap-8">
-              <a href="#features" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors" data-testid="link-nav-features">Features</a>
-              <a href="#how-it-works" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors" data-testid="link-nav-how-it-works">How It Works</a>
-              <a href="#pricing" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors" data-testid="link-nav-pricing">Pricing</a>
-              <a href="#benefits" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors" data-testid="link-nav-benefits">Benefits</a>
+              <a href="#features" className="text-sm font-medium text-zinc-400 hover:text-white transition-colors" data-testid="link-nav-features">Features</a>
+              <a href="#how-it-works" className="text-sm font-medium text-zinc-400 hover:text-white transition-colors" data-testid="link-nav-how-it-works">How It Works</a>
+              <a href="#pricing" className="text-sm font-medium text-zinc-400 hover:text-white transition-colors" data-testid="link-nav-pricing">Pricing</a>
+              <a href="#benefits" className="text-sm font-medium text-zinc-400 hover:text-white transition-colors" data-testid="link-nav-benefits">Benefits</a>
             </div>
             <div className="flex items-center gap-3">
               <ThemeToggle />
@@ -145,14 +145,14 @@ export default function LandingPage() {
             className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 border border-primary/20 mb-8"
           >
             <Zap className="h-4 w-4 text-primary" />
-            <span className="text-sm font-medium text-foreground">AI-Powered Construction Management</span>
+            <span className="text-sm font-medium text-white">AI-Powered Construction Management</span>
           </motion.div>
           
           <motion.h1 
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.2 }}
-            className="text-4xl md:text-6xl lg:text-7xl font-bold tracking-tight mb-6 text-foreground"
+            className="text-4xl md:text-6xl lg:text-7xl font-bold tracking-tight mb-6 text-white"
             data-testid="text-hero-title"
           >
             Smart Construction.
@@ -163,7 +163,7 @@ export default function LandingPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.3 }}
-            className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto mb-10 leading-relaxed"
+            className="text-lg md:text-xl text-zinc-400 max-w-2xl mx-auto mb-10 leading-relaxed"
           >
             The complete construction management platform that automates workflows, 
             streamlines operations, and delivers insights that drive profitability.
@@ -202,15 +202,15 @@ export default function LandingPage() {
             transition={{ duration: 0.5, delay: 0.5 }}
             className="flex flex-wrap items-center justify-center gap-6 mb-16"
           >
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <div className="flex items-center gap-2 text-sm text-zinc-400">
               <CheckCircle2 className="h-4 w-4 text-primary" />
               <span>No credit card required</span>
             </div>
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <div className="flex items-center gap-2 text-sm text-zinc-400">
               <CheckCircle2 className="h-4 w-4 text-primary" />
               <span>14-day free trial</span>
             </div>
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <div className="flex items-center gap-2 text-sm text-zinc-400">
               <CheckCircle2 className="h-4 w-4 text-primary" />
               <span>Cancel anytime</span>
             </div>
@@ -241,10 +241,10 @@ export default function LandingPage() {
             className="text-center mb-16"
           >
             <Badge variant="secondary" className="mb-4">Features</Badge>
-            <h2 className="text-3xl md:text-4xl font-bold mb-4 text-foreground" data-testid="text-features-title">
+            <h2 className="text-3xl md:text-4xl font-bold mb-4 text-white" data-testid="text-features-title">
               Everything You Need to Build Smarter
             </h2>
-            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
+            <p className="text-lg text-zinc-400 max-w-2xl mx-auto">
               A complete suite of tools designed for modern construction companies
             </p>
           </motion.div>
@@ -299,7 +299,7 @@ export default function LandingPage() {
             className="text-center mb-16"
           >
             <Badge variant="secondary" className="mb-4">How It Works</Badge>
-            <h2 className="text-3xl md:text-4xl font-bold mb-4 text-foreground" data-testid="text-how-it-works-title">
+            <h2 className="text-3xl md:text-4xl font-bold mb-4 text-white" data-testid="text-how-it-works-title">
               Three Steps to Construction Excellence
             </h2>
           </motion.div>
@@ -319,8 +319,8 @@ export default function LandingPage() {
                   1
                 </div>
               </div>
-              <h3 className="text-lg font-semibold mb-2 text-foreground">Connect Your Systems</h3>
-              <p className="text-muted-foreground text-sm">
+              <h3 className="text-lg font-semibold mb-2 text-white">Connect Your Systems</h3>
+              <p className="text-zinc-400 text-sm">
                 Integrate with Xero, Microsoft 365, and other tools you already use
               </p>
             </motion.div>
@@ -337,8 +337,8 @@ export default function LandingPage() {
                   2
                 </div>
               </div>
-              <h3 className="text-lg font-semibold mb-2 text-foreground">AI Does the Work</h3>
-              <p className="text-muted-foreground text-sm">
+              <h3 className="text-lg font-semibold mb-2 text-white">AI Does the Work</h3>
+              <p className="text-zinc-400 text-sm">
                 Our AI processes documents, matches data, and automates repetitive tasks
               </p>
             </motion.div>
@@ -355,8 +355,8 @@ export default function LandingPage() {
                   3
                 </div>
               </div>
-              <h3 className="text-lg font-semibold mb-2 text-foreground">Grow Your Business</h3>
-              <p className="text-muted-foreground text-sm">
+              <h3 className="text-lg font-semibold mb-2 text-white">Grow Your Business</h3>
+              <p className="text-zinc-400 text-sm">
                 Focus on what matters while CrewIQ handles the admin and keeps you profitable
               </p>
             </motion.div>
@@ -373,10 +373,10 @@ export default function LandingPage() {
             className="text-center mb-16"
           >
             <Badge variant="secondary" className="mb-4">Simple Pricing</Badge>
-            <h2 className="text-3xl md:text-4xl font-bold mb-4 text-foreground">
+            <h2 className="text-3xl md:text-4xl font-bold mb-4 text-white">
               No Hidden Fees. Just Great Value.
             </h2>
-            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
+            <p className="text-lg text-zinc-400 max-w-2xl mx-auto">
               Built for Australian construction businesses. More features, less cost than the competition.
             </p>
           </motion.div>
@@ -394,9 +394,9 @@ export default function LandingPage() {
                   <h3 className="text-lg font-semibold mb-2">Starter</h3>
                   <div className="mb-4">
                     <span className="text-3xl font-bold">$49</span>
-                    <span className="text-muted-foreground">/month</span>
+                    <span className="text-zinc-400">/month</span>
                   </div>
-                  <p className="text-sm text-muted-foreground mb-6">Perfect for small teams getting started</p>
+                  <p className="text-sm text-zinc-400 mb-6">Perfect for small teams getting started</p>
                   <ul className="space-y-3 mb-6">
                     {["Up to 5 users", "Basic AI features", "Invoice processing", "Email support"].map((feature) => (
                       <li key={feature} className="flex items-center gap-2 text-sm">
@@ -419,9 +419,9 @@ export default function LandingPage() {
                   <h3 className="text-lg font-semibold mb-2">Professional</h3>
                   <div className="mb-4">
                     <span className="text-3xl font-bold">$149</span>
-                    <span className="text-muted-foreground">/month</span>
+                    <span className="text-zinc-400">/month</span>
                   </div>
-                  <p className="text-sm text-muted-foreground mb-6">For growing construction businesses</p>
+                  <p className="text-sm text-zinc-400 mb-6">For growing construction businesses</p>
                   <ul className="space-y-3 mb-6">
                     {["Up to 25 users", "Full AI suite", "Xero integration", "Priority support", "Custom reports"].map((feature) => (
                       <li key={feature} className="flex items-center gap-2 text-sm">
@@ -442,7 +442,7 @@ export default function LandingPage() {
                   <div className="mb-4">
                     <span className="text-3xl font-bold">Custom</span>
                   </div>
-                  <p className="text-sm text-muted-foreground mb-6">For large organizations with custom needs</p>
+                  <p className="text-sm text-zinc-400 mb-6">For large organizations with custom needs</p>
                   <ul className="space-y-3 mb-6">
                     {["Unlimited users", "Custom AI training", "API access", "Dedicated support", "On-premise option"].map((feature) => (
                       <li key={feature} className="flex items-center gap-2 text-sm">
@@ -468,10 +468,10 @@ export default function LandingPage() {
             className="mb-16"
           >
             <Badge variant="secondary" className="mb-4">Why CrewIQ</Badge>
-            <h2 className="text-3xl md:text-4xl font-bold mb-4 text-foreground">
+            <h2 className="text-3xl md:text-4xl font-bold mb-4 text-white">
               Built for Construction Professionals
             </h2>
-            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
+            <p className="text-lg text-zinc-400 max-w-2xl mx-auto">
               We understand the unique challenges of running a construction business
             </p>
           </motion.div>
@@ -495,8 +495,8 @@ export default function LandingPage() {
                 <div className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-primary/10 text-primary mb-4">
                   <benefit.icon className="h-5 w-5" />
                 </div>
-                <h3 className="text-lg font-semibold mb-2 text-foreground">{benefit.title}</h3>
-                <p className="text-muted-foreground text-sm">{benefit.description}</p>
+                <h3 className="text-lg font-semibold mb-2 text-white">{benefit.title}</h3>
+                <p className="text-zinc-400 text-sm">{benefit.description}</p>
               </motion.div>
             ))}
           </motion.div>
@@ -545,15 +545,15 @@ export default function LandingPage() {
           <div className="flex flex-col md:flex-row items-center justify-between gap-6">
             <div className="flex items-center gap-4">
               <img src={crewIqLogo} alt="CrewIQ" className="h-6 w-auto" />
-              <span className="text-sm text-muted-foreground">Smart Construction. Powered by AI.</span>
+              <span className="text-sm text-zinc-400">Smart Construction. Powered by AI.</span>
             </div>
-            <div className="flex items-center gap-6 text-sm text-muted-foreground">
-              <a href="#" className="hover:text-foreground transition-colors">Privacy</a>
-              <a href="#" className="hover:text-foreground transition-colors">Terms</a>
-              <a href="#" className="hover:text-foreground transition-colors">Contact</a>
+            <div className="flex items-center gap-6 text-sm text-zinc-400">
+              <a href="#" className="hover:text-white transition-colors">Privacy</a>
+              <a href="#" className="hover:text-white transition-colors">Terms</a>
+              <a href="#" className="hover:text-white transition-colors">Contact</a>
             </div>
           </div>
-          <div className="mt-8 text-center text-sm text-muted-foreground">
+          <div className="mt-8 text-center text-sm text-zinc-400">
             &copy; {new Date().getFullYear()} CrewIQ. All rights reserved.
           </div>
         </div>

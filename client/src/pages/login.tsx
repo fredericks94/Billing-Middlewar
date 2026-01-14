@@ -55,9 +55,9 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center relative">
+    <div className="min-h-screen bg-zinc-950 flex items-center justify-center relative">
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-primary/5 rounded-full blur-3xl" />
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-primary/10 rounded-full blur-3xl" />
       </div>
 
       <motion.div
@@ -75,11 +75,11 @@ export default function LoginPage() {
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.4, delay: 0.1 }}
           />
-          <h1 className="text-2xl font-bold text-foreground mb-2">Welcome Back</h1>
-          <p className="text-muted-foreground">Sign in to your CrewIQ account</p>
+          <h1 className="text-2xl font-bold text-white mb-2">Welcome Back</h1>
+          <p className="text-zinc-400">Sign in to your CrewIQ account</p>
         </div>
 
-        <Card className="border border-border">
+        <Card className="border border-zinc-800 bg-zinc-900">
           <CardContent className="p-6">
             <form onSubmit={handleLogin} className="space-y-4">
               <div className="space-y-2">
@@ -149,10 +149,10 @@ export default function LoginPage() {
 
             <div className="relative my-6">
               <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-border"></div>
+                <div className="w-full border-t border-zinc-700"></div>
               </div>
               <div className="relative flex justify-center text-xs">
-                <span className="bg-card px-2 text-muted-foreground">New to CrewIQ?</span>
+                <span className="bg-zinc-900 px-2 text-zinc-400">New to CrewIQ?</span>
               </div>
             </div>
 
@@ -167,11 +167,11 @@ export default function LoginPage() {
           </CardContent>
         </Card>
 
-        <p className="text-center text-xs text-muted-foreground mt-6">
+        <p className="text-center text-xs text-zinc-500 mt-6">
           By signing in, you agree to our{" "}
-          <a href="#" className="underline hover:text-foreground">Terms of Service</a>
+          <a href="#" className="underline hover:text-zinc-300">Terms of Service</a>
           {" "}and{" "}
-          <a href="#" className="underline hover:text-foreground">Privacy Policy</a>
+          <a href="#" className="underline hover:text-zinc-300">Privacy Policy</a>
         </p>
       </motion.div>
     </div>

@@ -119,9 +119,9 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center relative py-8">
+    <div className="min-h-screen bg-zinc-950 flex items-center justify-center relative py-8">
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-primary/5 rounded-full blur-3xl" />
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-primary/10 rounded-full blur-3xl" />
       </div>
 
       <motion.div
@@ -140,10 +140,10 @@ export default function RegisterPage() {
             transition={{ duration: 0.4, delay: 0.1 }}
             data-testid="img-logo"
           />
-          <h1 className="text-2xl font-bold text-foreground mb-2" data-testid="text-heading">
+          <h1 className="text-2xl font-bold text-white mb-2" data-testid="text-heading">
             Create Account
           </h1>
-          <p className="text-muted-foreground">
+          <p className="text-zinc-400">
             {step === 1 ? "Enter your personal details" : "Enter your company details"}
           </p>
         </div>
@@ -168,7 +168,7 @@ export default function RegisterPage() {
           </div>
         </div>
 
-        <Card className="border border-border">
+        <Card className="border border-zinc-800 bg-zinc-900">
           <CardContent className="p-6">
             <Form {...form}>
               <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
@@ -491,7 +491,7 @@ export default function RegisterPage() {
           </CardContent>
         </Card>
 
-        <p className="text-center text-muted-foreground text-sm mt-6">
+        <p className="text-center text-zinc-500 text-sm mt-6">
           Already have an account?{" "}
           <a 
             href="/login" 
