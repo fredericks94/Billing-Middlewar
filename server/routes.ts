@@ -7367,6 +7367,114 @@ Keep the tone professional but clear.`;
   });
 
   // Time Entry Endpoints
+  
+  // Live Timesheets - returns enriched entries grouped by date for real-time dashboard
+  app.get("/api/timesheets/live", async (req, res) => {
+    try {
+      // Get all time entries from last 7 days
+      const sevenDaysAgo = new Date();
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+      sevenDaysAgo.setHours(0, 0, 0, 0);
+      
+      const entries = await storage.getTimeEntries({ startDate: sevenDaysAgo });
+      const employees = await storage.getEmployees();
+      const jobs = await storage.getJobs();
+      
+      const employeeMap = new Map(employees.map(e => [e.id, e]));
+      const jobMap = new Map(jobs.map(j => [j.id, j]));
+      
+      // Enrich entries with employee and job data
+      const enrichedEntries = entries.map(entry => {
+        const employee = employeeMap.get(entry.employeeId);
+        const job = entry.jobId ? jobMap.get(entry.jobId) : null;
+        const isActive = !entry.clockOut;
+        
+        // Calculate hours
+        let hours = entry.totalHours || 0;
+        if (isActive && entry.clockIn) {
+          const clockInTime = new Date(entry.clockIn).getTime();
+          const now = Date.now();
+          hours = (now - clockInTime) / (1000 * 60 * 60);
+          // Subtract break if any
+          if (entry.breakMinutes) {
+            hours -= entry.breakMinutes / 60;
+          }
+        }
+        
+        // Format hours as H:MM
+        const totalMinutes = Math.max(0, Math.round(hours * 60));
+        const h = Math.floor(totalMinutes / 60);
+        const m = totalMinutes % 60;
+        const formattedHours = `${h}:${m.toString().padStart(2, "0")}`;
+        
+        return {
+          id: entry.id,
+          employeeId: entry.employeeId,
+          employeeName: employee 
+            ? `${employee.firstName || ''} ${employee.lastName || ''}`.trim() || employee.email || `Employee #${entry.employeeId}`
+            : `Employee #${entry.employeeId}`,
+          jobId: entry.jobId,
+          jobName: entry.jobName || job?.name || null,
+          jobNumber: job?.number || null,
+          location: job?.address || entry.clockInAddress || null,
+          task: entry.task || 'General',
+          clockIn: entry.clockIn,
+          clockOut: entry.clockOut,
+          startTime: entry.clockIn ? new Date(entry.clockIn).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', hour12: false }) : null,
+          endTime: entry.clockOut ? new Date(entry.clockOut).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', hour12: false }) : null,
+          hours: formattedHours,
+          hoursDecimal: Math.round(hours * 100) / 100,
+          rate: employee?.hourlyRate ? `$${employee.hourlyRate}/hr` : 'Standard',
+          status: entry.status,
+          isActive,
+          notes: entry.notes,
+          date: entry.clockIn ? new Date(entry.clockIn).toISOString().split('T')[0] : null,
+        };
+      });
+      
+      // Group by date
+      const today = new Date().toISOString().split('T')[0];
+      const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+      
+      const grouped: Record<string, typeof enrichedEntries> = {};
+      for (const entry of enrichedEntries) {
+        const dateKey = entry.date || 'Unknown';
+        let label = dateKey;
+        if (dateKey === today) label = 'Today';
+        else if (dateKey === yesterday) label = 'Yesterday';
+        
+        if (!grouped[label]) grouped[label] = [];
+        grouped[label].push(entry);
+      }
+      
+      // Sort entries within each group by clockIn (most recent first)
+      for (const key of Object.keys(grouped)) {
+        grouped[key].sort((a, b) => {
+          if (!a.clockIn) return 1;
+          if (!b.clockIn) return -1;
+          return new Date(b.clockIn).getTime() - new Date(a.clockIn).getTime();
+        });
+      }
+      
+      // Count totals
+      const totalEntries = enrichedEntries.length;
+      const totalHours = enrichedEntries.reduce((sum, e) => sum + (e.hoursDecimal || 0), 0);
+      const activeCount = enrichedEntries.filter(e => e.isActive).length;
+      
+      res.json({
+        entries: grouped,
+        summary: {
+          totalEntries,
+          totalHours: `${Math.floor(totalHours)}:${Math.round((totalHours % 1) * 60).toString().padStart(2, '0')}`,
+          activeCount,
+        },
+      });
+    } catch (error) {
+      console.error("Error fetching live timesheets:", error);
+      res.status(500).json({ error: "Failed to fetch live timesheets" });
+    }
+  });
+
   app.get("/api/time-entries", async (req, res) => {
     try {
       const filters: { employeeId?: number; jobId?: string; status?: string; startDate?: Date; endDate?: Date } = {};
