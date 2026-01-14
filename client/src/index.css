@@ -210,6 +210,21 @@
   body {
     @apply font-sans antialiased bg-background text-foreground;
   }
+
+  /* Clean text selection styling */
+  ::selection {
+    @apply bg-primary/20 text-foreground;
+  }
+
+  /* Remove harsh focus outlines from links and interactive elements */
+  a:focus,
+  a:focus-visible {
+    outline: none;
+  }
+
+  a:focus-visible {
+    @apply ring-1 ring-primary/50 ring-offset-0 rounded-sm;
+  }
 }
 
 /* ===== NEON GLOW UTILITIES ===== */

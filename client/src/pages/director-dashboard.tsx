@@ -200,11 +200,11 @@ function ActionItem({
   };
 
   return (
-    <Link href={href}>
+    <Link href={href} className="block outline-none focus:outline-none focus-visible:outline-none">
       <motion.div
         whileHover={{ scale: 1.02, x: 4 }}
         whileTap={{ scale: 0.98 }}
-        className="flex items-center gap-3 p-3 rounded-lg border bg-background/50 hover-elevate cursor-pointer group"
+        className="flex items-center gap-3 p-3 rounded-lg border bg-background/50 hover-elevate cursor-pointer group focus:outline-none"
       >
         <div className={cn("p-2 rounded-lg", variants[variant])}>
           <Icon className="h-4 w-4" />
