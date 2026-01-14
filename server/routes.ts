@@ -20958,10 +20958,13 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
       }
 
       const result = await aiImportService.executeImport(id);
+      
+      const hasRecordsCreated = (result.successCount || 0) > 0;
+      const hasErrors = (result.errors || []).length > 0;
 
       // Format to match ImportResult interface expected by client
       res.json({
-        success: true,
+        success: hasRecordsCreated || (!hasErrors && result.skipCount === 0),
         created: result.successCount || 0,
         updated: 0,
         skipped: result.skipCount || 0,
@@ -20969,6 +20972,13 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
           row: e.rowNumber || i + 1,
           message: e.error || e.message || 'Unknown error',
         })),
+        message: hasRecordsCreated 
+          ? `Successfully created ${result.successCount} record(s)`
+          : result.skipCount > 0 
+            ? `All ${result.skipCount} record(s) were skipped (already exist in system)`
+            : hasErrors 
+              ? `Import failed with ${result.errors.length} error(s)` 
+              : "No records to import",
       });
 
     } catch (error) {

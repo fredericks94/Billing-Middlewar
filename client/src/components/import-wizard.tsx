@@ -77,6 +77,7 @@ interface ImportResult {
   updated: number;
   skipped: number;
   errors: { row: number; message: string }[];
+  message?: string;
 }
 
 const ENTITY_LABELS: Record<ImportWizardProps["entityType"], string> = {
@@ -197,9 +198,13 @@ export function ImportWizard({ entityType, onClose, onSuccess }: ImportWizardPro
     onSuccess: (data: ImportResult) => {
       setImportResult(data);
       setCurrentStep(4);
-      if (data.success) {
-        toast({ title: "Import completed successfully" });
+      if (data.success && data.created > 0) {
+        toast({ title: "Import completed", description: data.message || `${data.created} record(s) created` });
         onSuccess();
+      } else if (data.skipped > 0 && data.created === 0) {
+        toast({ title: "Import complete", description: data.message || "All records already exist", variant: "default" });
+      } else if (!data.success) {
+        toast({ title: "Import issues", description: data.message || "No records were imported", variant: "destructive" });
       }
     },
     onError: (error: Error) => {
@@ -661,13 +666,37 @@ export function ImportWizard({ entityType, onClose, onSuccess }: ImportWizardPro
                   </div>
                 )}
 
-                {importResult.success && (
+                {importResult.success && importResult.created > 0 && (
                   <div className="flex items-center justify-center py-4">
                     <div className="text-center">
                       <CheckCircle className="w-16 h-16 text-green-600 mx-auto mb-4" />
                       <p className="text-lg font-medium">Import completed successfully!</p>
                       <p className="text-sm text-muted-foreground">
-                        {importResult.created + importResult.updated} records processed
+                        {importResult.message || `${importResult.created + importResult.updated} records processed`}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {importResult.created === 0 && importResult.skipped > 0 && (
+                  <div className="flex items-center justify-center py-4">
+                    <div className="text-center">
+                      <AlertTriangle className="w-16 h-16 text-amber-500 mx-auto mb-4" />
+                      <p className="text-lg font-medium">No new records imported</p>
+                      <p className="text-sm text-muted-foreground">
+                        {importResult.message || `All ${importResult.skipped} record(s) already exist in the system`}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {importResult.created === 0 && importResult.skipped === 0 && importResult.errors.length === 0 && (
+                  <div className="flex items-center justify-center py-4">
+                    <div className="text-center">
+                      <XCircle className="w-16 h-16 text-red-500 mx-auto mb-4" />
+                      <p className="text-lg font-medium">No records to import</p>
+                      <p className="text-sm text-muted-foreground">
+                        {importResult.message || "The file may be empty or all rows had validation errors"}
                       </p>
                     </div>
                   </div>
