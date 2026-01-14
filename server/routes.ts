@@ -12973,6 +12973,197 @@ Return a JSON object with improved versions of each field. Only include fields t
   });
 
   // ============================================
+  // SCHEDULING SUGGESTIONS ROUTES
+  // ============================================
+
+  // AI analyze workRemaining to detect if worker needs more time
+  app.post("/api/daily-logs/analyze-scheduling", async (req, res) => {
+    try {
+      const { workRemaining, workPerformed, jobName, employeeName } = req.body;
+
+      if (!workRemaining?.trim()) {
+        return res.json({ needsMoreTime: false, suggestedDays: 0, analysis: "" });
+      }
+
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+
+      const response = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [
+          {
+            role: "system",
+            content: `You are an AI assistant for a construction management system. Your job is to analyze daily job log entries to determine if a worker needs additional time to complete their tasks.
+
+Analyze the "work remaining" notes to determine:
+1. Does this suggest the worker needs additional time to finish?
+2. How many additional days might be needed (estimate: 1-5 days)?
+3. Does the scope of remaining work suggest they might need help from another worker?
+
+Return JSON with:
+- needsMoreTime: boolean - true if work clearly requires more time
+- suggestedDays: number - estimated additional days needed (1-5)
+- needsHelp: boolean - true if the scope suggests needing another worker
+- analysis: string - brief summary of what work remains (1-2 sentences)
+
+Be conservative - only flag needsMoreTime if the remaining work is substantial and clearly requires more time.`
+          },
+          {
+            role: "user",
+            content: `Job: ${jobName || "Construction job"}
+Employee: ${employeeName || "Worker"}
+
+Work Completed Today:
+${workPerformed || "Not specified"}
+
+Work Remaining:
+${workRemaining}
+
+Analyze if more time is needed to complete this job.`
+          }
+        ],
+        response_format: { type: "json_object" },
+        max_completion_tokens: 500,
+      });
+
+      const content = response.choices[0]?.message?.content;
+      if (!content) {
+        return res.json({ needsMoreTime: false, suggestedDays: 0, analysis: "" });
+      }
+
+      const analysis = JSON.parse(content);
+      res.json({
+        needsMoreTime: analysis.needsMoreTime || false,
+        suggestedDays: Math.min(5, Math.max(1, analysis.suggestedDays || 1)),
+        needsHelp: analysis.needsHelp || false,
+        analysis: analysis.analysis || ""
+      });
+    } catch (error) {
+      console.error("Error analyzing scheduling:", error);
+      res.json({ needsMoreTime: false, suggestedDays: 0, analysis: "" });
+    }
+  });
+
+  // Create scheduling suggestion from daily log
+  app.post("/api/daily-logs/:id/scheduling-suggestion", async (req, res) => {
+    try {
+      const dailyLogId = parseInt(req.params.id);
+      if (isNaN(dailyLogId)) {
+        return res.status(400).json({ error: "Invalid daily log ID" });
+      }
+
+      const dailyLog = await storage.getDailyLog(dailyLogId);
+      if (!dailyLog) {
+        return res.status(404).json({ error: "Daily log not found" });
+      }
+
+      const { workerChoice, workerNotes, additionalEmployeesNeeded, aiAnalysis, suggestedDays } = req.body;
+
+      // Get employee name
+      let employeeName = "Unknown";
+      if (dailyLog.supervisorId) {
+        const employee = await storage.getEmployee(dailyLog.supervisorId);
+        if (employee) {
+          employeeName = `${employee.firstName} ${employee.lastName}`;
+        }
+      }
+
+      const suggestion = await storage.createSchedulingSuggestion({
+        dailyLogId,
+        jobId: dailyLog.jobId,
+        jobName: dailyLog.jobName || null,
+        employeeId: dailyLog.supervisorId,
+        employeeName,
+        aiAnalysis: aiAnalysis || null,
+        suggestedDays: suggestedDays || 1,
+        workerChoice,
+        workerNotes: workerNotes || null,
+        additionalEmployeesNeeded: additionalEmployeesNeeded || 0,
+        status: "pending",
+      });
+
+      // Create notification for admins
+      try {
+        const admins = await storage.getEmployeesByRole("admin");
+        for (const admin of admins) {
+          if (admin.userId) {
+            await storage.createNotification({
+              userId: admin.userId,
+              title: "Scheduling Suggestion",
+              message: `${employeeName} needs more time at ${dailyLog.jobName || "a job"}: ${workerChoice === 'alone' ? 'Working alone' : workerChoice === 'with_help' ? 'Needs additional help' : workerNotes || 'See details'}`,
+              type: "scheduling",
+              link: "/admin",
+              isRead: false,
+            });
+          }
+        }
+      } catch (notifError) {
+        console.error("Error creating notifications:", notifError);
+      }
+
+      res.status(201).json(suggestion);
+    } catch (error) {
+      console.error("Error creating scheduling suggestion:", error);
+      res.status(500).json({ error: "Failed to create scheduling suggestion" });
+    }
+  });
+
+  // Get all scheduling suggestions
+  app.get("/api/scheduling-suggestions", async (req, res) => {
+    try {
+      const { status } = req.query;
+      const suggestions = await storage.getSchedulingSuggestions(status as string | undefined);
+      res.json(suggestions);
+    } catch (error) {
+      console.error("Error fetching scheduling suggestions:", error);
+      res.status(500).json({ error: "Failed to fetch scheduling suggestions" });
+    }
+  });
+
+  // Get pending count for badge
+  app.get("/api/scheduling-suggestions/pending-count", async (req, res) => {
+    try {
+      const count = await storage.getPendingSchedulingSuggestionsCount();
+      res.json({ count });
+    } catch (error) {
+      console.error("Error fetching pending count:", error);
+      res.status(500).json({ error: "Failed to fetch pending count" });
+    }
+  });
+
+  // Update scheduling suggestion (admin action)
+  app.patch("/api/scheduling-suggestions/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid suggestion ID" });
+      }
+
+      const { status, adminNotes, processedById } = req.body;
+      
+      const updateData: any = {};
+      if (status) updateData.status = status;
+      if (adminNotes !== undefined) updateData.adminNotes = adminNotes;
+      if (processedById) {
+        updateData.processedById = processedById;
+        updateData.processedAt = new Date();
+      }
+
+      const suggestion = await storage.updateSchedulingSuggestion(id, updateData);
+      if (!suggestion) {
+        return res.status(404).json({ error: "Scheduling suggestion not found" });
+      }
+
+      res.json(suggestion);
+    } catch (error) {
+      console.error("Error updating scheduling suggestion:", error);
+      res.status(500).json({ error: "Failed to update scheduling suggestion" });
+    }
+  });
+
+  // ============================================
   // SWMS TEMPLATE ROUTES
   // ============================================
 

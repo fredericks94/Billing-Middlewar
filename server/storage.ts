@@ -264,6 +264,9 @@ import {
   activityEvents,
   type ActivityEvent,
   type InsertActivityEvent,
+  schedulingSuggestions,
+  type SchedulingSuggestion,
+  type InsertSchedulingSuggestion,
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -4282,6 +4285,12 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(employees).orderBy(employees.lastName, employees.firstName);
   }
 
+  async getEmployeesByRole(role: string): Promise<Employee[]> {
+    return db.select().from(employees)
+      .where(and(eq(employees.role, role), eq(employees.status, "active")))
+      .orderBy(employees.lastName, employees.firstName);
+  }
+
   async getEmployee(id: number): Promise<Employee | undefined> {
     const [result] = await db.select().from(employees).where(eq(employees.id, id)).limit(1);
     return result;
@@ -6895,6 +6904,44 @@ export class DatabaseStorage implements IStorage {
   async createActivityEvent(data: InsertActivityEvent): Promise<ActivityEvent> {
     const [result] = await db.insert(activityEvents).values(data).returning();
     return result;
+  }
+
+  // ============================================
+  // SCHEDULING SUGGESTIONS
+  // ============================================
+
+  async getSchedulingSuggestions(status?: string): Promise<SchedulingSuggestion[]> {
+    if (status) {
+      return db.select().from(schedulingSuggestions)
+        .where(eq(schedulingSuggestions.status, status))
+        .orderBy(desc(schedulingSuggestions.createdAt));
+    }
+    return db.select().from(schedulingSuggestions).orderBy(desc(schedulingSuggestions.createdAt));
+  }
+
+  async getSchedulingSuggestion(id: number): Promise<SchedulingSuggestion | undefined> {
+    const [result] = await db.select().from(schedulingSuggestions).where(eq(schedulingSuggestions.id, id));
+    return result;
+  }
+
+  async createSchedulingSuggestion(data: InsertSchedulingSuggestion): Promise<SchedulingSuggestion> {
+    const [result] = await db.insert(schedulingSuggestions).values(data).returning();
+    return result;
+  }
+
+  async updateSchedulingSuggestion(id: number, data: Partial<InsertSchedulingSuggestion>): Promise<SchedulingSuggestion | undefined> {
+    const [result] = await db.update(schedulingSuggestions)
+      .set(data)
+      .where(eq(schedulingSuggestions.id, id))
+      .returning();
+    return result;
+  }
+
+  async getPendingSchedulingSuggestionsCount(): Promise<number> {
+    const [result] = await db.select({ count: count() })
+      .from(schedulingSuggestions)
+      .where(eq(schedulingSuggestions.status, "pending"));
+    return result?.count || 0;
   }
 }
 

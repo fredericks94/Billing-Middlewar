@@ -5027,3 +5027,38 @@ export const insertQuoteDraftLineSchema = createInsertSchema(quoteDraftLines).om
 
 export type QuoteDraftLine = typeof quoteDraftLines.$inferSelect;
 export type InsertQuoteDraftLine = z.infer<typeof insertQuoteDraftLineSchema>;
+
+// Scheduling Suggestions - AI-powered scheduling recommendations when workers mark jobs incomplete
+export const schedulingSuggestions = pgTable("scheduling_suggestions", {
+  id: serial("id").primaryKey(),
+  dailyLogId: integer("daily_log_id"),
+  jobId: text("job_id").notNull(),
+  jobName: text("job_name"),
+  employeeId: integer("employee_id"),
+  employeeName: text("employee_name"),
+  
+  // AI analysis
+  aiAnalysis: text("ai_analysis"),
+  suggestedDays: integer("suggested_days").default(1),
+  
+  // Worker response
+  workerChoice: text("worker_choice"), // 'alone', 'with_help', 'other'
+  workerNotes: text("worker_notes"),
+  additionalEmployeesNeeded: integer("additional_employees_needed").default(0),
+  
+  // Admin action
+  status: text("status").default("pending"), // pending, approved, scheduled, dismissed
+  adminNotes: text("admin_notes"),
+  processedById: text("processed_by_id"),
+  processedAt: timestamp("processed_at"),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertSchedulingSuggestionSchema = createInsertSchema(schedulingSuggestions).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type SchedulingSuggestion = typeof schedulingSuggestions.$inferSelect;
+export type InsertSchedulingSuggestion = z.infer<typeof insertSchedulingSuggestionSchema>;

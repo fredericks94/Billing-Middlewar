@@ -113,6 +113,14 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
   const [showAiReview, setShowAiReview] = useState(false);
   const [aiSuggestions, setAiSuggestions] = useState<Record<string, { original: string; improved: string; changed: boolean }> | null>(null);
   const [acceptedFields, setAcceptedFields] = useState<Set<string>>(new Set());
+  
+  // Scheduling suggestion state
+  const [showSchedulingDialog, setShowSchedulingDialog] = useState(false);
+  const [schedulingAnalysis, setSchedulingAnalysis] = useState<{ needsMoreTime: boolean; suggestedDays: number; needsHelp: boolean; analysis: string } | null>(null);
+  const [schedulingChoice, setSchedulingChoice] = useState<string>("alone");
+  const [schedulingNotes, setSchedulingNotes] = useState("");
+  const [savedLogId, setSavedLogId] = useState<number | null>(null);
+  const [isAnalyzingScheduling, setIsAnalyzingScheduling] = useState(false);
 
   useEffect(() => {
     setCurrentLogId(existingLogId);
@@ -188,21 +196,117 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
             variant: "destructive",
           });
         }
-        onOpenChange(false);
+        
+        // Check if task is incomplete and trigger scheduling flow
+        if (!isTaskComplete && logId && workRemaining?.trim()) {
+          setSavedLogId(logId);
+          setIsAnalyzingScheduling(true);
+          try {
+            const res = await fetch("/api/daily-logs/analyze-scheduling", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              credentials: "include",
+              body: JSON.stringify({ 
+                workRemaining, 
+                workPerformed, 
+                jobName,
+                employeeName 
+              }),
+            });
+            const analysis = await res.json();
+            setSchedulingAnalysis(analysis);
+            if (analysis.needsMoreTime) {
+              setShowSchedulingDialog(true);
+            } else {
+              onOpenChange(false);
+            }
+          } catch (e) {
+            console.error("Failed to analyze scheduling:", e);
+            onOpenChange(false);
+          } finally {
+            setIsAnalyzingScheduling(false);
+          }
+        } else {
+          onOpenChange(false);
+        }
       } else if (!currentLogId && result?.id) {
         // New log was created - set the ID so photos can be added
         setCurrentLogId(result.id);
         toast({
           title: "Job Log Saved",
-          description: "Log saved! You can now add photos.",
+          description: `Log for ${logDate} has been saved successfully.`,
         });
-        // Don't close the drawer - keep it open so user can add photos
+        
+        // Check if task is incomplete and trigger scheduling flow
+        if (!isTaskComplete && result.id && workRemaining?.trim()) {
+          setSavedLogId(result.id);
+          setIsAnalyzingScheduling(true);
+          try {
+            const res = await fetch("/api/daily-logs/analyze-scheduling", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              credentials: "include",
+              body: JSON.stringify({ 
+                workRemaining, 
+                workPerformed, 
+                jobName,
+                employeeName 
+              }),
+            });
+            const analysis = await res.json();
+            setSchedulingAnalysis(analysis);
+            if (analysis.needsMoreTime) {
+              setShowSchedulingDialog(true);
+            } else {
+              onOpenChange(false);
+            }
+          } catch (e) {
+            console.error("Failed to analyze scheduling:", e);
+            onOpenChange(false);
+          } finally {
+            setIsAnalyzingScheduling(false);
+          }
+        } else {
+          onOpenChange(false);
+        }
       } else {
         toast({
           title: "Job Log Saved",
           description: `Log for ${logDate} has been saved successfully.`,
         });
-        onOpenChange(false);
+        
+        // Check if task is incomplete and trigger scheduling flow
+        if (!isTaskComplete && logId && workRemaining?.trim()) {
+          setSavedLogId(logId);
+          setIsAnalyzingScheduling(true);
+          try {
+            const res = await fetch("/api/daily-logs/analyze-scheduling", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              credentials: "include",
+              body: JSON.stringify({ 
+                workRemaining, 
+                workPerformed, 
+                jobName,
+                employeeName 
+              }),
+            });
+            const analysis = await res.json();
+            setSchedulingAnalysis(analysis);
+            if (analysis.needsMoreTime) {
+              setShowSchedulingDialog(true);
+            } else {
+              onOpenChange(false);
+            }
+          } catch (e) {
+            console.error("Failed to analyze scheduling:", e);
+            onOpenChange(false);
+          } finally {
+            setIsAnalyzingScheduling(false);
+          }
+        } else {
+          onOpenChange(false);
+        }
       }
     },
     onError: () => {
@@ -231,6 +335,70 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
       });
     },
   });
+
+  // Get employee name for scheduling dialog
+  const currentEmployee = internalEmployees.find(e => e.id === parseInt(supervisorId));
+  const employeeName = currentEmployee ? `${currentEmployee.firstName}` : "Worker";
+
+  // Create scheduling suggestion mutation
+  const createSchedulingSuggestionMutation = useMutation({
+    mutationFn: async (data: { 
+      logId: number; 
+      workerChoice: string; 
+      workerNotes: string; 
+      aiAnalysis: string; 
+      suggestedDays: number;
+      additionalEmployeesNeeded: number;
+    }) => {
+      const response = await apiRequest("POST", `/api/daily-logs/${data.logId}/scheduling-suggestion`, {
+        workerChoice: data.workerChoice,
+        workerNotes: data.workerNotes,
+        aiAnalysis: data.aiAnalysis,
+        suggestedDays: data.suggestedDays,
+        additionalEmployeesNeeded: data.additionalEmployeesNeeded,
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Scheduling Request Sent",
+        description: "Your scheduling preference has been sent to the admin team.",
+      });
+      setShowSchedulingDialog(false);
+      onOpenChange(false);
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to save scheduling preference. The log was saved.",
+        variant: "destructive",
+      });
+      setShowSchedulingDialog(false);
+      onOpenChange(false);
+    },
+  });
+
+  const handleSchedulingSubmit = () => {
+    if (!savedLogId) return;
+    
+    createSchedulingSuggestionMutation.mutate({
+      logId: savedLogId,
+      workerChoice: schedulingChoice,
+      workerNotes: schedulingChoice === "other" ? schedulingNotes : "",
+      aiAnalysis: schedulingAnalysis?.analysis || "",
+      suggestedDays: schedulingAnalysis?.suggestedDays || 1,
+      additionalEmployeesNeeded: schedulingChoice === "with_help" ? 1 : 0,
+    });
+  };
+
+  const handleSkipScheduling = () => {
+    setShowSchedulingDialog(false);
+    onOpenChange(false);
+    toast({
+      title: "Job Log Saved",
+      description: "Log saved successfully.",
+    });
+  };
 
   // AI Analyze mutation
   const aiAnalyzeMutation = useMutation({
@@ -1148,6 +1316,83 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
             >
               <Check className="h-4 w-4 mr-2" />
               Apply {acceptedFields.size} Change{acceptedFields.size !== 1 ? 's' : ''}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Scheduling Follow-up Dialog */}
+      <Dialog open={showSchedulingDialog} onOpenChange={setShowSchedulingDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Clock className="h-5 w-5 text-primary" />
+              Need More Time?
+            </DialogTitle>
+            <DialogDescription>
+              {employeeName}, do you need another day here by yourself, or with another employee?
+            </DialogDescription>
+          </DialogHeader>
+          
+          {schedulingAnalysis?.analysis && (
+            <Card className="bg-muted/50">
+              <CardContent className="pt-4">
+                <p className="text-sm text-muted-foreground">{schedulingAnalysis.analysis}</p>
+                {schedulingAnalysis.suggestedDays > 1 && (
+                  <p className="text-xs text-muted-foreground mt-2">
+                    Estimated: ~{schedulingAnalysis.suggestedDays} additional days
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          <RadioGroup value={schedulingChoice} onValueChange={setSchedulingChoice} className="space-y-3">
+            <div className="flex items-center space-x-3 p-3 rounded-lg border hover-elevate cursor-pointer">
+              <RadioGroupItem value="alone" id="alone" data-testid="radio-scheduling-alone" />
+              <Label htmlFor="alone" className="cursor-pointer flex-1">
+                By myself
+              </Label>
+            </div>
+            <div className="flex items-center space-x-3 p-3 rounded-lg border hover-elevate cursor-pointer">
+              <RadioGroupItem value="with_help" id="with_help" data-testid="radio-scheduling-with-help" />
+              <Label htmlFor="with_help" className="cursor-pointer flex-1">
+                With another employee
+              </Label>
+            </div>
+            <div className="flex items-center space-x-3 p-3 rounded-lg border hover-elevate cursor-pointer">
+              <RadioGroupItem value="other" id="other" data-testid="radio-scheduling-other" />
+              <Label htmlFor="other" className="cursor-pointer flex-1">
+                Other (specify)
+              </Label>
+            </div>
+          </RadioGroup>
+
+          {schedulingChoice === "other" && (
+            <Textarea
+              placeholder="Describe what you need..."
+              value={schedulingNotes}
+              onChange={(e) => setSchedulingNotes(e.target.value)}
+              className="mt-2"
+              data-testid="textarea-scheduling-notes"
+            />
+          )}
+
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" onClick={handleSkipScheduling} data-testid="button-skip-scheduling">
+              Skip
+            </Button>
+            <Button 
+              onClick={handleSchedulingSubmit}
+              disabled={createSchedulingSuggestionMutation.isPending || (schedulingChoice === "other" && !schedulingNotes.trim())}
+              data-testid="button-submit-scheduling"
+            >
+              {createSchedulingSuggestionMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              ) : (
+                <Check className="h-4 w-4 mr-2" />
+              )}
+              Submit
             </Button>
           </DialogFooter>
         </DialogContent>
