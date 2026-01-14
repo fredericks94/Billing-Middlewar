@@ -227,7 +227,7 @@ export default function JobShell({ jobId }: JobShellProps) {
           <Skeleton className="h-10 w-full" />
         </div>
         <div className="flex-1 flex items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-primary neon-pulse" />
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
         </div>
       </div>
     );
@@ -264,7 +264,7 @@ export default function JobShell({ jobId }: JobShellProps) {
                 {job.name}
               </h1>
               {job.number && (
-                <span className="text-sm font-mono neon-text font-semibold">#{job.number}</span>
+                <span className="text-sm font-mono font-semibold">#{job.number}</span>
               )}
               <span 
                 className={getStatusBadgeClass(job.status)}
@@ -302,7 +302,7 @@ export default function JobShell({ jobId }: JobShellProps) {
                   data-testid={`tab-job-${tab.id}`}
                   className={`gap-1.5 px-3 py-1.5 text-sm rounded-md transition-all hover-glow ${
                     isActive 
-                      ? "bg-primary text-primary-foreground shadow-sm neon-glow-sm" 
+                      ? "bg-primary text-primary-foreground shadow-sm" 
                       : "data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
                   }`}
                 >

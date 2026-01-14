@@ -156,7 +156,7 @@ const JobCard = memo(function JobCard({ job, isFavorite, onToggleFavorite, isTog
       draggable
       onDragStart={(e) => onDragStart(e as unknown as React.DragEvent, job)}
       onClick={() => onNavigate(job.jobtreadId)}
-      className={`group cursor-pointer premium-card hover:neon-border p-3 border-l-4 ${getStatusBorderClass(job.status)}`}
+      className={`group cursor-pointer premium-card p-3 border-l-4 ${getStatusBorderClass(job.status)}`}
       data-testid={`job-card-${job.id}`}
     >
       <div className="flex items-start justify-between gap-2 mb-2">
@@ -622,7 +622,6 @@ export default function JobsPage() {
           <div className="flex items-center gap-2 flex-wrap">
             <Button 
               onClick={() => setShowAddJobDialog(true)}
-              className="neon-glow"
               data-testid="button-new-job"
             >
               <Plus className="h-4 w-4 mr-2" />
@@ -655,7 +654,7 @@ export default function JobsPage() {
         <Card className="premium-card-elevated dark:glass-card">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Jobs</CardTitle>
-            <div className="h-8 w-8 rounded-md icon-gradient-primary flex items-center justify-center neon-glow-sm">
+            <div className="h-8 w-8 rounded-md icon-gradient-primary flex items-center justify-center">
               <Briefcase className="h-4 w-4 text-white" />
             </div>
           </CardHeader>
@@ -663,7 +662,7 @@ export default function JobsPage() {
             {isLoading ? (
               <Skeleton className="h-8 w-16" />
             ) : (
-              <div className="text-3xl font-bold neon-text" data-testid="text-total-jobs">{totalJobs}</div>
+              <div className="text-3xl font-bold" data-testid="text-total-jobs">{totalJobs}</div>
             )}
           </CardContent>
         </Card>
@@ -671,7 +670,7 @@ export default function JobsPage() {
         <Card className="premium-card-elevated dark:glass-card">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Active Jobs</CardTitle>
-            <div className="h-8 w-8 rounded-md icon-gradient-success flex items-center justify-center neon-glow-sm">
+            <div className="h-8 w-8 rounded-md icon-gradient-success flex items-center justify-center">
               <Building2 className="h-4 w-4 text-white" />
             </div>
           </CardHeader>
@@ -687,7 +686,7 @@ export default function JobsPage() {
         <Card className="premium-card-elevated dark:glass-card">
           <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Favorites</CardTitle>
-            <div className="h-8 w-8 rounded-md icon-gradient-warning flex items-center justify-center neon-glow-sm">
+            <div className="h-8 w-8 rounded-md icon-gradient-warning flex items-center justify-center">
               <Star className="h-4 w-4 text-white" />
             </div>
           </CardHeader>

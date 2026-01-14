@@ -404,22 +404,22 @@ export default function Dashboard() {
             ) : (
               <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid md:grid-cols-2 lg:grid-cols-4", gapSize)}>
                 <motion.div variants={cardVariant} whileHover={{ scale: 1.02 }} transition={{ type: "spring", stiffness: 400 }}>
-                  <Card className="border stat-card stat-card-primary card-lift premium-card-elevated shadow-premium gradient-card-primary dark:glass-card hover:neon-border group">
+                  <Card className="border stat-card stat-card-primary card-lift premium-card-elevated shadow-premium gradient-card-primary dark:glass-card group">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
                         <span className={cn("font-medium text-muted-foreground group-hover:text-foreground transition-colors", isCompact ? "text-xs" : "text-sm")}>Pending Review</span>
-                        <div className={cn("rounded-lg icon-gradient-primary flex items-center justify-center neon-glow-sm group-hover:animate-glow-pulse", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                        <div className={cn("rounded-lg icon-gradient-primary flex items-center justify-center group-hover:animate-glow-pulse", isCompact ? "h-8 w-8" : "h-10 w-10")}>
                           <Clock className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                         </div>
                       </div>
-                      <div className={cn("font-bold tracking-tight kpi-value neon-text", isCompact ? "text-xl" : "stat-value-premium")} data-testid="kpi-pending-count"><AnimatedCounter value={stats?.pendingReview || 0} /></div>
+                      <div className={cn("font-bold tracking-tight kpi-value", isCompact ? "text-xl" : "stat-value-premium")} data-testid="kpi-pending-count"><AnimatedCounter value={stats?.pendingReview || 0} /></div>
                       {!isCompact && <p className="text-sm text-primary/80 font-medium kpi-value" data-testid="kpi-pending-value"><AnimatedCurrency value={totalPendingValue} /></p>}
                     </CardContent>
                   </Card>
                 </motion.div>
 
                 <motion.div variants={cardVariant} whileHover={{ scale: 1.02 }} transition={{ type: "spring", stiffness: 400 }}>
-                  <Card className="border stat-card stat-card-success card-lift premium-card-elevated shadow-premium gradient-success-subtle dark:glass-card hover:neon-border group">
+                  <Card className="border stat-card stat-card-success card-lift premium-card-elevated shadow-premium gradient-success-subtle dark:glass-card group">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
                         <span className={cn("font-medium text-muted-foreground group-hover:text-foreground transition-colors", isCompact ? "text-xs" : "text-sm")}>Approved</span>
@@ -434,7 +434,7 @@ export default function Dashboard() {
                 </motion.div>
 
                 <motion.div variants={cardVariant} whileHover={{ scale: 1.02 }} transition={{ type: "spring", stiffness: 400 }}>
-                  <Card className="border stat-card stat-card-warning card-lift premium-card-elevated shadow-premium gradient-warning-subtle dark:glass-card hover:neon-border group">
+                  <Card className="border stat-card stat-card-warning card-lift premium-card-elevated shadow-premium gradient-warning-subtle dark:glass-card group">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
                         <span className={cn("font-medium text-muted-foreground group-hover:text-foreground transition-colors", isCompact ? "text-xs" : "text-sm")}>Flagged</span>
@@ -449,15 +449,15 @@ export default function Dashboard() {
                 </motion.div>
 
                 <motion.div variants={cardVariant} whileHover={{ scale: 1.02 }} transition={{ type: "spring", stiffness: 400 }}>
-                  <Card className="border stat-card stat-card-accent card-lift premium-card-elevated shadow-premium gradient-card-accent dark:glass-card hover:neon-border group">
+                  <Card className="border stat-card stat-card-accent card-lift premium-card-elevated shadow-premium gradient-card-accent dark:glass-card group">
                     <CardContent className={cn(cardPadding, "space-y-3")}>
                       <div className="flex items-center justify-between gap-2">
                         <span className={cn("font-medium text-muted-foreground group-hover:text-foreground transition-colors", isCompact ? "text-xs" : "text-sm")}>Total Processed</span>
-                        <div className={cn("rounded-lg icon-gradient-accent flex items-center justify-center neon-glow-sm group-hover:animate-glow-pulse", isCompact ? "h-8 w-8" : "h-10 w-10")}>
+                        <div className={cn("rounded-lg icon-gradient-accent flex items-center justify-center group-hover:animate-glow-pulse", isCompact ? "h-8 w-8" : "h-10 w-10")}>
                           <Receipt className={cn("text-white", isCompact ? "h-4 w-4" : "h-5 w-5")} />
                         </div>
                       </div>
-                      <div className={cn("font-bold tracking-tight kpi-value neon-text", isCompact ? "text-xl" : "stat-value-premium")} data-testid="kpi-total-count"><AnimatedCounter value={stats?.totalProcessed || 0} /></div>
+                      <div className={cn("font-bold tracking-tight kpi-value", isCompact ? "text-xl" : "stat-value-premium")} data-testid="kpi-total-count"><AnimatedCounter value={stats?.totalProcessed || 0} /></div>
                       {!isCompact && <p className="text-sm text-muted-foreground font-medium">All time</p>}
                     </CardContent>
                   </Card>
@@ -476,12 +476,12 @@ export default function Dashboard() {
               <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid grid-cols-2 md:grid-cols-4", gapSize)}>
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer quick-action-card card-lift premium-card shadow-premium dark:glass-card hover:neon-border"
+                  className="border cursor-pointer quick-action-card card-lift premium-card shadow-premium dark:glass-card"
                   onClick={() => syncEmailsMutation.mutate()}
                   data-testid="button-sync-emails"
                 >
                   <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-2" : "gap-3")}>
-                    <div className={cn("rounded-lg icon-gradient-primary flex items-center justify-center transition-transform duration-200 neon-glow-sm", isCompact ? "h-10 w-10" : "h-12 w-12")}>
+                    <div className={cn("rounded-lg icon-gradient-primary flex items-center justify-center transition-transform duration-200", isCompact ? "h-10 w-10" : "h-12 w-12")}>
                       {syncEmailsMutation.isPending ? (
                         <Loader2 className={cn("text-white animate-spin", isCompact ? "h-5 w-5" : "h-6 w-6")} />
                       ) : (
@@ -495,12 +495,12 @@ export default function Dashboard() {
 
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer quick-action-card card-lift premium-card shadow-premium dark:glass-card hover:neon-border neon-glow"
+                  className="border cursor-pointer quick-action-card card-lift premium-card shadow-premium dark:glass-card"
                   onClick={() => setLocation("/upload-invoice")}
                   data-testid="button-upload-invoice"
                 >
                   <CardContent className={cn("flex flex-col items-center text-center", cardPadding, isCompact ? "gap-2" : "gap-3")}>
-                    <div className={cn("rounded-lg icon-gradient-accent flex items-center justify-center transition-transform duration-200 neon-glow-sm", isCompact ? "h-10 w-10" : "h-12 w-12")}>
+                    <div className={cn("rounded-lg icon-gradient-accent flex items-center justify-center transition-transform duration-200", isCompact ? "h-10 w-10" : "h-12 w-12")}>
                       <Upload className={cn("text-white", isCompact ? "h-5 w-5" : "h-6 w-6")} />
                     </div>
                     <span className={cn("font-semibold", isCompact ? "text-xs" : "text-sm")}>Upload Invoice</span>
@@ -510,7 +510,7 @@ export default function Dashboard() {
 
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer quick-action-card card-lift premium-card shadow-premium dark:glass-card hover:neon-border"
+                  className="border cursor-pointer quick-action-card card-lift premium-card shadow-premium dark:glass-card"
                   onClick={() => setLocation("/review?status=pending")}
                   data-testid="button-view-pending"
                 >
@@ -525,7 +525,7 @@ export default function Dashboard() {
 
               <motion.div variants={cardVariant}>
                 <Card 
-                  className="border cursor-pointer quick-action-card card-lift premium-card shadow-premium dark:glass-card hover:neon-border"
+                  className="border cursor-pointer quick-action-card card-lift premium-card shadow-premium dark:glass-card"
                   onClick={() => syncJobtreadMutation.mutate()}
                   data-testid="button-sync-data"
                 >
@@ -575,7 +575,7 @@ export default function Dashboard() {
               <>
                 <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid md:grid-cols-2", gapSize, headerMargin)}>
                   <motion.div variants={cardVariant}>
-                    <Card className="border stat-card stat-card-destructive card-lift card-premium shadow-premium gradient-destructive-subtle hover:neon-border">
+                    <Card className="border stat-card stat-card-destructive card-lift card-premium shadow-premium gradient-destructive-subtle">
                       <CardContent className={cn(cardPadding, "space-y-3")}>
                         <div className="flex items-center justify-between gap-2">
                           <span className={cn("font-medium text-red-700 dark:text-red-400", isCompact ? "text-xs" : "text-sm")}>Overdue</span>
@@ -592,7 +592,7 @@ export default function Dashboard() {
                   </motion.div>
 
                   <motion.div variants={cardVariant}>
-                    <Card className="border stat-card stat-card-warning card-lift card-premium shadow-premium gradient-warning-subtle hover:neon-border">
+                    <Card className="border stat-card stat-card-warning card-lift card-premium shadow-premium gradient-warning-subtle">
                       <CardContent className={cn(cardPadding, "space-y-3")}>
                         <div className="flex items-center justify-between gap-2">
                           <span className={cn("font-medium text-yellow-700 dark:text-yellow-400", isCompact ? "text-xs" : "text-sm")}>Due Soon</span>
@@ -862,7 +862,7 @@ export default function Dashboard() {
             
             <motion.div variants={staggerContainer} initial="initial" animate="animate" className={cn("grid md:grid-cols-3", gapSize)}>
               <motion.div variants={cardVariant}>
-                <Card className="border card-lift premium-card shadow-premium dark:glass-panel hover:neon-border">
+                <Card className="border card-lift premium-card shadow-premium dark:glass-panel">
                   <CardContent className={cardPadding}>
                     <div className={cn("flex items-center gap-3", isCompact ? "mb-2" : "mb-3")}>
                       <div className={cn("rounded-lg flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")} style={{ background: 'linear-gradient(135deg, #0078D4 0%, #0078D4aa 100%)', boxShadow: '0 4px 12px -2px rgba(0, 120, 212, 0.3)' }}>
@@ -873,7 +873,7 @@ export default function Dashboard() {
                         {!isCompact && <p className="text-xs text-muted-foreground">Email sync</p>}
                       </div>
                     </div>
-                    <Badge className="badge-gradient-success text-xs neon-glow-sm">
+                    <Badge className="badge-gradient-success text-xs">
                       Connected
                     </Badge>
                   </CardContent>
@@ -881,7 +881,7 @@ export default function Dashboard() {
               </motion.div>
 
               <motion.div variants={cardVariant}>
-                <Card className="border card-lift premium-card shadow-premium dark:glass-panel hover:neon-border">
+                <Card className="border card-lift premium-card shadow-premium dark:glass-panel">
                   <CardContent className={cardPadding}>
                     <div className={cn("flex items-center gap-3", isCompact ? "mb-2" : "mb-3")}>
                       <div className={cn("rounded-lg flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")} style={{ background: 'linear-gradient(135deg, #13B5EA 0%, #13B5EAaa 100%)', boxShadow: '0 4px 12px -2px rgba(19, 181, 234, 0.3)' }}>
@@ -898,7 +898,7 @@ export default function Dashboard() {
                       className={cn(
                         "text-xs",
                         xeroStatus?.connected 
-                          ? "badge-gradient-success neon-glow-sm"
+                          ? "badge-gradient-success"
                           : "badge-gradient-warning"
                       )}
                     >
@@ -909,7 +909,7 @@ export default function Dashboard() {
               </motion.div>
 
               <motion.div variants={cardVariant}>
-                <Card className="border card-lift premium-card shadow-premium dark:glass-panel hover:neon-border">
+                <Card className="border card-lift premium-card shadow-premium dark:glass-panel">
                   <CardContent className={cardPadding}>
                     <div className={cn("flex items-center gap-3", isCompact ? "mb-2" : "mb-3")}>
                       <div className={cn("rounded-lg flex items-center justify-center", isCompact ? "h-8 w-8" : "h-10 w-10")} style={{ background: 'linear-gradient(135deg, #8B5CF6 0%, #8B5CF6aa 100%)', boxShadow: '0 4px 12px -2px rgba(139, 92, 246, 0.3)' }}>
@@ -926,7 +926,7 @@ export default function Dashboard() {
                       className={cn(
                         "text-xs",
                         jobtreadStatus?.connected 
-                          ? "badge-gradient-success neon-glow-sm"
+                          ? "badge-gradient-success"
                           : "badge-gradient-warning"
                       )}
                     >
@@ -960,7 +960,7 @@ export default function Dashboard() {
           className="jt-page-header flex items-center justify-between gap-4 flex-wrap pb-6 border-0 px-0 bg-transparent"
         >
           <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-primary neon-text" data-testid="text-home-label">HOME</span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-primary" data-testid="text-home-label">HOME</span>
             <h1 className="text-2xl md:text-3xl font-bold tracking-tight mt-1 bg-gradient-to-r from-foreground via-foreground to-primary bg-clip-text" data-testid="text-company-name">
               {jobtreadStatus?.organizationName || "CrewIQ"}
             </h1>

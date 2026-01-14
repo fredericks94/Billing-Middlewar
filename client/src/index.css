@@ -125,41 +125,41 @@
   --elevate-2: rgba(255,255,255, .06);
   
   /* True dark backgrounds - Linear/Vercel/Notion style */
-  --background: 240 6% 6%;
+  --background: 240 6% 7%;
   --foreground: 0 0% 98%;
-  --border: 240 4% 16%;
-  --card: 240 5% 9%;
+  --border: 240 4% 18%;
+  --card: 240 5% 13%;
   --card-foreground: 0 0% 98%;
-  --card-border: 240 4% 16%;
+  --card-border: 240 4% 20%;
   
-  /* Sidebar - slightly elevated from background */
-  --sidebar: 240 5% 8%;
-  --sidebar-foreground: 0 0% 95%;
-  --sidebar-border: 240 4% 14%;
+  /* Sidebar - elevated from background for clear separation */
+  --sidebar: 240 5% 10%;
+  --sidebar-foreground: 0 0% 96%;
+  --sidebar-border: 240 4% 16%;
   --sidebar-primary: 160 84% 45%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 240 4% 14%;
+  --sidebar-accent: 240 4% 16%;
   --sidebar-accent-foreground: 0 0% 98%;
   --sidebar-ring: 160 84% 45%;
   
-  --popover: 240 5% 9%;
+  --popover: 240 5% 13%;
   --popover-foreground: 0 0% 98%;
-  --popover-border: 240 4% 16%;
+  --popover-border: 240 4% 20%;
   
   /* CrewIQ Emerald Primary - brighter in dark */
   --primary: 160 84% 45%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 240 4% 14%;
+  --secondary: 240 4% 18%;
   --secondary-foreground: 0 0% 98%;
-  --muted: 240 4% 14%;
-  --muted-foreground: 240 5% 55%;
+  --muted: 240 4% 18%;
+  --muted-foreground: 240 5% 60%;
   
   /* Accent - Emerald */
   --accent: 160 84% 45%;
   --accent-foreground: 0 0% 100%;
   --destructive: 0 72% 51%;
   --destructive-foreground: 0 0% 100%;
-  --input: 240 4% 16%;
+  --input: 240 4% 18%;
   --ring: 160 84% 45%;
   
   /* Status colors */

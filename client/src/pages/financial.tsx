@@ -154,7 +154,7 @@ export default function Financial() {
             Manage vendor bills, payments, and client invoicing
           </p>
         </div>
-        <Button className="neon-glow" data-testid="button-financial-overview">
+        <Button data-testid="button-financial-overview">
           <TrendingUp className="h-4 w-4 mr-2" />
           Financial Overview
         </Button>
@@ -288,7 +288,7 @@ export default function Financial() {
             return (
               <motion.div key={section.id} variants={item}>
                 <Card 
-                  className="premium-card hover:neon-border cursor-pointer group h-full"
+                  className="premium-card cursor-pointer group h-full"
                   onClick={() => setLocation(section.path)}
                   data-testid={`card-financial-${section.id}`}
                 >

@@ -597,9 +597,9 @@ function AuthenticatedApp() {
             </div>
           </header>
           {/* Desktop Header (MD and up) */}
-          <header className="hidden md:flex h-12 items-center justify-between gap-2 border-b border-border/50 px-4 bg-background">
+          <header className="hidden md:flex h-12 items-center justify-between gap-2 border-b border-border px-4 bg-card">
             <div className="flex items-center gap-3">
-              <SidebarTrigger data-testid="button-sidebar-toggle" className="h-8 w-8 text-muted-foreground hover:text-foreground transition-colors" />
+              <SidebarTrigger data-testid="button-sidebar-toggle" className="h-8 w-8 text-foreground/70 hover:text-foreground transition-colors" />
             </div>
             <div className="flex items-center gap-1.5">
               <OfflineIndicator compact />
@@ -607,7 +607,7 @@ function AuthenticatedApp() {
                 size="icon" 
                 variant="ghost"
                 asChild
-                className="text-muted-foreground hover:text-foreground"
+                className="text-foreground/70 hover:text-foreground hover:bg-muted/50"
                 data-testid="desktop-quick-receipts"
               >
                 <Link href="/financial/receipts">
@@ -618,7 +618,7 @@ function AuthenticatedApp() {
                 size="icon" 
                 variant="ghost"
                 asChild
-                className="text-muted-foreground hover:text-foreground"
+                className="text-foreground/70 hover:text-foreground hover:bg-muted/50"
                 data-testid="desktop-quick-clock"
               >
                 <Link href="/time-clock">
