@@ -90,6 +90,13 @@ Portal routes are namespaced: `/portal/client/:jobId`, `/portal/vendor/*`
   - Admin UI at /scope-builder for configuring branching trees
   - ScopeBuilderWizard component for quote creation flow
 - **Job Budgets**: Labor, materials, overhead, and contingency budgeting with budget vs. actual tracking.
+- **Labor Actuals Sync**:
+  - Live labor actuals calculated from approved timesheets (hours × employee hourly rate)
+  - API endpoints: GET /api/jobs/:jobId/labor-actuals (fetch actuals), POST /api/jobs/:jobId/sync-labor-to-budget (sync to budget)
+  - Task-based distribution: syncs costs to matching budget items by task name (battens, hanging, trowelling, etc.)
+  - Creates new labor budget items per task if no matching item exists
+  - Uses database transactions for atomic updates
+  - UI in job Budget tab "Actuals" section with employee/task breakdowns and "Sync to Budget" button
 - **Budget Catalog Integration**: 
   - "Add from Catalog" button opens searchable dialog to add items from materials catalog to budget
   - "Save to Catalog" checkbox in add item dialog saves the item to master catalog for reuse

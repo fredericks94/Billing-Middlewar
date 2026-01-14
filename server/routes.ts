@@ -15771,48 +15771,60 @@ Generate the scope text only, without any additional commentary.`;
         entry.jobId === jobId && entry.status === "approved"
       );
       
+      const byTask: Record<string, { hours: number; cost: number }> = {};
       let totalLaborCost = 0;
       let totalHours = 0;
+      
       for (const entry of jobEntries) {
         const employee = allEmployees.find(e => e.id === entry.employeeId);
         const hourlyRate = employee?.hourlyRate || 0;
         const hours = entry.totalHours || 0;
-        totalLaborCost += hours * hourlyRate;
+        const cost = hours * hourlyRate;
+        
+        totalLaborCost += cost;
         totalHours += hours;
+        
+        const task = entry.task || "General";
+        if (!byTask[task]) {
+          byTask[task] = { hours: 0, cost: 0 };
+        }
+        byTask[task].hours += hours;
+        byTask[task].cost += cost;
       }
       
       const items = await db.select().from(budgetItems).where(eq(budgetItems.budgetId, budget.id));
       const laborItems = items.filter(item => item.category === "labor");
       
       let itemsUpdated = 0;
-      let itemCreated = false;
+      let itemsCreated = 0;
       
       await db.transaction(async (tx) => {
-        if (laborItems.length > 0) {
-          const primaryLaborItem = laborItems[0];
-          await tx.update(budgetItems)
-            .set({ actualCost: totalLaborCost })
-            .where(eq(budgetItems.id, primaryLaborItem.id));
-          itemsUpdated = 1;
+        for (const [task, data] of Object.entries(byTask)) {
+          const taskName = task.charAt(0).toUpperCase() + task.slice(1);
+          const matchingItem = laborItems.find(item => 
+            item.description.toLowerCase().includes(task.toLowerCase()) ||
+            item.description.toLowerCase().includes(taskName.toLowerCase())
+          );
           
-          for (let i = 1; i < laborItems.length; i++) {
+          if (matchingItem) {
             await tx.update(budgetItems)
-              .set({ actualCost: 0 })
-              .where(eq(budgetItems.id, laborItems[i].id));
+              .set({ actualCost: data.cost })
+              .where(eq(budgetItems.id, matchingItem.id));
+            itemsUpdated++;
+          } else {
+            await tx.insert(budgetItems).values({
+              budgetId: budget.id,
+              description: `Labor - ${taskName} (from timesheets)`,
+              category: "labor",
+              quantity: data.hours,
+              unit: "hours",
+              unitCost: data.hours > 0 ? data.cost / data.hours : 0,
+              plannedCost: 0,
+              actualCost: data.cost,
+              quantitySource: "manual",
+            });
+            itemsCreated++;
           }
-        } else if (totalLaborCost > 0) {
-          await tx.insert(budgetItems).values({
-            budgetId: budget.id,
-            description: "Labor (from timesheets)",
-            category: "labor",
-            quantity: totalHours,
-            unit: "hours",
-            unitCost: totalHours > 0 ? totalLaborCost / totalHours : 0,
-            plannedCost: 0,
-            actualCost: totalLaborCost,
-            quantitySource: "manual",
-          });
-          itemCreated = true;
         }
       });
       
@@ -15820,11 +15832,10 @@ Generate the scope text only, without any additional commentary.`;
         success: true, 
         totalLaborCost, 
         totalHours,
+        taskCount: Object.keys(byTask).length,
         itemsUpdated, 
-        itemCreated,
-        message: itemCreated 
-          ? "Created new labor budget item with actual costs" 
-          : `Updated ${itemsUpdated} labor item(s) with actual costs`
+        itemsCreated,
+        message: `Synced labor costs: ${itemsUpdated} updated, ${itemsCreated} created`
       });
     } catch (error) {
       console.error("Error syncing labor to budget:", error);
