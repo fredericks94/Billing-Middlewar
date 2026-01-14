@@ -56,6 +56,7 @@ export type ToolMode = "select" | "calibrate" | "line" | "rectangle" | "polygon"
 export interface PdfMeasurementViewerProps {
   pdfUrl: string;
   currentPage: number;
+  currentPageId?: number | null;
   onPageChange: (page: number) => void;
   totalPages: number;
   onTotalPagesChange?: (pages: number) => void;
@@ -193,6 +194,7 @@ function formatMeasurement(pixelValue: number, pixelsPerUnit: number | undefined
 export function PdfMeasurementViewer({
   pdfUrl,
   currentPage,
+  currentPageId,
   onPageChange,
   totalPages,
   onTotalPagesChange,
@@ -1310,7 +1312,7 @@ export function PdfMeasurementViewer({
       className="relative flex flex-col h-full bg-muted/50 rounded-md overflow-hidden"
       data-testid="pdf-viewer-container"
     >
-      <div className="flex items-center justify-between gap-2 p-2 bg-background/95 border-b backdrop-blur supports-[backdrop-filter]:bg-background/60">
+      <div className="flex items-center justify-between gap-2 p-2 bg-background/95 border-b backdrop-blur supports-[backdrop-filter]:bg-background/60 overflow-x-auto min-w-0">
         <div className="flex items-center gap-1">
           <Tooltip>
             <TooltipTrigger asChild>
@@ -1611,7 +1613,7 @@ export function PdfMeasurementViewer({
                   scaleX={BASE_RENDER_SCALE}
                   scaleY={BASE_RENDER_SCALE}
                 >
-                  {measurements.map(renderMeasurement)}
+                  {measurements.filter(m => m.pageId === currentPageId).map(renderMeasurement)}
                   {renderDrawingPreview()}
                 </Group>
               </Layer>

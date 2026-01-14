@@ -965,6 +965,7 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
                 <PdfMeasurementViewer
                   pdfUrl={selectedTakeoff.planFilePath}
                   currentPage={currentPage}
+                  currentPageId={currentPageData?.id || null}
                   onPageChange={handlePageChange}
                   totalPages={totalPages}
                   onTotalPagesChange={handleTotalPagesChange}
