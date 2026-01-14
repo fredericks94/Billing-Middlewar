@@ -15708,6 +15708,105 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
+  // ----- JOB LABOR ACTUALS FROM TIMESHEETS -----
+  app.get("/api/jobs/:jobId/labor-actuals", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const allTimeEntries = await storage.getTimeEntries({});
+      const allEmployees = await storage.getEmployees();
+      
+      const jobEntries = allTimeEntries.filter(entry => 
+        entry.jobId === jobId && entry.status === "approved"
+      );
+      
+      let totalHours = 0;
+      let totalCost = 0;
+      const byEmployee: Record<number, { name: string; hours: number; cost: number }> = {};
+      const byTask: Record<string, { hours: number; cost: number }> = {};
+      
+      for (const entry of jobEntries) {
+        const employee = allEmployees.find(e => e.id === entry.employeeId);
+        const hourlyRate = employee?.hourlyRate || 0;
+        const hours = entry.totalHours || 0;
+        const cost = hours * hourlyRate;
+        
+        totalHours += hours;
+        totalCost += cost;
+        
+        if (!byEmployee[entry.employeeId]) {
+          byEmployee[entry.employeeId] = { name: employee ? `${employee.firstName} ${employee.lastName}` : "Unknown", hours: 0, cost: 0 };
+        }
+        byEmployee[entry.employeeId].hours += hours;
+        byEmployee[entry.employeeId].cost += cost;
+        
+        const task = entry.task || "General";
+        if (!byTask[task]) {
+          byTask[task] = { hours: 0, cost: 0 };
+        }
+        byTask[task].hours += hours;
+        byTask[task].cost += cost;
+      }
+      
+      res.json({ jobId, totalHours, totalCost, byEmployee: Object.values(byEmployee), byTask });
+    } catch (error) {
+      console.error("Error fetching job labor actuals:", error);
+      res.status(500).json({ error: "Failed to fetch job labor actuals" });
+    }
+  });
+
+  app.post("/api/jobs/:jobId/sync-labor-to-budget", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      
+      const jobBudgetsArr = await db.select().from(budgets).where(eq(budgets.jobId, jobId));
+      if (jobBudgetsArr.length === 0) {
+        return res.status(404).json({ error: "No budget found for this job" });
+      }
+      
+      const budget = jobBudgetsArr[0];
+      const allTimeEntries = await storage.getTimeEntries({});
+      const allEmployees = await storage.getEmployees();
+      
+      const jobEntries = allTimeEntries.filter(entry => 
+        entry.jobId === jobId && entry.status === "approved"
+      );
+      
+      let totalLaborCost = 0;
+      for (const entry of jobEntries) {
+        const employee = allEmployees.find(e => e.id === entry.employeeId);
+        const hourlyRate = employee?.hourlyRate || 0;
+        totalLaborCost += (entry.totalHours || 0) * hourlyRate;
+      }
+      
+      const items = await db.select().from(budgetItems).where(eq(budgetItems.budgetId, budget.id));
+      const laborItems = items.filter(item => item.category === "labor");
+      
+      if (laborItems.length > 0) {
+        const costPerItem = totalLaborCost / laborItems.length;
+        for (const item of laborItems) {
+          await db.update(budgetItems).set({ actualCost: costPerItem }).where(eq(budgetItems.id, item.id));
+        }
+      } else if (totalLaborCost > 0) {
+        await db.insert(budgetItems).values({
+          budgetId: budget.id,
+          description: "Labor (from timesheets)",
+          category: "labor",
+          quantity: 1,
+          unit: "hours",
+          unitCost: totalLaborCost,
+          plannedCost: 0,
+          actualCost: totalLaborCost,
+          quantitySource: "manual",
+        });
+      }
+      
+      res.json({ success: true, totalLaborCost, itemsUpdated: laborItems.length });
+    } catch (error) {
+      console.error("Error syncing labor to budget:", error);
+      res.status(500).json({ error: "Failed to sync labor to budget" });
+    }
+  });
+
   // ----- CHANGE ORDERS CRUD -----
   app.get("/api/jobs/:jobId/change-orders", async (req, res) => {
     try {
