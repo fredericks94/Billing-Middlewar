@@ -12,27 +12,6 @@ import { Loader2, UserPlus, Eye, EyeOff, Building2, User, ArrowRight, ArrowLeft 
 import crewIqLogo from "@assets/e95ed742-c511-482f-bd02-8218fd103ecc_1767152987539.png";
 import { useToast } from "@/hooks/use-toast";
 
-function FloatingOrb({ className, delay = 0 }: { className?: string; delay?: number }) {
-  return (
-    <motion.div 
-      className={`absolute rounded-full blur-3xl ${className}`}
-      initial={{ opacity: 0.2, scale: 0.8 }}
-      animate={{ 
-        opacity: [0.2, 0.4, 0.2],
-        scale: [0.8, 1.1, 0.8],
-        x: [0, 30, 0],
-        y: [0, -20, 0]
-      }}
-      transition={{ 
-        duration: 8,
-        delay,
-        repeat: Infinity,
-        ease: "easeInOut"
-      }}
-    />
-  );
-}
-
 const registerSchema = z.object({
   firstName: z.string().min(1, "First name is required"),
   lastName: z.string().min(1, "Last name is required"),
@@ -140,33 +119,31 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen bg-dark-navy overflow-hidden flex items-center justify-center relative py-8">
-      <div className="fixed inset-0 pointer-events-none overflow-hidden">
-        <FloatingOrb className="w-[500px] h-[500px] bg-primary/20 -top-64 -left-64" delay={0} />
-        <FloatingOrb className="w-[400px] h-[400px] bg-accent/15 top-1/4 -right-48" delay={2} />
-        <FloatingOrb className="w-[300px] h-[300px] bg-primary/10 bottom-1/3 left-1/4" delay={4} />
+    <div className="min-h-screen bg-background flex items-center justify-center relative py-8">
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-primary/5 rounded-full blur-3xl" />
       </div>
 
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
+        transition={{ duration: 0.4 }}
         className="w-full max-w-md px-4 z-10"
       >
         <div className="text-center mb-8">
           <motion.img
             src={crewIqLogo}
             alt="CrewIQ"
-            className="h-16 mx-auto mb-6"
-            initial={{ opacity: 0, scale: 0.9 }}
+            className="h-12 mx-auto mb-8"
+            initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.5, delay: 0.1 }}
+            transition={{ duration: 0.4, delay: 0.1 }}
             data-testid="img-logo"
           />
-          <h1 className="text-2xl font-bold text-white mb-2" data-testid="text-heading">
+          <h1 className="text-2xl font-bold text-foreground mb-2" data-testid="text-heading">
             Create Account
           </h1>
-          <p className="text-on-dark-muted">
+          <p className="text-muted-foreground">
             {step === 1 ? "Enter your personal details" : "Enter your company details"}
           </p>
         </div>
@@ -191,7 +168,7 @@ export default function RegisterPage() {
           </div>
         </div>
 
-        <Card className="glass-card border-0 bg-[#0e2130]">
+        <Card className="border border-border">
           <CardContent className="p-6">
             <Form {...form}>
               <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
@@ -208,12 +185,11 @@ export default function RegisterPage() {
                         name="firstName"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel className="text-foreground">First Name</FormLabel>
+                            <FormLabel>First Name</FormLabel>
                             <FormControl>
                               <Input
                                 {...field}
                                 placeholder="John"
-                                className="bg-background/50 border-border/50"
                                 data-testid="input-first-name"
                               />
                             </FormControl>
@@ -227,12 +203,11 @@ export default function RegisterPage() {
                         name="lastName"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel className="text-foreground">Last Name</FormLabel>
+                            <FormLabel>Last Name</FormLabel>
                             <FormControl>
                               <Input
                                 {...field}
                                 placeholder="Smith"
-                                className="bg-background/50 border-border/50"
                                 data-testid="input-last-name"
                               />
                             </FormControl>
@@ -247,13 +222,12 @@ export default function RegisterPage() {
                       name="email"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-foreground">Email</FormLabel>
+                          <FormLabel>Email</FormLabel>
                           <FormControl>
                             <Input
                               {...field}
                               type="email"
                               placeholder="john@company.com"
-                              className="bg-background/50 border-border/50"
                               data-testid="input-email"
                             />
                           </FormControl>
@@ -267,14 +241,14 @@ export default function RegisterPage() {
                       name="password"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-foreground">Password</FormLabel>
+                          <FormLabel>Password</FormLabel>
                           <FormControl>
                             <div className="relative">
                               <Input
                                 {...field}
                                 type={showPassword ? "text" : "password"}
                                 placeholder="Create a password"
-                                className="bg-background/50 border-border/50 pr-10"
+                                className="pr-10"
                                 data-testid="input-password"
                               />
                               <Button
@@ -300,14 +274,14 @@ export default function RegisterPage() {
                       name="confirmPassword"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-foreground">Confirm Password</FormLabel>
+                          <FormLabel>Confirm Password</FormLabel>
                           <FormControl>
                             <div className="relative">
                               <Input
                                 {...field}
                                 type={showConfirmPassword ? "text" : "password"}
                                 placeholder="Confirm your password"
-                                className="bg-background/50 border-border/50 pr-10"
+                                className="pr-10"
                                 data-testid="input-confirm-password"
                               />
                               <Button
@@ -329,7 +303,7 @@ export default function RegisterPage() {
 
                     <Button
                       type="button"
-                      className="w-full button-emerald-glow min-h-12"
+                      className="w-full"
                       onClick={handleNext}
                       data-testid="button-next"
                     >
@@ -351,12 +325,11 @@ export default function RegisterPage() {
                       name="companyName"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-foreground">Company Name</FormLabel>
+                          <FormLabel>Company Name</FormLabel>
                           <FormControl>
                             <Input
                               {...field}
                               placeholder="Your company name"
-                              className="bg-background/50 border-border/50"
                               data-testid="input-company-name"
                             />
                           </FormControl>
@@ -371,14 +344,13 @@ export default function RegisterPage() {
                         name="abn"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel className="text-foreground">
+                            <FormLabel>
                               ABN <span className="text-muted-foreground">(optional)</span>
                             </FormLabel>
                             <FormControl>
                               <Input
                                 {...field}
                                 placeholder="12 345 678 901"
-                                className="bg-background/50 border-border/50"
                                 data-testid="input-abn"
                               />
                             </FormControl>
@@ -392,7 +364,7 @@ export default function RegisterPage() {
                         name="phone"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel className="text-foreground">
+                            <FormLabel>
                               Phone <span className="text-muted-foreground">(optional)</span>
                             </FormLabel>
                             <FormControl>
@@ -400,7 +372,6 @@ export default function RegisterPage() {
                                 {...field}
                                 type="tel"
                                 placeholder="0412 345 678"
-                                className="bg-background/50 border-border/50"
                                 data-testid="input-phone"
                               />
                             </FormControl>
@@ -415,14 +386,13 @@ export default function RegisterPage() {
                       name="address"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-foreground">
+                          <FormLabel>
                             Address <span className="text-muted-foreground">(optional)</span>
                           </FormLabel>
                           <FormControl>
                             <Input
                               {...field}
                               placeholder="123 Main Street"
-                              className="bg-background/50 border-border/50"
                               data-testid="input-address"
                             />
                           </FormControl>
@@ -437,12 +407,11 @@ export default function RegisterPage() {
                         name="city"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel className="text-foreground">City</FormLabel>
+                            <FormLabel>City</FormLabel>
                             <FormControl>
                               <Input
                                 {...field}
                                 placeholder="Sydney"
-                                className="bg-background/50 border-border/50"
                                 data-testid="input-city"
                               />
                             </FormControl>
@@ -456,12 +425,11 @@ export default function RegisterPage() {
                         name="state"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel className="text-foreground">State</FormLabel>
+                            <FormLabel>State</FormLabel>
                             <FormControl>
                               <Input
                                 {...field}
                                 placeholder="NSW"
-                                className="bg-background/50 border-border/50"
                                 data-testid="input-state"
                               />
                             </FormControl>
@@ -475,12 +443,11 @@ export default function RegisterPage() {
                         name="postcode"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel className="text-foreground">Postcode</FormLabel>
+                            <FormLabel>Postcode</FormLabel>
                             <FormControl>
                               <Input
                                 {...field}
                                 placeholder="2000"
-                                className="bg-background/50 border-border/50"
                                 data-testid="input-postcode"
                               />
                             </FormControl>
@@ -494,7 +461,7 @@ export default function RegisterPage() {
                       <Button
                         type="button"
                         variant="outline"
-                        className="flex-1 min-h-12"
+                        className="flex-1"
                         onClick={handleBack}
                         data-testid="button-back"
                       >
@@ -503,7 +470,7 @@ export default function RegisterPage() {
                       </Button>
                       <Button
                         type="submit"
-                        className="flex-1 button-emerald-glow min-h-12"
+                        className="flex-1"
                         disabled={isLoading}
                         data-testid="button-register"
                       >
@@ -524,7 +491,7 @@ export default function RegisterPage() {
           </CardContent>
         </Card>
 
-        <p className="text-center text-on-dark-muted text-sm mt-6">
+        <p className="text-center text-muted-foreground text-sm mt-6">
           Already have an account?{" "}
           <a 
             href="/login" 
