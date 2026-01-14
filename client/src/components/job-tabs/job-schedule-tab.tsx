@@ -100,6 +100,7 @@ function formatStatusDisplay(status?: string): string {
 
 export default function JobScheduleTab({ jobId, job }: JobScheduleTabProps) {
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<JobTask | null>(null);
   const { toast } = useToast();
 
   const form = useForm<AddPhaseFormValues>({
@@ -153,8 +154,41 @@ export default function JobScheduleTab({ jobId, job }: JobScheduleTabProps) {
     },
   });
 
+  const updateTaskMutation = useMutation({
+    mutationFn: async (data: AddPhaseFormValues & { id: string }) => {
+      const payload: Partial<InsertJobTask> = {
+        name: data.name,
+        status: data.status || "not_started",
+        scheduledStartDate: data.startDate || null,
+        scheduledEndDate: data.endDate || null,
+      };
+      return apiRequest("PATCH", `/api/job-tasks/${data.id}`, payload);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/job-tasks", jobId] });
+      toast({
+        title: "Phase updated",
+        description: "The phase has been updated successfully.",
+      });
+      setIsAddDialogOpen(false);
+      setEditingTask(null);
+      form.reset();
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update phase",
+        variant: "destructive",
+      });
+    },
+  });
+
   const onSubmit = (data: AddPhaseFormValues) => {
-    createTaskMutation.mutate(data);
+    if (editingTask) {
+      updateTaskMutation.mutate({ ...data, id: editingTask.id });
+    } else {
+      createTaskMutation.mutate(data);
+    }
   };
 
   const tasks = tasksData || [];
@@ -196,11 +230,23 @@ export default function JobScheduleTab({ jobId, job }: JobScheduleTabProps) {
   };
 
   const handleOpenAddDialog = () => {
+    setEditingTask(null);
     form.reset({
       name: "",
       startDate: "",
       endDate: "",
       status: "not_started",
+    });
+    setIsAddDialogOpen(true);
+  };
+
+  const handleEditTask = (task: JobTask) => {
+    setEditingTask(task);
+    form.reset({
+      name: task.name,
+      startDate: task.startDate ? task.startDate.split("T")[0] : "",
+      endDate: task.endDate ? task.endDate.split("T")[0] : "",
+      status: task.status || "not_started",
     });
     setIsAddDialogOpen(true);
   };
@@ -332,6 +378,7 @@ export default function JobScheduleTab({ jobId, job }: JobScheduleTabProps) {
                   key={task.id}
                   className="flex items-center justify-between p-3 rounded-lg bg-muted/30 hover-elevate cursor-pointer"
                   data-testid={`schedule-phase-detail-${task.id}`}
+                  onClick={() => handleEditTask(task)}
                 >
                   <div className="flex items-center gap-3 flex-1 min-w-0">
                     <div
@@ -358,12 +405,17 @@ export default function JobScheduleTab({ jobId, job }: JobScheduleTabProps) {
         </Card>
       )}
 
-      <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+      <Dialog open={isAddDialogOpen} onOpenChange={(open) => {
+        setIsAddDialogOpen(open);
+        if (!open) setEditingTask(null);
+      }}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
-            <DialogTitle>Add New Phase</DialogTitle>
+            <DialogTitle>{editingTask ? "Edit Phase" : "Add New Phase"}</DialogTitle>
             <DialogDescription>
-              Create a new phase or milestone for this job schedule.
+              {editingTask 
+                ? "Update the phase details below."
+                : "Create a new phase or milestone for this job schedule."}
             </DialogDescription>
           </DialogHeader>
           <Form {...form}>
@@ -455,10 +507,12 @@ export default function JobScheduleTab({ jobId, job }: JobScheduleTabProps) {
                 </Button>
                 <Button
                   type="submit"
-                  disabled={createTaskMutation.isPending}
+                  disabled={createTaskMutation.isPending || updateTaskMutation.isPending}
                   data-testid="button-save-phase"
                 >
-                  {createTaskMutation.isPending ? "Creating..." : "Create Phase"}
+                  {(createTaskMutation.isPending || updateTaskMutation.isPending) 
+                    ? (editingTask ? "Updating..." : "Creating...") 
+                    : (editingTask ? "Update Phase" : "Create Phase")}
                 </Button>
               </DialogFooter>
             </form>
