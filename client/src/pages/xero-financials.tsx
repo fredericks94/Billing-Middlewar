@@ -24,8 +24,16 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { RefreshCw, FileText, Receipt, Clock, AlertCircle } from "lucide-react";
+import { RefreshCw, FileText, Receipt, Clock, AlertCircle, Link2, Unlink } from "lucide-react";
+import { SiXero } from "react-icons/si";
 import type { XeroBill, XeroSalesInvoice, FinancialSyncStatus } from "@shared/schema";
+
+interface XeroStatus {
+  connected: boolean;
+  configured: boolean;
+  tenantName?: string;
+  tenantId?: string;
+}
 
 function formatCurrency(amount: number | null | undefined, currency = "AUD") {
   if (amount === null || amount === undefined) return "-";
@@ -65,8 +73,49 @@ export default function XeroFinancialsPage() {
   const [selectedYear, setSelectedYear] = useState<string>("2025");
   const { toast } = useToast();
 
+  const { data: xeroStatus, isLoading: xeroStatusLoading } = useQuery<XeroStatus>({
+    queryKey: ["/api/xero/status"],
+  });
+
   const { data: syncStatus, isLoading: syncStatusLoading } = useQuery<FinancialSyncStatus[]>({
     queryKey: ["/api/financials/sync-status"],
+  });
+
+  const connectMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("GET", "/api/xero/authorize");
+      return response.json();
+    },
+    onSuccess: (data: { authUrl: string }) => {
+      window.location.href = data.authUrl;
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Connection Failed",
+        description: error.message || "Failed to start Xero connection. Check that your Xero credentials are configured.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const disconnectMutation = useMutation({
+    mutationFn: async () => {
+      await apiRequest("POST", "/api/xero/disconnect");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/xero/status"] });
+      toast({
+        title: "Disconnected",
+        description: "Xero has been disconnected successfully",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Disconnect Failed",
+        description: error.message || "Failed to disconnect Xero",
+        variant: "destructive",
+      });
+    },
   });
 
   const { data: bills, isLoading: billsLoading, refetch: refetchBills } = useQuery<XeroBill[]>({
@@ -208,6 +257,79 @@ export default function XeroFinancialsPage() {
           </Button>
         </div>
       </div>
+
+      {/* Connection Status Card */}
+      <Card className="border-l-4 border-l-primary">
+        <CardContent className="py-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-md bg-primary/10 flex items-center justify-center">
+                <SiXero className="h-5 w-5 text-primary" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-medium">Xero Connection</span>
+                  {xeroStatusLoading ? (
+                    <Skeleton className="h-5 w-20" />
+                  ) : xeroStatus?.connected ? (
+                    <Badge variant="outline" className="bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20">
+                      Connected
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline" className="bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20">
+                      Not Connected
+                    </Badge>
+                  )}
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {xeroStatus?.connected 
+                    ? `Connected to: ${xeroStatus.tenantName || "Xero Organization"}`
+                    : "Connect your Xero account to sync bills and invoices"}
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              {xeroStatus?.connected ? (
+                <Button 
+                  variant="outline" 
+                  onClick={() => disconnectMutation.mutate()}
+                  disabled={disconnectMutation.isPending}
+                  data-testid="button-disconnect-xero"
+                >
+                  <Unlink className="h-4 w-4 mr-2" />
+                  Disconnect
+                </Button>
+              ) : (
+                <Button 
+                  onClick={() => connectMutation.mutate()}
+                  disabled={connectMutation.isPending}
+                  data-testid="button-connect-xero"
+                >
+                  <Link2 className="h-4 w-4 mr-2" />
+                  {connectMutation.isPending ? "Connecting..." : "Connect to Xero"}
+                </Button>
+              )}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Show message if not connected */}
+      {!xeroStatusLoading && !xeroStatus?.connected && (
+        <Card className="border-dashed">
+          <CardContent className="py-8 text-center">
+            <AlertCircle className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+            <h3 className="text-lg font-medium mb-2">Xero Not Connected</h3>
+            <p className="text-muted-foreground mb-4">
+              Click the "Connect to Xero" button above to authorize CrewIQ to access your Xero account.
+              This will allow you to sync bills and sales invoices.
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Note: You will be redirected to Xero to authorize access, then returned here.
+            </p>
+          </CardContent>
+        </Card>
+      )}
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <TabsList className="grid w-full max-w-md grid-cols-2" data-testid="tabs-financial-type">

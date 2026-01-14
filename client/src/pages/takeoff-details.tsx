@@ -179,6 +179,7 @@ export default function TakeoffDetailsPage() {
   const [calibrationLine, setCalibrationLine] = useState<{ startX: number; startY: number; endX: number; endY: number } | null>(null);
   const [calibrationInputValue, setCalibrationInputValue] = useState("");
   const [calibrationUnit, setCalibrationUnit] = useState("mm");
+  const [wallHeight, setWallHeight] = useState(2400);
 
   // Scope of Works state
   const [isScopeDialogOpen, setIsScopeDialogOpen] = useState(false);
@@ -656,6 +657,27 @@ export default function TakeoffDetailsPage() {
   const handleCalibrationComplete = (line: { startX: number; startY: number; endX: number; endY: number }) => {
     setCalibrationLine(line);
     setIsCalibrationDialogOpen(true);
+  };
+
+  const handlePresetScaleApply = async (scaleRatio: number, paperSize: string) => {
+    const paper = { A0: { w: 1189, h: 841 }, A1: { w: 841, h: 594 }, A2: { w: 594, h: 420 }, A3: { w: 420, h: 297 }, A4: { w: 297, h: 210 } }[paperSize];
+    if (!paper || !currentPageData?.id) {
+      toast({ title: "Error", description: "Cannot apply preset scale without a page", variant: "destructive" });
+      return;
+    }
+    const pixelsPerUnit = 1 / scaleRatio;
+    try {
+      await apiRequest("POST", `/api/takeoffs/${takeoffId}/pages/${currentPageData.id}/calibrate-preset`, {
+        pixelsPerUnit,
+        scaleUnit: "mm",
+        scaleRatio,
+        paperSize,
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "pages"] });
+      toast({ title: "Scale Applied", description: `Applied ${scaleRatio}:1 scale on ${paperSize} paper` });
+    } catch {
+      toast({ title: "Error", description: "Failed to apply preset scale", variant: "destructive" });
+    }
   };
 
   const handleSaveCalibration = () => {
@@ -1157,6 +1179,9 @@ export default function TakeoffDetailsPage() {
                     onMeasurementSelect={handleMeasurementSelect}
                     onMeasurementDelete={(id) => deleteMeasurementMutation.mutate(id)}
                     selectedMeasurementId={selectedMeasurementId}
+                    onPresetScaleApply={handlePresetScaleApply}
+                    wallHeight={wallHeight}
+                    onWallHeightChange={setWallHeight}
                   />
                 </div>
               </div>

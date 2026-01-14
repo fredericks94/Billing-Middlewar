@@ -4,13 +4,31 @@ import { Stage, Layer, Line, Rect, Circle, Text, Group } from "react-konva";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import {
   ZoomIn,
   ZoomOut,
@@ -46,11 +64,14 @@ export interface PdfMeasurementViewerProps {
   mode: ToolMode;
   measurements: TakeoffMeasurement[];
   onCalibrationComplete: (line: { startX: number; startY: number; endX: number; endY: number }) => void;
-  onMeasurementComplete: (data: { type: string; coordinates: any; pixelValue: number }) => void;
+  onMeasurementComplete: (data: { type: string; coordinates: any; pixelValue: number; wallHeight?: number }) => void;
   onMeasurementSelect: (measurementId: number | null) => void;
   onMeasurementDelete?: (measurementId: number) => void;
   onPageDimensions?: (width: number, height: number) => void;
   selectedMeasurementId?: number | null;
+  onPresetScaleApply?: (scaleRatio: number, paperSize: string) => void;
+  wallHeight?: number;
+  onWallHeightChange?: (height: number) => void;
 }
 
 interface Point {
@@ -93,6 +114,25 @@ const MAX_ZOOM = 4;
 
 // Base scale factor for PDF rendering quality - must match the viewport scale in renderPdf
 const BASE_RENDER_SCALE = 1.5;
+
+// Preset drawing scales (scale:1 means 1 unit on drawing = X units in reality)
+export const PRESET_SCALES = [
+  { label: "1:10", ratio: 10, description: "Detail drawings" },
+  { label: "1:20", ratio: 20, description: "Large details" },
+  { label: "1:50", ratio: 50, description: "Room plans" },
+  { label: "1:100", ratio: 100, description: "Floor plans" },
+  { label: "1:200", ratio: 200, description: "Site plans" },
+  { label: "1:500", ratio: 500, description: "Large site plans" },
+];
+
+// Standard paper sizes in mm
+const PAPER_SIZES = [
+  { label: "A0", width: 1189, height: 841 },
+  { label: "A1", width: 841, height: 594 },
+  { label: "A2", width: 594, height: 420 },
+  { label: "A3", width: 420, height: 297 },
+  { label: "A4", width: 297, height: 210 },
+];
 
 function calculateDistance(p1: Point, p2: Point): number {
   return Math.sqrt(Math.pow(p2.x - p1.x, 2) + Math.pow(p2.y - p1.y, 2));
@@ -166,6 +206,9 @@ export function PdfMeasurementViewer({
   onMeasurementDelete,
   onPageDimensions,
   selectedMeasurementId,
+  onPresetScaleApply,
+  wallHeight = 2400,
+  onWallHeightChange,
 }: PdfMeasurementViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -188,6 +231,11 @@ export function PdfMeasurementViewer({
     currentPoint: null,
     points: [],
   });
+  
+  const [scaleDialogOpen, setScaleDialogOpen] = useState(false);
+  const [selectedPresetScale, setSelectedPresetScale] = useState<string>("");
+  const [selectedPaperSize, setSelectedPaperSize] = useState<string>("A3");
+  const [localWallHeight, setLocalWallHeight] = useState(wallHeight.toString());
 
   const loadPdf = useCallback(async () => {
     if (!pdfUrl) return;
@@ -1304,11 +1352,74 @@ export function PdfMeasurementViewer({
             {getModeIcon()}
             <span className="capitalize">{mode}</span>
           </Badge>
+          
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs" data-testid="btn-set-scale">
+                    <Ruler className="h-3.5 w-3.5" />
+                    {pixelsPerUnit ? (selectedPresetScale || "Calibrated") : "Set Scale"}
+                    <ChevronDown className="h-3 w-3" />
+                  </Button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent>Set drawing scale</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="start" className="w-48">
+              <DropdownMenuLabel className="text-xs">Preset Scales</DropdownMenuLabel>
+              {PRESET_SCALES.map((scale) => (
+                <DropdownMenuItem
+                  key={scale.label}
+                  onClick={() => {
+                    setSelectedPresetScale(scale.label);
+                    setScaleDialogOpen(true);
+                  }}
+                  data-testid={`scale-preset-${scale.ratio}`}
+                >
+                  <span className="font-medium">{scale.label}</span>
+                  <span className="ml-auto text-xs text-muted-foreground">{scale.description}</span>
+                </DropdownMenuItem>
+              ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={() => {
+                  setSelectedPresetScale("");
+                }}
+                data-testid="scale-calibrate-manual"
+              >
+                <Ruler className="h-4 w-4 mr-2" />
+                Draw to Calibrate
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          
           {pixelsPerUnit && (
             <Badge variant="outline" className="px-2.5 py-1 text-xs font-normal bg-accent/10">
               Scale: {pixelsPerUnit.toFixed(1)} px/{scaleUnit}
             </Badge>
           )}
+          
+          <div className="h-4 w-px bg-border" />
+          
+          <div className="flex items-center gap-1.5">
+            <Label className="text-xs text-muted-foreground whitespace-nowrap">Wall H:</Label>
+            <Input
+              type="number"
+              value={localWallHeight}
+              onChange={(e) => {
+                setLocalWallHeight(e.target.value);
+                const height = parseFloat(e.target.value);
+                if (!isNaN(height) && height > 0 && onWallHeightChange) {
+                  onWallHeightChange(height);
+                }
+              }}
+              className="h-7 w-16 text-xs"
+              placeholder="2400"
+              data-testid="input-wall-height"
+            />
+            <span className="text-xs text-muted-foreground">mm</span>
+          </div>
           
           <div className="h-4 w-px bg-border" />
           
@@ -1526,6 +1637,60 @@ export function PdfMeasurementViewer({
           Draw a line along a known dimension to calibrate the scale.
         </div>
       )}
+      
+      <Dialog open={scaleDialogOpen} onOpenChange={setScaleDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Apply Preset Scale: {selectedPresetScale}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Paper Size</Label>
+              <Select value={selectedPaperSize} onValueChange={setSelectedPaperSize}>
+                <SelectTrigger data-testid="select-paper-size">
+                  <SelectValue placeholder="Select paper size" />
+                </SelectTrigger>
+                <SelectContent>
+                  {PAPER_SIZES.map((paper) => (
+                    <SelectItem key={paper.label} value={paper.label} data-testid={`paper-size-${paper.label}`}>
+                      {paper.label} ({paper.width} x {paper.height} mm)
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Select the paper size of your drawing to calculate the correct scale factor.
+              </p>
+            </div>
+            {selectedPresetScale && selectedPaperSize && canvasDimensions.width > 0 && (
+              <div className="p-3 bg-muted rounded-md text-xs space-y-1">
+                <p className="font-medium">Scale calculation preview:</p>
+                <p>Drawing scale: {selectedPresetScale}</p>
+                <p>Paper: {selectedPaperSize}</p>
+                <p>PDF canvas: {canvasDimensions.width} x {canvasDimensions.height} px</p>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setScaleDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                const scale = PRESET_SCALES.find(s => s.label === selectedPresetScale);
+                if (scale && onPresetScaleApply) {
+                  onPresetScaleApply(scale.ratio, selectedPaperSize);
+                }
+                setScaleDialogOpen(false);
+              }}
+              disabled={!selectedPresetScale || !selectedPaperSize}
+              data-testid="btn-apply-scale"
+            >
+              Apply Scale
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

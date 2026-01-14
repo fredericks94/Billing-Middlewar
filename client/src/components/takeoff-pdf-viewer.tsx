@@ -176,6 +176,8 @@ export default function TakeoffPdfViewer({
   
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [imageSize, setImageSize] = useState({ width: 0, height: 0 });
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [isLoadingImage, setIsLoadingImage] = useState(false);
   
   const [mmPerPx, setMmPerPx] = useState<number | null>(null);
   const [calibrationLine, setCalibrationLine] = useState<CalibrationLine | null>(null);
@@ -234,9 +236,13 @@ export default function TakeoffPdfViewer({
 
   useEffect(() => {
     const pageUrl = `${pdfUrl}?page=${currentPage}`;
+    setIsLoadingImage(true);
+    setImageError(null);
     const img = new window.Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
+      setIsLoadingImage(false);
+      setImageError(null);
       setImage(img);
       setImageSize({ width: img.width, height: img.height });
       const scaleX = stageSize.width / img.width;
@@ -249,10 +255,33 @@ export default function TakeoffPdfViewer({
       });
     };
     img.onerror = () => {
-      console.error("Failed to load PDF image");
+      setIsLoadingImage(false);
+      setImageError(`Failed to load page ${currentPage}. The PDF may be corrupted or the page doesn't exist.`);
+      setImage(null);
+      console.error("Failed to load PDF image for page", currentPage);
     };
     img.src = pageUrl;
   }, [pdfUrl, currentPage, stageSize.width, stageSize.height]);
+
+  const retryLoadPage = useCallback(() => {
+    const pageUrl = `${pdfUrl}?page=${currentPage}&retry=${Date.now()}`;
+    setIsLoadingImage(true);
+    setImageError(null);
+    const img = new window.Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      setIsLoadingImage(false);
+      setImageError(null);
+      setImage(img);
+      setImageSize({ width: img.width, height: img.height });
+    };
+    img.onerror = () => {
+      setIsLoadingImage(false);
+      setImageError(`Failed to load page ${currentPage}. Please check the PDF file and try again.`);
+      setImage(null);
+    };
+    img.src = pageUrl;
+  }, [pdfUrl, currentPage]);
 
   const handleWheel = useCallback((e: Konva.KonvaEventObject<WheelEvent>) => {
     e.evt.preventDefault();
@@ -930,11 +959,41 @@ export default function TakeoffPdfViewer({
       <div className="flex flex-1 min-h-0">
         <div
           ref={containerRef}
-          className="flex-1 bg-slate-900 cursor-crosshair"
+          className="flex-1 bg-slate-900 cursor-crosshair relative"
           style={{
             cursor: activeTool === "select" ? "default" : "crosshair",
           }}
         >
+          {isLoadingImage && (
+            <div className="absolute inset-0 flex items-center justify-center bg-slate-900/80 z-10">
+              <div className="flex flex-col items-center gap-3">
+                <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" />
+                <span className="text-sm text-slate-400">Loading page {currentPage}...</span>
+              </div>
+            </div>
+          )}
+          {imageError && (
+            <div className="absolute inset-0 flex items-center justify-center bg-slate-900/90 z-10">
+              <div className="flex flex-col items-center gap-4 max-w-sm text-center p-4">
+                <div className="h-12 w-12 rounded-full bg-destructive/20 flex items-center justify-center">
+                  <RotateCcw className="h-6 w-6 text-destructive" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-medium text-white mb-1">Page Load Failed</h3>
+                  <p className="text-xs text-slate-400">{imageError}</p>
+                </div>
+                <Button
+                  data-testid="button-retry-load"
+                  size="sm"
+                  onClick={retryLoadPage}
+                  className="gap-2"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  Retry
+                </Button>
+              </div>
+            </div>
+          )}
           <Stage
             ref={stageRef}
             width={stageSize.width}
