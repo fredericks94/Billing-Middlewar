@@ -573,6 +573,10 @@ function MobileSidebarMenu({ onClose }: { onClose: () => void }) {
 
 function AuthenticatedApp() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { user } = useAuth();
+  const { viewAsRole } = useViewAsRole();
+  const currentRole = (viewAsRole || user?.role || "field_worker") as AppRole;
+  const canAccessFinancial = FINANCIAL_ROLES.includes(currentRole);
   const sidebarStyle = {
     "--sidebar-width": "14rem",
     "--sidebar-width-icon": "3rem",
@@ -615,17 +619,19 @@ function AuthenticatedApp() {
             </div>
             <div className="flex items-center gap-1.5">
               <OfflineIndicator compact />
-              <Button 
-                size="icon" 
-                variant="ghost"
-                asChild
-                className="text-foreground/70 hover:text-foreground hover:bg-muted/50"
-                data-testid="desktop-quick-receipts"
-              >
-                <Link href="/financial/receipts">
-                  <Receipt className="h-4 w-4" />
-                </Link>
-              </Button>
+              {canAccessFinancial && (
+                <Button 
+                  size="icon" 
+                  variant="ghost"
+                  asChild
+                  className="text-foreground/70 hover:text-foreground hover:bg-muted/50"
+                  data-testid="desktop-quick-receipts"
+                >
+                  <Link href="/financial/receipts">
+                    <Receipt className="h-4 w-4" />
+                  </Link>
+                </Button>
+              )}
               <Button 
                 size="icon" 
                 variant="ghost"
