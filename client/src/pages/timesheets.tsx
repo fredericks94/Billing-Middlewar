@@ -12,13 +12,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Clock, CalendarIcon, CheckCircle, XCircle, Users, Briefcase, Timer, Download, Car, MapPin, Edit, Coffee, Plus, Trash2, X, Upload } from "lucide-react";
+import { Clock, CalendarIcon, CheckCircle, XCircle, Users, Briefcase, Timer, Download, Car, MapPin, Edit, Coffee, Plus, Trash2, X, Upload, Radio } from "lucide-react";
 import { cn, getEffectiveHourlyRate } from "@/lib/utils";
 import { ImportWizard } from "@/components/import-wizard";
 import { useViewAsRole } from "@/contexts/view-as-role-context";
 import { GpsMapModal } from "@/components/gps-map-modal";
+import { LiveTimesheets } from "@/components/live-timesheets";
 import type { TimeEntry, Employee, JobtreadJob, TravelSegment } from "@shared/schema";
 
 function getStatusBadgeClass(status: string): string {
@@ -99,6 +101,7 @@ export default function TimesheetsPage() {
   const { actualRole } = useViewAsRole();
   const canDelete = ["admin", "director"].includes(actualRole);
   
+  const [activeTab, setActiveTab] = useState<string>("live");
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>("__all__");
   const [selectedJobId, setSelectedJobId] = useState<string>("__all__");
   const [selectedStatus, setSelectedStatus] = useState<string>("__all__");
@@ -509,13 +512,10 @@ export default function TimesheetsPage() {
     <div className="jt-page">
       <div className="jt-page-header">
         <div className="flex items-center gap-4">
-          <h1 className="jt-page-title" data-testid="text-page-title">Timesheets</h1>
-          <span className="text-sm text-muted-foreground">
-            {unifiedEntries.length} {unifiedEntries.length === 1 ? "entry" : "entries"}
-          </span>
+          <h1 className="jt-page-title" data-testid="text-page-title">Time</h1>
         </div>
         <div className="flex items-center gap-2">
-          {selectedWorkIds.size > 0 && (
+          {activeTab === "entries" && selectedWorkIds.size > 0 && (
             <Button
               size="sm"
               onClick={handleApproveSelectedWork}
@@ -526,27 +526,49 @@ export default function TimesheetsPage() {
               {approveMutation.isPending ? "Approving..." : `Approve (${selectedWorkIds.size})`}
             </Button>
           )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setShowImportWizard(true)}
-            data-testid="button-import-timesheets"
-          >
-            <Upload className="h-4 w-4 mr-1" />
-            Import with AI
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleExportPayroll}
-            disabled={!completedWorkEntries.length}
-            data-testid="button-export-payroll"
-          >
-            <Download className="h-4 w-4 mr-1" />
-            Export
-          </Button>
+          {activeTab === "entries" && (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowImportWizard(true)}
+                data-testid="button-import-timesheets"
+              >
+                <Upload className="h-4 w-4 mr-1" />
+                Import with AI
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleExportPayroll}
+                disabled={!completedWorkEntries.length}
+                data-testid="button-export-payroll"
+              >
+                <Download className="h-4 w-4 mr-1" />
+                Export
+              </Button>
+            </>
+          )}
         </div>
       </div>
+
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+        <TabsList className="mb-4">
+          <TabsTrigger value="live" className="gap-1.5" data-testid="tab-live">
+            <Radio className="h-3.5 w-3.5" />
+            Entries
+          </TabsTrigger>
+          <TabsTrigger value="entries" className="gap-1.5" data-testid="tab-entries">
+            <CalendarIcon className="h-3.5 w-3.5" />
+            Summary
+          </TabsTrigger>
+        </TabsList>
+        
+        <TabsContent value="live" className="mt-0">
+          <LiveTimesheets />
+        </TabsContent>
+        
+        <TabsContent value="entries" className="mt-0">
 
       <div className="jt-toolbar flex-wrap">
         <div className="flex items-center gap-4 px-2 py-1 border-r border-border mr-2">
@@ -1313,6 +1335,8 @@ export default function TimesheetsPage() {
           }}
         />
       )}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
