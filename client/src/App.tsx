@@ -98,6 +98,7 @@ const BuildersPage = lazy(() => import("@/pages/builders"));
 import { InstallAppButton } from "@/components/install-app-button";
 import { PageTransition } from "@/components/page-transition";
 import { OfflineIndicator } from "@/components/offline-indicator";
+import { RealtimeProvider } from "@/contexts/realtime-context";
 
 const routeTitles: Record<string, string> = {
   "/": "Home",
@@ -731,7 +732,9 @@ function App() {
         <TooltipProvider>
           <FocusModeProvider>
             <ViewAsRoleProvider>
-              <AppContent />
+              <RealtimeProvider>
+                <AppContent />
+              </RealtimeProvider>
             </ViewAsRoleProvider>
           </FocusModeProvider>
           <Toaster />

@@ -24,7 +24,7 @@ class RealtimeClient {
   private reconnectDelay = 1000;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private pingInterval: ReturnType<typeof setInterval> | null = null;
-  private subscribedChannels: Set<string> = new Set(["global", "timesheets", "jobs"]);
+  private subscribedChannels: Set<string> = new Set(["global", "timesheets", "jobs", "invoices", "financial"]);
   private connectionState: RealtimeConnection = {
     connected: false,
     authenticated: false,

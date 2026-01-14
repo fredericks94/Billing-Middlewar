@@ -4,7 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Clock, MapPin, FileText, Play, Wifi, WifiOff } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useRealtime, useRealtimeTimesheets } from "@/hooks/use-realtime";
+import { useRealtimeContext } from "@/contexts/realtime-context";
 
 type LiveEntry = {
   id: number;
@@ -61,8 +61,7 @@ function getAvatarColor(name: string): string {
 }
 
 export function LiveTimesheets() {
-  const { connected } = useRealtime();
-  useRealtimeTimesheets();
+  const { connected } = useRealtimeContext();
   
   const { data, isLoading, error } = useQuery<LiveTimesheetsData>({
     queryKey: ["/api/timesheets/live"],
