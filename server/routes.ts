@@ -15772,35 +15772,60 @@ Generate the scope text only, without any additional commentary.`;
       );
       
       let totalLaborCost = 0;
+      let totalHours = 0;
       for (const entry of jobEntries) {
         const employee = allEmployees.find(e => e.id === entry.employeeId);
         const hourlyRate = employee?.hourlyRate || 0;
-        totalLaborCost += (entry.totalHours || 0) * hourlyRate;
+        const hours = entry.totalHours || 0;
+        totalLaborCost += hours * hourlyRate;
+        totalHours += hours;
       }
       
       const items = await db.select().from(budgetItems).where(eq(budgetItems.budgetId, budget.id));
       const laborItems = items.filter(item => item.category === "labor");
       
-      if (laborItems.length > 0) {
-        const costPerItem = totalLaborCost / laborItems.length;
-        for (const item of laborItems) {
-          await db.update(budgetItems).set({ actualCost: costPerItem }).where(eq(budgetItems.id, item.id));
-        }
-      } else if (totalLaborCost > 0) {
-        await db.insert(budgetItems).values({
-          budgetId: budget.id,
-          description: "Labor (from timesheets)",
-          category: "labor",
-          quantity: 1,
-          unit: "hours",
-          unitCost: totalLaborCost,
-          plannedCost: 0,
-          actualCost: totalLaborCost,
-          quantitySource: "manual",
-        });
-      }
+      let itemsUpdated = 0;
+      let itemCreated = false;
       
-      res.json({ success: true, totalLaborCost, itemsUpdated: laborItems.length });
+      await db.transaction(async (tx) => {
+        if (laborItems.length > 0) {
+          const primaryLaborItem = laborItems[0];
+          await tx.update(budgetItems)
+            .set({ actualCost: totalLaborCost })
+            .where(eq(budgetItems.id, primaryLaborItem.id));
+          itemsUpdated = 1;
+          
+          for (let i = 1; i < laborItems.length; i++) {
+            await tx.update(budgetItems)
+              .set({ actualCost: 0 })
+              .where(eq(budgetItems.id, laborItems[i].id));
+          }
+        } else if (totalLaborCost > 0) {
+          await tx.insert(budgetItems).values({
+            budgetId: budget.id,
+            description: "Labor (from timesheets)",
+            category: "labor",
+            quantity: totalHours,
+            unit: "hours",
+            unitCost: totalHours > 0 ? totalLaborCost / totalHours : 0,
+            plannedCost: 0,
+            actualCost: totalLaborCost,
+            quantitySource: "manual",
+          });
+          itemCreated = true;
+        }
+      });
+      
+      res.json({ 
+        success: true, 
+        totalLaborCost, 
+        totalHours,
+        itemsUpdated, 
+        itemCreated,
+        message: itemCreated 
+          ? "Created new labor budget item with actual costs" 
+          : `Updated ${itemsUpdated} labor item(s) with actual costs`
+      });
     } catch (error) {
       console.error("Error syncing labor to budget:", error);
       res.status(500).json({ error: "Failed to sync labor to budget" });
