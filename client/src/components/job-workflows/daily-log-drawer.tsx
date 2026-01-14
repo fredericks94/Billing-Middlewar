@@ -190,12 +190,13 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
         }
         onOpenChange(false);
       } else if (!currentLogId && result?.id) {
+        // New log was created - set the ID so photos can be added
         setCurrentLogId(result.id);
         toast({
           title: "Job Log Saved",
-          description: `Log for ${logDate} has been saved successfully.`,
+          description: "Log saved! You can now add photos.",
         });
-        onOpenChange(false);
+        // Don't close the drawer - keep it open so user can add photos
       } else {
         toast({
           title: "Job Log Saved",
