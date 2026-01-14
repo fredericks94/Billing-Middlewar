@@ -4287,6 +4287,114 @@ export async function registerRoutes(
     }
   });
 
+  // Forward geocode address into coordinates
+  const forwardGeocodeCache = new Map<string, { lat: number; lng: number; ts: number }>();
+  const FORWARD_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour cache for addresses
+  const FORWARD_CACHE_MAX = 500;
+
+  async function forwardGeocode(address: string): Promise<{ lat: number; lng: number } | null> {
+    if (!address || address.trim().length === 0) return null;
+    
+    const normalizedAddress = address.trim().toLowerCase();
+    const now = Date.now();
+    const cached = forwardGeocodeCache.get(normalizedAddress);
+    if (cached && now - cached.ts < FORWARD_CACHE_TTL_MS) {
+      return { lat: cached.lat, lng: cached.lng };
+    }
+
+    try {
+      const response = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address)}&limit=1&countrycodes=au`,
+        {
+          headers: {
+            "User-Agent": "CrewIQ-App/1.0",
+          },
+        }
+      );
+
+      if (!response.ok) {
+        console.error("Geocoding service unavailable:", response.status);
+        return null;
+      }
+
+      const data = await response.json();
+      if (Array.isArray(data) && data.length > 0 && data[0].lat && data[0].lon) {
+        const lat = parseFloat(data[0].lat);
+        const lng = parseFloat(data[0].lon);
+        
+        // Cache the result
+        if (forwardGeocodeCache.size >= FORWARD_CACHE_MAX) {
+          const firstKey = forwardGeocodeCache.keys().next().value;
+          if (firstKey) forwardGeocodeCache.delete(firstKey);
+        }
+        forwardGeocodeCache.set(normalizedAddress, { lat, lng, ts: now });
+        
+        return { lat, lng };
+      }
+      return null;
+    } catch (error) {
+      console.error("Error geocoding address:", error);
+      return null;
+    }
+  }
+
+  app.get("/api/geocode/forward", async (req, res) => {
+    try {
+      const address = req.query.address as string | undefined;
+      if (!address) {
+        return res.status(400).json({ error: "Missing address query param" });
+      }
+
+      const result = await forwardGeocode(address);
+      if (result) {
+        return res.json({ lat: result.lat, lng: result.lng, found: true });
+      }
+      return res.json({ found: false });
+    } catch (error) {
+      console.error("Error forward geocoding:", error);
+      res.status(500).json({ error: "Failed to geocode address" });
+    }
+  });
+
+  // Geocode a job's address and update its geofence coordinates
+  app.post("/api/jobs/:jobId/geocode", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const job = await storage.getJobById(jobId);
+      
+      if (!job) {
+        return res.status(404).json({ error: "Job not found" });
+      }
+
+      const addressToGeocode = job.locationAddress || job.address;
+      if (!addressToGeocode) {
+        return res.status(400).json({ error: "Job has no address to geocode" });
+      }
+
+      const coords = await forwardGeocode(addressToGeocode);
+      if (!coords) {
+        return res.status(400).json({ error: "Could not geocode address" });
+      }
+
+      // Update the job with geofence coordinates
+      const updated = await storage.upsertJobtreadJob({
+        ...job,
+        geofenceLat: coords.lat,
+        geofenceLng: coords.lng,
+      });
+
+      res.json({ 
+        success: true, 
+        lat: coords.lat, 
+        lng: coords.lng, 
+        job: updated 
+      });
+    } catch (error) {
+      console.error("Error geocoding job:", error);
+      res.status(500).json({ error: "Failed to geocode job" });
+    }
+  });
+
 // ============== JOBTREAD JOBS ROUTES ==============
 
   // Get all cached jobs - with role-based filtering (FAIL CLOSED)
@@ -4373,6 +4481,20 @@ export async function registerRoutes(
       const localJobCount = allJobs.filter((j: { jobtreadId: string }) => j.jobtreadId.startsWith("local-")).length;
       const jobNumber = `CIQ-${(localJobCount + 1).toString().padStart(4, "0")}`;
       
+      // Geocode the address if provided
+      let geofenceLat: number | null = null;
+      let geofenceLng: number | null = null;
+      const trimmedAddress = address?.trim() || null;
+      
+      if (trimmedAddress) {
+        const coords = await forwardGeocode(trimmedAddress);
+        if (coords) {
+          geofenceLat = coords.lat;
+          geofenceLng = coords.lng;
+          console.log(`[Geocode] Geocoded job address "${trimmedAddress}" to (${coords.lat}, ${coords.lng})`);
+        }
+      }
+      
       const newJob = await storage.upsertJobtreadJob({
         jobtreadId: localId,
         name: name.trim(),
@@ -4381,17 +4503,20 @@ export async function registerRoutes(
         customerName: customerName?.trim() || null,
         customerEmail: customerEmail?.trim() || null,
         customerPhone: customerPhone?.trim() || null,
-        address: address?.trim() || null,
+        address: trimmedAddress,
+        locationAddress: trimmedAddress, // Also set as location address
         isLocal: true,
         isFavorite: false,
         travelApplies: true,
+        geofenceLat,
+        geofenceLng,
         geofenceRadiusMeters: 100,
         lastFetchedAt: new Date(),
       });
       
       await storage.createAuditLog({
         eventType: "local_job_created",
-        payload: { jobId: newJob.jobtreadId, name: newJob.name },
+        payload: { jobId: newJob.jobtreadId, name: newJob.name, geocoded: !!geofenceLat },
       });
       
       res.status(201).json(newJob);

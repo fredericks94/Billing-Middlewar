@@ -1318,6 +1318,7 @@ export default function TimesheetsPage() {
           clockInAddress={mapEntry.clockInAddress}
           jobLat={jobMap.get(mapEntry.jobId || "")?.geofenceLat || null}
           jobLng={jobMap.get(mapEntry.jobId || "")?.geofenceLng || null}
+          jobId={mapEntry.jobId}
           jobName={mapEntry.jobName}
           jobAddress={jobMap.get(mapEntry.jobId || "")?.locationAddress || null}
           employeeName={getEmployeeName(mapEntry.employeeId)}

@@ -1,9 +1,13 @@
+import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { MapPin, Navigation, Clock, AlertCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { MapPin, Navigation, Clock, AlertCircle, MapPinned, Loader2 } from "lucide-react";
 import { MapContainer, TileLayer, Marker, Popup, Polyline } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 const clockInIcon = new L.Icon({
   iconUrl: "https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png",
@@ -57,6 +61,7 @@ interface GpsMapModalProps {
   clockInAddress?: string | null;
   jobLat: number | null;
   jobLng: number | null;
+  jobId?: string | null;
   jobName?: string | null;
   jobAddress?: string | null;
   employeeName?: string;
@@ -71,29 +76,72 @@ export function GpsMapModal({
   clockInAddress,
   jobLat,
   jobLng,
+  jobId,
   jobName,
   jobAddress,
   employeeName,
   clockInTime,
 }: GpsMapModalProps) {
+  const { toast } = useToast();
+  const [isGeocoding, setIsGeocoding] = useState(false);
+  const [localJobLat, setLocalJobLat] = useState<number | null>(jobLat);
+  const [localJobLng, setLocalJobLng] = useState<number | null>(jobLng);
+  
   const hasClockInCoords = clockInLat != null && clockInLng != null;
-  const hasJobCoords = jobLat != null && jobLng != null;
+  const hasJobCoords = (localJobLat ?? jobLat) != null && (localJobLng ?? jobLng) != null;
   const hasBothCoords = hasClockInCoords && hasJobCoords;
+  
+  const effectiveJobLat = localJobLat ?? jobLat;
+  const effectiveJobLng = localJobLng ?? jobLng;
+  
+  const handleGeocodeJob = async () => {
+    if (!jobId) return;
+    
+    setIsGeocoding(true);
+    try {
+      const response = await apiRequest("POST", `/api/jobs/${jobId}/geocode`);
+      const data = await response.json();
+      
+      if (data.success) {
+        setLocalJobLat(data.lat);
+        setLocalJobLng(data.lng);
+        queryClient.invalidateQueries({ queryKey: ["/api/jobtread/cached-jobs"] });
+        toast({
+          title: "Location Set",
+          description: `Job site location has been set from the address.`,
+        });
+      } else {
+        toast({
+          title: "Could not geocode",
+          description: data.error || "Failed to get coordinates from address",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to geocode job address",
+        variant: "destructive",
+      });
+    } finally {
+      setIsGeocoding(false);
+    }
+  };
 
-  const distance = hasBothCoords
-    ? calculateHaversineDistance(clockInLat!, clockInLng!, jobLat!, jobLng!)
+  const distance = hasBothCoords && effectiveJobLat && effectiveJobLng
+    ? calculateHaversineDistance(clockInLat!, clockInLng!, effectiveJobLat, effectiveJobLng)
     : null;
 
   const center: [number, number] = hasClockInCoords
     ? [clockInLat!, clockInLng!]
-    : hasJobCoords
-    ? [jobLat!, jobLng!]
+    : hasJobCoords && effectiveJobLat && effectiveJobLng
+    ? [effectiveJobLat, effectiveJobLng]
     : [-33.8688, 151.2093];
 
-  const bounds = hasBothCoords
+  const bounds = hasBothCoords && effectiveJobLat && effectiveJobLng
     ? L.latLngBounds(
         [clockInLat!, clockInLng!],
-        [jobLat!, jobLng!]
+        [effectiveJobLat, effectiveJobLng]
       )
     : undefined;
 
@@ -145,15 +193,15 @@ export function GpsMapModal({
                   </Popup>
                 </Marker>
 
-                {hasJobCoords && (
+                {hasJobCoords && effectiveJobLat && effectiveJobLng && (
                   <>
-                    <Marker position={[jobLat!, jobLng!]} icon={jobSiteIcon}>
+                    <Marker position={[effectiveJobLat, effectiveJobLng]} icon={jobSiteIcon}>
                       <Popup>
                         <div className="text-sm">
                           <strong>Job Site: {jobName || "Unknown"}</strong>
                           {jobAddress && <p className="text-muted-foreground">{jobAddress}</p>}
                           <p className="text-xs text-muted-foreground mt-1">
-                            {jobLat!.toFixed(6)}, {jobLng!.toFixed(6)}
+                            {effectiveJobLat.toFixed(6)}, {effectiveJobLng.toFixed(6)}
                           </p>
                         </div>
                       </Popup>
@@ -162,7 +210,7 @@ export function GpsMapModal({
                     <Polyline
                       positions={[
                         [clockInLat!, clockInLng!],
-                        [jobLat!, jobLng!],
+                        [effectiveJobLat, effectiveJobLng],
                       ]}
                       color="#3b82f6"
                       weight={2}
@@ -194,12 +242,35 @@ export function GpsMapModal({
                 <div className="h-3 w-3 rounded-full bg-green-500" />
                 Job Site
               </div>
-              {hasJobCoords ? (
+              {hasJobCoords && effectiveJobLat && effectiveJobLng ? (
                 <div className="text-sm text-muted-foreground">
-                  {jobAddress || jobName || `${jobLat!.toFixed(6)}, ${jobLng!.toFixed(6)}`}
+                  {jobAddress || jobName || `${effectiveJobLat.toFixed(6)}, ${effectiveJobLng.toFixed(6)}`}
                 </div>
               ) : (
-                <div className="text-sm text-muted-foreground">No job coordinates</div>
+                <div className="space-y-2">
+                  <div className="text-sm text-muted-foreground">No job coordinates</div>
+                  {jobId && jobAddress && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={handleGeocodeJob}
+                      disabled={isGeocoding}
+                      data-testid="button-set-from-address"
+                    >
+                      {isGeocoding ? (
+                        <>
+                          <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                          Setting...
+                        </>
+                      ) : (
+                        <>
+                          <MapPinned className="h-3 w-3 mr-1" />
+                          Set from Address
+                        </>
+                      )}
+                    </Button>
+                  )}
+                </div>
               )}
             </div>
           </div>

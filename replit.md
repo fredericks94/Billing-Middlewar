@@ -78,7 +78,12 @@ Portal routes are namespaced: `/portal/client/:jobId`, `/portal/vendor/*`
 
 ### Feature Specifications
 - **Invoice Processing**: AI-powered data extraction, human review queue, audit logging, dashboard, approve/reject workflow, duplicate detection, split invoice functionality.
-- **GPS Time Tracking**: Employee management, mobile-optimized time clock with GPS, timesheets, approval workflow, payroll export, separate travel time/mileage tracking with GPS distance calculation.
+- **GPS Time Tracking**: Employee management, mobile-optimized time clock with GPS, timesheets, approval workflow, payroll export, separate travel time/mileage tracking with GPS distance calculation, automatic geocoding of job addresses.
+- **Job Site Geocoding**:
+  - Forward geocoding using Nominatim API with 1-hour caching
+  - Automatic geocoding when creating new local jobs with addresses
+  - Manual "Set from Address" button in GPS modal for jobs missing coordinates
+  - API endpoints: POST /api/geocode/forward (forward geocode), POST /api/jobs/:jobId/geocode (geocode job address)
 - **Live Timesheets Dashboard**: 
   - Real-time view of who's currently clocked on with automatic polling every 30 seconds
   - Shows: date, employee name with avatar, start/end times, hours worked, rate, job, location, job number, task type, and notes
