@@ -33,6 +33,7 @@ interface XeroStatus {
   configured: boolean;
   tenantName?: string;
   tenantId?: string;
+  error?: string;
 }
 
 function formatCurrency(amount: number | null | undefined, currency = "AUD") {
@@ -284,7 +285,7 @@ export default function XeroFinancialsPage() {
                 <p className="text-sm text-muted-foreground">
                   {xeroStatus?.connected 
                     ? `Connected to: ${xeroStatus.tenantName || "Xero Organization"}`
-                    : "Connect your Xero account to sync bills and invoices"}
+                    : xeroStatus?.error || "Connect your Xero account to sync bills and invoices"}
                 </p>
               </div>
             </div>

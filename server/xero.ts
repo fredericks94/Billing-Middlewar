@@ -229,29 +229,40 @@ export async function getStoredToken(): Promise<XeroToken | null> {
 
 export async function getValidAccessToken(): Promise<{ accessToken: string; tenantId: string } | null> {
   const token = await getStoredToken();
-  if (!token) return null;
+  if (!token) {
+    console.log("[Xero] No stored token found");
+    return null;
+  }
+  
+  // Validate that tenantId exists - required for API calls
+  if (!token.tenantId) {
+    console.log("[Xero] Token exists but tenantId is missing - connection incomplete");
+    return null;
+  }
 
   if (new Date() >= token.expiresAt) {
     try {
+      console.log("[Xero] Token expired, attempting refresh...");
       const refreshed = await refreshAccessToken(token.refreshToken);
       await saveTokens({
         accessToken: refreshed.accessToken,
         refreshToken: refreshed.refreshToken,
         expiresIn: refreshed.expiresIn,
       });
+      console.log("[Xero] Token refreshed successfully");
       return {
         accessToken: refreshed.accessToken,
-        tenantId: token.tenantId || "",
+        tenantId: token.tenantId,
       };
     } catch (error) {
-      console.error("Failed to refresh Xero token:", error);
+      console.error("[Xero] Failed to refresh token:", error);
       return null;
     }
   }
 
   return {
     accessToken: token.accessToken,
-    tenantId: token.tenantId || "",
+    tenantId: token.tenantId,
   };
 }
 
@@ -513,18 +524,25 @@ export async function getConnectionStatus(): Promise<{
   connected: boolean;
   configured: boolean;
   tenantName?: string;
+  tenantId?: string;
   expiresAt?: Date;
+  error?: string;
 }> {
   const configured = isConfigured();
   
   if (!configured) {
-    return { connected: false, configured: false };
+    return { connected: false, configured: false, error: "Xero Client ID and Secret not configured" };
   }
 
   const token = await getStoredToken();
   
   if (!token) {
-    return { connected: false, configured: true };
+    return { connected: false, configured: true, error: "No Xero connection. Please authorize Xero." };
+  }
+  
+  // Check if tenantId exists - required for API calls
+  if (!token.tenantId) {
+    return { connected: false, configured: true, error: "Connection incomplete - please reconnect to Xero" };
   }
 
   const isExpired = new Date() >= token.expiresAt;
@@ -541,10 +559,12 @@ export async function getConnectionStatus(): Promise<{
         connected: true,
         configured: true,
         tenantName: token.tenantName || undefined,
+        tenantId: token.tenantId,
         expiresAt: new Date(Date.now() + refreshed.expiresIn * 1000),
       };
-    } catch {
-      return { connected: false, configured: true };
+    } catch (err) {
+      console.error("[Xero] Failed to refresh expired token:", err);
+      return { connected: false, configured: true, error: "Token expired. Please reconnect to Xero." };
     }
   }
 
@@ -552,6 +572,7 @@ export async function getConnectionStatus(): Promise<{
     connected: true,
     configured: true,
     tenantName: token.tenantName || undefined,
+    tenantId: token.tenantId,
     expiresAt: token.expiresAt,
   };
 }
@@ -1009,11 +1030,9 @@ export interface XeroBillFull {
 export async function getAllBillsByYear(year: number): Promise<XeroBillFull[]> {
   const auth = await getValidAccessToken();
   if (!auth) {
-    throw new Error("Not connected to Xero");
+    throw new Error("Not connected to Xero. Please authorize Xero in Settings > Integrations.");
   }
 
-  const startDate = `${year}-01-01`;
-  const endDate = `${year}-12-31`;
   const results: XeroBillFull[] = [];
   let page = 1;
   const pageSize = 100;
@@ -1032,11 +1051,23 @@ export async function getAllBillsByYear(year: number): Promise<XeroBillFull[]> {
     });
 
     if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`Failed to fetch bills: ${error}`);
+      const responseText = await response.text();
+      // Check if response is HTML (error page) instead of JSON
+      if (responseText.startsWith('<') || responseText.includes('<!DOCTYPE')) {
+        console.error("[Xero] Received HTML error page instead of JSON");
+        throw new Error("Xero authentication error. Please reconnect to Xero in Settings > Integrations.");
+      }
+      throw new Error(`Failed to fetch bills: ${responseText}`);
     }
 
-    const data = await response.json();
+    const responseText = await response.text();
+    // Verify we got JSON and not HTML
+    if (responseText.startsWith('<') || responseText.includes('<!DOCTYPE')) {
+      console.error("[Xero] Received HTML instead of JSON in successful response");
+      throw new Error("Xero authentication error. Please reconnect to Xero in Settings > Integrations.");
+    }
+    
+    const data = JSON.parse(responseText);
     const invoices = data.Invoices || [];
 
     for (const inv of invoices) {
@@ -1096,7 +1127,7 @@ export interface XeroSalesInvoiceFull {
 export async function getAllSalesInvoicesByYear(year: number): Promise<XeroSalesInvoiceFull[]> {
   const auth = await getValidAccessToken();
   if (!auth) {
-    throw new Error("Not connected to Xero");
+    throw new Error("Not connected to Xero. Please authorize Xero in Settings > Integrations.");
   }
 
   const results: XeroSalesInvoiceFull[] = [];
@@ -1117,11 +1148,23 @@ export async function getAllSalesInvoicesByYear(year: number): Promise<XeroSales
     });
 
     if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`Failed to fetch sales invoices: ${error}`);
+      const responseText = await response.text();
+      // Check if response is HTML (error page) instead of JSON
+      if (responseText.startsWith('<') || responseText.includes('<!DOCTYPE')) {
+        console.error("[Xero] Received HTML error page instead of JSON");
+        throw new Error("Xero authentication error. Please reconnect to Xero in Settings > Integrations.");
+      }
+      throw new Error(`Failed to fetch sales invoices: ${responseText}`);
     }
 
-    const data = await response.json();
+    const responseText = await response.text();
+    // Verify we got JSON and not HTML
+    if (responseText.startsWith('<') || responseText.includes('<!DOCTYPE')) {
+      console.error("[Xero] Received HTML instead of JSON in successful response");
+      throw new Error("Xero authentication error. Please reconnect to Xero in Settings > Integrations.");
+    }
+    
+    const data = JSON.parse(responseText);
     const invoices = data.Invoices || [];
 
     for (const inv of invoices) {
