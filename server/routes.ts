@@ -12496,18 +12496,49 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
 
   app.post("/api/daily-logs", async (req, res) => {
     try {
+      console.log("[Daily Log POST] Received request body:", JSON.stringify(req.body, null, 2));
+      
+      // Validate required fields before parsing
+      if (!req.body.jobId) {
+        console.log("[Daily Log POST] Missing jobId");
+        return res.status(400).json({ error: "Job ID is required", field: "jobId" });
+      }
+      if (!req.body.workPerformed?.trim()) {
+        console.log("[Daily Log POST] Missing workPerformed");
+        return res.status(400).json({ error: "Work performed description is required", field: "workPerformed" });
+      }
+      if (!req.body.supervisorId) {
+        console.log("[Daily Log POST] Missing supervisorId");
+        return res.status(400).json({ error: "Supervisor is required", field: "supervisorId" });
+      }
+      
       // Transform date string to Date object if needed
       const bodyWithDate = {
         ...req.body,
-        date: req.body.date ? new Date(req.body.date) : undefined,
+        date: req.body.date ? new Date(req.body.date) : new Date(),
       };
+      
+      console.log("[Daily Log POST] Parsing with schema...");
       const data = insertDailyLogSchema.parse(bodyWithDate);
+      console.log("[Daily Log POST] Schema parsed successfully, creating log...");
+      
       const dailyLog = await storage.createDailyLog(data);
+      console.log("[Daily Log POST] Daily log created successfully with ID:", dailyLog.id);
+      
       res.status(201).json(dailyLog);
     } catch (error) {
-      console.error("Error creating daily log:", error);
+      console.error("[Daily Log POST] Error creating daily log:", error);
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ error: "Invalid daily log data", details: error.errors });
+        console.error("[Daily Log POST] Zod validation errors:", JSON.stringify(error.errors, null, 2));
+        return res.status(400).json({ 
+          error: "Invalid daily log data", 
+          details: error.errors,
+          message: error.errors.map(e => `${e.path.join('.')}: ${e.message}`).join(', ')
+        });
+      }
+      if (error instanceof Error) {
+        console.error("[Daily Log POST] Error message:", error.message);
+        console.error("[Daily Log POST] Error stack:", error.stack);
       }
       res.status(500).json({ error: "Failed to create daily log" });
     }
@@ -12788,6 +12819,73 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
         return res.status(400).json({ error: "Work performed is required for analysis" });
       }
 
+      // Quality check helper - detect gibberish or too short content
+      const isLowQuality = (text: string | null | undefined): boolean => {
+        if (!text || typeof text !== 'string') return false;
+        const trimmed = text.trim();
+        if (trimmed.length === 0) return false;
+        
+        // Too short (less than 10 characters for meaningful content)
+        if (trimmed.length < 10) return true;
+        
+        // Check for gibberish patterns: mostly random letters, no spaces in longer text
+        if (trimmed.length > 5 && !trimmed.includes(' ') && !/^\d+$/.test(trimmed)) {
+          // Single word over 5 chars without being a number - might be gibberish if no vowels pattern
+          const vowelCount = (trimmed.match(/[aeiouAEIOU]/g) || []).length;
+          const consonantCount = trimmed.length - vowelCount;
+          // Very low vowel ratio suggests gibberish
+          if (vowelCount < trimmed.length * 0.15) return true;
+        }
+        
+        // Check for repeated character patterns (e.g., "aaaa", "asdfasdf")
+        if (/^(.)\1{3,}$/.test(trimmed)) return true;
+        if (/^(.{1,3})\1{2,}$/.test(trimmed)) return true;
+        
+        return false;
+      };
+
+      const qualityIssues: Array<{ field: string; label: string; issue: string }> = [];
+
+      // Check required fields for quality
+      if (isLowQuality(workPerformed)) {
+        qualityIssues.push({ 
+          field: "workPerformed", 
+          label: "Work Completed Today",
+          issue: "Please provide more detail about the work performed today. Describe the specific tasks completed." 
+        });
+      }
+      if (isLowQuality(workRemaining)) {
+        qualityIssues.push({ 
+          field: "workRemaining", 
+          label: "Work Remaining",
+          issue: "Please provide more detail about what work remains to be completed." 
+        });
+      }
+      // Check optional fields only if they were provided
+      if (disruptions && isLowQuality(disruptions)) {
+        qualityIssues.push({ 
+          field: "disruptions", 
+          label: "Disruptions",
+          issue: "Please describe the disruptions in more detail." 
+        });
+      }
+      if (safetyHazards && isLowQuality(safetyHazards)) {
+        qualityIssues.push({ 
+          field: "safetyHazards", 
+          label: "Safety Hazards",
+          issue: "Please describe the safety hazards and corrective actions in more detail." 
+        });
+      }
+
+      // If there are quality issues, return them before calling AI
+      if (qualityIssues.length > 0) {
+        return res.json({
+          success: false,
+          qualityIssues,
+          message: "Some entries need more detail before AI review can improve them."
+        });
+      }
+
       const openai = new OpenAI({
         apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
         baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
@@ -12827,6 +12925,11 @@ Guidelines:
 - If the content is already well-written, make minimal changes
 - Keep entries concise - don't add unnecessary filler
 - Format lists properly if items are listed
+
+IMPORTANT - Quality Detection:
+- If any entry appears to be gibberish, random letters, or doesn't make sense as a construction log entry, flag it by returning the original text unchanged
+- Very short entries (under 10 characters) that don't convey meaningful information should be returned unchanged
+- Entries like "A", "test", "asdf", "aaaa" are not valid log entries
 
 Return a JSON object with improved versions of each field. Only include fields that were provided.`
           },

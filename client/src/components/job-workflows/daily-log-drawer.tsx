@@ -251,6 +251,17 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
       return response.json();
     },
     onSuccess: (data) => {
+      // Handle quality issues (returned when content is too short or gibberish)
+      if (data.qualityIssues && data.qualityIssues.length > 0) {
+        const issues = data.qualityIssues.map((q: { label: string; issue: string }) => q.issue).join('\n');
+        toast({
+          title: "More Detail Needed",
+          description: data.qualityIssues[0].issue,
+          variant: "destructive",
+        });
+        return;
+      }
+      
       if (data.success && data.fields) {
         setAiSuggestions(data.fields);
         // Auto-accept all changed fields by default
@@ -617,7 +628,7 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
                   <AlertTriangle className="h-5 w-5" />
-                  Were there any disruptions? *
+                  Were there any disruptions?
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -704,7 +715,7 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Shield className="h-5 w-5" />
-                  Any safety hazards identified? Corrective actions taken: *
+                  Any safety hazards identified? Corrective actions taken:
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -734,7 +745,7 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
                   <HardHat className="h-5 w-5" />
-                  SWMS followed? *
+                  SWMS followed?
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -790,7 +801,7 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Sparkles className="h-5 w-5" />
-                  Site Cleanliness *
+                  Site Cleanliness
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -839,7 +850,7 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
                   <CheckCircle2 className="h-5 w-5" />
-                  Completion Check (End-of-task Only) *
+                  Completion Check (End-of-task Only)
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -888,7 +899,7 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Camera className="h-5 w-5" />
-                  Photos Upload (Mandatory Section) *
+                  Photos Upload
                   {photos.length > 0 && (
                     <Badge variant="secondary" className="ml-2">{photos.length}</Badge>
                   )}
