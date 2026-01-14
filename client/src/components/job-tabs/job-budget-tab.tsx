@@ -31,7 +31,10 @@ import {
   Settings,
   PackagePlus,
   Library,
-  Search
+  Search,
+  Clock,
+  RefreshCw,
+  Users
 } from "lucide-react";
 import type { JobtreadJob, Budget, BudgetItem, TakeoffMeasurement, MaterialCatalogItem } from "@shared/schema";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -139,6 +142,40 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
   const { data: catalogItems = [] } = useQuery<MaterialCatalogItem[]>({
     queryKey: ["/api/materials"],
     enabled: catalogDialogOpen,
+  });
+
+  // Query labor actuals from timesheets
+  interface LaborActualsData {
+    jobId: string;
+    totalHours: number;
+    totalCost: number;
+    byEmployee: Array<{ name: string; hours: number; cost: number }>;
+    byTask: Record<string, { hours: number; cost: number }>;
+  }
+
+  const { data: laborActuals, isLoading: laborActualsLoading } = useQuery<LaborActualsData>({
+    queryKey: ["/api/jobs", jobId, "labor-actuals"],
+    queryFn: async () => {
+      const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/labor-actuals`);
+      if (!res.ok) throw new Error("Failed to fetch labor actuals");
+      return res.json();
+    },
+    enabled: activeTab === "actuals",
+  });
+
+  // Mutation to sync labor costs to budget
+  const syncLaborMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("POST", `/api/jobs/${encodeURIComponent(jobId)}/sync-labor-to-budget`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/budgets", budget?.id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "labor-actuals"] });
+      toast({ title: "Success", description: "Labor costs synced to budget" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to sync labor costs", variant: "destructive" });
+    },
   });
 
   // Filter catalog items based on search
@@ -852,30 +889,138 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                   )}
                 </TabsContent>
 
-                <TabsContent value="actuals" className="mt-4">
+                <TabsContent value="actuals" className="mt-4 space-y-4">
                   <Card className="premium-card">
-                    <CardHeader>
-                      <CardTitle className="text-sm font-medium">Actual Costs</CardTitle>
+                    <CardHeader className="flex flex-row items-center justify-between gap-4 pb-2">
+                      <CardTitle className="text-sm font-medium">Labor Actuals (from Timesheets)</CardTitle>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => syncLaborMutation.mutate()}
+                        disabled={syncLaborMutation.isPending}
+                        data-testid="button-sync-labor"
+                      >
+                        {syncLaborMutation.isPending ? (
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        ) : (
+                          <RefreshCw className="h-4 w-4 mr-2" />
+                        )}
+                        Sync to Budget
+                      </Button>
                     </CardHeader>
                     <CardContent>
-                      <p className="text-sm text-muted-foreground">
-                        Actual costs are synced from approved vendor bills and timesheet entries.
-                        Manual updates can be made to individual line items.
-                      </p>
-                      <div className="mt-4 pt-4 border-t">
-                        <div className="grid grid-cols-2 gap-4">
-                          <div>
-                            <p className="text-sm text-muted-foreground">Total Actual Cost</p>
-                            <p className="text-2xl font-bold">{formatCurrency(summary.totalActual)}</p>
+                      {laborActualsLoading ? (
+                        <div className="flex items-center justify-center py-6">
+                          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                          <span className="ml-2 text-sm text-muted-foreground">Loading labor data...</span>
+                        </div>
+                      ) : laborActuals && laborActuals.totalHours > 0 ? (
+                        <div className="space-y-4">
+                          <div className="grid grid-cols-2 gap-4">
+                            <div className="p-3 rounded-lg bg-blue-500/10 dark:bg-blue-500/20">
+                              <div className="flex items-center gap-2">
+                                <Clock className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Total Hours</p>
+                              </div>
+                              <p className="text-xl font-bold text-blue-600 dark:text-blue-400 mt-1">
+                                {laborActuals.totalHours.toFixed(1)} hrs
+                              </p>
+                            </div>
+                            <div className="p-3 rounded-lg bg-green-500/10 dark:bg-green-500/20">
+                              <div className="flex items-center gap-2">
+                                <DollarSign className="h-4 w-4 text-green-600 dark:text-green-400" />
+                                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Labor Cost</p>
+                              </div>
+                              <p className="text-xl font-bold text-green-600 dark:text-green-400 mt-1">
+                                {formatCurrency(laborActuals.totalCost)}
+                              </p>
+                            </div>
                           </div>
-                          <div>
-                            <p className="text-sm text-muted-foreground">Budget Remaining</p>
-                            <p className={`text-2xl font-bold ${
-                              summary.variance >= 0 ? "text-green-600" : "text-red-600"
-                            }`}>
-                              {formatCurrency(summary.variance)}
-                            </p>
-                          </div>
+                          
+                          {laborActuals.byEmployee.length > 0 && (
+                            <div className="space-y-2">
+                              <div className="flex items-center gap-2">
+                                <Users className="h-4 w-4 text-muted-foreground" />
+                                <h4 className="text-sm font-medium">By Employee</h4>
+                              </div>
+                              <div className="rounded-md border">
+                                <Table>
+                                  <TableHeader>
+                                    <TableRow>
+                                      <TableHead>Employee</TableHead>
+                                      <TableHead className="text-right">Hours</TableHead>
+                                      <TableHead className="text-right">Cost</TableHead>
+                                    </TableRow>
+                                  </TableHeader>
+                                  <TableBody>
+                                    {laborActuals.byEmployee.map((emp, idx) => (
+                                      <TableRow key={idx}>
+                                        <TableCell>{emp.name}</TableCell>
+                                        <TableCell className="text-right">{emp.hours.toFixed(1)}</TableCell>
+                                        <TableCell className="text-right">{formatCurrency(emp.cost)}</TableCell>
+                                      </TableRow>
+                                    ))}
+                                  </TableBody>
+                                </Table>
+                              </div>
+                            </div>
+                          )}
+
+                          {Object.keys(laborActuals.byTask).length > 0 && (
+                            <div className="space-y-2">
+                              <div className="flex items-center gap-2">
+                                <Settings className="h-4 w-4 text-muted-foreground" />
+                                <h4 className="text-sm font-medium">By Task</h4>
+                              </div>
+                              <div className="rounded-md border">
+                                <Table>
+                                  <TableHeader>
+                                    <TableRow>
+                                      <TableHead>Task</TableHead>
+                                      <TableHead className="text-right">Hours</TableHead>
+                                      <TableHead className="text-right">Cost</TableHead>
+                                    </TableRow>
+                                  </TableHeader>
+                                  <TableBody>
+                                    {Object.entries(laborActuals.byTask).map(([task, data]) => (
+                                      <TableRow key={task}>
+                                        <TableCell className="capitalize">{task}</TableCell>
+                                        <TableCell className="text-right">{data.hours.toFixed(1)}</TableCell>
+                                        <TableCell className="text-right">{formatCurrency(data.cost)}</TableCell>
+                                      </TableRow>
+                                    ))}
+                                  </TableBody>
+                                </Table>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="text-center py-6 text-muted-foreground">
+                          <Clock className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                          <p>No approved timesheet entries for this job yet</p>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+
+                  <Card className="premium-card">
+                    <CardHeader>
+                      <CardTitle className="text-sm font-medium">Budget Summary</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <p className="text-sm text-muted-foreground">Total Actual Cost (Budget)</p>
+                          <p className="text-2xl font-bold">{formatCurrency(summary.totalActual)}</p>
+                        </div>
+                        <div>
+                          <p className="text-sm text-muted-foreground">Budget Remaining</p>
+                          <p className={`text-2xl font-bold ${
+                            summary.variance >= 0 ? "text-green-600" : "text-red-600"
+                          }`}>
+                            {formatCurrency(summary.variance)}
+                          </p>
                         </div>
                       </div>
                     </CardContent>
