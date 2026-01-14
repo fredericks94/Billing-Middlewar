@@ -684,6 +684,7 @@ export default function TimeClockPage() {
       employeeName: string;
       destinationAddress?: string | null;
       estimatedMinutes?: number | null;
+      startingLocation?: string | null;
     }) => {
       const response = await apiRequest("POST", "/api/notifications/on-my-way", params);
       return response.json();
@@ -1712,10 +1713,12 @@ export default function TimeClockPage() {
               <div className="p-4 rounded-lg border bg-card">
                 <p className="text-sm text-muted-foreground mb-2">Preview message:</p>
                 <p className="text-sm italic">
-                  "Hi, this is a team member from DPS Plastering. I'm on my way to{" "}
-                  {clientNotifyDialog.job.address || "your location"}
+                  "Hi, this is {currentEmployee ? `${currentEmployee.firstName} ${currentEmployee.lastName}` : "a team member"} from DPS Plastering. I'm now on my way to you
+                  {clientNotifyDialog.employeePosition?.address && (
+                    <>, leaving from {clientNotifyDialog.employeePosition.address.split(',')[0]}</>
+                  )}
                   {clientNotifyDialog.estimatedMinutes && (
-                    <>, and I should arrive in approximately {clientNotifyDialog.estimatedMinutes} minutes</>
+                    <>. I should arrive in approximately {clientNotifyDialog.estimatedMinutes} minutes</>
                   )}
                   . See you soon!"
                 </p>
@@ -1741,9 +1744,10 @@ export default function TimeClockPage() {
                     customerEmail: clientNotifyDialog.job.customerEmail,
                     customerPhone: clientNotifyDialog.job.customerPhone,
                     customerName: clientNotifyDialog.job.customerName,
-                    employeeName: "Team Member",
+                    employeeName: currentEmployee ? `${currentEmployee.firstName} ${currentEmployee.lastName}` : "Team Member",
                     destinationAddress: clientNotifyDialog.job.address,
                     estimatedMinutes: clientNotifyDialog.estimatedMinutes,
+                    startingLocation: clientNotifyDialog.employeePosition?.address?.split(',')[0] || null,
                   });
                 }
               }}

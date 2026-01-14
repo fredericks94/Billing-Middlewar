@@ -5125,7 +5125,7 @@ export async function registerRoutes(
   
   app.post("/api/notifications/on-my-way", async (req, res) => {
     try {
-      const { jobId, customerEmail, customerPhone, customerName, employeeName, destinationAddress, estimatedMinutes } = req.body;
+      const { jobId, customerEmail, customerPhone, customerName, employeeName, destinationAddress, estimatedMinutes, startingLocation } = req.body;
       
       if (!jobId) {
         return res.status(400).json({ error: "Job ID is required" });
@@ -5135,10 +5135,14 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Customer email or phone is required" });
       }
       
-      let message = `Hi${customerName ? ` ${customerName}` : ""}, this is ${employeeName || "a team member"} from DPS Plastering. I'm on my way to ${destinationAddress || "your location"}`;
+      let message = `Hi${customerName ? ` ${customerName}` : ""}, this is ${employeeName || "a team member"} from DPS Plastering. I'm now on my way to you`;
+      
+      if (startingLocation) {
+        message += `, leaving from ${startingLocation}`;
+      }
       
       if (estimatedMinutes) {
-        message += `, and I should arrive in approximately ${estimatedMinutes} minutes`;
+        message += `. I should arrive in approximately ${estimatedMinutes} minutes`;
       }
       
       message += ". See you soon!";
@@ -5157,6 +5161,7 @@ export async function registerRoutes(
           employeeName,
           destinationAddress,
           estimatedMinutes,
+          startingLocation,
         },
       });
       
