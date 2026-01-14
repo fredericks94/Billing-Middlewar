@@ -3447,6 +3447,9 @@ export async function registerRoutes(
   app.get("/api/xero/status", async (req, res) => {
     try {
       const status = await xero.getConnectionStatus();
+      console.log("[Xero Status] Connection check result:", JSON.stringify(status));
+      // Prevent caching of connection status
+      res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
       res.json(status);
     } catch (error) {
       console.error("Xero status error:", error);
