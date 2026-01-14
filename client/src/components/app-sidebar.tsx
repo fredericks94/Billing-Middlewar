@@ -27,17 +27,12 @@ import {
 import { cn } from "@/lib/utils";
 import crewIqLogo from "@assets/e95ed742-c511-482f-bd02-8218fd103ecc_1767152987539.png";
 import { getDesktopNav, type AppRole } from "@/config/navigation";
-import type { CompanyBranding } from "@shared/schema";
 
 export function AppSidebar() {
   const [location] = useLocation();
   const { toggleSidebar } = useSidebar();
   const { user } = useAuth();
   const { viewAsRole, setViewAsRole, isViewingAsOther, actualRole } = useViewAsRole();
-
-  const { data: companyBranding } = useQuery<CompanyBranding>({
-    queryKey: ["/api/company-branding"],
-  });
 
   const userRole = viewAsRole as AppRole;
   const isActualDirector = actualRole === "director";
@@ -69,24 +64,12 @@ export function AppSidebar() {
       <SidebarHeader className="px-4 py-5 border-b border-sidebar-border">
         <Link href="/" className="flex items-center group">
           <img 
-            src={companyBranding?.logoUrl || crewIqLogo} 
-            alt={companyBranding?.companyName || "CrewIQ - Smart Construction. Powered by AI."} 
+            src={crewIqLogo} 
+            alt="CrewIQ - Smart Construction. Powered by AI." 
             className="h-8 w-auto transition-opacity group-hover:opacity-80" 
           />
-          <span className="sr-only">{companyBranding?.companyName || "CrewIQ"}</span>
+          <span className="sr-only">CrewIQ</span>
         </Link>
-        {companyBranding?.companyName && companyBranding.companyName !== "Company Name" && (
-          <div className="mt-3">
-            <p className="text-sm font-medium text-sidebar-foreground truncate" data-testid="text-company-name">
-              {companyBranding.companyName}
-            </p>
-            {companyBranding.tradingName && companyBranding.tradingName !== companyBranding.companyName && (
-              <p className="text-xs text-sidebar-foreground/50 truncate">
-                Trading as {companyBranding.tradingName}
-              </p>
-            )}
-          </div>
-        )}
       </SidebarHeader>
       
       <SidebarContent className="py-3 px-2">
