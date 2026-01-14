@@ -7680,12 +7680,13 @@ Keep the tone professional but clear.`;
         payload: { entryId: entry.id, employeeId: data.employeeId, jobId: data.jobId },
       });
       
+      const employeeName = [employee.firstName, employee.lastName].filter(Boolean).join(' ').trim() || employee.email || `Employee #${employee.id}`;
       await storage.createActivityEvent({
         eventType: "clock_in",
-        title: `${employee.name} clocked in`,
+        title: `${employeeName} clocked in`,
         description: data.jobName ? `Started work on ${data.jobName}` : "Started work",
-        actorId: data.employeeId,
-        actorName: employee.name,
+        actorId: String(data.employeeId),
+        actorName: employeeName,
         jobId: data.jobId || null,
         employeeId: data.employeeId,
         iconType: "clock",
@@ -7755,12 +7756,13 @@ Keep the tone professional but clear.`;
       
       const employee = await storage.getEmployee(entry.employeeId);
       if (employee) {
+        const employeeName = [employee.firstName, employee.lastName].filter(Boolean).join(' ').trim() || employee.email || `Employee #${employee.id}`;
         await storage.createActivityEvent({
           eventType: "clock_out",
-          title: `${employee.name} clocked out`,
+          title: `${employeeName} clocked out`,
           description: `Completed ${updatedEntry.totalHours?.toFixed(1) || 0}h${entry.jobName ? ` on ${entry.jobName}` : ""}`,
-          actorId: entry.employeeId,
-          actorName: employee.name,
+          actorId: String(entry.employeeId),
+          actorName: employeeName,
           jobId: entry.jobId || null,
           employeeId: entry.employeeId,
           iconType: "clock",

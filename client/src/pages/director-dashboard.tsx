@@ -419,31 +419,31 @@ export default function DirectorDashboard() {
               <div className="space-y-2">
                 <ActionItem
                   icon={Clock}
-                  label="Pending Timesheets"
+                  label="Timesheets"
                   count={adminData?.pendingTimesheetsCount || 0}
                   href="/time-tracking"
-                  variant={adminData?.pendingTimesheetsCount ? "warning" : "default"}
+                  variant={(adminData?.pendingTimesheetsCount || 0) > 0 ? "warning" : "default"}
                 />
                 <ActionItem
                   icon={Receipt}
-                  label="Bills to Review"
+                  label="Vendor Bills"
                   count={adminData?.pendingBillsCount || 0}
                   href="/review"
-                  variant={adminData?.pendingBillsCount ? "warning" : "default"}
+                  variant={(adminData?.pendingBillsCount || 0) > 0 ? "warning" : "default"}
                 />
                 <ActionItem
-                  icon={FileText}
-                  label="Total Processed"
-                  count={adminData?.stats?.totalProcessed || 0}
-                  href="/review?status=approved"
-                  variant="success"
+                  icon={Briefcase}
+                  label="Active Jobs"
+                  count={pmData?.totalActiveProjects || 0}
+                  href="/jobs"
+                  variant="default"
                 />
                 <ActionItem
-                  icon={AlertTriangle}
-                  label="Flagged Items"
-                  count={adminData?.stats?.flagged || 0}
-                  href="/review?status=flagged"
-                  variant={adminData?.stats?.flagged ? "warning" : "default"}
+                  icon={Users}
+                  label="Employees"
+                  count={0}
+                  href="/employees"
+                  variant="default"
                 />
               </div>
             </GlassPanel>
@@ -520,7 +520,10 @@ export default function DirectorDashboard() {
                     ))}
                   </div>
                 ) : activityEvents && activityEvents.length > 0 ? (
-                  activityEvents.slice(0, 6).map((event, i) => {
+                  activityEvents
+                    .filter(event => event.title && !event.title.includes('undefined') && event.actorName)
+                    .slice(0, 6)
+                    .map((event, i) => {
                     const IconComponent = getActivityIcon(event.iconType);
                     return (
                       <motion.div
