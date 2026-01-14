@@ -7378,10 +7378,10 @@ Keep the tone professional but clear.`;
       
       const entries = await storage.getTimeEntries({ startDate: sevenDaysAgo });
       const employees = await storage.getEmployees();
-      const jobs = await storage.getJobs();
+      const jobs = await storage.getCachedJobtreadJobs();
       
       const employeeMap = new Map(employees.map(e => [e.id, e]));
-      const jobMap = new Map(jobs.map(j => [j.id, j]));
+      const jobMap = new Map(jobs.map(j => [j.jobtreadId, j]));
       
       // Enrich entries with employee and job data
       const enrichedEntries = entries.map(entry => {
@@ -7416,7 +7416,7 @@ Keep the tone professional but clear.`;
           jobId: entry.jobId,
           jobName: entry.jobName || job?.name || null,
           jobNumber: job?.number || null,
-          location: job?.address || entry.clockInAddress || null,
+          location: job?.locationAddress || job?.address || entry.clockInAddress || null,
           task: entry.task || 'General',
           clockIn: entry.clockIn,
           clockOut: entry.clockOut,

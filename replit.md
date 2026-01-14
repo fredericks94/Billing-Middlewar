@@ -79,6 +79,14 @@ Portal routes are namespaced: `/portal/client/:jobId`, `/portal/vendor/*`
 ### Feature Specifications
 - **Invoice Processing**: AI-powered data extraction, human review queue, audit logging, dashboard, approve/reject workflow, duplicate detection, split invoice functionality.
 - **GPS Time Tracking**: Employee management, mobile-optimized time clock with GPS, timesheets, approval workflow, payroll export, separate travel time/mileage tracking with GPS distance calculation.
+- **Live Timesheets Dashboard**: 
+  - Real-time view of who's currently clocked on with automatic polling every 30 seconds
+  - Shows: date, employee name with avatar, start/end times, hours worked, rate, job, location, job number, task type, and notes
+  - Entries grouped by day (Today, Yesterday, date)
+  - Active employees highlighted with green styling and "Active" badge
+  - Summary bar showing total entries, total hours, and active count
+  - Two-tab interface: "Entries" (live view) and "Weekly" (approval workflow)
+  - API endpoint: GET /api/timesheets/live returns enriched data from last 7 days
 - **Job Management**: List view, search, detailed job page with a 3-column layout (job info, activity timeline, pending items), financial dashboard, quick actions, labor and material cost calculation.
 - **Digital Takeoffs**: PDF plan uploads, on-screen measurement tools (line, rectangle, polygon, count) with scale calibration, zoom/pan.
 - **AI Scope of Works Generator**: Analyzes PDF plans using GPT-4o vision to generate comprehensive scope documents for plastering, insulation, ceiling, and cornices, with editable markdown output.

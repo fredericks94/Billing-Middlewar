@@ -558,9 +558,9 @@ export default function TimesheetsPage() {
             <Radio className="h-3.5 w-3.5" />
             Entries
           </TabsTrigger>
-          <TabsTrigger value="entries" className="gap-1.5" data-testid="tab-entries">
-            <CalendarIcon className="h-3.5 w-3.5" />
-            Summary
+          <TabsTrigger value="entries" className="gap-1.5" data-testid="tab-weekly">
+            <Clock className="h-3.5 w-3.5" />
+            Weekly
           </TabsTrigger>
         </TabsList>
         
