@@ -115,7 +115,7 @@ export default function JobScheduleTab({ jobId, job }: JobScheduleTabProps) {
   const { data: tasksData, isLoading } = useQuery<JobTask[]>({
     queryKey: ["/api/job-tasks", jobId],
     queryFn: async () => {
-      const res = await fetch(`/api/job-tasks/${jobId}`);
+      const res = await fetch(`/api/job-tasks?jobId=${jobId}`);
       if (!res.ok) return [];
       return res.json();
     },
