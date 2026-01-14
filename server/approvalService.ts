@@ -71,7 +71,8 @@ export class ApprovalService {
       userRole = roles.find(r => r.id === userProfile.roleId);
     }
     
-    const hasUnlimitedApproval = userRole?.permissions?.includes("approve:*");
+    // Check for unlimited approval: either explicit "approve:*" or wildcard "*" permission
+    const hasUnlimitedApproval = userRole?.permissions?.includes("approve:*") || userRole?.permissions?.includes("*");
     const approvalLimit = userProfile.approvalLimit;
     
     if (hasUnlimitedApproval) {
