@@ -728,7 +728,7 @@ function AppContent() {
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider defaultTheme="light" storageKey="crewiq-ui-theme">
+      <ThemeProvider defaultTheme="dark" storageKey="crewiq-ui-theme">
         <TooltipProvider>
           <FocusModeProvider>
             <ViewAsRoleProvider>
