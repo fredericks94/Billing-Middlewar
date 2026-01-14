@@ -21,7 +21,7 @@ export function MobileNav() {
   };
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-primary/20 bg-sidebar/95 backdrop-blur-lg md:hidden pb-safe shadow-[0_-4px_20px_rgba(0,217,165,0.1)]">
+    <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-border bg-sidebar/95 backdrop-blur-lg md:hidden pb-safe">
       <div className="flex items-stretch justify-around">
         {primary.map((item: NavItem) => {
           const active = isActive(item.url);
@@ -32,15 +32,15 @@ export function MobileNav() {
               key={item.title}
               href={item.url}
               className={cn(
-                "flex flex-1 flex-col items-center justify-center gap-1 py-3 min-h-[72px] transition-all duration-200",
+                "flex flex-1 flex-col items-center justify-center gap-1 py-3 min-h-[64px] transition-colors",
                 active 
-                  ? "text-primary [text-shadow:0_0_8px_rgba(0,217,165,0.6)]" 
-                  : "text-white/70 active:text-white"
+                  ? "text-primary" 
+                  : "text-muted-foreground active:text-foreground"
               )}
               data-testid={`mobile-nav-${item.title.toLowerCase()}`}
             >
-              <Icon className={cn("h-6 w-6", active && "stroke-[2.5]")} />
-              <span className="text-xs font-medium">{item.title}</span>
+              <Icon className={cn("h-5 w-5", active && "stroke-[2.5]")} />
+              <span className="text-[11px] font-medium">{item.title}</span>
             </Link>
           );
         })}
@@ -49,23 +49,23 @@ export function MobileNav() {
           <SheetTrigger asChild>
             <button
               className={cn(
-                "flex flex-1 flex-col items-center justify-center gap-1 py-3 min-h-[72px] transition-all duration-200",
+                "flex flex-1 flex-col items-center justify-center gap-1 py-3 min-h-[64px] transition-colors",
                 moreOpen 
-                  ? "text-primary [text-shadow:0_0_8px_rgba(0,217,165,0.6)]" 
-                  : "text-white/70 active:text-white"
+                  ? "text-primary" 
+                  : "text-muted-foreground active:text-foreground"
               )}
               data-testid="mobile-nav-more"
             >
-              <MoreHorizontal className="h-6 w-6" />
-              <span className="text-xs font-medium">More</span>
+              <MoreHorizontal className="h-5 w-5" />
+              <span className="text-[11px] font-medium">More</span>
             </button>
           </SheetTrigger>
-          <SheetContent side="bottom" className="h-[70vh] rounded-t-2xl bg-sidebar border-t border-primary/20 shadow-[0_-8px_30px_rgba(0,217,165,0.15)]">
+          <SheetContent side="bottom" className="h-[70vh] rounded-t-2xl bg-card border-t border-border">
             <SheetHeader className="pb-4">
-              <SheetTitle className="text-left text-white neon-text">More Options</SheetTitle>
+              <SheetTitle className="text-left text-foreground">More Options</SheetTitle>
             </SheetHeader>
             <ScrollArea className="h-full pb-8">
-              <div className="grid grid-cols-4 gap-4 pb-8">
+              <div className="grid grid-cols-4 gap-3 pb-8">
                 {more.map((item: NavItem) => {
                   const Icon = item.icon;
                   const active = isActive(item.url);
@@ -76,20 +76,20 @@ export function MobileNav() {
                       href={item.url}
                       onClick={() => setMoreOpen(false)}
                       className={cn(
-                        "flex flex-col items-center justify-center gap-2 p-3 rounded-xl min-h-20 transition-all duration-200",
+                        "flex flex-col items-center justify-center gap-2 p-3 rounded-xl min-h-20 transition-colors",
                         active 
-                          ? "bg-primary/20 text-primary [text-shadow:0_0_8px_rgba(0,217,165,0.6)]" 
-                          : "text-white/70 hover:text-white hover:bg-white/5"
+                          ? "bg-primary/15 text-primary" 
+                          : "text-muted-foreground hover:text-foreground hover:bg-muted"
                       )}
                       data-testid={`mobile-more-${item.title.toLowerCase().replace(/\s+/g, '-')}`}
                     >
                       <div className={cn(
-                        "flex items-center justify-center w-12 h-12 rounded-xl transition-all duration-200",
-                        active ? "bg-primary/20 shadow-[0_0_15px_rgba(0,217,165,0.3)]" : "bg-white/10"
+                        "flex items-center justify-center w-11 h-11 rounded-xl transition-colors",
+                        active ? "bg-primary/20" : "bg-muted"
                       )}>
-                        <Icon className="h-6 w-6" />
+                        <Icon className="h-5 w-5" />
                       </div>
-                      <span className="text-xs font-medium text-center leading-tight">{item.title}</span>
+                      <span className="text-[11px] font-medium text-center leading-tight">{item.title}</span>
                     </Link>
                   );
                 })}

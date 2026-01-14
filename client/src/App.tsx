@@ -573,45 +573,41 @@ function AuthenticatedApp() {
           <AppSidebar />
         </div>
         <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-          <header className="flex h-14 items-center justify-between gap-2 border-b border-sidebar-border/50 px-3 md:px-4 gradient-sidebar sticky top-0 z-[100] md:hidden">
+          <header className="flex h-14 items-center justify-between gap-2 border-b border-border/50 px-3 md:px-4 bg-sidebar sticky top-0 z-[100] md:hidden">
             <div className="flex items-center gap-2 md:gap-3">
-              <div className="relative group">
-                <div className="absolute -inset-1 bg-primary/20 rounded-lg blur opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
-                <img src={crewIqLogo} alt="CrewIQ" className="h-8 w-auto relative neon-glow-sm rounded-sm" />
-              </div>
+              <img src={crewIqLogo} alt="CrewIQ" className="h-8 w-auto" />
             </div>
             <div className="flex items-center gap-1 md:gap-1">
-              {/* Mobile Quick Action Toolbar - Opens as sliding sheets */}
               <MobileQuickActionToolbar />
               <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
                 <SheetTrigger asChild>
                   <Button 
                     variant="ghost" 
                     size="icon" 
-                    className="md:hidden h-10 w-10 text-primary hover:text-primary/80 hover:bg-primary/10 transition-colors"
+                    className="md:hidden h-10 w-10 text-foreground/80 hover:text-foreground hover:bg-muted transition-colors"
                     data-testid="mobile-quick-menu"
                   >
-                    <Menu className="h-6 w-6" />
+                    <Menu className="h-5 w-5" />
                   </Button>
                 </SheetTrigger>
-                <SheetContent side="right" className="w-72 p-0 border-l-0 glass-panel">
+                <SheetContent side="right" className="w-72 p-0 border-l border-border bg-sidebar">
                   <MobileSidebarMenu onClose={() => setMobileMenuOpen(false)} />
                 </SheetContent>
               </Sheet>
             </div>
           </header>
           {/* Desktop Header (MD and up) */}
-          <header className="hidden md:flex h-12 items-center justify-between gap-2 border-b px-4 bg-background">
+          <header className="hidden md:flex h-12 items-center justify-between gap-2 border-b border-border/50 px-4 bg-background">
             <div className="flex items-center gap-3">
-              <SidebarTrigger data-testid="button-sidebar-toggle" className="h-8 w-8 text-muted-foreground hover:text-foreground" />
+              <SidebarTrigger data-testid="button-sidebar-toggle" className="h-8 w-8 text-muted-foreground hover:text-foreground transition-colors" />
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <OfflineIndicator compact />
-              {/* Desktop Quick Actions */}
               <Button 
                 size="icon" 
                 variant="ghost"
                 asChild
+                className="text-muted-foreground hover:text-foreground"
                 data-testid="desktop-quick-receipts"
               >
                 <Link href="/financial/receipts">
@@ -622,6 +618,7 @@ function AuthenticatedApp() {
                 size="icon" 
                 variant="ghost"
                 asChild
+                className="text-muted-foreground hover:text-foreground"
                 data-testid="desktop-quick-clock"
               >
                 <Link href="/time-clock">
