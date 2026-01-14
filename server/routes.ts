@@ -29,6 +29,8 @@ import { generatePurchaseOrderPDF, generateInvoicePDF, generateQuotePDF, generat
 import { objectStorageClient, ObjectStorageService } from './replit_integrations/object_storage/objectStorage';
 import bcrypt from 'bcryptjs';
 import * as aiImportService from './aiImportService';
+import { realtimeService, emitTimeEntryUpdate, emitJobUpdate, emitInvoiceUpdate, emitVendorBillUpdate, emitBudgetUpdate, emitDashboardRefresh } from './websocket';
+import { getSessionStore } from './replit_integrations/auth/replitAuth';
 
 async function applyVendorAlias(aiResult: AIResult): Promise<{
   updatedResult: AIResult;
@@ -1123,6 +1125,11 @@ export async function registerRoutes(
   // Setup authentication (MUST be before other routes)
   await setupAuth(app);
   registerAuthRoutes(app);
+  
+  // Initialize WebSocket for real-time updates
+  const sessionStore = getSessionStore();
+  realtimeService.initialize(httpServer, sessionStore);
+  console.log("[Server] Real-time WebSocket service initialized");
   
   // Email/Password Login Endpoint
   app.post("/api/auth/login", async (req, res) => {
@@ -4519,6 +4526,7 @@ export async function registerRoutes(
         payload: { jobId: newJob.jobtreadId, name: newJob.name, geocoded: !!geofenceLat },
       });
       
+      emitJobUpdate("created", newJob);
       res.status(201).json(newJob);
     } catch (error) {
       console.error("Error creating local job:", error);
@@ -4628,6 +4636,7 @@ export async function registerRoutes(
         },
       });
       
+      emitJobUpdate("deleted", job);
       res.json({ success: true, message: "Job deleted successfully" });
     } catch (error) {
       console.error("Error deleting job:", error);
@@ -7856,6 +7865,9 @@ Keep the tone professional but clear.`;
         payload: { entryId: entry.id, employeeId: data.employeeId, jobId: data.jobId },
       });
       
+      // Broadcast real-time update
+      emitTimeEntryUpdate("created", entry);
+      
       res.status(201).json(entry);
     } catch (error) {
       console.error("Error creating time entry:", error);
@@ -7926,6 +7938,7 @@ Keep the tone professional but clear.`;
         colorHint: "success",
       });
       
+      emitTimeEntryUpdate("created", entry);
       res.status(201).json(entry);
     } catch (error) {
       console.error("Error clocking in:", error);
@@ -8003,6 +8016,7 @@ Keep the tone professional but clear.`;
         });
       }
       
+      emitTimeEntryUpdate("updated", updatedEntry);
       res.json(updatedEntry);
     } catch (error) {
       console.error("Error clocking out:", error);
@@ -8049,6 +8063,7 @@ Keep the tone professional but clear.`;
         payload: { entryId: id, updates: data },
       });
       
+      emitTimeEntryUpdate("updated", entry);
       res.json(entry);
     } catch (error) {
       console.error("Error updating time entry:", error);
@@ -8089,6 +8104,13 @@ Keep the tone professional but clear.`;
         colorHint: "success",
       });
       
+      for (const entryId of ids) {
+        const approvedEntry = await storage.getTimeEntry(entryId);
+        if (approvedEntry) {
+          emitTimeEntryUpdate("updated", approvedEntry);
+        }
+      }
+      
       res.json({ success: true, approvedCount: ids.length });
     } catch (error) {
       console.error("Error approving time entries:", error);
@@ -8123,6 +8145,11 @@ Keep the tone professional but clear.`;
         eventType: "time_entry_rejected",
         payload: { entryId: id, employeeId: entry.employeeId, reason },
       });
+      
+      const rejectedEntry = await storage.getTimeEntry(id);
+      if (rejectedEntry) {
+        emitTimeEntryUpdate("updated", rejectedEntry);
+      }
       
       res.json({ success: true });
     } catch (error) {
@@ -8175,6 +8202,7 @@ Keep the tone professional but clear.`;
         payload: { entryId: id, employeeId: entry.employeeId, deletedBy },
       });
       
+      emitTimeEntryUpdate("deleted", entry);
       res.json({ success: true });
     } catch (error) {
       console.error("Error deleting time entry:", error);
@@ -15821,6 +15849,7 @@ Generate the scope text only, without any additional commentary.`;
       const { jobId } = req.params;
       const parsed = insertBudgetSchema.parse({ ...req.body, jobId, status: "draft" });
       const [budget] = await db.insert(budgets).values(parsed).returning();
+      emitBudgetUpdate("created", budget);
       res.status(201).json(budget);
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -15842,6 +15871,7 @@ Generate the scope text only, without any additional commentary.`;
         return res.status(400).json({ error: "Only draft budgets can be updated" });
       }
       const [updated] = await db.update(budgets).set({ ...req.body, updatedAt: new Date() }).where(eq(budgets.id, id)).returning();
+      emitBudgetUpdate("updated", updated);
       res.json(updated);
     } catch (error) {
       console.error("Error updating budget:", error);
@@ -15898,6 +15928,7 @@ Generate the scope text only, without any additional commentary.`;
       }
       const parsed = insertBudgetItemSchema.parse({ ...req.body, budgetId });
       const [item] = await db.insert(budgetItems).values(parsed).returning();
+      emitBudgetUpdate("updated", budget);
       res.status(201).json(item);
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -17733,6 +17764,7 @@ Generate the scope text only, without any additional commentary.`;
     try {
       const parsed = insertVendorBillSchema.parse(req.body);
       const [bill] = await db.insert(vendorBills).values(parsed).returning();
+      emitVendorBillUpdate("created", bill);
       res.status(201).json(bill);
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -17754,6 +17786,7 @@ Generate the scope text only, without any additional commentary.`;
         return res.status(400).json({ error: "Can only update vendor bills in submitted status" });
       }
       const [updated] = await db.update(vendorBills).set({ ...req.body, updatedAt: new Date() }).where(eq(vendorBills.id, id)).returning();
+      emitVendorBillUpdate("updated", updated);
       res.json(updated);
     } catch (error) {
       console.error("Error updating vendor bill:", error);
@@ -17823,6 +17856,7 @@ Generate the scope text only, without any additional commentary.`;
         approvedByUserId: approvedByUserId || null,
         updatedAt: new Date() 
       }).where(eq(vendorBills.id, id)).returning();
+      emitVendorBillUpdate("approved", updated);
       res.json(updated);
     } catch (error) {
       console.error("Error approving vendor bill:", error);
@@ -17841,6 +17875,7 @@ Generate the scope text only, without any additional commentary.`;
         status: "rejected", 
         updatedAt: new Date() 
       }).where(eq(vendorBills.id, id)).returning();
+      emitVendorBillUpdate("rejected", updated);
       res.json(updated);
     } catch (error) {
       console.error("Error rejecting vendor bill:", error);
@@ -18665,6 +18700,7 @@ Accounts Payable
         return res.status(400).json({ error: "Can only update invoices in draft status" });
       }
       const [updated] = await db.update(invoices).set({ ...req.body, updatedAt: new Date() }).where(eq(invoices.id, id)).returning();
+      emitInvoiceUpdate("updated", updated);
       res.json(updated);
     } catch (error) {
       console.error("Error updating invoice:", error);
