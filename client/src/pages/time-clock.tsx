@@ -623,7 +623,7 @@ export default function TimeClockPage() {
       const { position, targetJob } = params;
       const body: Record<string, unknown> = {
         employeeId,
-        jobId: targetJob?.id || selectedJobId,
+        jobId: String(targetJob?.id || selectedJobId),
         jobName: targetJob?.name || "",
       };
       
