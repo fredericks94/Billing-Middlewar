@@ -1,206 +1,143 @@
-# CrewIQ Design Guidelines - Premium Construction OS
+# CrewIQ Design Guidelines - Premium Construction OS (2024 Refresh)
 
-## Design Philosophy
+## Design Approach
 
-**Brand Identity:** CrewIQ - Modern Construction Operating System
-**Aesthetic:** Bold, tech-forward, premium dark-mode platform with vibrant accents
-**Vibe:** Fintech meets construction - professional yet exciting, breaking traditional industry software norms
-
-**Design Approach:** Hybrid - Drawing from Linear's precision, Stripe's sophistication, and modern fintech platforms' boldness, adapted for construction workflows.
-
-## Core Color System
-
-### Primary Palette
-**Electric Teal:** #00D9A5 (HSL: 166 100% 43%) - Primary actions, active states, success indicators
-**Cyber Cyan:** #06B6D4 (HSL: 187 94% 43%) - Secondary accents, information, links
-**Hot Coral:** #FF6B6B (HSL: 0 100% 71%) - Warnings, urgent actions, attention draws
-**Sunset Orange:** #FF8C42 (HSL: 24 100% 63%) - Alerts, important highlights
-
-### Foundation Colors
-**Deep Space:** #0a0e1a (darkest backgrounds, main canvas)
-**Navy Command:** #172554 (sidebar, elevated panels)
-**Slate Elevation:** #1e293b (cards, secondary surfaces)
-**Charcoal Panel:** #334155 (muted backgrounds, disabled states)
-
-### Status Indicators
-**Success:** Electric Teal #00D9A5
-**Warning:** Sunset Orange #FF8C42
-**Error:** Hot Coral #FF6B6B
-**Info:** Cyber Cyan #06B6D4
-**Neutral:** Slate #64748b
+**Reference-Based Inspiration:** Linear's precision, Vercel's minimalism, Notion's information density
+**Aesthetic:** Clean, sophisticated, premium SaaS platform with dual-mode support
+**Brand Evolution:** From bold/vibrant to refined/professional while retaining construction industry strength
 
 ## Typography System
 
-**Primary Font:** Inter (web-safe fallback: system-ui)
-**Mono Font:** JetBrains Mono (data, codes, technical info)
+**Primary Font:** Inter via Google Fonts CDN
+**Monospace Font:** JetBrains Mono for data, codes, technical information
 
 **Hierarchy:**
-- Hero Headlines: 48-64px, bold (900), tight leading (-0.02em)
-- Page Titles: 24-32px, bold (700)
-- Section Headers: 12px, semibold (600), uppercase, wide tracking (0.1em)
-- Body Large: 16px, medium (500)
-- Body Standard: 14px, regular (400)
-- Small Text: 12px, medium (500)
-- Metadata: 11px, regular (400), muted
-
-## Premium Visual Effects
-
-### Glassmorphism
-Apply to floating panels, modals, overlays, and navigation elements. Combine semi-transparent backgrounds with backdrop blur (12-24px), subtle borders, and inner shadows for depth.
-
-### Neon Glow System
-**Primary Glow:** Electric teal shadows on buttons, cards, active elements
-**Accent Glow:** Coral/orange glow for urgent/warning states
-**Subtle Glow:** Cyan glow on hover states, secondary interactions
-**Pulsing Glow:** Animated glow for notifications, real-time updates
-
-### Gradient Treatments
-**Hero Gradients:** Radial from electric teal center fading to deep space
-**Panel Gradients:** Subtle navy to deep space vertical gradients
-**Accent Gradients:** Teal to cyan horizontal on feature highlights
-**Warning Gradients:** Coral to orange on alert panels
-
-## Fun & Interactive Features
-
-### Focus Mode (Screen Dimming)
-**Toggle Button:** Eye icon in the header toolbar, glows when active
-**Dimming Overlay:** 10-70% opacity black overlay, pointer-events: none
-**Persistence:** Settings saved to localStorage for user preference
-
-### Confetti Celebrations
-Use `useConfetti()` hook for success moments:
-- `success()` - Standard confetti burst from center
-- `celebrate()` - Multi-wave celebration from both sides
-- `fire(options)` - Custom confetti with color/particle control
-**Trigger Points:** Job completion, invoice approval, milestone achievements
-
-### Animated Backgrounds
-**Floating Particles:** Subtle teal orbs drifting across the background
-**Blob Animation:** Slow-moving gradient orbs with blur for ambient effect
-**Use Sparingly:** Only on landing pages or hero sections
-
-### Micro-Interactions
-**Sparkle on Hover:** `.sparkle-on-hover` class adds sparkle dots on hover
-**Rainbow Border:** `.rainbow-border` cycles through brand colors
-**Animated Gradient Text:** `.text-gradient-animated` flowing color shift
-**Float Animation:** `.animate-float` gentle up/down motion for hero elements
-
-### Loading States
-**Shimmer Effect:** `.shimmer` or `.shimmer-teal` for skeleton loading
-**Glow Pulse:** `.animate-glow-pulse` or `.animate-coral-glow-pulse`
-**Fade Transitions:** `.animate-fade-in`, `.animate-fade-in-up`
+- Display Headlines: 56px, weight 700, tracking -0.02em, line-height 1.1
+- Page Titles: 32px, weight 600, tracking -0.01em
+- Section Headers: 20px, weight 600, line-height 1.3
+- Subsection Labels: 11px, weight 600, uppercase, tracking 0.08em
+- Body Large: 16px, weight 400, line-height 1.6
+- Body Standard: 14px, weight 400, line-height 1.5
+- Small/Meta: 12px, weight 500, line-height 1.4
+- Micro Text: 11px, weight 400
 
 ## Layout Architecture
 
-### Page Structure
-**Full-page wrapper:** Deep space background with subtle grid texture
-**Sidebar:** 280px fixed width, navy command background, persistent navigation with active state glow
-**Main Content:** Max-width 1440px, centered, generous padding (48-64px desktop, 24px mobile)
-**Top Bar:** 64px height, glass panel with backdrop blur, fixed position
+**Spacing Primitives:** Tailwind units of 1, 2, 3, 4, 6, 8, 12, 16, 20, 24 (e.g., p-4, m-8, gap-6)
 
-### Spacing Scale
-**Base unit:** 4px
-**Common spacing:** 8px, 12px, 16px, 24px, 32px, 48px, 64px
-**Section spacing:** 80-120px vertical between major sections
-**Component padding:** 16-24px cards, 12-16px buttons, 8px inputs
+**Page Structure:**
+- Sidebar: 260px fixed width, persistent navigation with icon + label
+- Top Navigation: 56px height, fixed position, border-bottom separator
+- Main Content: max-w-7xl centered container, px-8 py-12 desktop, px-4 py-6 mobile
+- Content Width: max-w-5xl for standard pages, max-w-prose for documentation
 
-### Grid System
-**Desktop:** 12-column grid, 24px gutters
-**Tablet:** 8-column grid, 16px gutters
-**Mobile:** 4-column grid, 12px gutters
+**Grid System:**
+- Desktop: 12-column grid, gap-6
+- Tablet: 8-column grid, gap-4  
+- Mobile: Single column, gap-3
 
-## Component Patterns
+**Section Spacing:** py-16 between major page sections (desktop), py-8 mobile
+
+## Component Library
 
 ### Buttons
-**Primary:** Electric teal background, white text, strong glow effect, 40px height, 12px border radius
-**Secondary:** Transparent background, teal border with glow, teal text
-**Danger:** Hot coral background, white text, coral glow
-**Ghost:** Transparent, subtle hover glow, minimal styling
-**Blurred (for image overlays):** Glass panel effect with backdrop blur, no hover states needed
+**Primary:** 40px height, px-6, rounded-lg, weight 500, 14px text
+**Secondary:** Same dimensions, outlined variant
+**Tertiary:** Minimal styling, hover underline
+**Icon Buttons:** 36px square, rounded-lg
+**Blurred (Hero Overlays):** Backdrop-blur-md, semi-transparent background, no hover effects
 
 ### Cards
-**Standard:** Slate elevation background, subtle border, 16px border radius, hover glow
-**Elevated:** Navy command background, stronger border, 24px padding, premium shadow
-**Glass:** Semi-transparent with heavy backdrop blur, teal border glow
-**Feature Cards:** Gradient backgrounds, large padding (32px), bold typography
+**Standard:** Rounded-xl (12px), border-width-1, p-6, subtle shadow
+**Compact:** p-4, rounded-lg
+**Elevated:** p-8, stronger shadow, border-2
+**Stat Cards:** Grid layout, 2-4 columns, prominent numbers (32px weight 700), labels (12px weight 500)
 
 ### Data Tables
-**Row Height:** 48px standard, 40px compact
-**Headers:** 12px uppercase, wide tracking, sticky positioning
-**Hover States:** Subtle teal glow on row
-**Selected State:** Teal border-left accent, elevated background
-**Dense Mode:** Available for power users, 36px rows
+**Row Height:** 52px standard, 44px compact
+**Header:** 40px sticky, 12px uppercase weight 600, tracking wide
+**Hover State:** Subtle background elevation
+**Selected:** Border-left accent (3px width)
+**Alternating Rows:** Optional zebra striping for dense tables
 
 ### Navigation
-**Sidebar Items:** 40px height, 12px left padding, teal left border on active, glow on hover
-**Breadcrumbs:** Small text with cyber cyan separators
-**Tabs:** Underline style with teal active indicator, 48px height
+**Sidebar Items:** 44px height, pl-3, rounded-lg, icon 20px + text gap-3
+**Active Indicator:** Border-left-3 or background fill
+**Breadcrumbs:** 13px text, gap-2, slash separators
+**Tabs:** Underline style, 48px height, border-b-2 active indicator
 
 ### Form Elements
-**Input Fields:** 44px height, slate background, teal focus ring with glow, 8px border radius
-**Select Dropdowns:** Matching input styling, chevron icon
-**Checkboxes/Radio:** Teal accent color, glow on checked state
-**Toggle Switches:** Modern iOS-style, teal active state
+**Input Fields:** 44px height, px-4, rounded-lg, border-width-1
+**Select/Dropdown:** Matching input height, chevron-down icon
+**Checkboxes:** 18px square, rounded-md
+**Radio Buttons:** 18px circle
+**Toggle Switches:** 44px width, 24px height, rounded-full track
+**Labels:** 14px weight 500, mb-2
 
-### Badges & Pills
-**Status Badges:** Small (24px height), rounded-full, subtle glow matching status color
-**Filter Pills:** 32px height, toggle states with teal active glow
-**Count Badges:** Circular, coral background for attention, teal for info
+### Status Indicators
+**Badges:** 24px height, px-3, rounded-full, 12px weight 600
+**Dots:** 8px circle indicators for compact status
+**Pills:** 28px height, px-3, rounded-lg, removable with X icon
+**Progress Bars:** 8px height, rounded-full
 
 ### Modals & Overlays
-**Modal Backdrop:** Dark overlay (80% opacity) with blur
-**Modal Panel:** Glass panel effect, centered, 600px max-width, 32px padding
-**Drawer:** Slide from right, full-height glass panel, 400px width
-**Toasts:** Top-right, glass effect, auto-dismiss, status-colored accent
+**Modal Backdrop:** Overlay with backdrop-blur-sm
+**Modal Panel:** max-w-2xl, rounded-2xl, p-8, centered
+**Slide-over:** Fixed right, w-96 to w-[600px], full-height, p-6
+**Dropdown Menus:** Rounded-lg, p-2, min-w-48, shadow-lg
+**Toast Notifications:** Top-right, rounded-lg, p-4, max-w-md, auto-dismiss
 
-## Animations
-
-**Micro-interactions:** 200ms ease-out for color/opacity, 300ms for transforms
-**Page Transitions:** 400ms smooth fade, stagger elements 50ms apart
-**Glow Pulse:** 2000ms infinite for attention states
-**Hover States:** Instant glow appearance, 200ms fade out
-**Loading States:** Shimmer effect with teal gradient sweep
-**Scroll Animations:** Subtle fade-in on viewport enter (avoid overuse)
+### Data Visualization
+**Charts:** Use Recharts or Chart.js via CDN
+**Metric Cards:** Large number (48px), trend indicator, sparkline
+**Timeline:** Vertical line with milestone dots, left-aligned content
+**Kanban Boards:** Column width 320px, card p-4 rounded-lg
 
 ## Images
 
-### Hero Section
-**Large hero image:** Full-width, 60-70vh height, modern construction site showing technology/equipment
-**Treatment:** Subtle gradient overlay (deep space to transparent), content positioned over left/center third
-**Mobile:** Reduce to 50vh, ensure text contrast
+**Hero Section:** Full-width hero image, 65vh height, modern construction site with technology visible (tablets, drones, modern equipment). Subtle gradient overlay from bottom (20% opacity). Content positioned in left third with backdrop-blur buttons.
 
-### Content Images
-**Feature sections:** High-quality construction photography showing CrewIQ in action (tablets/mobile in field)
-**Team photos:** Professional but authentic, showing diversity and modern construction culture
-**Dashboard screenshots:** Polished product screenshots with subtle glow effects
+**Dashboard Screenshots:** Product screenshots showing CrewIQ interface in action, max-w-5xl, rounded-xl, subtle shadow, 2x retina resolution
 
-### Image Guidelines
-Use sharp, high-resolution imagery (2x retina minimum)
-Prefer images with tech elements visible (tablets, modern equipment)
-Apply subtle teal color grading for brand consistency
-Avoid traditional stock construction photos - choose modern, tech-forward imagery
+**Feature Photography:** High-quality construction imagery showing workers using tablets/mobile devices, teams collaborating, modern job sites. Images at 2-3 column width in feature grids, rounded-lg, aspect-ratio-16/9
+
+**Team Section:** Professional headshots, 160px circles or rounded-lg squares in 3-4 column grid
+
+**Inline Illustrations:** Use Heroicons for UI icons (24px standard, 20px compact), linear style
 
 ## Responsive Breakpoints
 
-**Mobile:** < 768px (single column, stacked navigation)
-**Tablet:** 768-1024px (2-column grids, collapsible sidebar)
-**Desktop:** 1024-1440px (full layout)
-**Wide:** > 1440px (max-width container, enhanced spacing)
+**Mobile:** < 768px - Stack all grids to single column, collapse sidebar to bottom nav or hamburger
+**Tablet:** 768px-1024px - 2-column grids, collapsible sidebar
+**Desktop:** 1024px-1440px - Full layout
+**Wide:** > 1440px - Constrained max-width, increased spacing
+
+## Animations
+
+**Transitions:** 200ms ease for color/opacity, 300ms ease-out for transforms
+**Hover States:** Subtle scale (1.02) or opacity (0.85) changes
+**Focus Rings:** 3px offset, 200ms transition
+**Page Loads:** Staggered fade-in for lists (50ms delay between items)
+**Skeleton Loading:** Pulse animation for loading states
+**Scroll Animations:** Minimal use - fade-in on first viewport entry only
+
+**Motion Guidelines:** Respect prefers-reduced-motion, disable all non-essential animations
 
 ## Accessibility
 
-**Contrast Ratios:** Maintain 4.5:1 minimum for text, 3:1 for large text
-**Focus States:** Visible teal glow ring on all interactive elements
-**Keyboard Navigation:** Full support, visible focus indicators
-**Screen Readers:** Semantic HTML, ARIA labels on complex interactions
-**Motion:** Respect prefers-reduced-motion, disable animations
+**Contrast:** 4.5:1 minimum for standard text, 3:1 for large (18px+)
+**Focus Indicators:** Visible focus ring on all interactive elements, 3px width
+**Keyboard Navigation:** Full support with visible focus states
+**Screen Readers:** Semantic HTML5, descriptive ARIA labels
+**Touch Targets:** 44px minimum for mobile interactive elements
 
 ## Key Principles
 
-1. **Bold & Vibrant:** Don't shy from electric teal and coral accents - embrace the energy
-2. **Glass Everything:** Layer translucent panels for depth and premium feel
-3. **Glow Purposefully:** Use glows to guide attention and indicate interactivity
-4. **Data-Dense but Beautiful:** Pack information while maintaining visual breathing room
-5. **Professional Spice:** Balance excitement with construction industry professionalism
-6. **Tech-Forward:** Feel like a modern SaaS platform, not traditional construction software
-7. **Smooth & Polished:** Every interaction should feel premium and intentional
+1. **Information Density:** Pack data intelligently with clear hierarchy, generous whitespace between grouped elements
+2. **Dual-Mode Excellence:** Design works equally well in both themes, using semantic approach
+3. **Micro-Interactions:** Polished hover/focus states, smooth transitions, subtle feedback
+4. **Professional Minimalism:** Clean layouts, restrained decoration, purpose-driven design
+5. **Construction Context:** Industrial strength meets modern tech sophistication
+6. **Clarity First:** Readable typography, clear visual hierarchy, obvious interaction patterns
+7. **Consistent Spacing:** Use defined spacing scale religiously across all components
+8. **Performance:** Optimize images (WebP format), lazy load below fold, minimize animation complexity
