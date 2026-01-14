@@ -1,5 +1,6 @@
 import { LogOut, Eye, HelpCircle, ChevronLeft } from "lucide-react";
 import { Link, useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -26,12 +27,17 @@ import {
 import { cn } from "@/lib/utils";
 import crewIqLogo from "@assets/e95ed742-c511-482f-bd02-8218fd103ecc_1767152987539.png";
 import { getDesktopNav, type AppRole } from "@/config/navigation";
+import type { CompanyBranding } from "@shared/schema";
 
 export function AppSidebar() {
   const [location] = useLocation();
   const { toggleSidebar } = useSidebar();
   const { user } = useAuth();
   const { viewAsRole, setViewAsRole, isViewingAsOther, actualRole } = useViewAsRole();
+
+  const { data: companyBranding } = useQuery<CompanyBranding>({
+    queryKey: ["/api/company-branding"],
+  });
 
   const userRole = viewAsRole as AppRole;
   const isActualDirector = actualRole === "director";
@@ -60,18 +66,30 @@ export function AppSidebar() {
 
   return (
     <Sidebar className="border-r-0 gradient-sidebar">
-      <SidebarHeader className="px-5 py-5 border-b border-sidebar-border/20">
+      <SidebarHeader className="px-5 py-4 border-b border-sidebar-border/20">
         <Link href="/" className="flex items-center group">
           <div className="relative">
             <img 
-              src={crewIqLogo} 
-              alt="CrewIQ - Smart Construction. Powered by AI." 
-              className="h-12 w-auto relative z-10 transition-all duration-300 group-hover:brightness-125 group-hover:scale-[1.02]" 
+              src={companyBranding?.logoUrl || crewIqLogo} 
+              alt={companyBranding?.companyName || "CrewIQ - Smart Construction. Powered by AI."} 
+              className="h-10 w-auto relative z-10 transition-all duration-300 group-hover:brightness-125 group-hover:scale-[1.02]" 
             />
             <div className="absolute inset-0 blur-2xl opacity-50 group-hover:opacity-70 transition-all duration-300 bg-primary/40 rounded-full scale-[2]" />
           </div>
-          <span className="sr-only neon-text">CrewIQ</span>
+          <span className="sr-only neon-text">{companyBranding?.companyName || "CrewIQ"}</span>
         </Link>
+        {companyBranding?.companyName && companyBranding.companyName !== "Company Name" && (
+          <div className="mt-2">
+            <p className="text-sm font-semibold text-sidebar-foreground truncate" data-testid="text-company-name">
+              {companyBranding.companyName}
+            </p>
+            {companyBranding.tradingName && companyBranding.tradingName !== companyBranding.companyName && (
+              <p className="text-xs text-sidebar-foreground/60 truncate">
+                Trading as {companyBranding.tradingName}
+              </p>
+            )}
+          </div>
+        )}
       </SidebarHeader>
       
       <SidebarContent className="py-2">

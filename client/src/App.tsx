@@ -472,6 +472,8 @@ function MobileSidebarMenu({ onClose }: { onClose: () => void }) {
   const [location] = useLocation();
   const { viewAsRole } = useViewAsRole();
   
+  const companyBranding = queryClient.getQueryData<{ companyName?: string; tradingName?: string; logoUrl?: string }>(["/api/company-branding"]);
+  
   const filterByRole = <T extends { roles?: string[] }>(items: T[]): T[] => {
     return items.filter(item => {
       if (!item.roles) return true;
@@ -489,11 +491,16 @@ function MobileSidebarMenu({ onClose }: { onClose: () => void }) {
       <div className="px-4 py-4 border-b border-sidebar-border/50">
         <Link href="/" onClick={onClose}>
           <img 
-            src={crewIqLogo} 
-            alt="CrewIQ - Smart Construction. Powered by AI." 
+            src={companyBranding?.logoUrl || crewIqLogo} 
+            alt={companyBranding?.companyName || "CrewIQ - Smart Construction. Powered by AI."} 
             className="h-10 w-auto" 
           />
         </Link>
+        {companyBranding?.companyName && companyBranding.companyName !== "Company Name" && (
+          <p className="mt-2 text-sm font-semibold text-sidebar-foreground truncate" data-testid="text-company-name-mobile">
+            {companyBranding.companyName}
+          </p>
+        )}
       </div>
       
       <nav className="flex-1 py-2 overflow-y-auto">
