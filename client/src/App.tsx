@@ -20,6 +20,8 @@ import { useState, lazy, Suspense, type ComponentType, startTransition, useEffec
 import { cn } from "@/lib/utils";
 import { useViewAsRole } from "@/contexts/view-as-role-context";
 import { ViewAsRoleProvider } from "@/contexts/view-as-role-context";
+import { ProtectedRoute } from "@/components/protected-route";
+import type { AppRole } from "@/config/navigation";
 
 import LandingPage from "@/pages/landing";
 import LoginPage from "@/pages/login";
@@ -260,6 +262,16 @@ function JobShellWrapper() {
   return <JobShell jobId={jobId} />;
 }
 
+const FINANCIAL_ROLES: AppRole[] = ["project_manager", "admin", "director"];
+
+function FinancialRoute({ component: Component }: { component: ComponentType }) {
+  return (
+    <ProtectedRoute allowedRoles={FINANCIAL_ROLES}>
+      <Component />
+    </ProtectedRoute>
+  );
+}
+
 function Router() {
   return (
     <Suspense fallback={<PageLoadingFallback />}>
@@ -304,19 +316,19 @@ function Router() {
       <Route path="/schedule/timesheets" component={ScheduleHub} />
       <Route path="/schedule/payroll" component={ScheduleHub} />
       
-      <Route path="/financial" component={Financial} />
-      <Route path="/financial/vendor-bills/:billId" component={ReviewQueue} />
-      <Route path="/financial/vendor-bills" component={ReviewQueue} />
-      <Route path="/financial/vendor-payments/new" component={VendorPaymentsPage} />
-      <Route path="/financial/vendor-payments/:paymentId" component={VendorPaymentsPage} />
-      <Route path="/financial/vendor-payments" component={VendorPaymentsPage} />
-      <Route path="/financial/client-invoicing" component={CustomerInvoicesPage} />
-      <Route path="/financial/receipts" component={UploadInvoicePage} />
-      <Route path="/financial/charge-out-calculator" component={CostingPage} />
-      <Route path="/financial/integrations" component={Settings} />
-      <Route path="/financial/receipt-reader" component={UploadInvoicePage} />
-      <Route path="/financial/invoice-aging" component={InvoiceAgingPage} />
-      <Route path="/financial/inbox" component={EmailInbox} />
+      <Route path="/financial">{() => <FinancialRoute component={Financial} />}</Route>
+      <Route path="/financial/vendor-bills/:billId">{() => <FinancialRoute component={ReviewQueue} />}</Route>
+      <Route path="/financial/vendor-bills">{() => <FinancialRoute component={ReviewQueue} />}</Route>
+      <Route path="/financial/vendor-payments/new">{() => <FinancialRoute component={VendorPaymentsPage} />}</Route>
+      <Route path="/financial/vendor-payments/:paymentId">{() => <FinancialRoute component={VendorPaymentsPage} />}</Route>
+      <Route path="/financial/vendor-payments">{() => <FinancialRoute component={VendorPaymentsPage} />}</Route>
+      <Route path="/financial/client-invoicing">{() => <FinancialRoute component={CustomerInvoicesPage} />}</Route>
+      <Route path="/financial/receipts">{() => <FinancialRoute component={UploadInvoicePage} />}</Route>
+      <Route path="/financial/charge-out-calculator">{() => <FinancialRoute component={CostingPage} />}</Route>
+      <Route path="/financial/integrations">{() => <FinancialRoute component={Settings} />}</Route>
+      <Route path="/financial/receipt-reader">{() => <FinancialRoute component={UploadInvoicePage} />}</Route>
+      <Route path="/financial/invoice-aging">{() => <FinancialRoute component={InvoiceAgingPage} />}</Route>
+      <Route path="/financial/inbox">{() => <FinancialRoute component={EmailInbox} />}</Route>
       
       <Route path="/documents" component={DocumentsHub} />
       <Route path="/documents/invoices" component={DocumentsHub} />
