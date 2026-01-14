@@ -1117,6 +1117,25 @@ async function seedDefaultRoles(): Promise<void> {
   }
 }
 
+// Middleware to require financial access (role-based access control for financial endpoints)
+const requireFinancialAccess = (req: any, res: any, next: any) => {
+  // Check if user is authenticated
+  if (!req.session?.userId) {
+    return res.status(401).json({ message: "Unauthorized - please log in" });
+  }
+
+  // Check if user has permission to access financial data
+  const allowedRoles = ["project_manager", "admin", "director"];
+  const userRole = req.session?.role;
+
+  if (!allowedRoles.includes(userRole)) {
+    return res.status(403).json({ message: "Access denied - insufficient permissions" });
+  }
+
+  // User has permission, proceed to next middleware/handler
+  next();
+};
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -1475,7 +1494,7 @@ export async function registerRoutes(
   });
 
   // Manual invoice upload endpoint
-  app.post("/api/invoices/upload", upload.single('file'), async (req, res) => {
+  app.post("/api/invoices/upload", requireFinancialAccess, upload.single('file'), async (req, res) => {
     try {
       if (!req.file) {
         return res.status(400).json({ error: "No file uploaded" });
@@ -1679,7 +1698,7 @@ export async function registerRoutes(
   });
   
   // Get dashboard stats
-  app.get("/api/stats", async (req, res) => {
+  app.get("/api/stats", requireFinancialAccess, async (req, res) => {
     try {
       const stats = await storage.getStats();
       res.json(stats);
@@ -1690,7 +1709,7 @@ export async function registerRoutes(
   });
 
   // Spending Reports API
-  app.get("/api/reports/by-vendor", async (req, res) => {
+  app.get("/api/reports/by-vendor", requireFinancialAccess, async (req, res) => {
     try {
       const startDate = req.query.startDate as string;
       const endDate = req.query.endDate as string;
@@ -1711,7 +1730,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/reports/by-job", async (req, res) => {
+  app.get("/api/reports/by-job", requireFinancialAccess, async (req, res) => {
     try {
       const startDate = req.query.startDate as string;
       const endDate = req.query.endDate as string;
@@ -1732,7 +1751,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/reports/by-month", async (req, res) => {
+  app.get("/api/reports/by-month", requireFinancialAccess, async (req, res) => {
     try {
       const startDate = req.query.startDate as string;
       const endDate = req.query.endDate as string;
@@ -1754,7 +1773,7 @@ export async function registerRoutes(
   });
 
   // Get invoices grouped by aging bucket
-  app.get("/api/invoices/aging", async (req, res) => {
+  app.get("/api/invoices/aging", requireFinancialAccess, async (req, res) => {
     try {
       const status = req.query.status as string | undefined;
       const result = await storage.getInvoicesByAging(status);
@@ -1798,7 +1817,7 @@ export async function registerRoutes(
   }
 
   // Export invoices as CSV
-  app.get("/api/invoices/export", async (req, res) => {
+  app.get("/api/invoices/export", requireFinancialAccess, async (req, res) => {
     try {
       const format = req.query.format as string || 'csv';
       const status = req.query.status as string | undefined;
@@ -1860,7 +1879,7 @@ export async function registerRoutes(
   });
 
   // Export reports as CSV
-  app.get("/api/reports/export", async (req, res) => {
+  app.get("/api/reports/export", requireFinancialAccess, async (req, res) => {
     try {
       const reportType = req.query.type as string;
       const startDate = req.query.startDate as string;
@@ -2717,7 +2736,7 @@ export async function registerRoutes(
   });
 
   // Check for duplicate invoice
-  app.post("/api/invoices/check-duplicate", async (req, res) => {
+  app.post("/api/invoices/check-duplicate", requireFinancialAccess, async (req, res) => {
     try {
       const { vendorName, invoiceNumber, total, excludeEmailId } = req.body;
       
@@ -3451,7 +3470,7 @@ export async function registerRoutes(
   // ==================== XERO INTEGRATION ROUTES ====================
 
   // Get Xero connection status
-  app.get("/api/xero/status", async (req, res) => {
+  app.get("/api/xero/status", requireFinancialAccess, async (req, res) => {
     try {
       const status = await xero.getConnectionStatus();
       console.log("[Xero Status] Connection check result:", JSON.stringify(status));
@@ -3465,7 +3484,7 @@ export async function registerRoutes(
   });
 
   // Start Xero OAuth flow
-  app.get("/api/xero/authorize", (req, res) => {
+  app.get("/api/xero/authorize", requireFinancialAccess, (req, res) => {
     try {
       if (!xero.isConfigured()) {
         return res.status(400).json({ 
@@ -3484,7 +3503,7 @@ export async function registerRoutes(
   });
 
   // Xero OAuth callback
-  app.get("/api/xero/callback", async (req, res) => {
+  app.get("/api/xero/callback", requireFinancialAccess, async (req, res) => {
     try {
       const { code, error: oauthError, state } = req.query;
       
@@ -3533,7 +3552,7 @@ export async function registerRoutes(
   });
 
   // Disconnect Xero
-  app.post("/api/xero/disconnect", async (req, res) => {
+  app.post("/api/xero/disconnect", requireFinancialAccess, async (req, res) => {
     try {
       await xero.disconnectXero();
       await storage.createAuditLog({
@@ -3548,7 +3567,7 @@ export async function registerRoutes(
   });
 
   // Get Xero Chart of Accounts (cost codes)
-  app.get("/api/xero/accounts", async (req, res) => {
+  app.get("/api/xero/accounts", requireFinancialAccess, async (req, res) => {
     try {
       const accounts = await xero.getChartOfAccounts();
       res.json(accounts);
@@ -3559,7 +3578,7 @@ export async function registerRoutes(
   });
 
   // Get existing bills from Xero
-  app.get("/api/xero/bills", async (req, res) => {
+  app.get("/api/xero/bills", requireFinancialAccess, async (req, res) => {
     try {
       const bills = await xero.getBills();
       res.json(bills);
@@ -3570,7 +3589,7 @@ export async function registerRoutes(
   });
 
   // Check if a bill already exists in Xero
-  app.get("/api/xero/check-duplicate", async (req, res) => {
+  app.get("/api/xero/check-duplicate", requireFinancialAccess, async (req, res) => {
     try {
       const invoiceNumber = req.query.invoiceNumber as string;
       if (!invoiceNumber) {
@@ -3585,7 +3604,7 @@ export async function registerRoutes(
   });
 
   // Sync a single approved bill to Xero
-  app.post("/api/xero/sync/:id", async (req, res) => {
+  app.post("/api/xero/sync/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const email = await storage.getProcessedEmailById(id);
@@ -3644,7 +3663,7 @@ export async function registerRoutes(
   });
 
   // Sync payment status from Xero for all synced invoices
-  app.post("/api/xero/sync-payments", async (req, res) => {
+  app.post("/api/xero/sync-payments", requireFinancialAccess, async (req, res) => {
     try {
       const xeroSyncedEmails = await storage.getXeroSyncedEmails();
       
@@ -3743,7 +3762,7 @@ export async function registerRoutes(
   });
 
   // Import Profit & Loss report from Xero
-  app.post("/api/xero/profit-loss/import", async (req, res) => {
+  app.post("/api/xero/profit-loss/import", requireFinancialAccess, async (req, res) => {
     try {
       const { fromDate, toDate } = req.body;
       
@@ -3807,7 +3826,7 @@ export async function registerRoutes(
   });
 
   // Get latest P&L snapshot
-  app.get("/api/xero/profit-loss/latest", async (req, res) => {
+  app.get("/api/xero/profit-loss/latest", requireFinancialAccess, async (req, res) => {
     try {
       const companyId = (req.session as any)?.companyId || null;
       
@@ -3847,7 +3866,7 @@ export async function registerRoutes(
   });
 
   // Get all P&L snapshots (history)
-  app.get("/api/xero/profit-loss/history", async (req, res) => {
+  app.get("/api/xero/profit-loss/history", requireFinancialAccess, async (req, res) => {
     try {
       const companyId = (req.session as any)?.companyId || null;
       
@@ -4093,7 +4112,7 @@ export async function registerRoutes(
   // ==================== VENDOR RULES ROUTES ====================
 
   // Get all vendor rules
-  app.get("/api/vendor-rules", async (req, res) => {
+  app.get("/api/vendor-rules", requireFinancialAccess, async (req, res) => {
     try {
       const rules = await storage.getVendorRules();
       res.json(rules);
@@ -4104,7 +4123,7 @@ export async function registerRoutes(
   });
 
   // Create new vendor rule
-  app.post("/api/vendor-rules", async (req, res) => {
+  app.post("/api/vendor-rules", requireFinancialAccess, async (req, res) => {
     try {
       const validatedData = insertVendorRuleSchema.parse(req.body);
       const rule = await storage.createVendorRule(validatedData);
@@ -4125,7 +4144,7 @@ export async function registerRoutes(
   });
 
   // Update vendor rule
-  app.patch("/api/vendor-rules/:id", async (req, res) => {
+  app.patch("/api/vendor-rules/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       if (isNaN(id) || id <= 0) {
@@ -4155,7 +4174,7 @@ export async function registerRoutes(
   });
 
   // Delete vendor rule
-  app.delete("/api/vendor-rules/:id", async (req, res) => {
+  app.delete("/api/vendor-rules/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       if (isNaN(id) || id <= 0) {
@@ -4179,7 +4198,7 @@ export async function registerRoutes(
   // ==================== VENDOR ALIAS ROUTES ====================
   
   // Get all vendor aliases
-  app.get("/api/vendor-aliases", async (req, res) => {
+  app.get("/api/vendor-aliases", requireFinancialAccess, async (req, res) => {
     try {
       const aliases = await storage.getVendorAliases();
       res.json(aliases);
@@ -4190,7 +4209,7 @@ export async function registerRoutes(
   });
 
   // Create new vendor alias
-  app.post("/api/vendor-aliases", async (req, res) => {
+  app.post("/api/vendor-aliases", requireFinancialAccess, async (req, res) => {
     try {
       const validatedData = insertVendorAliasSchema.parse(req.body);
       const alias = await storage.createVendorAlias(validatedData);
@@ -4211,7 +4230,7 @@ export async function registerRoutes(
   });
 
   // Delete vendor alias
-  app.delete("/api/vendor-aliases/:id", async (req, res) => {
+  app.delete("/api/vendor-aliases/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       if (isNaN(id) || id <= 0) {
@@ -6010,7 +6029,7 @@ Write exactly 2 short, encouraging sentences (max 30 words total) summarizing th
   });
 
   // Export invoices to CSV
-  app.get("/api/export/invoices/csv", async (req, res) => {
+  app.get("/api/export/invoices/csv", requireFinancialAccess, async (req, res) => {
     try {
       const { generateInvoicesCSV } = await import("./exportService");
       const status = req.query.status as string | undefined;
@@ -6046,7 +6065,7 @@ Write exactly 2 short, encouraging sentences (max 30 words total) summarizing th
   });
 
   // Export invoices to PDF
-  app.get("/api/export/invoices/pdf", async (req, res) => {
+  app.get("/api/export/invoices/pdf", requireFinancialAccess, async (req, res) => {
     try {
       const { generateInvoicesPDF } = await import("./exportService");
       const status = req.query.status as string | undefined;
@@ -6084,7 +6103,7 @@ Write exactly 2 short, encouraging sentences (max 30 words total) summarizing th
   // ============= Financial Comparison API Endpoints =============
   
   // Get financial sync status for all systems
-  app.get("/api/financials/sync-status", async (_req, res) => {
+  app.get("/api/financials/sync-status", requireFinancialAccess, async (_req, res) => {
     try {
       const syncStatuses = await storage.getFinancialSyncStatus();
       res.json(syncStatuses);
@@ -6095,7 +6114,7 @@ Write exactly 2 short, encouraging sentences (max 30 words total) summarizing th
   });
 
   // Sync Xero bills (ACCPAY) for a specific year
-  app.post("/api/financials/sync-xero-bills", async (req, res) => {
+  app.post("/api/financials/sync-xero-bills", requireFinancialAccess, async (req, res) => {
     try {
       // Check if Xero is configured first
       if (!xero.isConfigured()) {
@@ -6167,7 +6186,7 @@ Write exactly 2 short, encouraging sentences (max 30 words total) summarizing th
   });
 
   // Sync Xero sales invoices (ACCREC) for a specific year
-  app.post("/api/financials/sync-xero-sales", async (req, res) => {
+  app.post("/api/financials/sync-xero-sales", requireFinancialAccess, async (req, res) => {
     try {
       // Check if Xero is configured first
       if (!xero.isConfigured()) {
@@ -6239,7 +6258,7 @@ Write exactly 2 short, encouraging sentences (max 30 words total) summarizing th
   });
 
   // Get cached Xero bills
-  app.get("/api/financials/xero-bills", async (req, res) => {
+  app.get("/api/financials/xero-bills", requireFinancialAccess, async (req, res) => {
     try {
       const year = req.query.year ? parseInt(req.query.year as string) : undefined;
       
@@ -6258,7 +6277,7 @@ Write exactly 2 short, encouraging sentences (max 30 words total) summarizing th
   });
 
   // Get cached Xero sales invoices
-  app.get("/api/financials/xero-sales", async (req, res) => {
+  app.get("/api/financials/xero-sales", requireFinancialAccess, async (req, res) => {
     try {
       const year = req.query.year ? parseInt(req.query.year as string) : undefined;
       
@@ -6277,7 +6296,7 @@ Write exactly 2 short, encouraging sentences (max 30 words total) summarizing th
   });
 
   // Financial Comparison - Compare invoices across Bridge and Xero
-  app.post("/api/financials/compare", async (req, res) => {
+  app.post("/api/financials/compare", requireFinancialAccess, async (req, res) => {
     try {
       const year = parseInt(req.body.year || req.query.year as string) || new Date().getFullYear();
       const useAI = req.body.useAI !== false;
@@ -11038,7 +11057,7 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
     }
   });
 
-  app.get("/api/invoices/:id/pdf", async (req, res) => {
+  app.get("/api/invoices/:id/pdf", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       if (isNaN(id)) {
@@ -17052,7 +17071,7 @@ Generate the scope text only, without any additional commentary.`;
   });
 
   // ----- INVOICE ATTACHMENTS -----
-  app.get("/api/invoice-attachments", async (req, res) => {
+  app.get("/api/invoice-attachments", requireFinancialAccess, async (req, res) => {
     try {
       const attachments = await db.select().from(invoiceAttachments);
       res.json(attachments);
@@ -17063,7 +17082,7 @@ Generate the scope text only, without any additional commentary.`;
   });
 
   // Get download URL for a specific invoice attachment
-  app.get("/api/invoice-attachments/:id/download", async (req, res) => {
+  app.get("/api/invoice-attachments/:id/download", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       if (isNaN(id)) {
@@ -17342,7 +17361,7 @@ Generate the scope text only, without any additional commentary.`;
   // ============================================
 
   // ----- VENDOR USERS CRUD -----
-  app.get("/api/vendor-users", async (req, res) => {
+  app.get("/api/vendor-users", requireFinancialAccess, async (req, res) => {
     try {
       const { vendorId } = req.query;
       if (vendorId) {
@@ -17357,7 +17376,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.get("/api/vendor-users/:id", async (req, res) => {
+  app.get("/api/vendor-users/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [user] = await db.select().from(vendorUsers).where(eq(vendorUsers.id, id));
@@ -17371,7 +17390,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.post("/api/vendor-users", async (req, res) => {
+  app.post("/api/vendor-users", requireFinancialAccess, async (req, res) => {
     try {
       const parsed = insertVendorUserSchema.parse(req.body);
       const [user] = await db.insert(vendorUsers).values(parsed).returning();
@@ -17385,7 +17404,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.patch("/api/vendor-users/:id", async (req, res) => {
+  app.patch("/api/vendor-users/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [existing] = await db.select().from(vendorUsers).where(eq(vendorUsers.id, id));
@@ -17400,7 +17419,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.delete("/api/vendor-users/:id", async (req, res) => {
+  app.delete("/api/vendor-users/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [existing] = await db.select().from(vendorUsers).where(eq(vendorUsers.id, id));
@@ -17427,7 +17446,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.get("/api/vendors/:vendorId/job-access", async (req, res) => {
+  app.get("/api/vendors/:vendorId/job-access", requireFinancialAccess, async (req, res) => {
     try {
       const { vendorId } = req.params;
       const access = await db.select().from(jobVendorAccess).where(eq(jobVendorAccess.vendorId, vendorId));
@@ -17495,7 +17514,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.get("/api/vendors/:vendorId/work-orders", async (req, res) => {
+  app.get("/api/vendors/:vendorId/work-orders", requireFinancialAccess, async (req, res) => {
     try {
       const { vendorId } = req.params;
       const orders = await db.select().from(workOrders).where(eq(workOrders.vendorId, vendorId));
@@ -17577,7 +17596,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.get("/api/vendors/:vendorId/purchase-orders", async (req, res) => {
+  app.get("/api/vendors/:vendorId/purchase-orders", requireFinancialAccess, async (req, res) => {
     try {
       const { vendorId } = req.params;
       const orders = await db.select().from(purchaseOrders).where(eq(purchaseOrders.vendorId, vendorId));
@@ -17692,7 +17711,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.patch("/api/po-items/:id", async (req, res) => {
+  app.patch("/api/po-items/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [existing] = await db.select().from(poItems).where(eq(poItems.id, id));
@@ -17707,7 +17726,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.delete("/api/po-items/:id", async (req, res) => {
+  app.delete("/api/po-items/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [existing] = await db.select().from(poItems).where(eq(poItems.id, id));
@@ -17723,7 +17742,7 @@ Generate the scope text only, without any additional commentary.`;
   });
 
   // ----- VENDOR BILLS CRUD -----
-  app.get("/api/jobs/:jobId/vendor-bills", async (req, res) => {
+  app.get("/api/jobs/:jobId/vendor-bills", requireFinancialAccess, async (req, res) => {
     try {
       const { jobId } = req.params;
       const bills = await db.select().from(vendorBills).where(eq(vendorBills.jobId, jobId));
@@ -17734,7 +17753,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.get("/api/vendors/:vendorId/vendor-bills", async (req, res) => {
+  app.get("/api/vendors/:vendorId/vendor-bills", requireFinancialAccess, async (req, res) => {
     try {
       const { vendorId } = req.params;
       const bills = await db.select().from(vendorBills).where(eq(vendorBills.vendorId, vendorId));
@@ -17745,7 +17764,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.get("/api/vendor-bills/:id", async (req, res) => {
+  app.get("/api/vendor-bills/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [bill] = await db.select().from(vendorBills).where(eq(vendorBills.id, id));
@@ -17760,7 +17779,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.post("/api/vendor-bills", async (req, res) => {
+  app.post("/api/vendor-bills", requireFinancialAccess, async (req, res) => {
     try {
       const parsed = insertVendorBillSchema.parse(req.body);
       const [bill] = await db.insert(vendorBills).values(parsed).returning();
@@ -17775,7 +17794,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.patch("/api/vendor-bills/:id", async (req, res) => {
+  app.patch("/api/vendor-bills/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [existing] = await db.select().from(vendorBills).where(eq(vendorBills.id, id));
@@ -17794,7 +17813,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.post("/api/vendor-bills/:id/approve", async (req, res) => {
+  app.post("/api/vendor-bills/:id/approve", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [existing] = await db.select().from(vendorBills).where(eq(vendorBills.id, id));
@@ -17864,7 +17883,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.post("/api/vendor-bills/:id/reject", async (req, res) => {
+  app.post("/api/vendor-bills/:id/reject", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [existing] = await db.select().from(vendorBills).where(eq(vendorBills.id, id));
@@ -17884,7 +17903,7 @@ Generate the scope text only, without any additional commentary.`;
   });
 
   // ----- VENDOR BILL ITEMS CRUD -----
-  app.get("/api/vendor-bills/:billId/items", async (req, res) => {
+  app.get("/api/vendor-bills/:billId/items", requireFinancialAccess, async (req, res) => {
     try {
       const billId = parseInt(req.params.billId);
       const items = await db.select().from(vendorBillItems).where(eq(vendorBillItems.vendorBillId, billId));
@@ -17895,7 +17914,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.post("/api/vendor-bills/:billId/items", async (req, res) => {
+  app.post("/api/vendor-bills/:billId/items", requireFinancialAccess, async (req, res) => {
     try {
       const billId = parseInt(req.params.billId);
       const [bill] = await db.select().from(vendorBills).where(eq(vendorBills.id, billId));
@@ -17917,7 +17936,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.patch("/api/vendor-bill-items/:id", async (req, res) => {
+  app.patch("/api/vendor-bill-items/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [existing] = await db.select().from(vendorBillItems).where(eq(vendorBillItems.id, id));
@@ -17932,7 +17951,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.delete("/api/vendor-bill-items/:id", async (req, res) => {
+  app.delete("/api/vendor-bill-items/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [existing] = await db.select().from(vendorBillItems).where(eq(vendorBillItems.id, id));
@@ -17948,7 +17967,7 @@ Generate the scope text only, without any additional commentary.`;
   });
 
   // ----- VENDOR COMPLIANCE DOCS CRUD -----
-  app.get("/api/vendors/:vendorId/compliance-docs", async (req, res) => {
+  app.get("/api/vendors/:vendorId/compliance-docs", requireFinancialAccess, async (req, res) => {
     try {
       const { vendorId } = req.params;
       const docs = await db.select().from(vendorComplianceDocs).where(eq(vendorComplianceDocs.vendorId, vendorId));
@@ -17959,7 +17978,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.post("/api/vendors/:vendorId/compliance-docs", async (req, res) => {
+  app.post("/api/vendors/:vendorId/compliance-docs", requireFinancialAccess, async (req, res) => {
     try {
       const { vendorId } = req.params;
       const parsed = insertVendorComplianceDocSchema.parse({ ...req.body, vendorId });
@@ -17974,7 +17993,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.patch("/api/vendor-compliance-docs/:id", async (req, res) => {
+  app.patch("/api/vendor-compliance-docs/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [existing] = await db.select().from(vendorComplianceDocs).where(eq(vendorComplianceDocs.id, id));
@@ -17989,7 +18008,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.delete("/api/vendor-compliance-docs/:id", async (req, res) => {
+  app.delete("/api/vendor-compliance-docs/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [existing] = await db.select().from(vendorComplianceDocs).where(eq(vendorComplianceDocs.id, id));
@@ -18010,7 +18029,7 @@ Generate the scope text only, without any additional commentary.`;
 
   // ----- VENDOR PAYMENTS CRUD -----
   // Get all vendor payments
-  app.get("/api/vendor-payments", async (req, res) => {
+  app.get("/api/vendor-payments", requireFinancialAccess, async (req, res) => {
     try {
       const paymentsList = await db.select().from(vendorPayments);
       res.json(paymentsList);
@@ -18020,7 +18039,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.get("/api/vendors/:vendorId/payments", async (req, res) => {
+  app.get("/api/vendors/:vendorId/payments", requireFinancialAccess, async (req, res) => {
     try {
       const { vendorId } = req.params;
       const paymentsList = await db.select().from(vendorPayments).where(eq(vendorPayments.vendorId, vendorId));
@@ -18076,7 +18095,7 @@ Generate the scope text only, without any additional commentary.`;
   });
 
   // Remittance PDF download endpoint - generates signed URL for object storage
-  app.get("/api/remittances/:id/download", async (req, res) => {
+  app.get("/api/remittances/:id/download", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [remittance] = await db.select().from(vendorRemittances)
@@ -18113,7 +18132,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.get("/api/vendor-payments/:id", async (req, res) => {
+  app.get("/api/vendor-payments/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [payment] = await db.select().from(vendorPayments).where(eq(vendorPayments.id, id));
@@ -18128,7 +18147,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.post("/api/vendor-payments", async (req, res) => {
+  app.post("/api/vendor-payments", requireFinancialAccess, async (req, res) => {
     try {
       const { selectedBillIds, deductions, ...paymentData } = req.body;
       
@@ -18227,7 +18246,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.patch("/api/vendor-payments/:id", async (req, res) => {
+  app.patch("/api/vendor-payments/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [existing] = await db.select().from(vendorPayments).where(eq(vendorPayments.id, id));
@@ -18245,7 +18264,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.post("/api/vendor-payments/:id/post", async (req, res) => {
+  app.post("/api/vendor-payments/:id/post", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [existing] = await db.select().from(vendorPayments).where(eq(vendorPayments.id, id));
@@ -18282,7 +18301,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.post("/api/vendor-payments/:id/void", async (req, res) => {
+  app.post("/api/vendor-payments/:id/void", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [existing] = await db.select().from(vendorPayments).where(eq(vendorPayments.id, id));
@@ -18298,7 +18317,7 @@ Generate the scope text only, without any additional commentary.`;
   });
 
   // ----- VENDOR PAYMENT ALLOCATIONS CRUD -----
-  app.get("/api/vendor-payments/:paymentId/allocations", async (req, res) => {
+  app.get("/api/vendor-payments/:paymentId/allocations", requireFinancialAccess, async (req, res) => {
     try {
       const paymentId = parseInt(req.params.paymentId);
       const allocations = await db.select().from(vendorPaymentAllocations).where(eq(vendorPaymentAllocations.vendorPaymentId, paymentId));
@@ -18309,7 +18328,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.post("/api/vendor-payments/:paymentId/allocations", async (req, res) => {
+  app.post("/api/vendor-payments/:paymentId/allocations", requireFinancialAccess, async (req, res) => {
     try {
       const paymentId = parseInt(req.params.paymentId);
       const [payment] = await db.select().from(vendorPayments).where(eq(vendorPayments.id, paymentId));
@@ -18352,7 +18371,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.delete("/api/vendor-payment-allocations/:id", async (req, res) => {
+  app.delete("/api/vendor-payment-allocations/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [existing] = await db.select().from(vendorPaymentAllocations).where(eq(vendorPaymentAllocations.id, id));
@@ -18375,7 +18394,7 @@ Generate the scope text only, without any additional commentary.`;
   });
 
   // ----- VENDOR REMITTANCES CRUD -----
-  app.get("/api/vendor-payments/:paymentId/remittances", async (req, res) => {
+  app.get("/api/vendor-payments/:paymentId/remittances", requireFinancialAccess, async (req, res) => {
     try {
       const paymentId = parseInt(req.params.paymentId);
       const remittances = await db.select().from(vendorRemittances).where(eq(vendorRemittances.vendorPaymentId, paymentId));
@@ -18386,7 +18405,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.post("/api/vendor-payments/:paymentId/remittances", async (req, res) => {
+  app.post("/api/vendor-payments/:paymentId/remittances", requireFinancialAccess, async (req, res) => {
     try {
       const paymentId = parseInt(req.params.paymentId);
       const [payment] = await db.select().from(vendorPayments).where(eq(vendorPayments.id, paymentId));
@@ -18405,7 +18424,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  app.post("/api/vendor-payments/:paymentId/remittances/generate", async (req, res) => {
+  app.post("/api/vendor-payments/:paymentId/remittances/generate", requireFinancialAccess, async (req, res) => {
     try {
       const paymentId = parseInt(req.params.paymentId);
       if (isNaN(paymentId)) {
@@ -18505,7 +18524,7 @@ Generate the scope text only, without any additional commentary.`;
   });
 
   // Send remittance email to vendor
-  app.post("/api/vendor-payments/:paymentId/remittances/send-email", async (req, res) => {
+  app.post("/api/vendor-payments/:paymentId/remittances/send-email", requireFinancialAccess, async (req, res) => {
     try {
       const paymentId = parseInt(req.params.paymentId);
       if (isNaN(paymentId)) {
@@ -18632,7 +18651,7 @@ Accounts Payable
     }
   });
 
-  app.patch("/api/vendor-remittances/:id", async (req, res) => {
+  app.patch("/api/vendor-remittances/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [existing] = await db.select().from(vendorRemittances).where(eq(vendorRemittances.id, id));
@@ -18659,7 +18678,7 @@ Accounts Payable
     }
   });
 
-  app.get("/api/invoices/:id", async (req, res) => {
+  app.get("/api/invoices/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [invoice] = await db.select().from(invoices).where(eq(invoices.id, id));
@@ -18689,7 +18708,7 @@ Accounts Payable
     }
   });
 
-  app.patch("/api/invoices/:id", async (req, res) => {
+  app.patch("/api/invoices/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [existing] = await db.select().from(invoices).where(eq(invoices.id, id));
@@ -18708,7 +18727,7 @@ Accounts Payable
     }
   });
 
-  app.post("/api/invoices/:id/send", async (req, res) => {
+  app.post("/api/invoices/:id/send", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [existing] = await db.select().from(invoices).where(eq(invoices.id, id));
@@ -18727,7 +18746,7 @@ Accounts Payable
     }
   });
 
-  app.post("/api/invoices/:id/void", async (req, res) => {
+  app.post("/api/invoices/:id/void", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [existing] = await db.select().from(invoices).where(eq(invoices.id, id));
@@ -18746,7 +18765,7 @@ Accounts Payable
   });
 
   // ----- INVOICE ITEMS CRUD -----
-  app.get("/api/invoices/:invoiceId/items", async (req, res) => {
+  app.get("/api/invoices/:invoiceId/items", requireFinancialAccess, async (req, res) => {
     try {
       const invoiceId = parseInt(req.params.invoiceId);
       const items = await db.select().from(invoiceItems).where(eq(invoiceItems.invoiceId, invoiceId));
@@ -18757,7 +18776,7 @@ Accounts Payable
     }
   });
 
-  app.post("/api/invoices/:invoiceId/items", async (req, res) => {
+  app.post("/api/invoices/:invoiceId/items", requireFinancialAccess, async (req, res) => {
     try {
       const invoiceId = parseInt(req.params.invoiceId);
       const [invoice] = await db.select().from(invoices).where(eq(invoices.id, invoiceId));
@@ -18779,7 +18798,7 @@ Accounts Payable
     }
   });
 
-  app.patch("/api/invoice-items/:id", async (req, res) => {
+  app.patch("/api/invoice-items/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [existing] = await db.select().from(invoiceItems).where(eq(invoiceItems.id, id));
@@ -18794,7 +18813,7 @@ Accounts Payable
     }
   });
 
-  app.delete("/api/invoice-items/:id", async (req, res) => {
+  app.delete("/api/invoice-items/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const [existing] = await db.select().from(invoiceItems).where(eq(invoiceItems.id, id));
@@ -18810,7 +18829,7 @@ Accounts Payable
   });
 
   // ----- CLIENT PAYMENTS (RECEIPTING) CRUD -----
-  app.get("/api/invoices/:invoiceId/payments", async (req, res) => {
+  app.get("/api/invoices/:invoiceId/payments", requireFinancialAccess, async (req, res) => {
     try {
       const invoiceId = parseInt(req.params.invoiceId);
       const paymentsList = await db.select().from(payments).where(eq(payments.invoiceId, invoiceId));
@@ -18835,7 +18854,7 @@ Accounts Payable
     }
   });
 
-  app.post("/api/invoices/:invoiceId/payments", async (req, res) => {
+  app.post("/api/invoices/:invoiceId/payments", requireFinancialAccess, async (req, res) => {
     try {
       const invoiceId = parseInt(req.params.invoiceId);
       const [invoice] = await db.select().from(invoices).where(eq(invoices.id, invoiceId));
