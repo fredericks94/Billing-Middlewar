@@ -118,48 +118,48 @@
 
 /* ===== DARK MODE - REFINED ===== */
 .dark {
-  --button-outline: rgba(255,255,255, .06);
-  --badge-outline: rgba(255,255,255, .03);
+  --button-outline: rgba(255,255,255, .08);
+  --badge-outline: rgba(255,255,255, .05);
   --opaque-button-border-intensity: 6;
-  --elevate-1: rgba(255,255,255, .02);
-  --elevate-2: rgba(255,255,255, .04);
+  --elevate-1: rgba(255,255,255, .03);
+  --elevate-2: rgba(255,255,255, .06);
   
-  /* True dark backgrounds - Linear/Vercel style */
-  --background: 0 0% 3.5%;
+  /* True dark backgrounds - Linear/Vercel/Notion style */
+  --background: 240 6% 6%;
   --foreground: 0 0% 98%;
-  --border: 0 0% 14%;
-  --card: 0 0% 6%;
+  --border: 240 4% 16%;
+  --card: 240 5% 9%;
   --card-foreground: 0 0% 98%;
-  --card-border: 0 0% 14%;
+  --card-border: 240 4% 16%;
   
-  /* Sidebar - matching main background */
-  --sidebar: 0 0% 6%;
-  --sidebar-foreground: 0 0% 98%;
-  --sidebar-border: 0 0% 14%;
+  /* Sidebar - slightly elevated from background */
+  --sidebar: 240 5% 8%;
+  --sidebar-foreground: 0 0% 95%;
+  --sidebar-border: 240 4% 14%;
   --sidebar-primary: 160 84% 45%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 0 0% 12%;
+  --sidebar-accent: 240 4% 14%;
   --sidebar-accent-foreground: 0 0% 98%;
   --sidebar-ring: 160 84% 45%;
   
-  --popover: 0 0% 6%;
+  --popover: 240 5% 9%;
   --popover-foreground: 0 0% 98%;
-  --popover-border: 0 0% 14%;
+  --popover-border: 240 4% 16%;
   
   /* CrewIQ Emerald Primary - brighter in dark */
   --primary: 160 84% 45%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 0 0% 12%;
+  --secondary: 240 4% 14%;
   --secondary-foreground: 0 0% 98%;
-  --muted: 0 0% 12%;
-  --muted-foreground: 0 0% 55%;
+  --muted: 240 4% 14%;
+  --muted-foreground: 240 5% 55%;
   
   /* Accent - Emerald */
   --accent: 160 84% 45%;
   --accent-foreground: 0 0% 100%;
   --destructive: 0 72% 51%;
   --destructive-foreground: 0 0% 100%;
-  --input: 0 0% 14%;
+  --input: 240 4% 16%;
   --ring: 160 84% 45%;
   
   /* Status colors */
