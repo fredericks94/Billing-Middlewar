@@ -65,26 +65,23 @@ export function AppSidebar() {
   };
 
   return (
-    <Sidebar className="border-r-0 gradient-sidebar">
-      <SidebarHeader className="px-5 py-4 border-b border-sidebar-border/20">
+    <Sidebar className="border-r border-sidebar-border">
+      <SidebarHeader className="px-4 py-5 border-b border-sidebar-border">
         <Link href="/" className="flex items-center group">
-          <div className="relative">
-            <img 
-              src={companyBranding?.logoUrl || crewIqLogo} 
-              alt={companyBranding?.companyName || "CrewIQ - Smart Construction. Powered by AI."} 
-              className="h-10 w-auto relative z-10 transition-all duration-300 group-hover:brightness-125 group-hover:scale-[1.02]" 
-            />
-            <div className="absolute inset-0 blur-2xl opacity-50 group-hover:opacity-70 transition-all duration-300 bg-primary/40 rounded-full scale-[2]" />
-          </div>
-          <span className="sr-only neon-text">{companyBranding?.companyName || "CrewIQ"}</span>
+          <img 
+            src={companyBranding?.logoUrl || crewIqLogo} 
+            alt={companyBranding?.companyName || "CrewIQ - Smart Construction. Powered by AI."} 
+            className="h-8 w-auto transition-opacity group-hover:opacity-80" 
+          />
+          <span className="sr-only">{companyBranding?.companyName || "CrewIQ"}</span>
         </Link>
         {companyBranding?.companyName && companyBranding.companyName !== "Company Name" && (
-          <div className="mt-2">
-            <p className="text-sm font-semibold text-sidebar-foreground truncate" data-testid="text-company-name">
+          <div className="mt-3">
+            <p className="text-sm font-medium text-sidebar-foreground truncate" data-testid="text-company-name">
               {companyBranding.companyName}
             </p>
             {companyBranding.tradingName && companyBranding.tradingName !== companyBranding.companyName && (
-              <p className="text-xs text-sidebar-foreground/60 truncate">
+              <p className="text-xs text-sidebar-foreground/50 truncate">
                 Trading as {companyBranding.tradingName}
               </p>
             )}
@@ -92,47 +89,32 @@ export function AppSidebar() {
         )}
       </SidebarHeader>
       
-      <SidebarContent className="py-2">
+      <SidebarContent className="py-3 px-2">
         <SidebarGroup className="py-0">
           <SidebarGroupContent>
-            <SidebarMenu className="gap-0.5">
-              {navItems.map((item, index) => {
+            <SidebarMenu className="gap-1">
+              {navItems.map((item) => {
                 const isActive = isNavItemActive(item.url);
                 const IconComponent = item.icon;
-                const staggerClass = `stagger-${Math.min(index + 1, 6)}`;
                 
                 return (
-                  <SidebarMenuItem 
-                    key={item.title} 
-                    className={cn("relative group animate-fade-in-up opacity-0", staggerClass)}
-                  >
-                    <div 
-                      className={cn(
-                        "absolute left-0 top-1 bottom-1 w-0.5 bg-primary rounded-r transition-all duration-300",
-                        isActive ? "opacity-100 scale-y-100 shadow-[0_0_8px_rgba(0,217,165,0.6)]" : "opacity-0 scale-y-0"
-                      )} 
-                    />
+                  <SidebarMenuItem key={item.title} className="relative">
                     <SidebarMenuButton
                       asChild
                       isActive={isActive}
                       className={cn(
-                        "w-full justify-start gap-3 pl-5 pr-4 py-2.5 rounded-none transition-all duration-200",
-                        "text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-white/5",
-                        isActive && "text-sidebar-foreground bg-white/10 font-medium neon-glow-sm"
+                        "w-full justify-start gap-3 px-3 py-2 rounded-lg transition-colors duration-150",
+                        "text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent",
+                        isActive && "text-sidebar-foreground bg-sidebar-accent font-medium"
                       )}
                       data-testid={`nav-${item.title.toLowerCase()}`}
                     >
                       <Link href={item.url}>
                         <IconComponent className={cn(
-                          "h-4 w-4 shrink-0 transition-all duration-200",
-                          isActive 
-                            ? "text-primary drop-shadow-[0_0_8px_rgba(0,217,165,0.6)]" 
-                            : "text-sidebar-foreground/50 group-hover:text-primary/80"
+                          "h-4 w-4 shrink-0",
+                          isActive ? "text-primary" : "text-sidebar-foreground/50"
                         )} />
-                        <span className={cn(
-                          "text-sm transition-all duration-200",
-                          isActive ? "text-primary" : "group-hover:text-sidebar-foreground"
-                        )}>{item.title}</span>
+                        <span className="text-sm">{item.title}</span>
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -143,17 +125,17 @@ export function AppSidebar() {
         </SidebarGroup>
       </SidebarContent>
       
-      <SidebarFooter className="mt-auto border-t border-white/10 pt-2 pb-2 px-2">
+      <SidebarFooter className="mt-auto border-t border-sidebar-border p-3">
         <Link href="/my-profile">
-          <div className="px-2 py-1.5 flex items-center gap-2 hover:bg-white/5 rounded-md cursor-pointer group" data-testid="nav-my-profile">
-            <Avatar className="h-7 w-7 ring-1 ring-primary/30">
+          <div className="px-2 py-2 flex items-center gap-3 hover:bg-sidebar-accent rounded-lg cursor-pointer transition-colors" data-testid="nav-my-profile">
+            <Avatar className="h-8 w-8">
               <AvatarImage src={user?.profileImageUrl || undefined} alt={getUserDisplayName()} />
-              <AvatarFallback className="bg-primary text-primary-foreground text-[10px] font-semibold">
+              <AvatarFallback className="bg-primary text-primary-foreground text-xs font-medium">
                 {getUserInitials()}
               </AvatarFallback>
             </Avatar>
             <div className="flex-1 min-w-0">
-              <div className="text-xs font-medium text-sidebar-foreground truncate">
+              <div className="text-sm font-medium text-sidebar-foreground truncate">
                 {getUserDisplayName()}
               </div>
             </div>
@@ -161,18 +143,18 @@ export function AppSidebar() {
         </Link>
         
         {isActualDirector && (
-          <div className="px-2 py-1.5 rounded-md bg-white/5">
-            <div className="flex items-center gap-1.5 mb-1">
-              <Eye className="h-3 w-3 text-primary/70" />
-              <span className="text-[10px] text-sidebar-foreground/70">View as</span>
+          <div className="px-2 py-2 mt-2 rounded-lg bg-sidebar-accent">
+            <div className="flex items-center gap-2 mb-2">
+              <Eye className="h-3.5 w-3.5 text-sidebar-foreground/60" />
+              <span className="text-xs text-sidebar-foreground/70 font-medium">View as</span>
               {isViewingAsOther && (
-                <Badge variant="secondary" className="text-[9px] px-1 py-0 h-3.5 bg-primary/20 text-primary border-0" data-testid="badge-viewing-as">
+                <Badge variant="secondary" className="text-[10px] px-1.5 py-0.5 h-auto bg-primary/20 text-primary border-0" data-testid="badge-viewing-as">
                   Active
                 </Badge>
               )}
             </div>
             <Select value={viewAsRole} onValueChange={(value) => setViewAsRole(value as UserRole)}>
-              <SelectTrigger className="w-full h-7 text-[11px] bg-white/5 border-white/10 text-sidebar-foreground" data-testid="select-view-as-role">
+              <SelectTrigger className="w-full h-8 text-xs bg-sidebar border-sidebar-border text-sidebar-foreground" data-testid="select-view-as-role">
                 <SelectValue placeholder="Role" />
               </SelectTrigger>
               <SelectContent>
@@ -185,21 +167,21 @@ export function AppSidebar() {
           </div>
         )}
         
-        <div className="flex items-center gap-1 px-1">
-          <SidebarMenuButton asChild className="flex-1 justify-center gap-1.5 py-1.5 text-sidebar-foreground/50 hover:text-sidebar-foreground hover:bg-white/5 rounded-md text-[11px]" data-testid="nav-help">
+        <div className="flex items-center gap-1 mt-3">
+          <SidebarMenuButton asChild className="flex-1 justify-center gap-2 py-2 text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent rounded-lg text-xs" data-testid="nav-help">
             <Link href="/chat">
-              <HelpCircle className="h-3.5 w-3.5" />
+              <HelpCircle className="h-4 w-4" />
               <span>Help</span>
             </Link>
           </SidebarMenuButton>
-          <SidebarMenuButton asChild className="flex-1 justify-center gap-1.5 py-1.5 text-sidebar-foreground/50 hover:text-sidebar-foreground hover:bg-white/5 rounded-md text-[11px]" data-testid="nav-logout">
+          <SidebarMenuButton asChild className="flex-1 justify-center gap-2 py-2 text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent rounded-lg text-xs" data-testid="nav-logout">
             <a href="/api/logout">
-              <LogOut className="h-3.5 w-3.5" />
+              <LogOut className="h-4 w-4" />
               <span>Logout</span>
             </a>
           </SidebarMenuButton>
-          <SidebarMenuButton onClick={toggleSidebar} className="px-2 py-1.5 text-sidebar-foreground/50 hover:text-sidebar-foreground hover:bg-white/5 rounded-md" data-testid="nav-collapse">
-            <ChevronLeft className="h-3.5 w-3.5" />
+          <SidebarMenuButton onClick={toggleSidebar} className="px-2 py-2 text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent rounded-lg" data-testid="nav-collapse">
+            <ChevronLeft className="h-4 w-4" />
           </SidebarMenuButton>
         </div>
       </SidebarFooter>
