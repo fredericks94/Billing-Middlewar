@@ -4488,6 +4488,77 @@ export async function registerRoutes(
     }
   });
 
+  // Update a job (general update)
+  app.patch("/api/jobtread/jobs/:jobId", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const updates = req.body;
+      
+      // Find the job first
+      let job = await storage.getJobById(jobId);
+      if (!job) {
+        return res.status(404).json({ error: "Job not found" });
+      }
+      
+      // Update the job with provided fields
+      const updatedJob = await storage.upsertJobtreadJob({
+        ...job,
+        ...updates,
+        jobtreadId: job.jobtreadId, // Preserve the ID
+        lastFetchedAt: new Date(),
+      });
+      
+      await storage.createAuditLog({
+        eventType: "job_updated",
+        payload: { jobId: job.jobtreadId, updates },
+      });
+      
+      emitJobUpdate("updated", updatedJob);
+      res.json(updatedJob);
+    } catch (error) {
+      console.error("Error updating job:", error);
+      res.status(500).json({ error: "Failed to update job" });
+    }
+  });
+
+  // Update job status (used by Kanban drag and drop)
+  app.patch("/api/jobtread/jobs/:jobId/status", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const { status } = req.body;
+      
+      if (!status || typeof status !== "string") {
+        return res.status(400).json({ error: "Status is required" });
+      }
+      
+      // Find the job first
+      let job = await storage.getJobById(jobId);
+      if (!job) {
+        return res.status(404).json({ error: "Job not found" });
+      }
+      
+      const previousStatus = job.status;
+      
+      // Update just the status
+      const updatedJob = await storage.upsertJobtreadJob({
+        ...job,
+        status,
+        lastFetchedAt: new Date(),
+      });
+      
+      await storage.createAuditLog({
+        eventType: "job_status_changed",
+        payload: { jobId: job.jobtreadId, previousStatus, newStatus: status },
+      });
+      
+      emitJobUpdate("updated", updatedJob);
+      res.json(updatedJob);
+    } catch (error) {
+      console.error("Error updating job status:", error);
+      res.status(500).json({ error: "Failed to update job status" });
+    }
+  });
+
 // ============== LOCAL JOBS ROUTES ==============
   
   // Create a new local job

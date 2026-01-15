@@ -42,6 +42,7 @@ interface JobSettingsTabProps {
 
 const JOB_STATUSES = [
   { value: "Lead", label: "Lead" },
+  { value: "Estimating", label: "Estimating" },
   { value: "Needs Estimate", label: "Needs Estimate" },
   { value: "Quoted", label: "Quoted" },
   { value: "Sold", label: "Sold" },
