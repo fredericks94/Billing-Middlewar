@@ -82,15 +82,35 @@ export default function JobOverviewTab({ jobId, job }: JobOverviewTabProps) {
   // Use numeric job.id for querying data that stores job_id as the database ID
   const numericJobId = String(job.id);
   
-  const { data: budget, isLoading: budgetLoading } = useQuery({
-    queryKey: ["/api/jobs", numericJobId, "budgets"],
+  // Fetch budgets for this job, then fetch the first budget with its items to calculate actual total
+  const { data: budgetData, isLoading: budgetLoading } = useQuery({
+    queryKey: ["/api/jobs", numericJobId, "budgets", "with-items"],
     queryFn: async () => {
       const res = await fetch(`/api/jobs/${encodeURIComponent(numericJobId)}/budgets`);
       if (!res.ok) return null;
       const budgets = await res.json();
-      return budgets[0] || null;
+      const budget = budgets[0];
+      if (!budget) return null;
+      
+      // Fetch the budget with items to get accurate totals
+      const fullRes = await fetch(`/api/budgets/${budget.id}`);
+      if (!fullRes.ok) return budget;
+      const budgetWithItems = await fullRes.json();
+      
+      // Calculate total from items (more accurate than stored value)
+      const items = budgetWithItems.items || [];
+      const calculatedTotal = items.reduce((sum: number, item: { plannedCost?: number }) => 
+        sum + (item.plannedCost || 0), 0
+      );
+      
+      return {
+        ...budgetWithItems,
+        calculatedTotalPlannedCost: calculatedTotal,
+      };
     },
   });
+  
+  const budget = budgetData;
 
   const { data: timeEntries, isLoading: timeLoading } = useQuery({
     queryKey: ["/api/time-entries", numericJobId],
@@ -155,7 +175,7 @@ export default function JobOverviewTab({ jobId, job }: JobOverviewTabProps) {
         {!isFieldWorker && (
           <MetricCard
             title="Budget"
-            value={budgetLoading ? "..." : formatCurrency(budget?.totalPlannedCost || 0)}
+            value={budgetLoading ? "..." : formatCurrency(budget?.calculatedTotalPlannedCost || budget?.totalPlannedCost || 0)}
             icon={DollarSign}
             subtitle={budget ? (budget.status === "draft" ? "Draft" : budget.status === "locked" ? "Locked" : budget.status) : "No budget"}
             testId="metric-budget"

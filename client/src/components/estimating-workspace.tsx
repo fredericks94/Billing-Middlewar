@@ -332,6 +332,9 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     },
   });
 
+  // Use numeric job.id for budget operations (database ID)
+  const numericJobId = String(job.id);
+  
   const createBudgetMutation = useMutation({
     mutationFn: async () => {
       const totalCost = editableLineItems.reduce(
@@ -339,7 +342,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
         0
       );
 
-      const response = await apiRequest("POST", `/api/jobs/${jobId}/budgets`, {
+      const response = await apiRequest("POST", `/api/jobs/${numericJobId}/budgets`, {
         status: "draft",
         totalPlannedCost: totalCost,
         totalPlannedRevenue: totalCost * 1.2,
@@ -360,7 +363,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
       return budget;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "budgets"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs", numericJobId, "budgets"] });
       toast({
         title: "Budget created",
         description: "A new budget has been generated from the scope analysis.",
