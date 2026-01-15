@@ -24,6 +24,7 @@ import {
   Building2,
   RefreshCw,
   Eye,
+  EyeOff,
   Plus,
   ArrowRight,
   LayoutGrid,
@@ -55,7 +56,12 @@ const CONSTRUCTION_STATUSES = [
   { key: "Quoted", label: "Quoted", color: "yellow", description: "Quote sent to customer" },
   { key: "Sold", label: "Sold", color: "green", description: "Job won, ready to schedule" },
   { key: "Complete", label: "Complete", color: "cyan", description: "Job finished" },
+  { key: "Declined", label: "Declined", color: "slate", description: "Customer declined quote" },
+  { key: "Did Not Win", label: "Did Not Win", color: "stone", description: "Lost to competitor" },
 ] as const;
+
+// Statuses considered "closed" for filtering purposes
+const CLOSED_STATUSES = ["Complete", "Declined", "Did Not Win"];
 
 const JOB_TYPES = [
   { value: "domestic", label: "Domestic" },
@@ -69,6 +75,11 @@ const STATUS_MAP: Record<string, string> = {
   "pending": "Estimating",
   "approved": "Sold",
   "closed": "Complete",
+  "completed": "Complete",
+  "complete": "Complete",
+  "declined": "Declined",
+  "lost": "Did Not Win",
+  "did_not_win": "Did Not Win",
 };
 
 type StatusKey = typeof CONSTRUCTION_STATUSES[number]["key"];
@@ -88,6 +99,8 @@ function getStatusBorderClass(status: string | null): string {
     green: "border-l-green-500",
     cyan: "border-l-cyan-500",
     gray: "border-l-gray-500",
+    slate: "border-l-slate-500",
+    stone: "border-l-stone-500",
   };
   return colorMap[color] || "border-l-gray-500";
 }
@@ -102,6 +115,8 @@ function getStatusBadgeClass(status: string | null): string {
     green: "jt-badge-success",
     cyan: "jt-badge-teal",
     gray: "jt-badge-neutral",
+    slate: "jt-badge-neutral",
+    stone: "jt-badge-neutral",
   };
   return colorMap[color] || "jt-badge-neutral";
 }
@@ -115,6 +130,8 @@ function getColumnHeaderClass(color: string): string {
     green: "bg-green-500/10 border-green-500/30",
     cyan: "bg-cyan-500/10 border-cyan-500/30",
     gray: "bg-gray-500/10 border-gray-500/30",
+    slate: "bg-slate-500/10 border-slate-500/30",
+    stone: "bg-stone-500/10 border-stone-500/30",
   };
   return colorMap[color] || "bg-gray-500/10 border-gray-500/30";
 }
@@ -128,6 +145,8 @@ function getColumnCountClass(color: string): string {
     green: "bg-green-500 text-white",
     cyan: "bg-cyan-500 text-white",
     gray: "bg-gray-500 text-white",
+    slate: "bg-slate-500 text-white",
+    stone: "bg-stone-500 text-white",
   };
   return colorMap[color] || "bg-gray-500 text-white";
 }
@@ -292,6 +311,7 @@ export default function JobsPage() {
   const [viewMode, setViewMode] = useState<"board" | "list">("board");
   const [searchQuery, setSearchQuery] = useState("");
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
+  const [hideClosedJobs, setHideClosedJobs] = useState(false);
   const [draggedJob, setDraggedJob] = useState<JobtreadJob | null>(null);
   const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
   
@@ -550,6 +570,13 @@ export default function JobsPage() {
       filtered = filtered.filter(job => favoriteJobIds.has(job.jobtreadId));
     }
 
+    if (hideClosedJobs) {
+      filtered = filtered.filter(job => {
+        const mappedStatus = mapJobStatus(job.status);
+        return !CLOSED_STATUSES.includes(mappedStatus);
+      });
+    }
+
     return filtered.sort((a, b) => {
       const aIsFavorite = favoriteJobIds.has(a.jobtreadId);
       const bIsFavorite = favoriteJobIds.has(b.jobtreadId);
@@ -557,7 +584,7 @@ export default function JobsPage() {
       if (!aIsFavorite && bIsFavorite) return 1;
       return a.name.localeCompare(b.name);
     });
-  }, [jobs, searchQuery, showFavoritesOnly, favoriteJobIds]);
+  }, [jobs, searchQuery, showFavoritesOnly, hideClosedJobs, favoriteJobIds]);
 
   const jobsByStatus = useMemo(() => {
     const statusMap: Record<string, JobtreadJob[]> = {};
@@ -639,9 +666,10 @@ export default function JobsPage() {
   const clearFilters = () => {
     setSearchQuery("");
     setShowFavoritesOnly(false);
+    setHideClosedJobs(false);
   };
 
-  const hasFilters = searchQuery || showFavoritesOnly;
+  const hasFilters = searchQuery || showFavoritesOnly || hideClosedJobs;
 
   return (
     <div className="min-h-full bg-background">
@@ -722,6 +750,15 @@ export default function JobsPage() {
           >
             <Star className={`h-4 w-4 ${showFavoritesOnly ? "fill-current" : ""}`} />
             Favorites
+          </button>
+
+          <button
+            onClick={() => setHideClosedJobs(!hideClosedJobs)}
+            className={`flex items-center gap-2 px-3 py-1.5 text-sm rounded-md transition-colors ${hideClosedJobs ? "bg-slate-500/10 text-slate-600 dark:text-slate-400" : "text-muted-foreground hover:text-foreground hover:bg-muted"}`}
+            data-testid="toggle-hide-closed"
+          >
+            {hideClosedJobs ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            {hideClosedJobs ? "Showing Active" : "Hide Closed"}
           </button>
 
           {hasFilters && (
