@@ -51,6 +51,7 @@ const InvoiceAgingPage = lazy(() => import("@/pages/invoice-aging"));
 const UserManagementPage = lazy(() => import("@/pages/user-management"));
 const ApprovalSettingsPage = lazy(() => import("@/pages/approval-settings"));
 const NotificationSettingsPage = lazy(() => import("@/pages/notification-settings"));
+const NotificationsPage = lazy(() => import("@/pages/notifications"));
 const HelpDeskPage = lazy(() => import("@/pages/help-desk"));
 const BinPage = lazy(() => import("@/pages/bin"));
 const GettingStartedPage = lazy(() => import("@/pages/getting-started"));
@@ -416,6 +417,7 @@ function Router() {
       <Route path="/user-management" component={UserManagementPage} />
       <Route path="/approval-settings" component={ApprovalSettingsPage} />
       <Route path="/notification-settings" component={NotificationSettingsPage} />
+      <Route path="/notifications" component={NotificationsPage} />
       <Route path="/help-desk" component={HelpDeskPage} />
       <Route path="/bin" component={BinPage} />
       <Route path="/getting-started" component={GettingStartedPage} />
