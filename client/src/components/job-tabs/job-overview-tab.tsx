@@ -79,10 +79,13 @@ export default function JobOverviewTab({ jobId, job }: JobOverviewTabProps) {
   const { viewAsRole } = useViewAsRole();
   const isFieldWorker = viewAsRole === "field_worker";
   
+  // Use numeric job.id for querying data that stores job_id as the database ID
+  const numericJobId = String(job.id);
+  
   const { data: budget, isLoading: budgetLoading } = useQuery({
-    queryKey: ["/api/budgets", jobId],
+    queryKey: ["/api/budgets", numericJobId],
     queryFn: async () => {
-      const res = await fetch(`/api/budgets?jobId=${jobId}`);
+      const res = await fetch(`/api/budgets?jobId=${numericJobId}`);
       if (!res.ok) return null;
       const budgets = await res.json();
       return budgets[0] || null;
@@ -90,9 +93,9 @@ export default function JobOverviewTab({ jobId, job }: JobOverviewTabProps) {
   });
 
   const { data: timeEntries, isLoading: timeLoading } = useQuery({
-    queryKey: ["/api/time-entries", jobId],
+    queryKey: ["/api/time-entries", numericJobId],
     queryFn: async () => {
-      const res = await fetch(`/api/time-entries?jobId=${jobId}`);
+      const res = await fetch(`/api/time-entries?jobId=${numericJobId}`);
       if (!res.ok) return [];
       return res.json();
     },
