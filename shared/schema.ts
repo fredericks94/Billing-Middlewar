@@ -413,6 +413,9 @@ export const jobtreadJobs = pgTable("jobtread_jobs", {
   // Local job flag - true for jobs created directly in CrewIQ (not synced from JobTread)
   isLocal: boolean("is_local").default(false),
   
+  // Job type categorization - domestic, commercial, maintenance, venetian_microcement
+  jobType: text("job_type"),
+  
   // Construction-specific fields from JobTread CSV export
   accountName: text("account_name"), // Builder/Account name (the company the job is for)
   locationAddress: text("location_address"), // Site address (actual work location)

@@ -4564,7 +4564,7 @@ export async function registerRoutes(
   // Create a new local job
   app.post("/api/jobs", async (req, res) => {
     try {
-      const { name, customerName, customerEmail, customerPhone, address, status } = req.body;
+      const { name, customerName, customerEmail, customerPhone, address, status, jobType } = req.body;
       
       if (!name || typeof name !== "string" || name.trim().length === 0) {
         return res.status(400).json({ error: "Job name is required" });
@@ -4596,7 +4596,8 @@ export async function registerRoutes(
         jobtreadId: localId,
         name: name.trim(),
         number: jobNumber,
-        status: status || "Active",
+        status: status || "Lead",
+        jobType: jobType?.trim() || null,
         customerName: customerName?.trim() || null,
         customerEmail: customerEmail?.trim() || null,
         customerPhone: customerPhone?.trim() || null,

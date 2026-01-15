@@ -55,6 +55,13 @@ const CONSTRUCTION_STATUSES = [
   { key: "Complete", label: "Complete", color: "cyan", description: "Job finished" },
 ] as const;
 
+const JOB_TYPES = [
+  { value: "domestic", label: "Domestic" },
+  { value: "commercial", label: "Commercial" },
+  { value: "maintenance", label: "Maintenance" },
+  { value: "venetian_microcement", label: "Venetian / Microcement" },
+] as const;
+
 const STATUS_MAP: Record<string, string> = {
   "created": "Lead",
   "pending": "Estimating",
@@ -292,6 +299,7 @@ export default function JobsPage() {
   const [newJobCustomerId, setNewJobCustomerId] = useState<string>("");
   const [showNewCustomerInput, setShowNewCustomerInput] = useState(false);
   const [newJobAddress, setNewJobAddress] = useState("");
+  const [newJobType, setNewJobType] = useState<string>("");
   const [previewJobId, setPreviewJobId] = useState<string | null>(null);
   const [showImportWizard, setShowImportWizard] = useState(false);
   const [deletingJob, setDeletingJob] = useState<JobtreadJob | null>(null);
@@ -410,7 +418,7 @@ export default function JobsPage() {
   });
 
   const createJobMutation = useMutation({
-    mutationFn: async (data: { name: string; customerName: string; address: string }) => {
+    mutationFn: async (data: { name: string; customerName: string; address: string; jobType?: string }) => {
       const res = await apiRequest("POST", "/api/jobs", data);
       return res.json();
     },
@@ -420,6 +428,7 @@ export default function JobsPage() {
       setNewJobName("");
       setNewJobCustomer("");
       setNewJobCustomerId("");
+      setNewJobType("");
       setShowNewCustomerInput(false);
       setNewJobAddress("");
       toast({
@@ -481,6 +490,7 @@ export default function JobsPage() {
       name: newJobName.trim(),
       customerName,
       address: newJobAddress.trim(),
+      jobType: newJobType || undefined,
     });
   };
   
@@ -1006,6 +1016,21 @@ export default function JobsPage() {
                   </SelectContent>
                 </Select>
               )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="job-type">Job Type</Label>
+              <Select value={newJobType} onValueChange={setNewJobType}>
+                <SelectTrigger data-testid="select-job-type">
+                  <SelectValue placeholder="Select job type" />
+                </SelectTrigger>
+                <SelectContent>
+                  {JOB_TYPES.map((type) => (
+                    <SelectItem key={type.value} value={type.value}>
+                      {type.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-2">
               <Label htmlFor="job-address">Address</Label>
