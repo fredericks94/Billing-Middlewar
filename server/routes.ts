@@ -21277,6 +21277,27 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
     try {
       const { jobId } = req.params;
       
+      // Get job details including scope selections
+      const [job] = await db.select().from(jobtreadJobs).where(eq(jobtreadJobs.jobtreadId, jobId));
+      
+      // Get business settings for AI configuration
+      const [settings] = await db.select().from(businessSettings).limit(1);
+      
+      // Determine which scope types to focus on
+      // Priority: job-level selections > business-level defaults > all types
+      const jobScopeSelections = (job?.scopeSelections as string[]) || [];
+      const businessScopeDefaults = (settings?.scopeFocus as string[]) || [];
+      const scopeTypesToAnalyze = jobScopeSelections.length > 0 
+        ? jobScopeSelections 
+        : (businessScopeDefaults.length > 0 ? businessScopeDefaults : null);
+      
+      // Get AI analysis settings
+      const detailLevel = settings?.scopeDetailLevel || "detailed";
+      const enableRoomBreakdown = settings?.enableRoomBreakdown ?? true;
+      const includeCostEstimates = settings?.includeCostEstimates ?? true;
+      
+      console.log(`[Scope Analysis] Job: ${jobId}, Scope focus: ${scopeTypesToAnalyze?.join(', ') || 'all'}, Detail: ${detailLevel}`);
+      
       // Get job files (PDFs in the 'plans' or 'documents' category)
       const files = await db.select().from(jobFiles).where(
         and(
@@ -21359,6 +21380,47 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
         },
       }));
 
+      // Build scope focus context for the AI
+      const scopeTypeDescriptions: Record<string, string> = {
+        plastering: "Plasterboard installation, hanging, trowelling, finishing, wall and ceiling sheeting",
+        insulation: "Thermal and acoustic insulation batts, R-values (R2.0-R6.0), ceiling and wall insulation",
+        framing: "Timber and steel ceiling battens, wall studs, noggins, furring channels, tracks",
+        cladding: "External cladding, wall panels, weatherboards, facade materials",
+        cornices: "Cove cornices, decorative profiles, square set, shadowline finishes",
+        ceilings: "Ceiling systems, suspended ceilings, bulkheads, coffers, raked ceilings, soffits",
+        venetian: "Venetian plaster, polished finishes, decorative render, textured walls",
+        acoustic: "Acoustic panels, sound insulation, noise reduction materials, party walls",
+        fire_rating: "Fire-rated plasterboard, fire barriers, fire-rated systems, compliance"
+      };
+
+      let scopeFocusText = "";
+      if (scopeTypesToAnalyze && scopeTypesToAnalyze.length > 0) {
+        const focusDescriptions = scopeTypesToAnalyze
+          .map(type => scopeTypeDescriptions[type] || type)
+          .join("\n- ");
+        scopeFocusText = `\n\n**SCOPE FOCUS PRIORITY:**
+This job requires DETAILED analysis of the following scope types (prioritize these):
+- ${focusDescriptions}
+
+Generate MORE line items and GREATER detail for these prioritized scope types.`;
+      }
+
+      const detailLevelText = detailLevel === "comprehensive" 
+        ? "Provide MAXIMUM detail: every measurement, every room, every material specification, every labor task. Include notes on quality levels, finish types, and specifications."
+        : detailLevel === "detailed"
+        ? "Provide DETAILED analysis: all rooms, all measurements, all line items with quantities."
+        : detailLevel === "standard"
+        ? "Provide STANDARD analysis: key rooms, major measurements, main line items."
+        : "Provide BRIEF analysis: summary measurements, grouped line items, overall scope.";
+
+      const roomBreakdownText = enableRoomBreakdown
+        ? "Extract EACH INDIVIDUAL ROOM separately with its own measurements (NOT floor levels or zones)."
+        : "Group areas by zone/level for simpler output.";
+
+      const costEstimatesText = includeCostEstimates
+        ? "Include preliminary cost range estimates where possible based on typical Australian rates."
+        : "Do NOT include cost estimates.";
+
       // Call GPT-4o vision for comprehensive scope analysis
       const response = await openai.chat.completions.create({
         model: "gpt-4o",
@@ -21373,8 +21435,14 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
               {
                 type: "text",
                 text: `VISUALLY EXAMINE these construction plan pages carefully. Extract EVERY room, dimension, and measurement visible.
+${scopeFocusText}
 
-REQUIRED OUTPUT:
+**ANALYSIS SETTINGS:**
+- Detail Level: ${detailLevelText}
+- Room Breakdown: ${roomBreakdownText}
+- Cost Estimates: ${costEstimatesText}
+
+**REQUIRED OUTPUT:**
 1. List ALL rooms with their dimensions (length x width) and calculate areas
 2. Identify ALL ceiling types (flat, raked, external soffits, bulkheads)
 3. Extract ALL insulation R-values if visible (ceiling R-value, wall R-value)
