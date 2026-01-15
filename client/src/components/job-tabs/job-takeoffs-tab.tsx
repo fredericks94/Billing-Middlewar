@@ -132,6 +132,9 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
   const [editingRateId, setEditingRateId] = useState<number | null>(null);
   const [tempRate, setTempRate] = useState<string>("");
   
+  // Wall height state for area calculations
+  const [wallHeight, setWallHeight] = useState<number>(2400);
+  
   // Link to Quote dialog state
   const [linkToQuoteOpen, setLinkToQuoteOpen] = useState(false);
   const [selectedCategoriesForQuote, setSelectedCategoriesForQuote] = useState<Set<string>>(new Set());
@@ -433,6 +436,49 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
     // Store the line and open calibration dialog
     setPendingCalibrationLine(line);
     setCalibrationDialogOpen(true);
+  };
+  
+  // Handle preset scale application from Set Scale dropdown
+  const handlePresetScaleApply = async (scaleRatio: number, paperSize: string) => {
+    if (!selectedTakeoffId || !currentPageData) {
+      toast({ title: "No page selected", description: "Please select a takeoff with a PDF first.", variant: "destructive" });
+      return;
+    }
+    
+    // Calculate pixels per mm based on paper size and scale ratio
+    // Standard paper widths in mm
+    const PAPER_WIDTHS: Record<string, number> = {
+      A0: 841,
+      A1: 594,
+      A2: 420,
+      A3: 297,
+      A4: 210,
+    };
+    const paperWidth = PAPER_WIDTHS[paperSize] || 297; // Default to A3
+    const realWorldWidth = paperWidth * scaleRatio; // in mm
+    
+    // Assume the PDF page is rendered at approximately 150 DPI (common for PDFs)
+    // This is an approximation - proper calibration via drawing a line is more accurate
+    const approxPdfDpi = 150;
+    const paperWidthInches = paperWidth / 25.4;
+    const approxPixelWidth = paperWidthInches * approxPdfDpi;
+    const pixelsPerMm = approxPixelWidth / realWorldWidth;
+    
+    try {
+      await apiRequest("PATCH", `/api/takeoff-pages/${currentPageData.id}`, {
+        pixelsPerUnit: pixelsPerMm,
+        scaleUnit: "mm",
+        scalePreset: `${paperSize} @ 1:${scaleRatio}`,
+      });
+      
+      await queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", selectedTakeoffId, "pages"] });
+      toast({ 
+        title: "Scale applied", 
+        description: `Set to ${paperSize} at 1:${scaleRatio}. For best accuracy, use calibrate tool to draw a known dimension.` 
+      });
+    } catch (error) {
+      toast({ title: "Error", description: "Failed to apply scale", variant: "destructive" });
+    }
   };
 
   const saveCalibration = async () => {
@@ -978,6 +1024,9 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
                   onMeasurementSelect={setSelectedMeasurementId}
                   onMeasurementDelete={(id) => deleteMeasurementMutation.mutate(id)}
                   selectedMeasurementId={selectedMeasurementId}
+                  onPresetScaleApply={handlePresetScaleApply}
+                  wallHeight={wallHeight}
+                  onWallHeightChange={setWallHeight}
                 />
               )}
             </div>

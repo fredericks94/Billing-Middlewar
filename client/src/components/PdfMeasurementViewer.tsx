@@ -1404,8 +1404,8 @@ export function PdfMeasurementViewer({
           
           <div className="h-4 w-px bg-border" />
           
-          <div className="flex items-center gap-1.5">
-            <Label className="text-xs text-muted-foreground whitespace-nowrap">Wall H:</Label>
+          <div className="flex items-center gap-1.5 bg-muted/50 rounded-md px-2 py-1">
+            <Label className="text-xs font-medium whitespace-nowrap">Wall H:</Label>
             <Input
               type="number"
               value={localWallHeight}
@@ -1416,11 +1416,11 @@ export function PdfMeasurementViewer({
                   onWallHeightChange(height);
                 }
               }}
-              className="h-7 w-16 text-xs"
+              className="h-7 w-16 text-xs bg-background"
               placeholder="2400"
               data-testid="input-wall-height"
             />
-            <span className="text-xs text-muted-foreground">mm</span>
+            <span className="text-xs font-medium">mm</span>
           </div>
           
           <div className="h-4 w-px bg-border" />
