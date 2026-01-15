@@ -138,7 +138,8 @@ export function ImportWizard({ entityType, onClose, onSuccess }: ImportWizardPro
   const [selectedBuilderId, setSelectedBuilderId] = useState<string>("");
   const [expandedRows, setExpandedRows] = useState<Set<number>>(new Set());
   const [editingCell, setEditingCell] = useState<{ row: number; field: string } | null>(null);
-  const [duplicateAction, setDuplicateAction] = useState<"skip" | "update">("update");
+  const [editingValue, setEditingValue] = useState<string>("");
+  const [duplicateAction, setDuplicateAction] = useState<"skip" | "update">("skip");
 
   const { data: builders = [] } = useQuery<Builder[]>({
     queryKey: ["/api/builders"],
@@ -302,6 +303,36 @@ export function ImportWizard({ entityType, onClose, onSuccess }: ImportWizardPro
       }
       return next;
     });
+  };
+
+  const startEditing = (rowNumber: number, field: string, value: string) => {
+    setEditingCell({ row: rowNumber, field });
+    setEditingValue(String(value || ""));
+  };
+
+  const saveEdit = () => {
+    if (!editingCell || !preview) return;
+    
+    setPreview(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        rows: prev.rows.map(row => {
+          if (row.rowNumber === editingCell.row) {
+            return {
+              ...row,
+              data: {
+                ...row.data,
+                [editingCell.field]: editingValue
+              }
+            };
+          }
+          return row;
+        })
+      };
+    });
+    setEditingCell(null);
+    setEditingValue("");
   };
 
   const getRequiredFields = () => {
@@ -806,20 +837,40 @@ export function ImportWizard({ entityType, onClose, onSuccess }: ImportWizardPro
                                       {editingCell?.row === row.rowNumber && editingCell?.field === key ? (
                                         <div className="flex items-center gap-1 flex-1">
                                           <Input
-                                            defaultValue={String(value)}
+                                            value={editingValue}
+                                            onChange={(e) => setEditingValue(e.target.value)}
                                             className="h-7 text-xs"
                                             autoFocus
+                                            onKeyDown={(e) => {
+                                              if (e.key === "Enter") saveEdit();
+                                              if (e.key === "Escape") {
+                                                setEditingCell(null);
+                                                setEditingValue("");
+                                              }
+                                            }}
                                           />
                                           <Button
                                             size="icon"
                                             variant="ghost"
-                                            className="h-6 w-6"
+                                            className="h-6 w-6 text-green-600"
                                             onClick={(e) => {
                                               e.stopPropagation();
-                                              setEditingCell(null);
+                                              saveEdit();
                                             }}
                                           >
                                             <Check className="w-3 h-3" />
+                                          </Button>
+                                          <Button
+                                            size="icon"
+                                            variant="ghost"
+                                            className="h-6 w-6 text-muted-foreground"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setEditingCell(null);
+                                              setEditingValue("");
+                                            }}
+                                          >
+                                            <X className="w-3 h-3" />
                                           </Button>
                                         </div>
                                       ) : (
@@ -833,7 +884,7 @@ export function ImportWizard({ entityType, onClose, onSuccess }: ImportWizardPro
                                             className="h-5 w-5 opacity-0 group-hover:opacity-100"
                                             onClick={(e) => {
                                               e.stopPropagation();
-                                              setEditingCell({ row: row.rowNumber, field: key });
+                                              startEditing(row.rowNumber, key, String(value));
                                             }}
                                           >
                                             <Edit3 className="w-2.5 h-2.5" />

@@ -21608,6 +21608,9 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
         return res.status(400).json({ error: "Invalid import ID" });
       }
 
+      // Get duplicate handling preference from request body
+      const duplicateAction = req.body?.duplicateAction || "skip"; // "skip" or "update"
+
       const importSession = await aiImportService.getImportSession(id);
       if (!importSession) {
         return res.status(404).json({ error: "Import not found" });
@@ -21621,23 +21624,25 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
         return res.status(400).json({ error: "Import already in progress" });
       }
 
-      const result = await aiImportService.executeImport(id);
+      // Pass duplicateAction to executeImport
+      const result = await aiImportService.executeImport(id, { duplicateAction });
       
       const hasRecordsCreated = (result.successCount || 0) > 0;
+      const hasUpdated = (result.updatedCount || 0) > 0;
       const hasErrors = (result.errors || []).length > 0;
 
       // Format to match ImportResult interface expected by client
       res.json({
-        success: hasRecordsCreated || (!hasErrors && result.skipCount === 0),
+        success: hasRecordsCreated || hasUpdated || (!hasErrors && result.skipCount === 0),
         created: result.successCount || 0,
-        updated: 0,
+        updated: result.updatedCount || 0,
         skipped: result.skipCount || 0,
         errors: (result.errors || []).map((e: any, i: number) => ({
           row: e.rowNumber || i + 1,
           message: e.error || e.message || 'Unknown error',
         })),
-        message: hasRecordsCreated 
-          ? `Successfully created ${result.successCount} record(s)`
+        message: hasRecordsCreated || hasUpdated
+          ? `Successfully created ${result.successCount || 0} and updated ${result.updatedCount || 0} record(s)`
           : result.skipCount > 0 
             ? `All ${result.skipCount} record(s) were skipped (already exist in system)`
             : hasErrors 

@@ -733,13 +733,20 @@ export async function generatePreview(importId: number): Promise<ImportPreviewIt
   return previews.slice(0, 100);
 }
 
-export async function executeImport(importId: number): Promise<{
+interface ExecuteImportOptions {
+  duplicateAction?: "skip" | "update";
+}
+
+export async function executeImport(importId: number, options: ExecuteImportOptions = {}): Promise<{
   successCount: number;
   errorCount: number;
   skipCount: number;
+  updatedCount: number;
   errors: Array<{ row: number; field?: string; message: string }>;
   createdRecordIds: string[];
 }> {
+  const { duplicateAction = "skip" } = options;
+  
   const [importRecord] = await db.select()
     .from(aiImports)
     .where(eq(aiImports.id, importId));
@@ -754,32 +761,42 @@ export async function executeImport(importId: number): Promise<{
 
   const entityType = importRecord.entityType as EntityType;
 
+  // Include both valid items AND matched items if duplicateAction is "update"
+  const statusesToProcess = duplicateAction === "update" 
+    ? ["valid", "matched"] 
+    : ["valid"];
+    
   const items = await db.select()
     .from(aiImportItems)
     .where(and(
       eq(aiImportItems.importId, importId),
-      eq(aiImportItems.status, "valid")
+      sql`${aiImportItems.status} IN (${sql.join(statusesToProcess.map(s => sql`${s}`), sql`, `)})`
     ))
     .orderBy(aiImportItems.rowNumber);
 
-  console.log(`[Import] Executing import ${importId} (${entityType}): ${items.length} valid items to process`);
+  console.log(`[Import] Executing import ${importId} (${entityType}): ${items.length} items to process (duplicateAction: ${duplicateAction})`);
 
   let successCount = 0;
   let errorCount = 0;
   let skipCount = 0;
+  let updatedCount = 0;
   const errors: Array<{ row: number; field?: string; message: string }> = [];
   const createdRecordIds: string[] = [];
 
   for (const item of items) {
     const mappedData = item.mappedData as Record<string, unknown>;
 
+    // Handle matched records based on duplicateAction
     if (item.matchedRecordId) {
-      skipCount++;
-      await db.update(aiImportItems)
-        .set({ status: "skipped" })
-        .where(eq(aiImportItems.id, item.id));
-      console.log(`[Import] Row ${item.rowNumber}: Skipped (matched existing record ${item.matchedRecordId})`);
-      continue;
+      if (duplicateAction === "skip") {
+        skipCount++;
+        await db.update(aiImportItems)
+          .set({ status: "skipped" })
+          .where(eq(aiImportItems.id, item.id));
+        console.log(`[Import] Row ${item.rowNumber}: Skipped (matched existing record ${item.matchedRecordId})`);
+        continue;
+      }
+      // If duplicateAction is "update", we'll try to update the existing record below
     }
 
     try {
@@ -930,7 +947,7 @@ export async function executeImport(importId: number): Promise<{
   await db.update(aiImports)
     .set({ 
       status: "completed",
-      successCount,
+      successCount: successCount + updatedCount,
       errorCount,
       skipCount,
       errors: errors.length > 0 ? errors : null,
@@ -939,7 +956,7 @@ export async function executeImport(importId: number): Promise<{
     })
     .where(eq(aiImports.id, importId));
 
-  return { successCount, errorCount, skipCount, errors, createdRecordIds };
+  return { successCount, errorCount, skipCount, updatedCount, errors, createdRecordIds };
 }
 
 export async function getImportSession(importId: number): Promise<AiImport | null> {
