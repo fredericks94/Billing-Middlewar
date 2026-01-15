@@ -64,11 +64,14 @@ export default function JobSettingsTab({ jobId, job }: JobSettingsTabProps) {
 
   const updateJobMutation = useMutation({
     mutationFn: async (updates: Partial<JobtreadJob>) => {
-      return apiRequest("PATCH", `/api/jobtread/jobs/${job.jobtreadId}`, updates);
+      const res = await apiRequest("PATCH", `/api/jobtread/jobs/${job.jobtreadId}`, updates);
+      return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/jobtread/jobs", jobId] });
-      queryClient.invalidateQueries({ queryKey: ["/api/jobtread/jobs"] });
+      // Invalidate the cached jobs query (used by jobs list/kanban)
+      queryClient.invalidateQueries({ queryKey: ["/api/jobtread/cached-jobs"] });
+      // Also invalidate the individual job query
+      queryClient.invalidateQueries({ queryKey: ["/api/jobtread/jobs", job.jobtreadId] });
       toast({
         title: "Job updated",
         description: "The job has been updated successfully.",
