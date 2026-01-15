@@ -88,6 +88,9 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
   const [catalogSearch, setCatalogSearch] = useState("");
   const [saveToMasterCatalog, setSaveToMasterCatalog] = useState(false);
 
+  // Use numeric job.id for database queries (budgets, time entries use this ID)
+  const numericJobId = String(job.id);
+
   const [itemForm, setItemForm] = useState({
     description: "",
     category: "materials",
@@ -99,9 +102,9 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
   });
 
   const { data: budgets = [], isLoading } = useQuery<Budget[]>({
-    queryKey: ["/api/jobs", jobId, "budgets"],
+    queryKey: ["/api/jobs", numericJobId, "budgets"],
     queryFn: async () => {
-      const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/budgets`);
+      const res = await fetch(`/api/jobs/${encodeURIComponent(numericJobId)}/budgets`);
       if (!res.ok) return [];
       return res.json();
     },
@@ -154,9 +157,9 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
   }
 
   const { data: laborActuals, isLoading: laborActualsLoading } = useQuery<LaborActualsData>({
-    queryKey: ["/api/jobs", jobId, "labor-actuals"],
+    queryKey: ["/api/jobs", numericJobId, "labor-actuals"],
     queryFn: async () => {
-      const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/labor-actuals`);
+      const res = await fetch(`/api/jobs/${encodeURIComponent(numericJobId)}/labor-actuals`);
       if (!res.ok) throw new Error("Failed to fetch labor actuals");
       return res.json();
     },
@@ -166,11 +169,11 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
   // Mutation to sync labor costs to budget
   const syncLaborMutation = useMutation({
     mutationFn: async () => {
-      return apiRequest("POST", `/api/jobs/${encodeURIComponent(jobId)}/sync-labor-to-budget`);
+      return apiRequest("POST", `/api/jobs/${encodeURIComponent(numericJobId)}/sync-labor-to-budget`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/budgets", budget?.id] });
-      queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "labor-actuals"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs", numericJobId, "labor-actuals"] });
       toast({ title: "Success", description: "Labor costs synced to budget" });
     },
     onError: () => {
@@ -216,10 +219,10 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
 
   const createBudgetMutation = useMutation({
     mutationFn: async () => {
-      return apiRequest("POST", `/api/jobs/${encodeURIComponent(jobId)}/budgets`, { status: "draft" });
+      return apiRequest("POST", `/api/jobs/${encodeURIComponent(numericJobId)}/budgets`, { status: "draft" });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "budgets"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs", numericJobId, "budgets"] });
       setShowBudgetForm(false);
       setExpandedBudget(true);
       toast({ title: "Budget created", description: "Draft budget created for this job." });
@@ -234,7 +237,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
       return apiRequest("POST", `/api/budgets/${budget!.id}/lock`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "budgets"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs", numericJobId, "budgets"] });
       queryClient.invalidateQueries({ queryKey: ["/api/budgets", budget?.id] });
       toast({ title: "Budget locked", description: "Budget is now locked and cannot be modified." });
     },
