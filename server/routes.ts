@@ -16294,6 +16294,27 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
+  // Helper function to recalculate and update budget totals
+  async function recalculateBudgetTotals(budgetId: number) {
+    const items = await db.select().from(budgetItems).where(eq(budgetItems.budgetId, budgetId));
+    const totalPlannedCost = items.reduce((sum, item) => sum + (item.plannedCost || 0), 0);
+    const totalPlannedRevenue = items.reduce((sum, item) => sum + (item.plannedRevenue || 0), 0);
+    
+    const [updated] = await db.update(budgets)
+      .set({ 
+        totalPlannedCost, 
+        totalPlannedRevenue, 
+        updatedAt: new Date() 
+      })
+      .where(eq(budgets.id, budgetId))
+      .returning();
+    
+    if (updated) {
+      emitBudgetUpdate("updated", updated);
+    }
+    return updated;
+  }
+
   // ----- BUDGET ITEMS CRUD -----
   app.get("/api/budgets/:budgetId/items", async (req, res) => {
     try {
@@ -16318,7 +16339,10 @@ Generate the scope text only, without any additional commentary.`;
       }
       const parsed = insertBudgetItemSchema.parse({ ...req.body, budgetId });
       const [item] = await db.insert(budgetItems).values(parsed).returning();
-      emitBudgetUpdate("updated", budget);
+      
+      // Recalculate budget totals after adding item
+      await recalculateBudgetTotals(budgetId);
+      
       res.status(201).json(item);
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -16341,6 +16365,10 @@ Generate the scope text only, without any additional commentary.`;
         return res.status(400).json({ error: "Can only update items in draft budgets" });
       }
       const [updated] = await db.update(budgetItems).set(req.body).where(eq(budgetItems.id, id)).returning();
+      
+      // Recalculate budget totals after updating item
+      await recalculateBudgetTotals(existing.budgetId);
+      
       res.json(updated);
     } catch (error) {
       console.error("Error updating budget item:", error);
@@ -16359,7 +16387,12 @@ Generate the scope text only, without any additional commentary.`;
       if (budget && budget.status !== "draft") {
         return res.status(400).json({ error: "Can only delete items from draft budgets" });
       }
+      const budgetIdToUpdate = existing.budgetId;
       await db.delete(budgetItems).where(eq(budgetItems.id, id));
+      
+      // Recalculate budget totals after deleting item
+      await recalculateBudgetTotals(budgetIdToUpdate);
+      
       res.json({ success: true });
     } catch (error) {
       console.error("Error deleting budget item:", error);

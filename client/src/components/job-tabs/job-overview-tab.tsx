@@ -155,9 +155,9 @@ export default function JobOverviewTab({ jobId, job }: JobOverviewTabProps) {
         {!isFieldWorker && (
           <MetricCard
             title="Budget"
-            value={budgetLoading ? "..." : formatCurrency(budget?.totalBudget || 0)}
+            value={budgetLoading ? "..." : formatCurrency(budget?.totalPlannedCost || 0)}
             icon={DollarSign}
-            subtitle={budget?.status || "No budget"}
+            subtitle={budget ? (budget.status === "draft" ? "Draft" : budget.status === "locked" ? "Locked" : budget.status) : "No budget"}
             testId="metric-budget"
           />
         )}
