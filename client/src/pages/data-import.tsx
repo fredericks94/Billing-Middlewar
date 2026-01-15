@@ -28,9 +28,18 @@ import {
   Brain,
   ArrowLeft,
   Download,
-  RefreshCw
+  RefreshCw,
+  DollarSign,
+  Calculator,
+  FileText,
+  Briefcase,
+  Users,
+  Building2,
+  ClipboardList
 } from "lucide-react";
 import type { ImportBatch, ImportItem } from "@shared/schema";
+import { ImportWizard, type ImportWizardProps } from "@/components/import-wizard";
+import { useViewAsRole } from "@/contexts/view-as-role-context";
 
 type BatchWithGroups = ImportBatch & {
   groups: Record<string, { count: number; status: string; dataType: string }>;
@@ -726,12 +735,51 @@ function BatchReviewView({ batchId, onBack }: { batchId: number; onBack: () => v
   );
 }
 
+// Import type selector cards
+const IMPORT_TYPES: {
+  key: ImportWizardProps["entityType"];
+  label: string;
+  description: string;
+  icon: typeof DollarSign;
+  category: "data" | "financial";
+}[] = [
+  { key: "jobs", label: "Jobs", description: "Import job/project records", icon: Briefcase, category: "data" },
+  { key: "customers", label: "Customers", description: "Import customer contacts", icon: Users, category: "data" },
+  { key: "vendors", label: "Vendors", description: "Import vendor/supplier records", icon: Building2, category: "data" },
+  { key: "employees", label: "Employees", description: "Import employee records", icon: Users, category: "data" },
+  { key: "timesheets", label: "Timesheets", description: "Import timesheet entries", icon: ClipboardList, category: "data" },
+  { key: "budgets", label: "Budget Items", description: "Import budget line items (requires Job Name/Number)", icon: Calculator, category: "financial" },
+  { key: "quotes", label: "Quote Line Items", description: "Import quote/estimate line items (requires Job Name/Number)", icon: FileText, category: "financial" },
+];
+
 export default function DataImportPage() {
   const [selectedBatchId, setSelectedBatchId] = useState<number | null>(null);
+  const [importWizardType, setImportWizardType] = useState<ImportWizardProps["entityType"] | null>(null);
+  const { viewAsRole } = useViewAsRole();
+  const { toast } = useToast();
+  
+  // Only admin/director can import financial data
+  const canImportFinancial = viewAsRole === "admin" || viewAsRole === "director";
 
   const handleUploadComplete = () => {
     queryClient.invalidateQueries({ queryKey: ["/api/import-batches"] });
   };
+
+  const handleImportClick = (type: ImportWizardProps["entityType"]) => {
+    const importType = IMPORT_TYPES.find(t => t.key === type);
+    if (importType?.category === "financial" && !canImportFinancial) {
+      toast({
+        title: "Access Denied",
+        description: "Only administrators and directors can import financial data.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setImportWizardType(type);
+  };
+
+  const dataTypes = IMPORT_TYPES.filter(t => t.category === "data");
+  const financialTypes = IMPORT_TYPES.filter(t => t.category === "financial");
 
   return (
     <div className="h-full flex flex-col overflow-hidden animate-fade-in">
@@ -751,12 +799,96 @@ export default function DataImportPage() {
             />
           ) : (
             <>
-              <UploadSection onUploadComplete={handleUploadComplete} />
+              {/* Quick Import Section */}
+              <div className="space-y-4">
+                <div>
+                  <h2 className="text-lg font-semibold flex items-center gap-2">
+                    <Brain className="h-5 w-5 text-primary" />
+                    AI-Powered Import
+                  </h2>
+                  <p className="text-sm text-muted-foreground">
+                    Upload a CSV and our AI will automatically map columns to the correct fields
+                  </p>
+                </div>
+                
+                {/* Data Import Cards */}
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+                  {dataTypes.map((type) => (
+                    <Card 
+                      key={type.key}
+                      className="cursor-pointer hover-elevate transition-all"
+                      onClick={() => handleImportClick(type.key)}
+                      data-testid={`import-card-${type.key}`}
+                    >
+                      <CardContent className="p-4 text-center">
+                        <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center mx-auto mb-2">
+                          <type.icon className="h-5 w-5 text-primary" />
+                        </div>
+                        <p className="font-medium text-sm">{type.label}</p>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+
+                {/* Financial Import Section */}
+                <div className="mt-6 pt-6 border-t">
+                  <h3 className="text-md font-semibold flex items-center gap-2 mb-3">
+                    <DollarSign className="h-4 w-4 text-green-600" />
+                    Financial Data Import
+                    {!canImportFinancial && (
+                      <Badge variant="outline" className="text-xs">Directors Only</Badge>
+                    )}
+                  </h3>
+                  <p className="text-sm text-muted-foreground mb-3">
+                    Import budget items and quotes from your previous system. Your CSV must include Job Name or Job Number for matching.
+                  </p>
+                  <div className="grid grid-cols-2 gap-3">
+                    {financialTypes.map((type) => (
+                      <Card 
+                        key={type.key}
+                        className={`cursor-pointer transition-all ${canImportFinancial ? "hover-elevate" : "opacity-50"}`}
+                        onClick={() => handleImportClick(type.key)}
+                        data-testid={`import-card-${type.key}`}
+                      >
+                        <CardContent className="p-4 flex items-center gap-3">
+                          <div className="h-10 w-10 rounded-lg bg-green-500/10 flex items-center justify-center shrink-0">
+                            <type.icon className="h-5 w-5 text-green-600" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-medium text-sm">{type.label}</p>
+                            <p className="text-xs text-muted-foreground truncate">{type.description}</p>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-t pt-6">
+                <UploadSection onUploadComplete={handleUploadComplete} />
+              </div>
               <BatchesListView onSelectBatch={setSelectedBatchId} />
             </>
           )}
         </div>
       </div>
+
+      {/* Import Wizard Modal */}
+      {importWizardType && (
+        <ImportWizard
+          entityType={importWizardType}
+          onClose={() => setImportWizardType(null)}
+          onSuccess={() => {
+            setImportWizardType(null);
+            queryClient.invalidateQueries({ queryKey: ["/api/jobtread/cached-jobs"] });
+            toast({
+              title: "Import Complete",
+              description: "Your data has been imported successfully.",
+            });
+          }}
+        />
+      )}
     </div>
   );
 }

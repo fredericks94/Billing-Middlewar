@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users, employees, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries, passwordResetTokens, xeroProfitLossSnapshots, businessSettings, insertBusinessSettingsSchema } from "@shared/schema";
+import { users, employees, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries, passwordResetTokens, xeroProfitLossSnapshots, businessSettings, insertBusinessSettingsSchema, favoriteJobs } from "@shared/schema";
 import crypto from "crypto";
 import { eq, and, sql, desc, isNull } from "drizzle-orm";
 import OpenAI from "openai";
@@ -4706,7 +4706,7 @@ export async function registerRoutes(
       const { jobId } = req.params;
       
       // Get the job first to verify it exists and get its name for logging
-      const job = await storage.getJobtreadJob(jobId);
+      const [job] = await db.select().from(jobtreadJobs).where(eq(jobtreadJobs.jobtreadId, jobId)).limit(1);
       if (!job) {
         return res.status(404).json({ error: "Job not found" });
       }
@@ -21578,12 +21578,25 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
   app.post("/api/imports", csvUpload.single('file'), async (req, res) => {
     try {
       const { entityType } = req.body;
+      const validTypes = ['jobs', 'customers', 'vendors', 'employees', 'timesheets', 'budgets', 'quotes'];
+      const financialTypes = ['budgets', 'quotes'];
       
-      if (!entityType || !['jobs', 'customers', 'vendors', 'employees', 'timesheets'].includes(entityType)) {
+      if (!entityType || !validTypes.includes(entityType)) {
         return res.status(400).json({ 
           error: "Invalid entity type",
-          validTypes: ['jobs', 'customers', 'vendors', 'employees', 'timesheets']
+          validTypes
         });
+      }
+      
+      // RBAC: Only admin/director can import financial data (budgets, quotes)
+      if (financialTypes.includes(entityType)) {
+        const user = (req as any).user;
+        if (!user) {
+          return res.status(401).json({ error: "Authentication required" });
+        }
+        if (user.role !== "admin" && user.role !== "director") {
+          return res.status(403).json({ error: "Only administrators and directors can import financial data" });
+        }
       }
 
       if (!req.file) {

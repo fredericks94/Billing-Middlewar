@@ -63,7 +63,7 @@ import {
 } from "@/components/ui/tooltip";
 
 export interface ImportWizardProps {
-  entityType: "jobs" | "customers" | "vendors" | "employees" | "timesheets";
+  entityType: "jobs" | "customers" | "vendors" | "employees" | "timesheets" | "budgets" | "quotes";
   onClose: () => void;
   onSuccess: () => void;
 }
@@ -116,6 +116,8 @@ const ENTITY_LABELS: Record<ImportWizardProps["entityType"], string> = {
   vendors: "Vendors",
   employees: "Employees",
   timesheets: "Timesheets",
+  budgets: "Budget Items",
+  quotes: "Quote Line Items",
 };
 
 const STEPS = [

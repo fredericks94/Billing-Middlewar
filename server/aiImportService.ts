@@ -8,6 +8,10 @@ import {
   employees, 
   timeEntries,
   builders,
+  budgets,
+  budgetItems,
+  estimates,
+  estimateItems,
   type AiImport,
   type AiImportItem,
   type InsertAiImport,
@@ -19,7 +23,7 @@ const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
 });
 
-export type EntityType = "jobs" | "customers" | "vendors" | "employees" | "timesheets";
+export type EntityType = "jobs" | "customers" | "vendors" | "employees" | "timesheets" | "budgets" | "quotes";
 
 export interface ColumnMapping {
   sourceColumn: string;
@@ -102,7 +106,46 @@ export const ENTITY_FIELD_DEFINITIONS: Record<EntityType, EntityFieldDefinition[
     { field: "endTime", label: "End Time", required: false, type: "string" },
     { field: "hours", label: "Hours", required: true, type: "number" },
   ],
+  budgets: [
+    { field: "jobName", label: "Job Name", required: true, type: "string", matchField: true },
+    { field: "jobNumber", label: "Job Number", required: false, type: "string", matchField: true },
+    { field: "description", label: "Description", required: true, type: "string" },
+    { field: "category", label: "Category (labor/materials/equipment/subcontractor/overhead)", required: false, type: "string" },
+    { field: "quantity", label: "Quantity", required: false, type: "number" },
+    { field: "unit", label: "Unit (sqm/lm/each/hours)", required: false, type: "string" },
+    { field: "unitCost", label: "Unit Cost", required: false, type: "number" },
+    { field: "plannedCost", label: "Planned Cost / Total", required: true, type: "number" },
+  ],
+  quotes: [
+    { field: "jobName", label: "Job Name", required: true, type: "string", matchField: true },
+    { field: "jobNumber", label: "Job Number", required: false, type: "string", matchField: true },
+    { field: "description", label: "Description", required: true, type: "string" },
+    { field: "quantity", label: "Quantity", required: false, type: "number" },
+    { field: "unit", label: "Unit", required: false, type: "string" },
+    { field: "unitPrice", label: "Unit Price", required: false, type: "number" },
+    { field: "totalPrice", label: "Total Price / Line Total", required: true, type: "number" },
+  ],
 };
+
+function normalizeBudgetCategory(value: string | undefined): "labor" | "materials" | "equipment" | "subcontractor" | "overhead" | null {
+  if (!value) return null;
+  
+  const normalized = value.toLowerCase().trim();
+  
+  const laborPatterns = ["labor", "labour", "wages", "payroll", "workforce"];
+  const materialsPatterns = ["materials", "material", "supplies", "supplies", "consumables"];
+  const equipmentPatterns = ["equipment", "plant", "machinery", "tools", "hire"];
+  const subcontractorPatterns = ["subcontractor", "sub contractor", "sub-contractor", "subbie", "trade", "contractor"];
+  const overheadPatterns = ["overhead", "admin", "administration", "indirect", "office", "general"];
+  
+  if (laborPatterns.some(p => normalized.includes(p))) return "labor";
+  if (materialsPatterns.some(p => normalized.includes(p))) return "materials";
+  if (equipmentPatterns.some(p => normalized.includes(p))) return "equipment";
+  if (subcontractorPatterns.some(p => normalized.includes(p))) return "subcontractor";
+  if (overheadPatterns.some(p => normalized.includes(p))) return "overhead";
+  
+  return null;
+}
 
 function normalizeVendorType(value: string | undefined): "supplier" | "sub_contractor" | "employee" | null {
   if (!value) return null;
@@ -572,6 +615,62 @@ export async function matchTimesheetReferences(data: Record<string, unknown>): P
   return result;
 }
 
+export async function matchBudgetJobRecord(data: Record<string, unknown>): Promise<MatchResult> {
+  const jobName = data.jobName as string | undefined;
+  const jobNumber = data.jobNumber as string | undefined;
+
+  if (!jobName && !jobNumber) return { matched: false };
+
+  const conditions = [];
+  if (jobNumber) conditions.push(eq(jobtreadJobs.number, jobNumber));
+  if (jobName) conditions.push(ilike(jobtreadJobs.name, `%${jobName}%`));
+
+  const [match] = await db.select()
+    .from(jobtreadJobs)
+    .where(or(...conditions))
+    .limit(1);
+
+  if (match) {
+    const matchedBy = jobNumber && match.number === jobNumber ? "job number" : "job name";
+    return {
+      matched: true,
+      matchedRecordId: match.jobtreadId,
+      matchConfidence: matchedBy === "job number" ? 1.0 : 0.8,
+      matchReason: `Matched by ${matchedBy}`,
+    };
+  }
+
+  return { matched: false };
+}
+
+export async function matchQuoteJobRecord(data: Record<string, unknown>): Promise<MatchResult> {
+  const jobName = data.jobName as string | undefined;
+  const jobNumber = data.jobNumber as string | undefined;
+
+  if (!jobName && !jobNumber) return { matched: false };
+
+  const conditions = [];
+  if (jobNumber) conditions.push(eq(jobtreadJobs.number, jobNumber));
+  if (jobName) conditions.push(ilike(jobtreadJobs.name, `%${jobName}%`));
+
+  const [match] = await db.select()
+    .from(jobtreadJobs)
+    .where(or(...conditions))
+    .limit(1);
+
+  if (match) {
+    const matchedBy = jobNumber && match.number === jobNumber ? "job number" : "job name";
+    return {
+      matched: true,
+      matchedRecordId: match.jobtreadId,
+      matchConfidence: matchedBy === "job number" ? 1.0 : 0.8,
+      matchReason: `Matched by ${matchedBy}`,
+    };
+  }
+
+  return { matched: false };
+}
+
 export async function matchRecord(
   data: Record<string, unknown>,
   entityType: EntityType
@@ -599,6 +698,10 @@ export async function matchRecord(
         };
       }
       return { matched: false };
+    case "budgets":
+      return matchBudgetJobRecord(data);
+    case "quotes":
+      return matchQuoteJobRecord(data);
     default:
       return { matched: false };
   }
@@ -914,6 +1017,115 @@ export async function executeImport(importId: number, options: ExecuteImportOpti
             })
             .returning();
           createdId = String(newTimeEntry.id);
+          break;
+
+        case "budgets":
+          const budgetJobMatch = await matchBudgetJobRecord(mappedData);
+          if (!budgetJobMatch.matched) {
+            throw new Error("Could not match job for budget import. Job must exist first.");
+          }
+
+          const jobIdForBudget = budgetJobMatch.matchedRecordId!;
+          
+          let [existingBudget] = await db.select()
+            .from(budgets)
+            .where(eq(budgets.jobId, jobIdForBudget))
+            .limit(1);
+          
+          if (!existingBudget) {
+            const [newBudget] = await db.insert(budgets)
+              .values({
+                jobId: jobIdForBudget,
+                status: "draft",
+                totalPlannedCost: 0,
+                totalPlannedRevenue: 0,
+              })
+              .returning();
+            existingBudget = newBudget;
+          }
+          
+          const budgetCategoryRaw = mappedData.category as string | undefined;
+          const normalizedBudgetCategory = normalizeBudgetCategory(budgetCategoryRaw);
+          const budgetQty = (mappedData.quantity as number) || 1;
+          const budgetUnitCost = (mappedData.unitCost as number) || 0;
+          const budgetPlannedCost = (mappedData.plannedCost as number) || (budgetQty * budgetUnitCost);
+          
+          const [newBudgetItem] = await db.insert(budgetItems)
+            .values({
+              budgetId: existingBudget.id,
+              description: mappedData.description as string,
+              category: normalizedBudgetCategory,
+              quantity: budgetQty,
+              unit: mappedData.unit as string | undefined,
+              unitCost: budgetUnitCost,
+              plannedCost: budgetPlannedCost,
+              quantitySource: "manual",
+            })
+            .returning();
+          
+          const currentBudgetTotal = existingBudget.totalPlannedCost || 0;
+          await db.update(budgets)
+            .set({ totalPlannedCost: currentBudgetTotal + budgetPlannedCost })
+            .where(eq(budgets.id, existingBudget.id));
+          
+          createdId = String(newBudgetItem.id);
+          console.log(`[Import] Created budget item for job ${jobIdForBudget}: ${mappedData.description} ($${budgetPlannedCost})`);
+          break;
+
+        case "quotes":
+          const quoteJobMatch = await matchQuoteJobRecord(mappedData);
+          if (!quoteJobMatch.matched) {
+            throw new Error("Could not match job for quote/estimate import. Job must exist first.");
+          }
+
+          const jobIdForQuote = quoteJobMatch.matchedRecordId!;
+          
+          let [existingEstimate] = await db.select()
+            .from(estimates)
+            .where(eq(estimates.jobId, jobIdForQuote))
+            .orderBy(desc(estimates.version))
+            .limit(1);
+          
+          if (!existingEstimate) {
+            const [newEstimate] = await db.insert(estimates)
+              .values({
+                jobId: jobIdForQuote,
+                version: 1,
+                status: "draft",
+                subtotal: 0,
+                tax: 0,
+                total: 0,
+              })
+              .returning();
+            existingEstimate = newEstimate;
+          }
+          
+          const quoteQty = (mappedData.quantity as number) || 1;
+          const quoteUnitPrice = (mappedData.unitPrice as number) || 0;
+          const quoteTotalPrice = (mappedData.totalPrice as number) || (quoteQty * quoteUnitPrice);
+          
+          const [newEstimateItem] = await db.insert(estimateItems)
+            .values({
+              estimateId: existingEstimate.id,
+              description: mappedData.description as string,
+              qty: quoteQty,
+              unit: mappedData.unit as string | undefined,
+              unitPrice: quoteUnitPrice,
+              total: quoteTotalPrice,
+            })
+            .returning();
+          
+          const currentEstimateSubtotal = existingEstimate.subtotal || 0;
+          const newSubtotal = currentEstimateSubtotal + quoteTotalPrice;
+          await db.update(estimates)
+            .set({ 
+              subtotal: newSubtotal,
+              total: newSubtotal,
+            })
+            .where(eq(estimates.id, existingEstimate.id));
+          
+          createdId = String(newEstimateItem.id);
+          console.log(`[Import] Created estimate item for job ${jobIdForQuote}: ${mappedData.description} ($${quoteTotalPrice})`);
           break;
       }
 
