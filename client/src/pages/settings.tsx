@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -8,9 +9,13 @@ import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { SiXero } from "react-icons/si";
 import { useLocation, Link } from "wouter";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState, useEffect } from "react";
+import { useToast } from "@/hooks/use-toast";
+import { SCOPE_TYPES } from "@shared/schema";
 import { 
   Zap, 
   Bell, 
@@ -35,7 +40,9 @@ import {
   Upload,
   ChevronLeft,
   Palette,
-  FileText
+  FileText,
+  Target,
+  Loader2
 } from "lucide-react";
 
 const EmployeesPage = lazy(() => import("@/pages/employees"));
@@ -99,9 +106,177 @@ function LoadingSpinner() {
   );
 }
 
+interface BusinessSettings {
+  id: number | null;
+  scopeFocus: string[] | null;
+  defaultJobType: string | null;
+  aiConfidenceThreshold: number;
+  aiAutoProcess: boolean;
+  scopeDetailLevel: string;
+  enableRoomBreakdown: boolean;
+  includeCostEstimates: boolean;
+  updatedAt: string | null;
+  updatedBy: number | null;
+}
+
 function GeneralTab() {
+  const { toast } = useToast();
+  
+  const { data: businessSettings, isLoading: settingsLoading } = useQuery<BusinessSettings>({
+    queryKey: ["/api/business-settings"],
+  });
+
+  const [scopeFocus, setScopeFocus] = useState<string[]>([]);
+  const [detailLevel, setDetailLevel] = useState("detailed");
+  const [roomBreakdown, setRoomBreakdown] = useState(true);
+  const [costEstimates, setCostEstimates] = useState(true);
+  const [confidenceThreshold, setConfidenceThreshold] = useState(80);
+  const [hasChanges, setHasChanges] = useState(false);
+
+  useEffect(() => {
+    if (businessSettings) {
+      setScopeFocus(businessSettings.scopeFocus || []);
+      setDetailLevel(businessSettings.scopeDetailLevel || "detailed");
+      setRoomBreakdown(businessSettings.enableRoomBreakdown ?? true);
+      setCostEstimates(businessSettings.includeCostEstimates ?? true);
+      setConfidenceThreshold(businessSettings.aiConfidenceThreshold || 80);
+      setHasChanges(false);
+    }
+  }, [businessSettings]);
+
+  const updateSettings = useMutation({
+    mutationFn: async (data: Partial<BusinessSettings>) => {
+      return apiRequest("/api/business-settings", {
+        method: "PUT",
+        body: JSON.stringify(data),
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/business-settings"] });
+      toast({ title: "Settings saved", description: "Your AI settings have been updated." });
+      setHasChanges(false);
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to save settings.", variant: "destructive" });
+    },
+  });
+
+  const handleScopeFocusChange = (scopeType: string, checked: boolean) => {
+    const newFocus = checked 
+      ? [...scopeFocus, scopeType]
+      : scopeFocus.filter(s => s !== scopeType);
+    setScopeFocus(newFocus);
+    setHasChanges(true);
+  };
+
+  const handleSaveSettings = () => {
+    updateSettings.mutate({
+      scopeFocus,
+      scopeDetailLevel: detailLevel,
+      enableRoomBreakdown: roomBreakdown,
+      includeCostEstimates: costEstimates,
+      aiConfidenceThreshold: confidenceThreshold,
+    });
+  };
+
+  if (settingsLoading) {
+    return (
+      <div className="space-y-6">
+        <Card>
+          <CardHeader className="pb-4">
+            <Skeleton className="h-6 w-48" />
+          </CardHeader>
+          <CardContent>
+            <Skeleton className="h-24 w-full" />
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
+      <Card>
+        <CardHeader className="pb-4">
+          <CardTitle className="text-lg flex items-center gap-2">
+            <Target className="h-5 w-5 text-primary" />
+            AI Scope Focus
+          </CardTitle>
+          <CardDescription>Configure which scope types AI should prioritize when analyzing plans</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <div className="space-y-3">
+            <Label>Business Scope Types</Label>
+            <p className="text-xs text-muted-foreground mb-3">
+              Select the types of work your business focuses on. These will be used as defaults for AI scope analysis.
+            </p>
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+              {SCOPE_TYPES.map((scope) => (
+                <div key={scope.value} className="flex items-center gap-2">
+                  <Checkbox
+                    id={`scope-${scope.value}`}
+                    checked={scopeFocus.includes(scope.value)}
+                    onCheckedChange={(checked) => handleScopeFocusChange(scope.value, checked as boolean)}
+                    data-testid={`checkbox-scope-${scope.value}`}
+                  />
+                  <Label htmlFor={`scope-${scope.value}`} className="text-sm font-normal cursor-pointer">
+                    {scope.label}
+                  </Label>
+                </div>
+              ))}
+            </div>
+          </div>
+          <Separator />
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+              <div className="space-y-1">
+                <Label className="text-sm font-medium">Detail Level</Label>
+                <p className="text-xs text-muted-foreground">
+                  How detailed should AI scope analysis be
+                </p>
+              </div>
+              <Select value={detailLevel} onValueChange={(v) => { setDetailLevel(v); setHasChanges(true); }}>
+                <SelectTrigger className="w-40" data-testid="select-detail-level">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="brief">Brief</SelectItem>
+                  <SelectItem value="standard">Standard</SelectItem>
+                  <SelectItem value="detailed">Detailed</SelectItem>
+                  <SelectItem value="comprehensive">Comprehensive</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+              <div className="space-y-1">
+                <Label className="text-sm font-medium">Room-by-room breakdown</Label>
+                <p className="text-xs text-muted-foreground">
+                  Include separate measurements for each room/area
+                </p>
+              </div>
+              <Switch 
+                checked={roomBreakdown} 
+                onCheckedChange={(v) => { setRoomBreakdown(v); setHasChanges(true); }}
+                data-testid="switch-room-breakdown" 
+              />
+            </div>
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+              <div className="space-y-1">
+                <Label className="text-sm font-medium">Include cost estimates</Label>
+                <p className="text-xs text-muted-foreground">
+                  AI will suggest preliminary cost ranges
+                </p>
+              </div>
+              <Switch 
+                checked={costEstimates} 
+                onCheckedChange={(v) => { setCostEstimates(v); setHasChanges(true); }}
+                data-testid="switch-cost-estimates" 
+              />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader className="pb-4">
           <CardTitle className="text-lg flex items-center gap-2">
@@ -117,7 +292,8 @@ function GeneralTab() {
               <Input
                 id="confidence-threshold"
                 type="number"
-                defaultValue="80"
+                value={confidenceThreshold}
+                onChange={(e) => { setConfidenceThreshold(Number(e.target.value)); setHasChanges(true); }}
                 min="0"
                 max="100"
                 className="w-24 font-mono"
@@ -189,6 +365,19 @@ function GeneralTab() {
           </div>
         </CardContent>
       </Card>
+
+      {hasChanges && (
+        <div className="flex justify-end sticky bottom-4 z-10">
+          <Button 
+            onClick={handleSaveSettings} 
+            disabled={updateSettings.isPending}
+            data-testid="button-save-settings"
+          >
+            {updateSettings.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+            Save Settings
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
