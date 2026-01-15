@@ -83,9 +83,9 @@ export default function JobOverviewTab({ jobId, job }: JobOverviewTabProps) {
   const numericJobId = String(job.id);
   
   const { data: budget, isLoading: budgetLoading } = useQuery({
-    queryKey: ["/api/budgets", numericJobId],
+    queryKey: ["/api/jobs", numericJobId, "budgets"],
     queryFn: async () => {
-      const res = await fetch(`/api/budgets?jobId=${numericJobId}`);
+      const res = await fetch(`/api/jobs/${encodeURIComponent(numericJobId)}/budgets`);
       if (!res.ok) return null;
       const budgets = await res.json();
       return budgets[0] || null;
