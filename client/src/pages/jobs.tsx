@@ -622,150 +622,102 @@ export default function JobsPage() {
   const hasFilters = searchQuery || showFavoritesOnly;
 
   return (
-    <div className="jt-page gradient-mesh min-h-full">
-      <div className="jt-page-header">
-        <div>
-          <h1 className="jt-page-title" data-testid="text-page-title">Jobs</h1>
-          <p className="text-sm text-muted-foreground">Manage your construction projects</p>
-        </div>
-        {canManageJobs && (
-          <div className="flex items-center gap-2 flex-wrap">
-            <Button 
-              onClick={() => setShowAddJobDialog(true)}
-              data-testid="button-new-job"
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              New Job
-            </Button>
-            <Button 
-              variant="outline"
-              onClick={() => setShowImportWizard(true)}
-              data-testid="button-import-jobs"
-            >
-              <Upload className="h-4 w-4 mr-2" />
-              Import with AI
-            </Button>
-            <Button 
-              variant="outline"
-              onClick={() => syncMutation.mutate()}
-              disabled={syncMutation.isPending}
-              data-testid="button-sync-data"
-            >
-              <RefreshCw className={`h-4 w-4 mr-2 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
-              Sync Data
-            </Button>
-          </div>
-        )}
-      </div>
-
-      <div className="jt-page-content p-6 space-y-6">
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="premium-card-elevated dark:glass-card">
-          <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Jobs</CardTitle>
-            <div className="h-8 w-8 rounded-md icon-gradient-primary flex items-center justify-center">
-              <Briefcase className="h-4 w-4 text-white" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <Skeleton className="h-8 w-16" />
-            ) : (
-              <div className="text-3xl font-bold" data-testid="text-total-jobs">{totalJobs}</div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="premium-card-elevated dark:glass-card">
-          <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Active Jobs</CardTitle>
-            <div className="h-8 w-8 rounded-md icon-gradient-success flex items-center justify-center">
-              <Building2 className="h-4 w-4 text-white" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <Skeleton className="h-8 w-16" />
-            ) : (
-              <div className="text-3xl font-bold text-green-600 dark:text-green-400" data-testid="text-active-jobs">{activeJobs}</div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="premium-card-elevated dark:glass-card">
-          <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Favorites</CardTitle>
-            <div className="h-8 w-8 rounded-md icon-gradient-warning flex items-center justify-center">
-              <Star className="h-4 w-4 text-white" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <Skeleton className="h-8 w-16" />
-            ) : (
-              <div className="text-3xl font-bold text-yellow-600 dark:text-yellow-400" data-testid="text-favorites-count">{favoritesCount}</div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card className="premium-card dark:glass-card">
-        <CardHeader className="pb-4">
-          <div className="flex flex-col lg:flex-row lg:items-center gap-4">
-            <div className="flex items-center gap-2">
+    <div className="min-h-full bg-background">
+      {/* Clean header */}
+      <div className="border-b bg-card/50 backdrop-blur-sm sticky top-0 z-10">
+        <div className="flex items-center justify-between px-6 py-4">
+          <div className="flex items-center gap-6">
+            <h1 className="text-xl font-semibold" data-testid="text-page-title">Jobs</h1>
+            <div className="flex items-center gap-1 bg-muted/50 rounded-lg p-1">
               <button
                 onClick={() => setViewMode("board")}
-                className={`jt-filter-pill ${viewMode === "board" ? "active" : ""}`}
+                className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${viewMode === "board" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
                 data-testid="button-view-board"
               >
-                <LayoutGrid className="h-4 w-4" />
+                <LayoutGrid className="h-4 w-4 inline mr-1.5" />
                 Board
               </button>
               <button
                 onClick={() => setViewMode("list")}
-                className={`jt-filter-pill ${viewMode === "list" ? "active" : ""}`}
+                className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${viewMode === "list" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
                 data-testid="button-view-list"
               >
-                <List className="h-4 w-4" />
+                <List className="h-4 w-4 inline mr-1.5" />
                 List
               </button>
             </div>
-
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search jobs..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9"
-                data-testid="input-search-jobs"
-              />
-            </div>
-            
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="flex items-center gap-2">
-                <Switch
-                  id="favorites-toggle"
-                  checked={showFavoritesOnly}
-                  onCheckedChange={setShowFavoritesOnly}
-                  data-testid="toggle-favorites-only"
-                />
-                <Label htmlFor="favorites-toggle" className="text-sm cursor-pointer">
-                  Favorites only
-                </Label>
-              </div>
-
-              {hasFilters && (
-                <Button variant="ghost" size="sm" onClick={clearFilters} data-testid="button-clear-filters">
-                  Clear filters
-                </Button>
-              )}
-            </div>
           </div>
-        </CardHeader>
+          
+          {canManageJobs && (
+            <div className="flex items-center gap-2">
+              <Button 
+                variant="outline"
+                size="sm"
+                onClick={() => syncMutation.mutate()}
+                disabled={syncMutation.isPending}
+                data-testid="button-sync-data"
+              >
+                <RefreshCw className={`h-4 w-4 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
+              </Button>
+              <Button 
+                variant="outline"
+                size="sm"
+                onClick={() => setShowImportWizard(true)}
+                data-testid="button-import-jobs"
+              >
+                <Upload className="h-4 w-4 mr-1.5" />
+                Import
+              </Button>
+              <Button 
+                size="sm"
+                onClick={() => setShowAddJobDialog(true)}
+                data-testid="button-new-job"
+              >
+                <Plus className="h-4 w-4 mr-1.5" />
+                New Job
+              </Button>
+            </div>
+          )}
+        </div>
+        
+        {/* Search and filters bar */}
+        <div className="flex items-center gap-4 px-6 pb-4">
+          <div className="relative flex-1 max-w-md">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search jobs..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9 h-9 bg-muted/50 border-0"
+              data-testid="input-search-jobs"
+            />
+          </div>
+          
+          <button
+            onClick={() => setShowFavoritesOnly(!showFavoritesOnly)}
+            className={`flex items-center gap-2 px-3 py-1.5 text-sm rounded-md transition-colors ${showFavoritesOnly ? "bg-yellow-500/10 text-yellow-600 dark:text-yellow-400" : "text-muted-foreground hover:text-foreground hover:bg-muted"}`}
+            data-testid="toggle-favorites-only"
+          >
+            <Star className={`h-4 w-4 ${showFavoritesOnly ? "fill-current" : ""}`} />
+            Favorites
+          </button>
 
-        <CardContent className="p-0">
+          {hasFilters && (
+            <Button variant="ghost" size="sm" onClick={clearFilters} className="text-muted-foreground" data-testid="button-clear-filters">
+              <X className="h-4 w-4 mr-1" />
+              Clear
+            </Button>
+          )}
+          
+          <div className="ml-auto flex items-center gap-4 text-sm text-muted-foreground">
+            <span data-testid="text-total-jobs">{totalJobs} jobs</span>
+            <span className="text-green-600 dark:text-green-400" data-testid="text-active-jobs">{activeJobs} active</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="p-6">
+        <div>
           {isLoading ? (
             <div className="p-4 space-y-3">
               {[1, 2, 3, 4, 5].map((i) => (
@@ -940,8 +892,7 @@ export default function JobsPage() {
               </Table>
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
       </div>
 
       <Dialog open={showAddJobDialog} onOpenChange={setShowAddJobDialog}>
