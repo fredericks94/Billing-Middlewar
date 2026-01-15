@@ -31,8 +31,16 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       // When time entries change, also refresh labor actuals for the affected job
       const jobId = event.data?.timeEntry?.jobId || event.data?.jobId;
       if (jobId) {
+        // Invalidate job-specific time entries query
+        queryClient.invalidateQueries({ queryKey: ["/api/time-entries", jobId] });
         queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "labor-actuals"] });
       }
+      
+      // Invalidate ALL time entries queries (handles any query pattern)
+      queryClient.invalidateQueries({ predicate: (query) => 
+        Array.isArray(query.queryKey) && query.queryKey[0] === "/api/time-entries"
+      });
+      
       // Also invalidate all labor-actuals queries since we may not always have jobId
       queryClient.invalidateQueries({ predicate: (query) => 
         Array.isArray(query.queryKey) && query.queryKey.includes("labor-actuals")
