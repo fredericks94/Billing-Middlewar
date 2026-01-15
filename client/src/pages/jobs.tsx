@@ -41,10 +41,12 @@ import {
 } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { JobtreadJob, FavoriteJob, Contact } from "@shared/schema";
+import type { JobtreadJob, FavoriteJob, Contact, BusinessSettings } from "@shared/schema";
+import { SCOPE_TYPES } from "@shared/schema";
 import { useAuth } from "@/hooks/use-auth";
 import { ImportWizard } from "@/components/import-wizard";
 import { useViewAsRole } from "@/contexts/view-as-role-context";
+import { Checkbox } from "@/components/ui/checkbox";
 
 const CONSTRUCTION_STATUSES = [
   { key: "Lead", label: "Lead", color: "red", description: "New lead/inquiry" },
@@ -300,6 +302,7 @@ export default function JobsPage() {
   const [showNewCustomerInput, setShowNewCustomerInput] = useState(false);
   const [newJobAddress, setNewJobAddress] = useState("");
   const [newJobType, setNewJobType] = useState<string>("");
+  const [newJobScopeSelections, setNewJobScopeSelections] = useState<string[]>([]);
   const [previewJobId, setPreviewJobId] = useState<string | null>(null);
   const [showImportWizard, setShowImportWizard] = useState(false);
   const [deletingJob, setDeletingJob] = useState<JobtreadJob | null>(null);
@@ -319,6 +322,15 @@ export default function JobsPage() {
   const { data: contacts = [] } = useQuery<Contact[]>({
     queryKey: ["/api/contacts"],
   });
+
+  const { data: businessSettings } = useQuery<BusinessSettings>({
+    queryKey: ["/api/business-settings"],
+  });
+
+  // Get available scope types based on business settings (or show all if not configured)
+  const availableScopeTypes = businessSettings?.scopeFocus?.length
+    ? SCOPE_TYPES.filter(scope => businessSettings.scopeFocus?.includes(scope.value))
+    : SCOPE_TYPES;
 
   const syncMutation = useMutation({
     mutationFn: async () => {
@@ -418,7 +430,7 @@ export default function JobsPage() {
   });
 
   const createJobMutation = useMutation({
-    mutationFn: async (data: { name: string; customerName: string; address: string; jobType?: string }) => {
+    mutationFn: async (data: { name: string; customerName: string; address: string; jobType?: string; scopeSelections?: string[] }) => {
       const res = await apiRequest("POST", "/api/jobs", data);
       return res.json();
     },
@@ -429,6 +441,7 @@ export default function JobsPage() {
       setNewJobCustomer("");
       setNewJobCustomerId("");
       setNewJobType("");
+      setNewJobScopeSelections([]);
       setShowNewCustomerInput(false);
       setNewJobAddress("");
       toast({
@@ -491,7 +504,16 @@ export default function JobsPage() {
       customerName,
       address: newJobAddress.trim(),
       jobType: newJobType || undefined,
+      scopeSelections: newJobScopeSelections.length > 0 ? newJobScopeSelections : undefined,
     });
+  };
+
+  const toggleScopeSelection = (value: string) => {
+    setNewJobScopeSelections(prev => 
+      prev.includes(value) 
+        ? prev.filter(v => v !== value)
+        : [...prev, value]
+    );
   };
   
   const handleCustomerSelect = (value: string) => {
@@ -992,6 +1014,32 @@ export default function JobsPage() {
                 onChange={(e) => setNewJobAddress(e.target.value)}
                 data-testid="input-new-job-address"
               />
+            </div>
+            
+            <div className="space-y-3">
+              <Label>Scope of Works</Label>
+              <p className="text-xs text-muted-foreground">Select what types of work are involved in this job. This helps AI generate more accurate scope analysis.</p>
+              <div className="grid grid-cols-2 gap-2">
+                {availableScopeTypes.map((scope) => (
+                  <div 
+                    key={scope.value}
+                    className="flex items-center space-x-2 p-2 rounded-md border border-border/50 hover:bg-muted/50 transition-colors"
+                  >
+                    <Checkbox
+                      id={`scope-${scope.value}`}
+                      checked={newJobScopeSelections.includes(scope.value)}
+                      onCheckedChange={() => toggleScopeSelection(scope.value)}
+                      data-testid={`checkbox-scope-${scope.value}`}
+                    />
+                    <label
+                      htmlFor={`scope-${scope.value}`}
+                      className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                    >
+                      {scope.label}
+                    </label>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
           <DialogFooter>

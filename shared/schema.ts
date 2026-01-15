@@ -446,6 +446,10 @@ export const jobtreadJobs = pgTable("jobtread_jobs", {
   // Builder reference - which builder/company this job belongs to
   builderId: integer("builder_id").references(() => builders.id),
   
+  // Scope selections - what types of work are involved in this job
+  // Options: plastering, insulation, framing, cladding, cornices, ceilings, venetian, acoustic, fire_rating
+  scopeSelections: text("scope_selections").array(),
+  
   lastFetchedAt: timestamp("last_fetched_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -5065,3 +5069,53 @@ export const insertSchedulingSuggestionSchema = createInsertSchema(schedulingSug
 
 export type SchedulingSuggestion = typeof schedulingSuggestions.$inferSelect;
 export type InsertSchedulingSuggestion = z.infer<typeof insertSchedulingSuggestionSchema>;
+
+// Business Settings - Company-wide configuration including AI scope preferences
+export const businessSettings = pgTable("business_settings", {
+  id: serial("id").primaryKey(),
+  
+  // Business focus areas - which construction scopes the company works on
+  // This filters what scope types are shown in job creation and AI analysis
+  scopeFocus: text("scope_focus").array(), // plastering, insulation, framing, cladding, cornices, ceilings, venetian, acoustic, fire_rating
+  
+  // Default settings for new jobs
+  defaultJobType: text("default_job_type"), // domestic, commercial, maintenance, venetian_microcement
+  
+  // AI processing settings
+  aiConfidenceThreshold: integer("ai_confidence_threshold").default(80), // Minimum confidence for auto-approval
+  aiAutoProcess: boolean("ai_auto_process").default(true), // Whether to auto-process invoices
+  
+  // Scope analysis detail level: basic, detailed, comprehensive
+  scopeDetailLevel: text("scope_detail_level").default("detailed"),
+  
+  // Enable per-room breakdown in scope analysis
+  enableRoomBreakdown: boolean("enable_room_breakdown").default(true),
+  
+  // Include material/labor estimates in scope
+  includeCostEstimates: boolean("include_cost_estimates").default(true),
+  
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedBy: text("updated_by"),
+});
+
+export const insertBusinessSettingsSchema = createInsertSchema(businessSettings).omit({
+  id: true,
+});
+
+export type BusinessSettings = typeof businessSettings.$inferSelect;
+export type InsertBusinessSettings = z.infer<typeof insertBusinessSettingsSchema>;
+
+// Available scope types constant for use across the app
+export const SCOPE_TYPES = [
+  { value: "plastering", label: "Plastering", description: "Plasterboard installation and finishing" },
+  { value: "insulation", label: "Insulation", description: "Thermal and acoustic insulation" },
+  { value: "framing", label: "Framing", description: "Steel or timber wall framing" },
+  { value: "cladding", label: "Cladding", description: "External wall cladding systems" },
+  { value: "cornices", label: "Cornices", description: "Cornice installation and finishing" },
+  { value: "ceilings", label: "Ceilings", description: "Ceiling systems and bulkheads" },
+  { value: "venetian", label: "Venetian / Microcement", description: "Decorative Venetian and microcement finishes" },
+  { value: "acoustic", label: "Acoustic", description: "Acoustic treatment and soundproofing" },
+  { value: "fire_rating", label: "Fire Rating", description: "Fire-rated wall and ceiling systems" },
+] as const;
+
+export type ScopeType = typeof SCOPE_TYPES[number]["value"];

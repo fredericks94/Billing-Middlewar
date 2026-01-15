@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users, employees, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries, passwordResetTokens, xeroProfitLossSnapshots } from "@shared/schema";
+import { users, employees, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries, passwordResetTokens, xeroProfitLossSnapshots, businessSettings, insertBusinessSettingsSchema } from "@shared/schema";
 import crypto from "crypto";
 import { eq, and, sql, desc, isNull } from "drizzle-orm";
 import OpenAI from "openai";
@@ -4564,7 +4564,7 @@ export async function registerRoutes(
   // Create a new local job
   app.post("/api/jobs", async (req, res) => {
     try {
-      const { name, customerName, customerEmail, customerPhone, address, status, jobType } = req.body;
+      const { name, customerName, customerEmail, customerPhone, address, status, jobType, scopeSelections } = req.body;
       
       if (!name || typeof name !== "string" || name.trim().length === 0) {
         return res.status(400).json({ error: "Job name is required" });
@@ -4609,6 +4609,7 @@ export async function registerRoutes(
         geofenceLat,
         geofenceLng,
         geofenceRadiusMeters: 100,
+        scopeSelections: Array.isArray(scopeSelections) ? scopeSelections : null,
         lastFetchedAt: new Date(),
       });
       
@@ -5417,6 +5418,73 @@ export async function registerRoutes(
       }
       console.error("Error updating company branding:", error);
       res.status(500).json({ error: "Failed to update company branding" });
+    }
+  });
+
+  // ============== BUSINESS SETTINGS ROUTES ==============
+  
+  // Get business settings (AI scope focus, defaults, etc.)
+  app.get("/api/business-settings", async (req, res) => {
+    try {
+      const [settings] = await db.select().from(businessSettings).limit(1);
+      if (!settings) {
+        // Return default settings if none exist
+        return res.json({
+          id: null,
+          scopeFocus: null,
+          defaultJobType: null,
+          aiConfidenceThreshold: 80,
+          aiAutoProcess: true,
+          scopeDetailLevel: "detailed",
+          enableRoomBreakdown: true,
+          includeCostEstimates: true,
+          updatedAt: null,
+          updatedBy: null,
+        });
+      }
+      res.json(settings);
+    } catch (error) {
+      console.error("Error fetching business settings:", error);
+      res.status(500).json({ error: "Failed to fetch business settings" });
+    }
+  });
+
+  // Update business settings
+  app.put("/api/business-settings", async (req, res) => {
+    try {
+      const userId = (req as any).user?.id || req.session?.userId;
+      const updateData = {
+        ...req.body,
+        updatedAt: new Date(),
+        updatedBy: userId || null,
+      };
+      
+      // Check if settings exist
+      const [existing] = await db.select().from(businessSettings).limit(1);
+      
+      let result;
+      if (existing) {
+        // Update existing
+        [result] = await db.update(businessSettings)
+          .set(updateData)
+          .where(eq(businessSettings.id, existing.id))
+          .returning();
+      } else {
+        // Create new
+        [result] = await db.insert(businessSettings)
+          .values(updateData)
+          .returning();
+      }
+      
+      await storage.createAuditLog({
+        eventType: "business_settings_updated",
+        payload: updateData,
+      });
+      
+      res.json(result);
+    } catch (error) {
+      console.error("Error updating business settings:", error);
+      res.status(500).json({ error: "Failed to update business settings" });
     }
   });
 
