@@ -19,6 +19,8 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { staggerContainer, listItemVariant, fadeInUp } from "@/lib/motion";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import {
   FileText,
   Sparkles,
@@ -40,6 +42,7 @@ import {
   Layers,
   ChevronDown,
   ChevronRight,
+  Settings2,
 } from "lucide-react";
 import type { JobtreadJob, JobScopeAnalysis, ScopeLineItemAnalysis, RoomAnalysis } from "@shared/schema";
 import { QUOTE_GROUPS } from "@shared/schema";
@@ -121,6 +124,18 @@ function getQuoteGroupColor(quoteGroup: string): string {
 }
 
 
+const SCOPE_TYPES = [
+  { id: "plastering", label: "Plastering", description: "Plasterboard, hanging, trowelling" },
+  { id: "insulation", label: "Insulation", description: "Thermal and acoustic batts" },
+  { id: "framing", label: "Framing", description: "Ceiling battens, wall studs" },
+  { id: "cladding", label: "Cladding", description: "External panels, weatherboards" },
+  { id: "cornices", label: "Cornices", description: "Cove and decorative profiles" },
+  { id: "ceilings", label: "Ceilings", description: "Suspended, bulkheads, soffits" },
+  { id: "venetian", label: "Venetian", description: "Polished plaster, decorative render" },
+  { id: "acoustic", label: "Acoustic", description: "Sound insulation, panels" },
+  { id: "fire_rating", label: "Fire Rating", description: "Fire-rated systems, compliance" },
+] as const;
+
 export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
   const { toast } = useToast();
   const [editableLineItems, setEditableLineItems] = useState<EditableLineItem[]>([]);
@@ -128,6 +143,8 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
   const [scopeTextDraft, setScopeTextDraft] = useState("");
   const [isInitialized, setIsInitialized] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set(QUOTE_GROUPS));
+  const [scopeSelections, setScopeSelections] = useState<string[]>(job.scopeSelections || []);
+  const [showScopeSettings, setShowScopeSettings] = useState(false);
 
   const toggleGroup = (group: string) => {
     setExpandedGroups(prev => {
@@ -360,6 +377,37 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
     });
   };
 
+  const scopeSelectionsMutation = useMutation({
+    mutationFn: async (newSelections: string[]) => {
+      const response = await apiRequest("PATCH", `/api/jobtread/jobs/${jobId}`, {
+        scopeSelections: newSelections,
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
+      toast({
+        title: "Scope focus updated",
+        description: "AI will now focus on the selected scope types during analysis.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Failed to save",
+        description: error.message || "Could not update scope selections",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleScopeSelectionChange = (scopeId: string, checked: boolean) => {
+    const newSelections = checked
+      ? [...scopeSelections, scopeId]
+      : scopeSelections.filter((s) => s !== scopeId);
+    setScopeSelections(newSelections);
+    scopeSelectionsMutation.mutate(newSelections);
+  };
+
   if (isLoadingAnalysis) {
     return (
       <div className="p-4 space-y-4">
@@ -429,6 +477,20 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
             </Badge>
           )}
           <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowScopeSettings(!showScopeSettings)}
+            data-testid="button-scope-settings"
+          >
+            <Settings2 className="h-4 w-4 mr-2" />
+            Scope Focus
+            {scopeSelections.length > 0 && (
+              <Badge variant="secondary" className="ml-2 text-xs">
+                {scopeSelections.length}
+              </Badge>
+            )}
+          </Button>
+          <Button
             className="neon-glow"
             onClick={() => analyzesMutation.mutate()}
             disabled={analyzesMutation.isPending || isProcessing}
@@ -453,6 +515,54 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
           </Button>
         </div>
       </div>
+
+      {showScopeSettings && (
+        <Card className="premium-card">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium flex items-center gap-2">
+              <Settings2 className="h-4 w-4 text-primary" />
+              Scope Focus Settings
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-muted-foreground mb-4">
+              Select the scope types that apply to this job. The AI will focus on these areas when analyzing plans.
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {SCOPE_TYPES.map((scopeType) => (
+                <div
+                  key={scopeType.id}
+                  className="flex items-start gap-2 p-2 rounded-lg border bg-card hover:bg-muted/50 transition-colors"
+                >
+                  <Checkbox
+                    id={`scope-${scopeType.id}`}
+                    checked={scopeSelections.includes(scopeType.id)}
+                    onCheckedChange={(checked) => handleScopeSelectionChange(scopeType.id, checked === true)}
+                    data-testid={`checkbox-scope-${scopeType.id}`}
+                  />
+                  <div className="grid gap-0.5 leading-none">
+                    <Label
+                      htmlFor={`scope-${scopeType.id}`}
+                      className="text-sm font-medium cursor-pointer"
+                    >
+                      {scopeType.label}
+                    </Label>
+                    <span className="text-xs text-muted-foreground">
+                      {scopeType.description}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            {scopeSelectionsMutation.isPending && (
+              <div className="flex items-center gap-2 mt-3 text-sm text-muted-foreground">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                Saving...
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {isProcessing && (
         <motion.div

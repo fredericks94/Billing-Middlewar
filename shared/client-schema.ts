@@ -234,6 +234,7 @@ export interface JobtreadJob {
   geofenceRadiusMeters: number | null;
   clientContactId: number | null;
   builderId: number | null;
+  scopeSelections: string[] | null;
   lastFetchedAt: Date;
   createdAt: Date;
 }
