@@ -62,10 +62,14 @@ export default function JobTimeTab({ jobId, job }: JobTimeTabProps) {
   const [breakMinutes, setBreakMinutes] = useState("30");
   const [notes, setNotes] = useState("");
 
+  // Use the numeric job.id for querying time entries (stored as job_id in database)
+  // Time entries are stored with the numeric ID, not the jobtreadId from the URL
+  const numericJobId = String(job.id);
+
   const { data: timeEntries, isLoading } = useQuery<TimeEntry[]>({
-    queryKey: ["/api/time-entries", jobId],
+    queryKey: ["/api/time-entries", numericJobId],
     queryFn: async () => {
-      const res = await fetch(`/api/time-entries?jobId=${jobId}`);
+      const res = await fetch(`/api/time-entries?jobId=${numericJobId}`);
       if (!res.ok) return [];
       return res.json();
     },
@@ -91,7 +95,7 @@ export default function JobTimeTab({ jobId, job }: JobTimeTabProps) {
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/time-entries", jobId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/time-entries", numericJobId] });
       toast({
         title: "Time Entry Added",
         description: "The time entry has been saved successfully.",
@@ -163,7 +167,7 @@ export default function JobTimeTab({ jobId, job }: JobTimeTabProps) {
 
     createMutation.mutate({
       employeeId: parseInt(selectedEmployee),
-      jobId: jobId,
+      jobId: numericJobId,
       jobName: job.name,
       clockIn: clockInDate.toISOString(),
       clockOut: clockOutDate.toISOString(),
