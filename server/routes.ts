@@ -21319,19 +21319,22 @@ CRITICAL:
       }));
 
       // Call GPT-4o vision for enhanced scope analysis
-      const response = await openai.chat.completions.create({
-        model: "gpt-4o",
-        messages: [
-          {
-            role: "system",
-            content: PLAN_ANALYSIS_PROMPT,
-          },
-          {
-            role: "user",
-            content: [
-              {
-                type: "text",
-                text: `VISUALLY EXAMINE these construction plan pages carefully. Extract EVERY room, dimension, and measurement visible.
+      let response;
+      try {
+        console.log(`[Plan Analysis] Calling OpenAI with ${images.length} images...`);
+        response = await openai.chat.completions.create({
+          model: "gpt-4o",
+          messages: [
+            {
+              role: "system",
+              content: PLAN_ANALYSIS_PROMPT,
+            },
+            {
+              role: "user",
+              content: [
+                {
+                  type: "text",
+                  text: `VISUALLY EXAMINE these construction plan pages carefully. Extract EVERY room, dimension, and measurement visible.
 
 REQUIRED OUTPUT:
 1. List ALL rooms with their dimensions (length x width) and calculate areas
@@ -21342,15 +21345,47 @@ REQUIRED OUTPUT:
 6. Write a detailed scope of works text covering plastering and insulation requirements
 
 Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
-              },
-              ...imageContent,
-            ],
-          },
-        ],
-        max_tokens: 8192,
-        temperature: 0.1,
-        response_format: { type: "json_object" },
-      });
+                },
+                ...imageContent,
+              ],
+            },
+          ],
+          max_tokens: 8192,
+          temperature: 0.1,
+          response_format: { type: "json_object" },
+        });
+        console.log(`[Plan Analysis] OpenAI responded successfully`);
+      } catch (aiError: any) {
+        console.error("[Plan Analysis] OpenAI API error:", aiError?.message || aiError);
+        
+        // Provide helpful error messages based on error type
+        const errorCode = aiError?.code || aiError?.error?.code || "";
+        const errorType = aiError?.type || aiError?.error?.type || "";
+        
+        if (errorCode === "context_length_exceeded" || aiError?.message?.includes("context")) {
+          return res.status(400).json({
+            error: "The PDF file is too large for AI analysis",
+            hint: "Try uploading a smaller PDF file (max 8 pages recommended)"
+          });
+        }
+        if (errorCode === "rate_limit_exceeded" || errorType === "rate_limit_error") {
+          return res.status(429).json({
+            error: "AI service is temporarily busy. Please try again in a few moments.",
+            hint: "Wait a minute and click Retry"
+          });
+        }
+        if (errorCode === "invalid_api_key" || aiError?.message?.includes("API key")) {
+          return res.status(500).json({
+            error: "AI service configuration error",
+            hint: "Please contact support - the AI service is not configured correctly"
+          });
+        }
+        
+        return res.status(500).json({
+          error: "AI analysis failed",
+          hint: `The AI service returned an error: ${aiError?.message?.substring(0, 100) || 'Unknown error'}. Please try again.`
+        });
+      }
 
       const aiContent = response.choices[0]?.message?.content || "";
       
@@ -21602,19 +21637,22 @@ Generate MORE line items and GREATER detail for these prioritized scope types.`;
         : "Do NOT include cost estimates.";
 
       // Call GPT-4o vision for comprehensive scope analysis
-      const response = await openai.chat.completions.create({
-        model: "gpt-4o",
-        messages: [
-          {
-            role: "system",
-            content: PLAN_ANALYSIS_PROMPT,
-          },
-          {
-            role: "user",
-            content: [
-              {
-                type: "text",
-                text: `VISUALLY EXAMINE these construction plan pages carefully. Extract EVERY room, dimension, and measurement visible.
+      let response;
+      try {
+        console.log(`[Scope Analysis] Calling OpenAI with ${imagesToAnalyze.length} images...`);
+        response = await openai.chat.completions.create({
+          model: "gpt-4o",
+          messages: [
+            {
+              role: "system",
+              content: PLAN_ANALYSIS_PROMPT,
+            },
+            {
+              role: "user",
+              content: [
+                {
+                  type: "text",
+                  text: `VISUALLY EXAMINE these construction plan pages carefully. Extract EVERY room, dimension, and measurement visible.
 ${scopeFocusText}
 
 **ANALYSIS SETTINGS:**
@@ -21631,15 +21669,56 @@ ${scopeFocusText}
 6. Write a detailed scope of works text covering plastering and insulation requirements
 
 Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
-              },
-              ...imageContent,
-            ],
-          },
-        ],
-        max_tokens: 8192,
-        temperature: 0.1,
-        response_format: { type: "json_object" },
-      });
+                },
+                ...imageContent,
+              ],
+            },
+          ],
+          max_tokens: 8192,
+          temperature: 0.1,
+          response_format: { type: "json_object" },
+        });
+        console.log(`[Scope Analysis] OpenAI responded successfully`);
+      } catch (aiError: any) {
+        console.error("[Scope Analysis] OpenAI API error:", aiError?.message || aiError);
+        console.error("[Scope Analysis] OpenAI error details:", JSON.stringify(aiError, null, 2));
+        
+        // Update analysis record to failed
+        await db.update(jobScopeAnalysis)
+          .set({ 
+            status: "failed", 
+            errorMessage: `AI service error: ${aiError?.message || 'Unknown error'}` 
+          })
+          .where(eq(jobScopeAnalysis.id, analysisRecord.id));
+        
+        // Provide helpful error messages based on error type
+        const errorCode = aiError?.code || aiError?.error?.code || "";
+        const errorType = aiError?.type || aiError?.error?.type || "";
+        
+        if (errorCode === "context_length_exceeded" || aiError?.message?.includes("context")) {
+          return res.status(400).json({
+            error: "The PDF files are too large for AI analysis",
+            hint: "Try uploading fewer pages or a smaller PDF file (max 8 pages recommended)"
+          });
+        }
+        if (errorCode === "rate_limit_exceeded" || errorType === "rate_limit_error") {
+          return res.status(429).json({
+            error: "AI service is temporarily busy. Please try again in a few moments.",
+            hint: "Wait a minute and click Retry"
+          });
+        }
+        if (errorCode === "invalid_api_key" || aiError?.message?.includes("API key")) {
+          return res.status(500).json({
+            error: "AI service configuration error",
+            hint: "Please contact support - the AI service is not configured correctly"
+          });
+        }
+        
+        return res.status(500).json({
+          error: "AI analysis failed",
+          hint: `The AI service returned an error: ${aiError?.message?.substring(0, 100) || 'Unknown error'}. Please try again.`
+        });
+      }
 
       const aiContent = response.choices[0]?.message?.content || "";
       
