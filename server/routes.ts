@@ -4693,13 +4693,23 @@ export async function registerRoutes(
   // Delete a job (admin/director only)
   app.delete("/api/jobs/:jobId", async (req, res) => {
     try {
-      const user = (req as any).user;
-      if (!user) {
+      // Get user from session
+      const sessionUserId = req.session?.userId;
+      if (!sessionUserId) {
         return res.status(401).json({ error: "Authentication required" });
       }
       
+      // Get user details from database
+      const [dbUser] = await db.select().from(users).where(eq(users.id, sessionUserId)).limit(1);
+      if (!dbUser) {
+        return res.status(401).json({ error: "User not found" });
+      }
+      
+      // Check role from session or database
+      const userRole = req.session?.role || dbUser.role || "field_worker";
+      
       // Only admins and directors can delete jobs
-      if (user.role !== "admin" && user.role !== "director") {
+      if (userRole !== "admin" && userRole !== "director") {
         return res.status(403).json({ error: "Only administrators and directors can delete jobs" });
       }
       
@@ -4723,8 +4733,8 @@ export async function registerRoutes(
         payload: { 
           jobId, 
           jobName: job.name,
-          deletedBy: user.id,
-          deletedByEmail: user.email,
+          deletedBy: dbUser.id,
+          deletedByEmail: dbUser.email,
         },
       });
       
