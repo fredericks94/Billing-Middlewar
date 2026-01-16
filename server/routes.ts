@@ -21145,12 +21145,17 @@ From plan-set PDF pages, produce:
 
 ## CRITICAL RULES
 
-1. **NEVER treat site coverage, floor area summary, or planning tables as takeoff quantities** - those are COMPLIANCE data, not scope
-2. **Extract FACTS from specs/notes/schedules** - this is where real scope lives (R-values, materials, fire ratings, finishes)
+1. **GENERATE DETAILED SCOPE** - Break down into specific tasks with materials AND labour categories for each room
+2. **Extract FACTS from specs/notes/schedules** - R-values, materials, fire ratings, finishes
 3. **Individual rooms, not zones** - "Bedroom 1" not "Ground Floor"
-4. **Flag uncertainty** - use needsConfirmation=true when you can't measure precisely
-5. **READ DIMENSIONS, DON'T GUESS** - Extract ACTUAL dimension text written on plans (e.g. "3600 x 4200", "4.2m x 3.8m"). NEVER visually estimate sizes.
-6. **NEVER INFER STANDARDS** - Do NOT apply industry defaults (board types, R-values, cornice sizes) unless EXPLICITLY stated in plans. If not specified, flag as "TBC" with needsConfirmation=true.
+4. **SEPARATE MATERIALS AND LABOUR** - Each scope item must have a "category" field: "materials" or "labour"
+5. **DETAILED ITEM NAMES** - Include room name, task type, and material spec (e.g., "Fix 10mm plasterboard ceiling - Living")
+6. **QUANTITIES** - Use explicit dimensions when found. If not found, use estimated values but set needsConfirmation=true
+7. **ROOM TYPE ASSUMPTIONS** - Apply sensible material types based on room function:
+   - Wet areas (bathroom, ensuite, laundry, WC) → moisture resistant board
+   - Standard areas → 10mm or 13mm plasterboard
+   - Garage → impact resistant (optional)
+8. **SPEC UNCERTAINTY** - When specs not stated in plans (R-values, cornice sizes), include scope item but note "[TBC]" in item name
 
 ## MEASUREMENT ACCURACY - CRITICAL
 
@@ -21201,83 +21206,96 @@ For each enabled trade, generate room-by-room scope items with quantities.
 ### 1. PLASTER
 **Triggers:** Any room with walls/ceilings
 
-**CRITICAL: Apply specifications ONLY when explicitly stated in plans/notes. Do NOT assume defaults.**
+**GENERATE DETAILED SCOPE - Break down into specific tasks and materials per room.**
 
-**WHEN EXTRACTING MATERIALS (look for plan notes specifying):**
-- Moisture resistant board: "Aquachek", "MR", "wet area board"
-- Fire rated board: "Fyrchek", "FRL", "fire rated"
-- Acoustic board: "Soundchek", "acoustic", "party wall"
-- Impact resistant: "Impactchek", "impact rated"
-- If NOT specified in plans, use generic "plasterboard" without assuming type
+**BOARD TYPES (apply based on room type):**
+- Standard areas: "10mm plasterboard" or "13mm plasterboard"
+- Wet areas (bathroom, ensuite, laundry, WC): "Moisture resistant plasterboard" or "Villaboard"
+- If specific type noted in plans (Aquachek, Fyrchek, Soundchek): use that name
+- Garage/high traffic: "Impact resistant plasterboard"
 
-**WHEN EXTRACTING REQUIREMENTS (only if stated in plans):**
-- Wet areas: Look for AS3740 notes, waterproofing specs, "WR board to 1800mm"
-- Fire ratings: Look for FRL values, boundary wall notes
-- Finish levels: Look for "L4", "L5", "skim coat", finish schedules
-- Square set: Only if "square set" or "shadowline" explicitly noted
+**FOR EACH ROOM, generate these scope items with category:**
 
-**Scope Items (generate based on room type and STATED specs):**
-- Hang plasterboard ceilings (sqm)
-- Hang plasterboard walls (sqm)
-- Trowel/finish ceilings (sqm)
-- Trowel/finish walls (sqm)
-- Moisture resistant board (sqm) - ONLY if wet area or AS3740 noted
-- Fire rated board (sqm) - ONLY if FRL specified
-- Acoustic board (sqm) - ONLY if acoustic requirement noted
-- Square set (lm) - ONLY if explicitly specified in plans
+**MATERIALS (category: "materials"):**
+- Supply [board type] ceiling sheets - [room] (sqm)
+- Supply [board type] wall sheets - [room] (sqm)
+- Supply plasterboard screws - [room] (box)
+- Supply jointing compound - [room] (bucket)
+- Supply paper tape - [room] (roll)
+
+**LABOUR (category: "labour"):**
+- Fix plasterboard to ceiling - [room] (sqm)
+- Fix plasterboard to walls - [room] (sqm)
+- Tape and first coat joints - [room] (sqm)
+- Second coat and sand - [room] (sqm)
+- Final coat and finish L4 - [room] (sqm)
+
+**WET AREA ADDITIONAL SCOPE:**
+- Supply moisture resistant board - [room] (sqm)
+- Screw fix only (no adhesive) - [room] (sqm)
+- Tile backer board if tiled areas (sqm)
+
+**SPECIAL REQUIREMENTS (only if stated in plans):**
+- Fire rated board FRL [value] (sqm) - if FRL specified
+- Acoustic board (sqm) - if acoustic requirement noted
+- Square set/shadowline (lm) - if explicitly noted
+- Raking/curved walls (sqm) - if noted
 
 ### 2. INSULATION
-**Triggers:** R-values EXPLICITLY stated in specs, energy reports, or notes
+**Triggers:** Energy efficiency requirements - generate for all habitable rooms
 
-**CRITICAL: Extract ONLY the R-values stated in the plans. Do NOT assume defaults.**
+**GENERATE DETAILED SCOPE per room:**
 
-**LOOK FOR in plans/specs:**
-- Ceiling insulation R-values: "R4.0", "R5.0", "R6.0" in energy reports or notes
-- Wall insulation R-values: "R2.0", "R2.5" in specs
-- Acoustic requirements: "acoustic batts", "party wall insulation"
-- If R-value not specified, note "R-value TBC - check energy report"
+**MATERIALS (category: "materials"):**
+- Supply ceiling insulation batts R[value] - [room] (sqm)
+- Supply wall insulation batts R[value] - [room] (sqm)
+- Supply acoustic batts - [room] (sqm) - for party walls, bedrooms
 
-**Scope Items (generate ONLY when R-values found in plans):**
-- Ceiling batts (sqm) - include R-value from plans (e.g., "Ceiling batts R5.0")
-- Wall batts (sqm) - include R-value from plans
-- Acoustic batts (sqm) - ONLY if acoustic requirement noted
-- If no R-values found, flag as needsConfirmation=true
+**LABOUR (category: "labour"):**
+- Install ceiling insulation - [room] (sqm)
+- Install wall insulation - [room] (sqm)
+
+**R-VALUES:** Use values from plans if stated, otherwise note "R-value TBC" with needsConfirmation=true
 
 ### 3. CORNICES
-**Triggers:** Cornice type EXPLICITLY stated in finish schedules or notes
+**Triggers:** All internal rooms require cornices unless "square set" specified
 
-**CRITICAL: Extract ONLY the cornice type stated in plans. Do NOT default to any size.**
+**GENERATE DETAILED SCOPE per room:**
 
-**LOOK FOR in plans/specs:**
-- Specific sizes: "55mm cornice", "75mm", "90mm"
-- Square set: "square set", "shadowline", "no cornice"
-- Decorative: "decorative cornice", specific profile names
-- If cornice type not specified, note "cornice type TBC - check finish schedule"
+**MATERIALS (category: "materials"):**
+- Supply [size]mm cove cornice - [room] (lm)
+- Supply cornice cement - [room] (kg)
+- Supply internal corners - [room] (no.)
+- Supply external corners - [room] (no.)
 
-**CALCULATION (only from explicit dimensions):**
-- Cornice (lm) = room perimeter from EXPLICIT room dimensions only
+**LABOUR (category: "labour"):**
+- Fix cornice - [room] (lm)
+- Mitre and set internal corners - [room] (no.)
+- Mitre and set external corners - [room] (no.)
 
-**Scope Items (generate based on STATED specs):**
-- Cornice (lm) - include size if specified
-- Square set (lm) - ONLY if explicitly noted
-- If no cornice type specified, flag as needsConfirmation=true
+**SIZES:** Use size from plans if stated (55mm, 75mm, 90mm), otherwise note "cornice size TBC"
+
+**SQUARE SET (if specified):**
+- Supply shadowline bead - [room] (lm)
+- Fix shadowline bead - [room] (lm)
+- Set square set junction - [room] (lm)
 
 ### 4. FRAMING/BATTENS
-**Triggers:** Batten/framing specs EXPLICITLY stated, raked ceilings noted, steel frame indicated
+**Triggers:** Ceiling batten requirements for plasterboard installation
 
-**CRITICAL: Extract ONLY when framing requirements explicitly stated in plans.**
+**GENERATE DETAILED SCOPE per room:**
 
-**LOOK FOR in plans/specs:**
-- Batten type: "timber battens", "steel battens", "Rondo"
-- Suspended ceilings: "suspended ceiling", "drop ceiling"
-- Raked ceilings: "raked", "cathedral", "sloping ceiling"
-- Wall furring: "furring channels", "wall lining over masonry"
+**MATERIALS (category: "materials"):**
+- Supply ceiling battens [type] - [room] (lm)
+- Supply batten screws/clips - [room] (box)
+- Supply wall furring channels - [room] (lm) - if masonry
 
-**Scope Items (generate ONLY when stated in plans):**
-- Ceiling battens (lm) - if batten type specified
-- Suspended ceiling grid (sqm) - if suspended noted
-- Wall furring (lm) - if over masonry/concrete
-- If framing not specified, may not need separate scope item
+**LABOUR (category: "labour"):**
+- Fix ceiling battens - [room] (lm)
+- Set out and level battens - [room] (sqm)
+- Fix wall furring - [room] (lm) - if masonry
+
+**TYPES:** Timber 42x19 (standard), Steel Rondo (if steel frame or masonry noted)
 
 ## AUSTRALIAN STANDARDS REFERENCE (Use ONLY to validate specs found in plans)
 When you find specifications in plans, validate against these Australian standards:
@@ -21350,65 +21368,68 @@ These are for reference only - never apply unless explicitly stated in the drawi
         {
           "room": "Living",
           "scopeItems": [
-            { "item": "Hang plasterboard ceiling", "unit": "sqm", "quantity": 35.5, "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Hang plasterboard walls", "unit": "sqm", "quantity": 64.8, "needsConfirmation": false, "confidence": 0.85 },
-            { "item": "Trowel ceiling", "unit": "sqm", "quantity": 35.5, "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Trowel walls", "unit": "sqm", "quantity": 64.8, "needsConfirmation": false, "confidence": 0.85 }
+            { "item": "Supply 10mm plasterboard ceiling sheets - Living", "unit": "sqm", "quantity": 35.5, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Supply 10mm plasterboard wall sheets - Living", "unit": "sqm", "quantity": 64.8, "category": "materials", "needsConfirmation": false, "confidence": 0.85 },
+            { "item": "Supply plasterboard screws - Living", "unit": "box", "quantity": 2, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Supply jointing compound - Living", "unit": "bucket", "quantity": 1, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Fix plasterboard to ceiling - Living", "unit": "sqm", "quantity": 35.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Fix plasterboard to walls - Living", "unit": "sqm", "quantity": 64.8, "category": "labour", "needsConfirmation": false, "confidence": 0.85 },
+            { "item": "Tape and first coat joints - Living", "unit": "sqm", "quantity": 100.3, "category": "labour", "needsConfirmation": false, "confidence": 0.85 },
+            { "item": "Second coat and sand - Living", "unit": "sqm", "quantity": 100.3, "category": "labour", "needsConfirmation": false, "confidence": 0.85 },
+            { "item": "Final coat and finish L4 - Living", "unit": "sqm", "quantity": 100.3, "category": "labour", "needsConfirmation": false, "confidence": 0.85 }
           ]
         },
         {
           "room": "Bathroom",
           "scopeItems": [
-            { "item": "Hang villaboard walls", "unit": "sqm", "quantity": 18.5, "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Hang plasterboard ceiling", "unit": "sqm", "quantity": 6.5, "needsConfirmation": false, "confidence": 0.9 }
+            { "item": "Supply moisture resistant board walls - Bathroom", "unit": "sqm", "quantity": 18.5, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Supply 10mm plasterboard ceiling - Bathroom", "unit": "sqm", "quantity": 6.5, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Screw fix moisture resistant board - Bathroom", "unit": "sqm", "quantity": 18.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Fix plasterboard to ceiling - Bathroom", "unit": "sqm", "quantity": 6.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Tape and set joints - Bathroom", "unit": "sqm", "quantity": 25, "category": "labour", "needsConfirmation": false, "confidence": 0.9 }
           ]
         }
       ],
       "totals": [
-        { "item": "Total ceiling plasterboard", "unit": "sqm", "quantity": 180 },
-        { "item": "Total wall plasterboard", "unit": "sqm", "quantity": 320 },
-        { "item": "Total villaboard (wet areas)", "unit": "sqm", "quantity": 45 }
+        { "item": "Total plasterboard supply", "unit": "sqm", "quantity": 180, "category": "materials" },
+        { "item": "Total moisture resistant board", "unit": "sqm", "quantity": 45, "category": "materials" },
+        { "item": "Total fix plasterboard", "unit": "sqm", "quantity": 225, "category": "labour" },
+        { "item": "Total set and finish", "unit": "sqm", "quantity": 225, "category": "labour" }
       ],
       "flags": ["Garage ceiling type TBC - check if habitable above"]
     },
     "insulation": {
       "roomScopes": [
         {
-          "room": "All Ceilings",
+          "room": "Living",
           "scopeItems": [
-            { "item": "R5.0 ceiling batts", "unit": "sqm", "quantity": 180, "needsConfirmation": false, "confidence": 0.95 }
-          ]
-        },
-        {
-          "room": "External Walls",
-          "scopeItems": [
-            { "item": "R2.5 wall batts", "unit": "sqm", "quantity": 120, "needsConfirmation": true, "confidence": 0.7 }
+            { "item": "Supply ceiling insulation batts R5.0 - Living", "unit": "sqm", "quantity": 35.5, "category": "materials", "needsConfirmation": false, "confidence": 0.95 },
+            { "item": "Install ceiling insulation - Living", "unit": "sqm", "quantity": 35.5, "category": "labour", "needsConfirmation": false, "confidence": 0.95 }
           ]
         }
       ],
       "totals": [
-        { "item": "R5.0 ceiling batts", "unit": "sqm", "quantity": 180 },
-        { "item": "R2.5 wall batts", "unit": "sqm", "quantity": 120 }
+        { "item": "Total ceiling insulation R5.0 supply", "unit": "sqm", "quantity": 180, "category": "materials" },
+        { "item": "Total wall insulation R2.5 supply", "unit": "sqm", "quantity": 120, "category": "materials" },
+        { "item": "Total insulation install", "unit": "sqm", "quantity": 300, "category": "labour" }
       ],
       "flags": ["Wall insulation R-value TBC from energy report"]
     },
     "cornices": {
       "roomScopes": [
         {
-          "room": "Living/Kitchen/Dining",
+          "room": "Living",
           "scopeItems": [
-            { "item": "75mm cove cornice", "unit": "lm", "quantity": 45, "needsConfirmation": false, "confidence": 0.8 }
-          ]
-        },
-        {
-          "room": "Bedrooms",
-          "scopeItems": [
-            { "item": "55mm cove cornice", "unit": "lm", "quantity": 65, "needsConfirmation": false, "confidence": 0.8 }
+            { "item": "Supply 75mm cove cornice - Living", "unit": "lm", "quantity": 24, "category": "materials", "needsConfirmation": false, "confidence": 0.8 },
+            { "item": "Supply cornice cement - Living", "unit": "kg", "quantity": 2, "category": "materials", "needsConfirmation": false, "confidence": 0.8 },
+            { "item": "Fix cornice - Living", "unit": "lm", "quantity": 24, "category": "labour", "needsConfirmation": false, "confidence": 0.8 },
+            { "item": "Mitre and set internal corners - Living", "unit": "no.", "quantity": 4, "category": "labour", "needsConfirmation": false, "confidence": 0.8 }
           ]
         }
       ],
       "totals": [
-        { "item": "Total cornice", "unit": "lm", "quantity": 180 }
+        { "item": "Total cornice supply", "unit": "lm", "quantity": 180, "category": "materials" },
+        { "item": "Total fix cornice", "unit": "lm", "quantity": 180, "category": "labour" }
       ],
       "flags": []
     },
