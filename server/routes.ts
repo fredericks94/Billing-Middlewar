@@ -21145,46 +21145,90 @@ From plan-set PDF pages, produce:
 
 ## CRITICAL RULES
 
-1. **MINIMUM 15-20 ITEMS PER ROOM** - Each room MUST have at least 15 scope items. Generate the full checklist below.
-2. **DO NOT MERGE ITEMS** - Keep ceiling and walls separate. Keep base coat and top coat separate. Keep supply and fix separate.
-3. **SEPARATE MATERIALS AND LABOUR** - Each scope item must have a "category" field: "materials" or "labour"
-4. **Individual rooms, not zones** - "Bedroom 1" not "Ground Floor"
+1. **USE COST GROUP HIERARCHY** - Organize items by: Trade > Category > Sub-category (NOT by room)
+2. **INCLUDE costGroupPath** - Use semicolon-delimited paths like "Plaster Price; Labour; Hangers"
+3. **INCLUDE costCode** - Add cost codes for each item (see list below)
+4. **SPECIFIC PRODUCT NAMES** - Use actual product names like "Gyprock Plus Plasterboard 10mm RE"
 5. **QUANTITIES** - Use explicit dimensions when found. If not found, estimate but set needsConfirmation=true
 6. **SPEC UNCERTAINTY** - When specs not stated, include item but note "[TBC]" in name
 
-## MANDATORY PER-ROOM PLASTER CHECKLIST (generate ALL of these for each room):
+## COST CODE REFERENCE:
+- 500 Plastering (general plaster work, cornice, sanding)
+- 510 Compounds (tapes, cornice cement, jointing compounds, stud adhesive)
+- 520 Plasterboard Materials (board sheets)
+- 530 Angles & Reveals (beads, corner beads, access panels)
+- 540 Battens & Fixings (screws, battens, clips)
+- 550 Labour – Hanging
+- 551 Labour – Stopping
+- 554 Labour – Battens Install
+- 570 Delivery & Freight
+- 580 Consumables (sanding pads, staples)
+- 600 Framing (access panels)
+- 1300 Insulation
 
-**MATERIALS (category: "materials"):**
-1. Supply plasterboard sheets - ceiling
-2. Supply plasterboard sheets - walls
-3. Supply plasterboard screws (32mm for ceiling)
-4. Supply plasterboard screws (25mm for walls)
-5. Supply paper tape
-6. Supply fibre tape (corners)
-7. Supply base coat compound
-8. Supply top coat compound
-9. Supply external corner beads
-10. Supply internal corner beads (if applicable)
+## HIERARCHICAL STRUCTURE FOR PLASTER (generate ALL):
 
-**LABOUR (category: "labour"):**
-11. Fix plasterboard to ceiling joists/battens
-12. Fix plasterboard to wall studs
-13. Cut and fit around services (GPOs, lights, aircon)
-14. Install corner beads
-15. Tape and first coat - ceiling joints
-16. Tape and first coat - wall joints
-17. Second coat - ceiling
-18. Second coat - walls
-19. Final coat and sand L4 finish - ceiling
-20. Final coat and sand L4 finish - walls
+**Plaster Price; Labour; Hangers** (costCode: 550)
+- Hanging 10mm (hours based on total sqm)
+- Travel
 
-For WET AREAS add: Supply moisture resistant board, waterproofing prep if required
-For GARAGES add: Supply impact resistant board
+**Plaster Price; Labour; Trowelling** (costCode: 551)
+- Trowelling (hours based on total sqm)
+- Sydney cornice / Cove cornice (hours based on linear meters)
+- Travel
 
-## ROOM TYPE ASSUMPTIONS
-- Wet areas (bathroom, ensuite, laundry, WC) → moisture resistant board
-- Standard areas → 10mm or 13mm plasterboard
-- Garage → impact resistant (optional)
+**Plaster Price; Labour; Ceiling framing** (costCode: 554)
+- Battens (hours)
+
+**Plaster Price; Delivery; Deliverys M2** (costCode: 570)
+- Delivery - Zone B/C (based on sqm)
+
+**Plaster Price; Materials; Beads** (costCode: 530)
+- External Angle mini 30mm 90d 2700mm
+- External Angle mini 30mm 90d 3600mm (for 3.6m ceilings)
+- Plaster Internal Angle 28mm x 28mm
+- Trim-Tex Tearaway L Bead 10mm
+- Access Panel Metal Set Bead (costCode: 600)
+
+**Plaster Price; Materials; Plaster** (costCode: 520)
+- Gyprock Plus Plasterboard 10mm RE (standard areas)
+- Gyprock Aquachek Plasterboard 10mm RE (wet area ceilings)
+
+**Plaster Price; Materials; Plaster; Wet areas** (costCode: 520)
+- Gyprock Aquachek Plasterboard 10mm RE (wet area walls)
+
+**Plaster Price; Materials; Ceiling framing** (costCode: 540)
+- Batten Ceiling 16mm x 36mm 6000mm
+
+**Plaster Price; Materials; Fixings** (costCode: 540)
+- Screws Collated 30mm Dual Thread 1000pk
+- Screws Collated 40mm Coarse 1000pk
+
+**Plaster Price; Materials; Consumables** (costCode: 580)
+- Sanding Pad Superpad 180g 6pk
+- Staples 10mm 5000pk
+- Sanding Block Large Angled
+
+**Plaster Price; Materials; Compounds** (costCode: 510)
+- Gyprock Easy Tape 50mm x 90m
+- Gyprock FibaFuse Joint Tape 50mm x 76m
+- Gyprock Papertape 76m
+- Gyprock Base Coat 60 20kg bag
+- Gyprock Easy-Flow 15kg bucket (top coat)
+- Gyprock Cornice Cement 60 20kg bag
+- Gyprock Back Blocking Cement 20kg bag
+- Gyprock Acrylic Stud Adhesive 5.5kg
+
+## HIERARCHICAL STRUCTURE FOR INSULATION:
+
+**Insulation Price; Insulation** (costCode: 1300)
+- Bradford Gold Wall Batts R2.5 HP 420 Wide
+- Bradford Gold Ceiling Batts R5.0/R6.0
+
+## ROOM TYPE MATERIAL MAPPING:
+- Wet areas (bathroom, ensuite, laundry, WC) → Gyprock Aquachek (moisture resistant)
+- Standard areas → Gyprock Plus Plasterboard 10mm RE
+- Garage → Impact resistant board
 
 ## MEASUREMENT ACCURACY - CRITICAL
 
@@ -21393,114 +21437,46 @@ These are for reference only - never apply unless explicitly stated in the drawi
   },
   "tradePacks": {
     "plaster": {
-      "roomScopes": [
-        {
-          "room": "Living",
-          "scopeItems": [
-            { "item": "Supply 10mm plasterboard sheets ceiling - Living", "unit": "sqm", "quantity": 35.5, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Supply 10mm plasterboard sheets walls - Living", "unit": "sqm", "quantity": 64.8, "category": "materials", "needsConfirmation": false, "confidence": 0.85 },
-            { "item": "Supply plasterboard screws 32mm ceiling - Living", "unit": "box", "quantity": 2, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Supply plasterboard screws 25mm walls - Living", "unit": "box", "quantity": 3, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Supply paper tape - Living", "unit": "roll", "quantity": 2, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Supply fibre tape corners - Living", "unit": "roll", "quantity": 1, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Supply base coat compound - Living", "unit": "bucket", "quantity": 1, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Supply top coat compound - Living", "unit": "bucket", "quantity": 1, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Supply external corner beads - Living", "unit": "lm", "quantity": 8, "category": "materials", "needsConfirmation": false, "confidence": 0.85 },
-            { "item": "Supply internal corner beads - Living", "unit": "lm", "quantity": 12, "category": "materials", "needsConfirmation": false, "confidence": 0.85 },
-            { "item": "Fix plasterboard to ceiling joists - Living", "unit": "sqm", "quantity": 35.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Fix plasterboard to wall studs - Living", "unit": "sqm", "quantity": 64.8, "category": "labour", "needsConfirmation": false, "confidence": 0.85 },
-            { "item": "Cut and fit around services - Living", "unit": "no.", "quantity": 12, "category": "labour", "needsConfirmation": true, "confidence": 0.7 },
-            { "item": "Install corner beads - Living", "unit": "lm", "quantity": 20, "category": "labour", "needsConfirmation": false, "confidence": 0.85 },
-            { "item": "Tape and first coat ceiling joints - Living", "unit": "sqm", "quantity": 35.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Tape and first coat wall joints - Living", "unit": "sqm", "quantity": 64.8, "category": "labour", "needsConfirmation": false, "confidence": 0.85 },
-            { "item": "Second coat ceiling - Living", "unit": "sqm", "quantity": 35.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Second coat walls - Living", "unit": "sqm", "quantity": 64.8, "category": "labour", "needsConfirmation": false, "confidence": 0.85 },
-            { "item": "Final coat and sand L4 finish ceiling - Living", "unit": "sqm", "quantity": 35.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Final coat and sand L4 finish walls - Living", "unit": "sqm", "quantity": 64.8, "category": "labour", "needsConfirmation": false, "confidence": 0.85 }
-          ]
-        },
-        {
-          "room": "Bathroom",
-          "scopeItems": [
-            { "item": "Supply moisture resistant board ceiling - Bathroom", "unit": "sqm", "quantity": 6.5, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Supply moisture resistant board walls - Bathroom", "unit": "sqm", "quantity": 18.5, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Supply plasterboard screws 32mm - Bathroom", "unit": "box", "quantity": 1, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Supply plasterboard screws 25mm - Bathroom", "unit": "box", "quantity": 1, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Supply paper tape - Bathroom", "unit": "roll", "quantity": 1, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Supply fibre tape corners - Bathroom", "unit": "roll", "quantity": 1, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Supply base coat compound - Bathroom", "unit": "bucket", "quantity": 1, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Supply top coat compound - Bathroom", "unit": "bucket", "quantity": 1, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Supply external corner beads - Bathroom", "unit": "lm", "quantity": 4, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Supply internal corner beads - Bathroom", "unit": "lm", "quantity": 8, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Fix moisture resistant board to ceiling - Bathroom", "unit": "sqm", "quantity": 6.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Fix moisture resistant board to walls - Bathroom", "unit": "sqm", "quantity": 18.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Cut and fit around services - Bathroom", "unit": "no.", "quantity": 8, "category": "labour", "needsConfirmation": true, "confidence": 0.7 },
-            { "item": "Install corner beads - Bathroom", "unit": "lm", "quantity": 12, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Tape and first coat ceiling joints - Bathroom", "unit": "sqm", "quantity": 6.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Tape and first coat wall joints - Bathroom", "unit": "sqm", "quantity": 18.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Second coat ceiling - Bathroom", "unit": "sqm", "quantity": 6.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Second coat walls - Bathroom", "unit": "sqm", "quantity": 18.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Final coat and sand L4 finish ceiling - Bathroom", "unit": "sqm", "quantity": 6.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Final coat and sand L4 finish walls - Bathroom", "unit": "sqm", "quantity": 18.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 }
-          ]
-        }
-      ],
-      "totals": [
-        { "item": "Total plasterboard supply", "unit": "sqm", "quantity": 180, "category": "materials" },
-        { "item": "Total moisture resistant board", "unit": "sqm", "quantity": 45, "category": "materials" },
-        { "item": "Total fix plasterboard", "unit": "sqm", "quantity": 225, "category": "labour" },
-        { "item": "Total set and finish", "unit": "sqm", "quantity": 225, "category": "labour" }
+      "scopeItems": [
+        { "costGroupPath": "Plaster Price; Labour; Hangers", "item": "Hanging 10mm", "unit": "hrs", "quantity": 72, "quantityFormula": "(3*8)*3", "costType": "Labor", "costCode": "550 Labour – Hanging", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Labour; Hangers", "item": "Travel", "unit": "hrs", "quantity": 9, "costType": "Labor", "costCode": "551 Labour – Stopping", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Labour; Trowelling", "item": "Trowelling", "unit": "hrs", "quantity": 80, "quantityFormula": "(2*8)*5", "costType": "Labor", "costCode": "551 Labour – Stopping", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Labour; Trowelling", "item": "Sydney cornice", "unit": "hrs", "quantity": 60, "costType": "Labor", "costCode": "551 Labour – Stopping", "needsConfirmation": false, "confidence": 0.85 },
+        { "costGroupPath": "Plaster Price; Labour; Trowelling", "item": "Travel", "unit": "hrs", "quantity": 10, "costType": "Labor", "costCode": "551 Labour – Stopping", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Labour; Ceiling framing", "item": "Battens", "unit": "hrs", "quantity": 8, "costType": "Labor", "costCode": "554 Labour – Battens Install", "needsConfirmation": false, "confidence": 0.85 },
+        { "costGroupPath": "Plaster Price; Delivery; Deliverys M2", "item": "Delivery - Zone B", "description": "40-80km", "unit": "sqm", "quantity": 860.76, "quantityFormula": "{Ceilings}+{Walls}+{Walls Wet Area}", "costType": "Materials", "costCode": "570 Delivery & Freight", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Beads", "item": "External Angle mini 30mm 90d 0.30bmt 3600 P01", "description": "Metal beads", "unit": "ea", "quantity": 2, "quantityFormula": "{External angle height 3.6}", "costType": "Materials", "costCode": "530 Angles & Reveals", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Beads", "item": "External Angle mini 30mm 90d 0.30bmt 2700 P01", "description": "Metal beads", "unit": "ea", "quantity": 18, "quantityFormula": "{External angle height 2.7}", "costType": "Materials", "costCode": "530 Angles & Reveals", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Beads", "item": "Plaster Internal Angle 28mm x 28mm 0.30bmt 2400mm P18", "description": "Metal beads", "unit": "ea", "quantity": 8, "quantityFormula": "{P18s}", "costType": "Materials", "costCode": "530 Angles & Reveals", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Beads", "item": "Trim-Tex Tearaway L Bead 10mm x 3m 72-9004", "description": "Plastic beads", "unit": "ea", "quantity": 13.19, "quantityFormula": "({Tearaway 3.0})+({Tearaway LM}/3)", "costType": "Materials", "costCode": "530 Angles & Reveals", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Beads", "item": "Access Panel Metal Set Bead 600mm Budget lock Trademark AP18", "unit": "ea", "quantity": 1, "costType": "Materials", "costCode": "600 Framing", "needsConfirmation": false, "confidence": 0.85 },
+        { "costGroupPath": "Plaster Price; Materials; Plaster", "item": "Gyprock Opera Cornice 90mm 4800mm", "description": "Cornice Range", "unit": "ea", "quantity": 48.96, "quantityFormula": "235/4.8", "costType": "Materials", "costCode": "500 Plastering", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Plaster", "item": "Gyprock Plus Plasterboard 10mm RE", "description": "10mm RE", "unit": "sqm", "quantity": 788.08, "quantityFormula": "{Ceilings}+{Walls}", "costType": "Materials", "costCode": "520 Plasterboard Materials", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Plaster", "item": "Gyprock Aquachek Plasterboard 10mm RE", "description": "10mm Aqua", "unit": "sqm", "quantity": 47.05, "quantityFormula": "{Ceilings: wr}", "costType": "Materials", "costCode": "520 Plasterboard Materials", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Plaster; Wet areas", "item": "Gyprock Aquachek Plasterboard 10mm RE", "description": "10mm Aqua", "unit": "sqm", "quantity": 72.68, "quantityFormula": "IF({Wet area choice}=\"10mm WR\",{Walls Wet Area},{Walls Standard Area})", "costType": "Materials", "costCode": "520 Plasterboard Materials", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Ceiling framing", "item": "Batten Ceiling 16mm x 36mm 0.42bmt 6000mm 301", "description": "Ceiling framing", "unit": "lm", "quantity": 107.84, "quantityFormula": "{Battens}", "costType": "Materials", "costCode": "540 Battens & Fixings", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Fixings", "item": "Screws Collated 30mm Dual Thread Needle Point 1000pk Trademark", "description": "Fixing", "unit": "pk", "quantity": 7.75, "quantityFormula": "({Total board m2}*9)/1000", "costType": "Materials", "costCode": "540 Battens & Fixings", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Fixings", "item": "Screws Collated 40mm Coarse Needle Point 1000pk Gyprock", "description": "Fixing", "unit": "pk", "quantity": 1.66, "quantityFormula": "({Ceilings}*7)/1000", "costType": "Materials", "costCode": "540 Battens & Fixings", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Consumables", "item": "Sanding Pad Superpad 180g 6pk German Trademark", "description": "Sanding", "unit": "pk", "quantity": 0.57, "quantityFormula": "{Sanding disc}/6", "costType": "Materials", "costCode": "500 Plastering", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Consumables", "item": "Staples Trademark 10mm Chisel Point 5000pk", "unit": "pk", "quantity": 1, "quantityFormula": "{Staples to order}", "costType": "Materials", "costCode": "580 Consumables", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Consumables", "item": "Sanding Block Large Angled Fine/Medium Trim-Tex 72-886", "description": "Sanding", "unit": "ea", "quantity": 6.15, "quantityFormula": "{Sanding blocks}", "costType": "Materials", "costCode": "500 Plastering", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Compounds", "item": "Gyprock Easy Tape 50mm x 90mt", "description": "Tapes", "unit": "roll", "quantity": 1, "costType": "Materials", "costCode": "510 Compounds", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Compounds", "item": "Gyprock Cornice Cement 60 20kg bag", "description": "Compounds", "unit": "bag", "quantity": 4, "costType": "Materials", "costCode": "500 Plastering", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Compounds", "item": "Gyprock FibaFuse Joint Tape 50mm x 76m", "description": "Tapes", "unit": "roll", "quantity": 1, "costType": "Materials", "costCode": "510 Compounds", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Compounds", "item": "Gyprock Papertape 76m Perforated Jointing Tape", "description": "Tapes", "unit": "roll", "quantity": 11.48, "quantityFormula": "{Total board m2}/75", "costType": "Materials", "costCode": "510 Compounds", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Compounds", "item": "Gyprock Easy-Flow 15kg bucket", "description": "Compounds", "unit": "bucket", "quantity": 9.47, "quantityFormula": "{Top coat buckets}", "costType": "Materials", "costCode": "510 Compounds", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Compounds", "item": "Gyprock Base Coat 60 20kg bag", "description": "Compounds", "unit": "bag", "quantity": 9.47, "quantityFormula": "{Base coat bags}", "costType": "Materials", "costCode": "510 Compounds", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Compounds", "item": "Gyprock Back Blocking Cement 20kg bag", "description": "Compounds", "unit": "bag", "quantity": 1.19, "quantityFormula": "{Ceilings}/200", "costType": "Materials", "costCode": "510 Compounds", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Compounds", "item": "Gyprock Acrylic Stud Adhesive 5.5kg Bucket", "description": "Compounds", "unit": "bucket", "quantity": 12.30, "quantityFormula": "{Stud adhesive boxes}", "costType": "Materials", "costCode": "510 Compounds", "needsConfirmation": false, "confidence": 0.9 }
       ],
       "flags": ["Garage ceiling type TBC - check if habitable above"]
     },
     "insulation": {
-      "roomScopes": [
-        {
-          "room": "Living",
-          "scopeItems": [
-            { "item": "Supply ceiling insulation batts R5.0 - Living", "unit": "sqm", "quantity": 35.5, "category": "materials", "needsConfirmation": false, "confidence": 0.95 },
-            { "item": "Install ceiling insulation - Living", "unit": "sqm", "quantity": 35.5, "category": "labour", "needsConfirmation": false, "confidence": 0.95 }
-          ]
-        }
-      ],
-      "totals": [
-        { "item": "Total ceiling insulation R5.0 supply", "unit": "sqm", "quantity": 180, "category": "materials" },
-        { "item": "Total wall insulation R2.5 supply", "unit": "sqm", "quantity": 120, "category": "materials" },
-        { "item": "Total insulation install", "unit": "sqm", "quantity": 300, "category": "labour" }
+      "scopeItems": [
+        { "costGroupPath": "Insulation Price; Insulation", "item": "Bradford Gold Wall Batts R2.5 HP 420 Wide 14pc 6pk/multi 1160mm x 420mm x90mm", "description": "Insulation", "unit": "pk", "quantity": 55.01, "quantityFormula": "{R2.5 hp Area}/4.38", "costType": "Materials", "costCode": "1300 Insulation", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Insulation Price; Insulation", "item": "Bradford Gold Ceiling Batts R5.0 1160mm x 580mm", "description": "Insulation", "unit": "pk", "quantity": 25, "quantityFormula": "{Ceiling Area}/7.42", "costType": "Materials", "costCode": "1300 Insulation", "needsConfirmation": false, "confidence": 0.9 }
       ],
       "flags": ["Wall insulation R-value TBC from energy report"]
-    },
-    "cornices": {
-      "roomScopes": [
-        {
-          "room": "Living",
-          "scopeItems": [
-            { "item": "Supply 75mm cove cornice - Living", "unit": "lm", "quantity": 24, "category": "materials", "needsConfirmation": false, "confidence": 0.8 },
-            { "item": "Supply cornice cement - Living", "unit": "kg", "quantity": 2, "category": "materials", "needsConfirmation": false, "confidence": 0.8 },
-            { "item": "Fix cornice - Living", "unit": "lm", "quantity": 24, "category": "labour", "needsConfirmation": false, "confidence": 0.8 },
-            { "item": "Mitre and set internal corners - Living", "unit": "no.", "quantity": 4, "category": "labour", "needsConfirmation": false, "confidence": 0.8 }
-          ]
-        }
-      ],
-      "totals": [
-        { "item": "Total cornice supply", "unit": "lm", "quantity": 180, "category": "materials" },
-        { "item": "Total fix cornice", "unit": "lm", "quantity": 180, "category": "labour" }
-      ],
-      "flags": []
-    },
-    "framing": {
-      "roomScopes": [
-        {
-          "room": "All Ceilings",
-          "scopeItems": [
-            { "item": "Timber ceiling battens 45x35mm", "unit": "lm", "quantity": 450, "needsConfirmation": true, "confidence": 0.7 }
-          ]
-        }
-      ],
-      "totals": [
-        { "item": "Ceiling battens", "unit": "lm", "quantity": 450 }
-      ],
-      "flags": ["Batten spacing assumed at 450mm centres"]
     }
   },
   "scopeText": "Detailed scope of works covering all trades...",
