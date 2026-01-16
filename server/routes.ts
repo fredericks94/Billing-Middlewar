@@ -21587,9 +21587,47 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
       }
     }
     
+    // Handle new flat scopeItems structure (costGroupPath-based)
+    for (const [tradeName, tradePack] of Object.entries(analysis.tradePacks || {})) {
+      const pack = tradePack as any;
+      // New structure: flat scopeItems array with costGroupPath
+      if (pack.scopeItems && Array.isArray(pack.scopeItems) && pack.scopeItems.length > 0) {
+        for (const scopeItem of pack.scopeItems) {
+          // Map costType to category
+          let category = "materials";
+          if (scopeItem.costType === "Labor") category = "labour";
+          else if (scopeItem.costType === "Delivery") category = "delivery";
+          
+          // Determine quote group from costGroupPath
+          let quoteGroup = "Other";
+          const path = scopeItem.costGroupPath || "";
+          if (path.includes("Labour") && path.includes("Hang")) quoteGroup = "Plastering - Labour Hanging";
+          else if (path.includes("Labour") && (path.includes("Trowel") || path.includes("Stopping"))) quoteGroup = "Plastering - Labour Trowelling";
+          else if (path.includes("Materials")) quoteGroup = "Plastering - Materials";
+          else if (path.includes("Insulation")) quoteGroup = "Insulation";
+          else if (path.includes("Cornice")) quoteGroup = "Cornices";
+          else if (path.includes("Framing") || path.includes("Batten")) quoteGroup = "Framing/Battens";
+          else if (path.includes("Delivery")) quoteGroup = "Delivery";
+          
+          legacyLineItems.push({
+            description: scopeItem.item || scopeItem.description || "Unknown Item",
+            quantity: scopeItem.quantity || 0,
+            unit: scopeItem.unit || "ea",
+            category,
+            subcategory: tradeName,
+            quoteGroup,
+            room: "All Areas",
+            costGroupPath: scopeItem.costGroupPath,
+            costCode: scopeItem.costCode,
+            costType: scopeItem.costType
+          });
+        }
+      }
+    }
+    
     // Convert project model rooms to legacy format
     const projectRooms = analysis.projectModel?.rooms || [];
-    const legacyRooms = projectRooms.map((r: any) => ({
+    let legacyRooms = projectRooms.map((r: any) => ({
       name: r.name || "Unknown Room",
       areaSqm: r.areaSqm || 0,
       measurements: {
@@ -21597,6 +21635,40 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
         wallAreaSqm: (r.areaSqm || 0) * 1.5, // Estimate wall area as 1.5x floor area
       }
     }));
+    
+    // Track if rooms are derived from cost groups
+    let roomsDerivedFromCostGroups = false;
+    
+    // Fallback: If no rooms found, create placeholder based on scope items
+    if (legacyRooms.length === 0 && legacyLineItems.length > 0) {
+      // Extract unique cost group roots as "areas"
+      const uniqueAreas = new Set<string>();
+      for (const item of legacyLineItems) {
+        const path = (item as any).costGroupPath || "";
+        const parts = path.split(";").map((p: string) => p.trim());
+        if (parts.length >= 2) {
+          uniqueAreas.add(parts[1]); // Second level: Labour, Materials, Delivery
+        }
+      }
+      
+      // If we have cost groups, create placeholder rooms based on them
+      if (uniqueAreas.size > 0) {
+        legacyRooms = Array.from(uniqueAreas).map(area => ({
+          name: area,
+          areaSqm: null, // Unknown area
+          measurements: { ceilingAreaSqm: null, wallAreaSqm: null }
+        }));
+        roomsDerivedFromCostGroups = true;
+      } else {
+        // Ultimate fallback
+        legacyRooms = [{ 
+          name: "General Scope", 
+          areaSqm: null, 
+          measurements: { ceilingAreaSqm: null, wallAreaSqm: null } 
+        }];
+        roomsDerivedFromCostGroups = true;
+      }
+    }
     
     // Calculate totals
     const totalArea = analysis.totalAreaSqm || legacyRooms.reduce((sum: number, r: any) => sum + (r.areaSqm || 0), 0);
@@ -21607,9 +21679,10 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
       ...analysis,
       rooms: legacyRooms.length > 0 ? legacyRooms : analysis.rooms || [],
       lineItems: legacyLineItems.length > 0 ? legacyLineItems : analysis.lineItems || [],
-      totalAreaSqm: totalArea,
-      totalCeilingAreaSqm: totalCeilingArea,
-      totalWallAreaSqm: totalWallArea,
+      totalAreaSqm: totalArea || null,
+      totalCeilingAreaSqm: totalCeilingArea || null,
+      totalWallAreaSqm: totalWallArea || null,
+      roomsDerivedFromCostGroups,
     };
   }
 

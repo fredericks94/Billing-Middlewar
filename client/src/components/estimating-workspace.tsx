@@ -947,11 +947,38 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                           <div className="glass-panel p-3 rounded-lg">
                             <p className="text-xs text-muted-foreground uppercase tracking-wider">Total Area</p>
-                            <p className="text-xl font-bold mt-1">{formatNumber(analysis.totalAreaSqm)} <span className="text-sm font-normal text-muted-foreground">sqm</span></p>
+                            <p className="text-xl font-bold mt-1">
+                              {analysis.totalAreaSqm != null && analysis.totalAreaSqm > 0 ? (
+                                <>{formatNumber(analysis.totalAreaSqm)} <span className="text-sm font-normal text-muted-foreground">sqm</span></>
+                              ) : (
+                                <span className="text-muted-foreground">N/A</span>
+                              )}
+                            </p>
                           </div>
                           <div className="glass-panel p-3 rounded-lg">
-                            <p className="text-xs text-muted-foreground uppercase tracking-wider">Rooms</p>
-                            <p className="text-xl font-bold mt-1">{analysis.rooms?.length || 0}</p>
+                            <p className="text-xs text-muted-foreground uppercase tracking-wider">
+                              {/* Use server flag to determine label */}
+                              {(analysis as any).roomsDerivedFromCostGroups ? "Scope Groups" : "Rooms"}
+                            </p>
+                            <p className="text-xl font-bold mt-1">
+                              {(() => {
+                                // If rooms are from cost groups, count unique cost groups
+                                if ((analysis as any).roomsDerivedFromCostGroups) {
+                                  const costGroups = new Set(
+                                    (analysis.lineItems || [])
+                                      .map((item: any) => {
+                                        const path = item.costGroupPath || "";
+                                        const parts = path.split(";").map((p: string) => p.trim());
+                                        return parts.length >= 2 ? parts[1] : null;
+                                      })
+                                      .filter(Boolean)
+                                  );
+                                  return costGroups.size > 0 ? costGroups.size : (analysis.rooms?.length || 0);
+                                }
+                                // Otherwise show room count
+                                return analysis.rooms?.length || 0;
+                              })()}
+                            </p>
                           </div>
                           <div className="glass-panel p-3 rounded-lg">
                             <p className="text-xs text-muted-foreground uppercase tracking-wider">Est. Hours</p>
@@ -967,13 +994,16 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                           <div>
                             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2 flex items-center gap-2">
                               <Home className="h-4 w-4" />
-                              Extracted Rooms
+                              {/* Use server flag to determine label */}
+                              {(analysis as any).roomsDerivedFromCostGroups ? "Scope Categories" : "Extracted Rooms"}
                             </p>
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                               {analysis.rooms.map((room: RoomAnalysis, idx: number) => (
                                 <div key={idx} className="glass-panel p-2.5 rounded-lg flex items-center justify-between gap-2">
                                   <span className="text-sm font-medium truncate">{room.name}</span>
-                                  <Badge variant="outline" className="text-xs">{formatNumber(room.areaSqm)} sqm</Badge>
+                                  {room.areaSqm != null && room.areaSqm > 0 ? (
+                                    <Badge variant="outline" className="text-xs">{formatNumber(room.areaSqm)} sqm</Badge>
+                                  ) : null}
                                 </div>
                               ))}
                             </div>
