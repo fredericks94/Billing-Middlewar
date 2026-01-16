@@ -21357,61 +21357,12 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
       console.log(`[Plan Analysis] AI response length: ${aiContent.length} chars`);
       console.log(`[Plan Analysis] Raw response preview (500 chars):`, aiContent.substring(0, 500));
       
-      // Parse JSON from response with robust fallback handling
+      // Parse JSON from response - with response_format: json_object, it should be valid JSON
       let analysisResult: ScopeAnalysisResult;
       try {
-        // Try multiple JSON extraction patterns
-        let jsonStr = "";
-        
-        // Pattern 1: Code block with json marker
-        const codeBlockMatch = aiContent.match(/```(?:json)?\s*([\s\S]*?)```/);
-        if (codeBlockMatch) {
-          jsonStr = codeBlockMatch[1].trim();
-          console.log(`[Plan Analysis] Extracted JSON from code block (${jsonStr.length} chars)`);
-        }
-        
-        // Pattern 2: Look for JSON object directly (find the largest JSON object)
-        if (!jsonStr) {
-          // Match JSON that starts with { and ends with }, accounting for nested objects
-          const matches = aiContent.match(/\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g);
-          if (matches && matches.length > 0) {
-            // Find the longest match (likely the main JSON object)
-            jsonStr = matches.reduce((a, b) => a.length > b.length ? a : b);
-            console.log(`[Plan Analysis] Extracted direct JSON (${jsonStr.length} chars)`);
-          }
-        }
-        
-        // Pattern 3: Try to find JSON object with balanced braces
-        if (!jsonStr) {
-          let depth = 0;
-          let start = -1;
-          let end = -1;
-          for (let i = 0; i < aiContent.length; i++) {
-            if (aiContent[i] === '{') {
-              if (depth === 0) start = i;
-              depth++;
-            } else if (aiContent[i] === '}') {
-              depth--;
-              if (depth === 0 && start !== -1) {
-                end = i + 1;
-                break;
-              }
-            }
-          }
-          if (start !== -1 && end !== -1) {
-            jsonStr = aiContent.slice(start, end);
-            console.log(`[Plan Analysis] Extracted balanced JSON (${jsonStr.length} chars)`);
-          }
-        }
-        
-        // Pattern 4: Use entire response as last resort
-        if (!jsonStr) {
-          jsonStr = aiContent.trim();
-          console.log(`[Plan Analysis] Using entire response as JSON (${jsonStr.length} chars)`);
-        }
-        
-        // Parse JSON
-        const rawParsed = JSON.parse(jsonStr);
+        // With response_format: json_object, parse directly
+        const rawParsed = JSON.parse(aiContent.trim());
+        console.log(`[Plan Analysis] Parsed JSON directly, rooms: ${rawParsed.rooms?.length || 0}, lineItems: ${rawParsed.lineItems?.length || 0}`);
         
         // Validate with Zod schema, providing defaults for optional fields
         analysisResult = scopeAnalysisResultSchema.parse({
@@ -21695,61 +21646,12 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
       console.log(`[Scope Analysis] AI response length: ${aiContent.length} chars`);
       console.log(`[Scope Analysis] Raw response preview (500 chars):`, aiContent.substring(0, 500));
       
-      // Parse JSON from response with robust fallback handling
+      // Parse JSON from response - with response_format: json_object, it should be valid JSON
       let analysisResult: ScopeAnalysisResult;
       try {
-        // Try multiple JSON extraction patterns
-        let jsonStr = "";
-        
-        // Pattern 1: Code block with json marker
-        const codeBlockMatch = aiContent.match(/```(?:json)?\s*([\s\S]*?)```/);
-        if (codeBlockMatch) {
-          jsonStr = codeBlockMatch[1].trim();
-          console.log(`[Scope Analysis] Extracted JSON from code block (${jsonStr.length} chars)`);
-        }
-        
-        // Pattern 2: Look for JSON object directly (find the largest JSON object)
-        if (!jsonStr) {
-          // Match JSON that starts with { and ends with }, accounting for nested objects
-          const matches = aiContent.match(/\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g);
-          if (matches && matches.length > 0) {
-            // Find the longest match (likely the main JSON object)
-            jsonStr = matches.reduce((a, b) => a.length > b.length ? a : b);
-            console.log(`[Scope Analysis] Extracted direct JSON (${jsonStr.length} chars)`);
-          }
-        }
-        
-        // Pattern 3: Try to find JSON object with balanced braces
-        if (!jsonStr) {
-          let depth = 0;
-          let start = -1;
-          let end = -1;
-          for (let i = 0; i < aiContent.length; i++) {
-            if (aiContent[i] === '{') {
-              if (depth === 0) start = i;
-              depth++;
-            } else if (aiContent[i] === '}') {
-              depth--;
-              if (depth === 0 && start !== -1) {
-                end = i + 1;
-                break;
-              }
-            }
-          }
-          if (start !== -1 && end !== -1) {
-            jsonStr = aiContent.slice(start, end);
-            console.log(`[Scope Analysis] Extracted balanced JSON (${jsonStr.length} chars)`);
-          }
-        }
-        
-        // Pattern 4: Use entire response as last resort
-        if (!jsonStr) {
-          jsonStr = aiContent.trim();
-          console.log(`[Scope Analysis] Using entire response as JSON (${jsonStr.length} chars)`);
-        }
-        
-        // Parse JSON
-        const rawParsed = JSON.parse(jsonStr);
+        // With response_format: json_object, parse directly
+        const rawParsed = JSON.parse(aiContent.trim());
+        console.log(`[Scope Analysis] Parsed JSON directly, rooms: ${rawParsed.rooms?.length || 0}, lineItems: ${rawParsed.lineItems?.length || 0}`);
         
         // Validate with Zod schema, providing defaults for optional fields
         analysisResult = scopeAnalysisResultSchema.parse({
