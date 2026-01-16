@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Progress } from "@/components/ui/progress";
 import {
   Table,
@@ -1169,7 +1168,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
 
                         {/* Takeoff Lines Reconciliation Table */}
                         {takeoffLines.length > 0 ? (
-                          <ScrollArea className="max-h-[350px]">
+                          <div className="overflow-x-auto">
                             <Table>
                               <TableHeader>
                                 <TableRow>
@@ -1250,7 +1249,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                 })}
                               </TableBody>
                             </Table>
-                          </ScrollArea>
+                          </div>
                         ) : analysis?.takeoffMeasurements && analysis.takeoffMeasurements.length > 0 ? (
                           <div className="text-center py-6 text-muted-foreground">
                             <Sparkles className="h-8 w-8 mx-auto mb-2 text-purple-400" />
@@ -1411,7 +1410,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                           </div>
                         </div>
                         <div className="overflow-x-auto -mx-4 px-4">
-                          <ScrollArea className="max-h-[400px]">
+                          <div className="w-full">
                             <Table className="min-w-[700px]">
                               <TableHeader>
                                 <TableRow>
@@ -1479,7 +1478,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                               ))}
                             </TableBody>
                             </Table>
-                          </ScrollArea>
+                          </div>
                         </div>
 
                         <div className="flex items-center justify-between gap-4 pt-3 border-t flex-wrap">
