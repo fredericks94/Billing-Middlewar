@@ -21150,6 +21150,7 @@ From plan-set PDF pages, produce:
 3. **Individual rooms, not zones** - "Bedroom 1" not "Ground Floor"
 4. **Flag uncertainty** - use needsConfirmation=true when you can't measure precisely
 5. **READ DIMENSIONS, DON'T GUESS** - Extract ACTUAL dimension text written on plans (e.g. "3600 x 4200", "4.2m x 3.8m"). NEVER visually estimate sizes.
+6. **NEVER INFER STANDARDS** - Do NOT apply industry defaults (board types, R-values, cornice sizes) unless EXPLICITLY stated in plans. If not specified, flag as "TBC" with needsConfirmation=true.
 
 ## MEASUREMENT ACCURACY - CRITICAL
 
@@ -21197,136 +21198,94 @@ For each enabled trade, generate room-by-room scope items with quantities.
 
 ## ENABLED TRADES
 
-### 1. PLASTER (Gyprock Red Book Standards)
+### 1. PLASTER
 **Triggers:** Any room with walls/ceilings
 
-**PLASTERBOARD SELECTION (per Gyprock Red Book Table 1):**
-- **Standard areas**: 10mm Gyprock Plus (walls), 10mm Supaceil (ceilings span to 600mm)
-- **Wet areas** (bathroom, laundry, WC, kitchen): 10mm or 13mm Gyprock Aquachek (moisture resistant)
-- **Fire rated walls**: 13mm or 16mm Gyprock Fyrchek (glass fibre reinforced)
-- **Impact areas** (garage, hallways): 13mm Gyprock Impactchek
-- **Acoustic walls** (party walls, bedrooms): 13mm Gyprock Soundchek
-- **External soffits/eaves**: 10mm Aquachek or CSR Cemintel
+**CRITICAL: Apply specifications ONLY when explicitly stated in plans/notes. Do NOT assume defaults.**
 
-**FRAMING REQUIREMENTS (Gyprock Red Book Table 8):**
-- Maximum stud centres for walls: 600mm (standard), 450mm (high wind), 300mm (C3/C4)
-- Maximum batten centres for ceilings: 450-600mm depending on board type
-- Minimum stud face width: 35mm timber, 32mm steel
-- Frame alignment tolerance: 4mm max deviation over 1800mm
+**WHEN EXTRACTING MATERIALS (look for plan notes specifying):**
+- Moisture resistant board: "Aquachek", "MR", "wet area board"
+- Fire rated board: "Fyrchek", "FRL", "fire rated"
+- Acoustic board: "Soundchek", "acoustic", "party wall"
+- Impact resistant: "Impactchek", "impact rated"
+- If NOT specified in plans, use generic "plasterboard" without assuming type
 
-**FIXING SPECIFICATIONS (Gyprock Red Book):**
-- Edge screws: 10-16mm from butt joints, 10-25mm from recessed edges
-- Field screws: 300mm max centres (ceilings), 400mm max (walls non-tiled)
-- Corner/opening screws: 300mm max centres
-- Adhesive daubs: 200mm minimum from fastener points
-- Screw types: 6-18x32mm for 10mm board, 6-18x40mm for 13mm board
+**WHEN EXTRACTING REQUIREMENTS (only if stated in plans):**
+- Wet areas: Look for AS3740 notes, waterproofing specs, "WR board to 1800mm"
+- Fire ratings: Look for FRL values, boundary wall notes
+- Finish levels: Look for "L4", "L5", "skim coat", finish schedules
+- Square set: Only if "square set" or "shadowline" explicitly noted
 
-**WET AREA REQUIREMENTS (AS3740):**
-- Shower enclosures: Water resistant board to 1800mm height
-- Unenclosed showers: 1500mm horizontal projection from shower rose
-- Wall/floor junctions: Must be waterproofed
-- Basin/bath areas: 150mm above fixtures
-- All wet area boards must be screw-fixed only (no adhesive)
+**Scope Items (generate based on room type and STATED specs):**
+- Hang plasterboard ceilings (sqm)
+- Hang plasterboard walls (sqm)
+- Trowel/finish ceilings (sqm)
+- Trowel/finish walls (sqm)
+- Moisture resistant board (sqm) - ONLY if wet area or AS3740 noted
+- Fire rated board (sqm) - ONLY if FRL specified
+- Acoustic board (sqm) - ONLY if acoustic requirement noted
+- Square set (lm) - ONLY if explicitly specified in plans
 
-**FINISH LEVELS (AS/NZS2589):**
-- Level 3: Tape coat + second coat (basic, will be covered)
-- Level 4: Tape coat + second coat + finish coat (residential standard)
-- Level 5: Level 4 + skim coat entire surface (gloss paint, dark colours, critical light)
+### 2. INSULATION
+**Triggers:** R-values EXPLICITLY stated in specs, energy reports, or notes
 
-**Scope Items:**
-- Hang plasterboard ceilings (sqm) - specify board type
-- Hang plasterboard walls (sqm) - specify board type
-- Trowel/finish ceilings (sqm) - L4 standard
-- Trowel/finish walls (sqm) - L4 standard
-- Aquachek to wet areas (sqm) - bathroom/laundry/WC walls
-- Fyrchek fire-rated board (sqm) - party walls, boundary walls
-- Soundchek acoustic board (sqm) - party walls, bedrooms
-- Square set/shadowline (lm) - no cornice finish
-- Back-blocking butt joints (lm) - L4+ finish requirement
+**CRITICAL: Extract ONLY the R-values stated in the plans. Do NOT assume defaults.**
 
-### 2. INSULATION (BCA Energy Efficiency Requirements)
-**Triggers:** R-values in specs, energy reports, notes, climate zone data
+**LOOK FOR in plans/specs:**
+- Ceiling insulation R-values: "R4.0", "R5.0", "R6.0" in energy reports or notes
+- Wall insulation R-values: "R2.0", "R2.5" in specs
+- Acoustic requirements: "acoustic batts", "party wall insulation"
+- If R-value not specified, note "R-value TBC - check energy report"
 
-**COMMON R-VALUES BY LOCATION (Australian Standards):**
-- **Ceiling insulation**: R4.0 (min), R5.0 (standard), R6.0+ (high performance)
-- **Wall insulation**: R2.0 (min), R2.5 (standard), R2.7+ (high performance)
-- **Underfloor**: R2.0 minimum where required by climate zone
-- **Acoustic batts**: R2.0-R2.5 for party walls, bedrooms
+**Scope Items (generate ONLY when R-values found in plans):**
+- Ceiling batts (sqm) - include R-value from plans (e.g., "Ceiling batts R5.0")
+- Wall batts (sqm) - include R-value from plans
+- Acoustic batts (sqm) - ONLY if acoustic requirement noted
+- If no R-values found, flag as needsConfirmation=true
 
-**INSULATION TYPES:**
-- Glasswool batts (Bradford, Knauf) - most common, cost-effective
-- Polyester batts (Bradford, Autex) - non-irritant, eco-friendly
-- Rockwool (Martini) - fire and acoustic applications
-- Reflective foil (Sisalation, Permastop) - under roof sarking
+### 3. CORNICES
+**Triggers:** Cornice type EXPLICITLY stated in finish schedules or notes
 
-**INSTALLATION NOTES:**
-- Wall batts installed BEFORE plasterboard
-- Ceiling batts installed AFTER plasterboard (from above)
-- Batts must fill cavity without compression
-- No gaps at edges or around services
+**CRITICAL: Extract ONLY the cornice type stated in plans. Do NOT default to any size.**
 
-**Scope Items:**
-- Ceiling batts R4.0 (sqm) - minimum residential
-- Ceiling batts R5.0 (sqm) - standard residential
-- Ceiling batts R6.0 (sqm) - high performance
-- Wall batts R2.0 (sqm) - minimum residential
-- Wall batts R2.5 (sqm) - standard residential
-- Acoustic batts R2.5 (sqm) - party walls, between bedrooms
-- External wall insulation (sqm) - with sarking
+**LOOK FOR in plans/specs:**
+- Specific sizes: "55mm cornice", "75mm", "90mm"
+- Square set: "square set", "shadowline", "no cornice"
+- Decorative: "decorative cornice", specific profile names
+- If cornice type not specified, note "cornice type TBC - check finish schedule"
 
-### 3. CORNICES (Gyprock Cornice Range)
-**Triggers:** Cornice specs, finish schedules, standard residential (default 55mm cove)
+**CALCULATION (only from explicit dimensions):**
+- Cornice (lm) = room perimeter from EXPLICIT room dimensions only
 
-**CORNICE TYPES:**
-- **Cove cornice**: 55mm (standard), 75mm, 90mm - most common residential
-- **Square set/shadowline**: No cornice, 10mm shadow gap - modern/contemporary
-- **Decorative profiles**: Regency, Victorian, Art Deco - heritage/feature rooms
+**Scope Items (generate based on STATED specs):**
+- Cornice (lm) - include size if specified
+- Square set (lm) - ONLY if explicitly noted
+- If no cornice type specified, flag as needsConfirmation=true
 
-**INSTALLATION:**
-- Cornice fixed with Gyprock Cornice Cement
-- Internal corners mitred or coped
-- External corners mitred at 45°
-- Joins reinforced and set flush
+### 4. FRAMING/BATTENS
+**Triggers:** Batten/framing specs EXPLICITLY stated, raked ceilings noted, steel frame indicated
 
-**CALCULATION:**
-- Cornice (lm) = room perimeter = 2 × (length + width)
-- Add 10% waste allowance
-- Count internal and external corners separately
+**CRITICAL: Extract ONLY when framing requirements explicitly stated in plans.**
 
-**Scope Items:**
-- 55mm cove cornice (lm) - standard residential
-- 75mm cove cornice (lm) - feature rooms
-- 90mm cove cornice (lm) - high ceilings
-- Square set/shadowline (lm) - modern finish, requires Rondo Shadowline bead
-- Decorative cornice (lm) - heritage/feature
-- Internal corners (no.) - mitred or coped
-- External corners (no.) - mitred
+**LOOK FOR in plans/specs:**
+- Batten type: "timber battens", "steel battens", "Rondo"
+- Suspended ceilings: "suspended ceiling", "drop ceiling"
+- Raked ceilings: "raked", "cathedral", "sloping ceiling"
+- Wall furring: "furring channels", "wall lining over masonry"
 
-### 4. FRAMING/BATTENS (Ceiling Support Systems)
-**Triggers:** Batten specs, ceiling types, raked ceilings, steel frame construction
+**Scope Items (generate ONLY when stated in plans):**
+- Ceiling battens (lm) - if batten type specified
+- Suspended ceiling grid (sqm) - if suspended noted
+- Wall furring (lm) - if over masonry/concrete
+- If framing not specified, may not need separate scope item
 
-**CEILING BATTEN SPACING (Gyprock Red Book):**
-- 10mm Supaceil: 600mm max centres
-- 10mm Plus: 450mm max centres (ceiling use)
-- 13mm Standard: 600mm max centres
-- Raked ceilings: reduce centres by 25-50%
-
-**BATTEN TYPES:**
-- Timber battens: 42x19mm or 42x35mm pine
-- Steel battens: Rondo 308 (direct fix), Rondo 129 (suspended)
-- Furring channels: Rondo 308 for walls over masonry
-
-**CALCULATION:**
-- Battens (lm) = ceiling area ÷ batten spacing × 1.1 (waste)
-- Example: 35 sqm ÷ 0.45m spacing = 77.8 lm + 10% = 86 lm
-
-**Scope Items:**
-- Ceiling battens timber 42x19 (lm) - standard residential
-- Ceiling battens timber 42x35 (lm) - heavy duty
-- Steel battens/furring Rondo 308 (lm) - steel frame, masonry
-- Rondo 129 suspended (lm) - suspended ceilings
-- Wall furring channels (lm) - masonry direct fix
-- Noggins/blocking (lm) - fixture support, joints
+## AUSTRALIAN STANDARDS REFERENCE (Use ONLY to validate specs found in plans)
+When you find specifications in plans, validate against these Australian standards:
+- AS3740: Waterproofing of wet areas - 1800mm height in showers
+- AS/NZS2589: Plasterboard finish levels L3-L5
+- Gyprock Red Book: Board types (Plus, Aquachek, Fyrchek, Soundchek)
+- BCA: R-values for thermal insulation by climate zone
+These are for reference only - never apply unless explicitly stated in the drawings.
 
 ## QUANTITY CALCULATION RULES
 
