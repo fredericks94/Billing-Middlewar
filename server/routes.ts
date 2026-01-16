@@ -115,6 +115,32 @@ interface ParsedDimension {
   width: number;   // in mm
   area: number;    // in sqm
   source: string;  // original text that was parsed
+  confidence: number;  // 0-1 confidence score
+}
+
+// Common construction room name prefixes for validation
+const VALID_ROOM_PREFIXES = [
+  'bed', 'bedroom', 'master', 'bed1', 'bed2', 'bed3', 'bed4', 'br',
+  'living', 'lounge', 'family', 'rumpus', 'media', 'theatre',
+  'dining', 'meals', 'breakfast',
+  'kitchen', 'kitch', 'ktchn',
+  'bath', 'bathroom', 'ensuite', 'ens', 'wc', 'toilet', 'powder',
+  'laundry', 'ldry', 'utility',
+  'garage', 'carport', 'car',
+  'study', 'office', 'home office',
+  'entry', 'foyer', 'hall', 'hallway', 'corridor', 'passage',
+  'alfresco', 'patio', 'verandah', 'veranda', 'porch', 'deck',
+  'store', 'storage', 'pantry', 'wir', 'robe', 'wardrobe', 'closet',
+  'nook', 'retreat', 'sitting',
+  'theatre', 'cinema', 'games'
+];
+
+function isValidRoomName(name: string): boolean {
+  const lower = name.toLowerCase().trim();
+  // Check if starts with valid room prefix
+  return VALID_ROOM_PREFIXES.some(prefix => 
+    lower.startsWith(prefix) || lower.includes(` ${prefix}`)
+  );
 }
 
 function parseDimensionsFromText(text: string): ParsedDimension[] {
@@ -123,77 +149,85 @@ function parseDimensionsFromText(text: string): ParsedDimension[] {
   
   // Common patterns for room dimensions in Australian construction plans:
   // "BEDROOM 1  3600 x 4200" or "Bedroom 1 - 3.6m x 4.2m" or "Living 5400x3800"
-  // Also: area schedules like "Master Bed    4.2 x 3.8    15.96"
-  
-  const patterns = [
-    // Pattern: Room name followed by dimensions (mm format) e.g., "BEDROOM 1  3600 x 4200"
-    /([A-Za-z][A-Za-z0-9\s\-\/]+?)\s+(\d{3,5})\s*[xX×]\s*(\d{3,5})(?:\s|$)/g,
-    // Pattern: Room name followed by dimensions (m format) e.g., "Living 5.4m x 3.8m"
-    /([A-Za-z][A-Za-z0-9\s\-\/]+?)\s+(\d+\.?\d*)\s*m?\s*[xX×]\s*(\d+\.?\d*)\s*m?(?:\s|$)/g,
-    // Pattern: Just dimensions with context "3600 x 4200 BEDROOM"
-    /(\d{3,5})\s*[xX×]\s*(\d{3,5})\s+([A-Za-z][A-Za-z0-9\s\-\/]+?)(?:\s|$)/g,
-  ];
   
   const seenRooms = new Set<string>();
   
   for (const line of lines) {
-    // Skip lines that look like site coverage or compliance
-    if (/site\s*coverage|floor\s*area\s*ratio|compliance|setback|boundary/i.test(line)) {
+    // Skip lines that look like site coverage, compliance, or technical notes
+    if (/site\s*coverage|floor\s*area\s*ratio|compliance|setback|boundary|scale|schedule|legend|notes?:/i.test(line)) {
       continue;
     }
     
-    // Try each pattern
-    for (const pattern of patterns) {
-      pattern.lastIndex = 0; // Reset regex
+    // Pattern 1: Room name followed by mm dimensions e.g., "BEDROOM 1  3600 x 4200"
+    // Require at least 2 spaces or a separator before dimensions
+    const mmPattern = /([A-Za-z][A-Za-z0-9\s\-\/]+?)(?:\s{2,}|[-–:])\s*(\d{3,5})\s*[xX×]\s*(\d{3,5})(?:\s|mm|$)/gi;
+    
+    // Pattern 2: Room name followed by explicit meter dimensions e.g., "Living 5.4m x 3.8m"
+    // REQUIRE explicit 'm' marker for meter format
+    const meterPattern = /([A-Za-z][A-Za-z0-9\s\-\/]+?)(?:\s{2,}|[-–:])\s*(\d+\.?\d*)\s*m\s*[xX×]\s*(\d+\.?\d*)\s*m(?:\s|$)/gi;
+    
+    const patterns = [
+      { regex: mmPattern, unit: 'mm' as const },
+      { regex: meterPattern, unit: 'm' as const },
+    ];
+    
+    for (const { regex, unit } of patterns) {
+      regex.lastIndex = 0;
       let match;
-      while ((match = pattern.exec(line)) !== null) {
-        let room: string;
-        let dim1: number;
-        let dim2: number;
-        
-        // Different group order for different patterns
-        if (/^\d/.test(match[1])) {
-          // Pattern where dimensions come first
-          dim1 = parseFloat(match[1]);
-          dim2 = parseFloat(match[2]);
-          room = match[3]?.trim() || 'Unknown';
-        } else {
-          room = match[1]?.trim() || 'Unknown';
-          dim1 = parseFloat(match[2]);
-          dim2 = parseFloat(match[3]);
-        }
+      while ((match = regex.exec(line)) !== null) {
+        const room = match[1]?.trim() || '';
+        const dim1 = parseFloat(match[2]);
+        const dim2 = parseFloat(match[3]);
         
         if (isNaN(dim1) || isNaN(dim2) || dim1 === 0 || dim2 === 0) continue;
         
-        // Convert to mm if in meters (dimensions < 20 are likely in meters)
-        let lengthMm = dim1 < 20 ? dim1 * 1000 : dim1;
-        let widthMm = dim2 < 20 ? dim2 * 1000 : dim2;
+        // Convert to mm based on explicit unit
+        let lengthMm: number;
+        let widthMm: number;
         
-        // Skip unreasonable dimensions (< 500mm or > 50000mm)
-        if (lengthMm < 500 || lengthMm > 50000 || widthMm < 500 || widthMm > 50000) continue;
+        if (unit === 'm') {
+          lengthMm = dim1 * 1000;
+          widthMm = dim2 * 1000;
+        } else {
+          lengthMm = dim1;
+          widthMm = dim2;
+        }
+        
+        // Skip unreasonable dimensions (< 1000mm or > 20000mm for rooms)
+        if (lengthMm < 1000 || lengthMm > 20000 || widthMm < 1000 || widthMm > 20000) continue;
         
         // Skip if room name looks wrong
-        if (room.length < 2 || room.length > 50) continue;
-        if (/^\d|^[xX×]|schedule|legend|note|scale/i.test(room)) continue;
+        if (room.length < 3 || room.length > 40) continue;
+        if (/^\d|^[xX×]|schedule|legend|note|scale|total|area/i.test(room)) continue;
+        
+        // Calculate confidence based on room name validation
+        let confidence = 0.5;
+        if (isValidRoomName(room)) {
+          confidence = 0.9;
+        }
         
         // Calculate area
         const areaSqm = (lengthMm / 1000) * (widthMm / 1000);
         
         // Avoid duplicates
-        const key = `${room.toLowerCase()}-${lengthMm}-${widthMm}`;
+        const key = `${room.toLowerCase()}-${Math.round(lengthMm)}-${Math.round(widthMm)}`;
         if (seenRooms.has(key)) continue;
         seenRooms.add(key);
         
         results.push({
           room: room.replace(/\s+/g, ' ').trim(),
-          length: lengthMm,
-          width: widthMm,
+          length: Math.round(lengthMm),
+          width: Math.round(widthMm),
           area: Math.round(areaSqm * 100) / 100,
           source: line.trim().substring(0, 100),
+          confidence,
         });
       }
     }
   }
+  
+  // Sort by confidence (highest first)
+  results.sort((a, b) => b.confidence - a.confidence);
   
   console.log(`[Dimension Parser] Extracted ${results.length} room dimensions from PDF text`);
   if (results.length > 0) {
@@ -650,14 +684,23 @@ async function processAiAnalysisJob(aiJobId: number, takeoff: Takeoff) {
 
     // Build structured dimensions section if we parsed any
     let dimensionsSection = '';
+    const highConfDims = parsedDimensions.filter(d => d.confidence >= 0.8);
+    const lowConfDims = parsedDimensions.filter(d => d.confidence < 0.8);
+    
     if (parsedDimensions.length > 0) {
-      dimensionsSection = `\n\n=== PRE-EXTRACTED ROOM DIMENSIONS (USE THESE - they are calculated from explicit text) ===\n`;
-      dimensionsSection += `The following room dimensions were extracted from the PDF text. USE THESE EXACT AREAS in your output:\n\n`;
-      for (const dim of parsedDimensions) {
-        dimensionsSection += `- ${dim.room}: ${dim.length}mm x ${dim.width}mm = ${dim.area} sqm\n`;
+      if (highConfDims.length > 0) {
+        dimensionsSection = `\n\n=== PRE-EXTRACTED ROOM DIMENSIONS (HIGH CONFIDENCE - use these areas) ===\n`;
+        for (const dim of highConfDims) {
+          dimensionsSection += `- ${dim.room}: ${dim.length}mm x ${dim.width}mm = ${dim.area} sqm\n`;
+        }
+        dimensionsSection += `\nTotal from high-confidence extractions: ${highConfDims.reduce((sum, d) => sum + d.area, 0).toFixed(2)} sqm\n`;
       }
-      dimensionsSection += `\nTotal from extracted dimensions: ${parsedDimensions.reduce((sum, d) => sum + d.area, 0).toFixed(2)} sqm\n`;
-      dimensionsSection += `\nIMPORTANT: These areas are CALCULATED from explicit dimension text. Use these values, not visual estimates.\n`;
+      if (lowConfDims.length > 0) {
+        dimensionsSection += `\n=== CANDIDATE DIMENSIONS (verify against plan) ===\n`;
+        for (const dim of lowConfDims) {
+          dimensionsSection += `- ${dim.room}: ${dim.length}mm x ${dim.width}mm = ${dim.area} sqm (verify)\n`;
+        }
+      }
     }
 
     // Build user message with OCR text if available
@@ -21506,14 +21549,23 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
 
       // Build structured dimensions section if we parsed any
       let dimensionsSection = '';
+      const highConfDims = parsedDimensions.filter(d => d.confidence >= 0.8);
+      const lowConfDims = parsedDimensions.filter(d => d.confidence < 0.8);
+      
       if (parsedDimensions.length > 0) {
-        dimensionsSection = `\n\n=== PRE-EXTRACTED ROOM DIMENSIONS (USE THESE - calculated from explicit text) ===\n`;
-        dimensionsSection += `The following room dimensions were extracted from the PDF text. USE THESE EXACT AREAS:\n\n`;
-        for (const dim of parsedDimensions) {
-          dimensionsSection += `- ${dim.room}: ${dim.length}mm x ${dim.width}mm = ${dim.area} sqm\n`;
+        if (highConfDims.length > 0) {
+          dimensionsSection = `\n\n=== PRE-EXTRACTED ROOM DIMENSIONS (HIGH CONFIDENCE - use these areas) ===\n`;
+          for (const dim of highConfDims) {
+            dimensionsSection += `- ${dim.room}: ${dim.length}mm x ${dim.width}mm = ${dim.area} sqm\n`;
+          }
+          dimensionsSection += `\nTotal from high-confidence extractions: ${highConfDims.reduce((sum, d) => sum + d.area, 0).toFixed(2)} sqm\n`;
         }
-        dimensionsSection += `\nTotal from extracted dimensions: ${parsedDimensions.reduce((sum, d) => sum + d.area, 0).toFixed(2)} sqm\n`;
-        dimensionsSection += `\nThese areas are CALCULATED. Use these values, not visual estimates.\n`;
+        if (lowConfDims.length > 0) {
+          dimensionsSection += `\n=== CANDIDATE DIMENSIONS (verify against plan) ===\n`;
+          for (const dim of lowConfDims) {
+            dimensionsSection += `- ${dim.room}: ${dim.length}mm x ${dim.width}mm = ${dim.area} sqm (verify)\n`;
+          }
+        }
       }
 
       // Build PDF text section
