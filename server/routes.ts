@@ -108,6 +108,101 @@ async function applyVendorRule(aiResult: AIResult): Promise<{
   };
 }
 
+// Parse dimension strings from PDF text to extract room measurements
+interface ParsedDimension {
+  room: string;
+  length: number;  // in mm
+  width: number;   // in mm
+  area: number;    // in sqm
+  source: string;  // original text that was parsed
+}
+
+function parseDimensionsFromText(text: string): ParsedDimension[] {
+  const results: ParsedDimension[] = [];
+  const lines = text.split('\n');
+  
+  // Common patterns for room dimensions in Australian construction plans:
+  // "BEDROOM 1  3600 x 4200" or "Bedroom 1 - 3.6m x 4.2m" or "Living 5400x3800"
+  // Also: area schedules like "Master Bed    4.2 x 3.8    15.96"
+  
+  const patterns = [
+    // Pattern: Room name followed by dimensions (mm format) e.g., "BEDROOM 1  3600 x 4200"
+    /([A-Za-z][A-Za-z0-9\s\-\/]+?)\s+(\d{3,5})\s*[xX×]\s*(\d{3,5})(?:\s|$)/g,
+    // Pattern: Room name followed by dimensions (m format) e.g., "Living 5.4m x 3.8m"
+    /([A-Za-z][A-Za-z0-9\s\-\/]+?)\s+(\d+\.?\d*)\s*m?\s*[xX×]\s*(\d+\.?\d*)\s*m?(?:\s|$)/g,
+    // Pattern: Just dimensions with context "3600 x 4200 BEDROOM"
+    /(\d{3,5})\s*[xX×]\s*(\d{3,5})\s+([A-Za-z][A-Za-z0-9\s\-\/]+?)(?:\s|$)/g,
+  ];
+  
+  const seenRooms = new Set<string>();
+  
+  for (const line of lines) {
+    // Skip lines that look like site coverage or compliance
+    if (/site\s*coverage|floor\s*area\s*ratio|compliance|setback|boundary/i.test(line)) {
+      continue;
+    }
+    
+    // Try each pattern
+    for (const pattern of patterns) {
+      pattern.lastIndex = 0; // Reset regex
+      let match;
+      while ((match = pattern.exec(line)) !== null) {
+        let room: string;
+        let dim1: number;
+        let dim2: number;
+        
+        // Different group order for different patterns
+        if (/^\d/.test(match[1])) {
+          // Pattern where dimensions come first
+          dim1 = parseFloat(match[1]);
+          dim2 = parseFloat(match[2]);
+          room = match[3]?.trim() || 'Unknown';
+        } else {
+          room = match[1]?.trim() || 'Unknown';
+          dim1 = parseFloat(match[2]);
+          dim2 = parseFloat(match[3]);
+        }
+        
+        if (isNaN(dim1) || isNaN(dim2) || dim1 === 0 || dim2 === 0) continue;
+        
+        // Convert to mm if in meters (dimensions < 20 are likely in meters)
+        let lengthMm = dim1 < 20 ? dim1 * 1000 : dim1;
+        let widthMm = dim2 < 20 ? dim2 * 1000 : dim2;
+        
+        // Skip unreasonable dimensions (< 500mm or > 50000mm)
+        if (lengthMm < 500 || lengthMm > 50000 || widthMm < 500 || widthMm > 50000) continue;
+        
+        // Skip if room name looks wrong
+        if (room.length < 2 || room.length > 50) continue;
+        if (/^\d|^[xX×]|schedule|legend|note|scale/i.test(room)) continue;
+        
+        // Calculate area
+        const areaSqm = (lengthMm / 1000) * (widthMm / 1000);
+        
+        // Avoid duplicates
+        const key = `${room.toLowerCase()}-${lengthMm}-${widthMm}`;
+        if (seenRooms.has(key)) continue;
+        seenRooms.add(key);
+        
+        results.push({
+          room: room.replace(/\s+/g, ' ').trim(),
+          length: lengthMm,
+          width: widthMm,
+          area: Math.round(areaSqm * 100) / 100,
+          source: line.trim().substring(0, 100),
+        });
+      }
+    }
+  }
+  
+  console.log(`[Dimension Parser] Extracted ${results.length} room dimensions from PDF text`);
+  if (results.length > 0) {
+    console.log(`[Dimension Parser] Sample:`, results.slice(0, 3));
+  }
+  
+  return results;
+}
+
 // Helper function to extract text from PDF
 async function extractPdfText(base64Content: string): Promise<string> {
   try {
@@ -532,26 +627,42 @@ async function processAiAnalysisJob(aiJobId: number, takeoff: Takeoff) {
 
     // Extract OCR text from PDF for additional context
     let ocrText = '';
+    let parsedDimensions: ParsedDimension[] = [];
     try {
       ocrText = await extractPdfText(pdfBase64);
       console.log(`Extracted ${ocrText.length} characters of OCR text from PDF`);
+      
+      // Parse dimensions from the extracted text
+      parsedDimensions = parseDimensionsFromText(ocrText);
     } catch (ocrError) {
       console.warn('OCR text extraction failed, continuing with images only:', ocrError);
     }
 
     await storage.updateTakeoffAiJob(aiJobId, { progress: 35 });
 
-    // Convert PDF to images with higher resolution for building plans
-    const images = await convertPdfToImages(pdfBase64, { dpi: 220, maxPages: 10 });
+    // Convert PDF to images with higher resolution (300 DPI) for building plans to improve dimension reading
+    const images = await convertPdfToImages(pdfBase64, { dpi: 300, maxPages: 10 });
     if (images.length === 0) {
       throw new Error("Failed to convert PDF to images");
     }
 
     await storage.updateTakeoffAiJob(aiJobId, { progress: 50 });
 
+    // Build structured dimensions section if we parsed any
+    let dimensionsSection = '';
+    if (parsedDimensions.length > 0) {
+      dimensionsSection = `\n\n=== PRE-EXTRACTED ROOM DIMENSIONS (USE THESE - they are calculated from explicit text) ===\n`;
+      dimensionsSection += `The following room dimensions were extracted from the PDF text. USE THESE EXACT AREAS in your output:\n\n`;
+      for (const dim of parsedDimensions) {
+        dimensionsSection += `- ${dim.room}: ${dim.length}mm x ${dim.width}mm = ${dim.area} sqm\n`;
+      }
+      dimensionsSection += `\nTotal from extracted dimensions: ${parsedDimensions.reduce((sum, d) => sum + d.area, 0).toFixed(2)} sqm\n`;
+      dimensionsSection += `\nIMPORTANT: These areas are CALCULATED from explicit dimension text. Use these values, not visual estimates.\n`;
+    }
+
     // Build user message with OCR text if available
     const ocrSection = ocrText.length > 0 
-      ? `\n\n=== EXTRACTED TEXT FROM PDF (use this for schedules, legends, notes) ===\n${ocrText.substring(0, 15000)}`
+      ? `\n\n=== EXTRACTED TEXT FROM PDF (use this for schedules, legends, notes) ===\n${ocrText.substring(0, 12000)}`
       : '';
 
     // Call OpenAI for detailed scope analysis
@@ -729,7 +840,7 @@ DOORS & WINDOWS:
 - Door frame count
 - Window reveal linear meters
 
-Calculate quantities based on room dimensions shown. Use standard ceiling heights (2400-2700mm) if not specified.${ocrSection}` },
+Calculate quantities based on room dimensions shown. Use standard ceiling heights (2400-2700mm) if not specified.${dimensionsSection}${ocrSection}` },
             ...images.map(img => ({
               type: "image_url" as const,
               image_url: {
@@ -21369,15 +21480,46 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
 
       console.log(`Analyzing plans for job ${jobId}, file size: ${fileBuffer.length} bytes`);
 
-      // Convert PDF to images
+      // Convert PDF to images with higher resolution for better dimension reading
       const base64Content = fileBuffer.toString('base64');
-      const images = await convertPdfToImages(base64Content);
+      const images = await convertPdfToImages(base64Content, { dpi: 300, maxPages: 10 });
 
       if (images.length === 0) {
         return res.status(400).json({ error: "Failed to convert PDF to images for analysis" });
       }
 
-      console.log(`Converted PDF to ${images.length} images for analysis`);
+      console.log(`Converted PDF to ${images.length} images for analysis at 300 DPI`);
+
+      // Extract text from PDF and parse dimensions
+      let pdfText = '';
+      let parsedDimensions: ParsedDimension[] = [];
+      try {
+        pdfText = await extractPdfText(base64Content);
+        console.log(`[Plan Analysis] Extracted ${pdfText.length} characters of text from PDF`);
+        
+        // Parse dimensions from the extracted text
+        parsedDimensions = parseDimensionsFromText(pdfText);
+        console.log(`[Plan Analysis] Parsed ${parsedDimensions.length} room dimensions from text`);
+      } catch (textError) {
+        console.warn('[Plan Analysis] Text extraction failed, continuing with images only:', textError);
+      }
+
+      // Build structured dimensions section if we parsed any
+      let dimensionsSection = '';
+      if (parsedDimensions.length > 0) {
+        dimensionsSection = `\n\n=== PRE-EXTRACTED ROOM DIMENSIONS (USE THESE - calculated from explicit text) ===\n`;
+        dimensionsSection += `The following room dimensions were extracted from the PDF text. USE THESE EXACT AREAS:\n\n`;
+        for (const dim of parsedDimensions) {
+          dimensionsSection += `- ${dim.room}: ${dim.length}mm x ${dim.width}mm = ${dim.area} sqm\n`;
+        }
+        dimensionsSection += `\nTotal from extracted dimensions: ${parsedDimensions.reduce((sum, d) => sum + d.area, 0).toFixed(2)} sqm\n`;
+        dimensionsSection += `\nThese areas are CALCULATED. Use these values, not visual estimates.\n`;
+      }
+
+      // Build PDF text section
+      const pdfTextSection = pdfText.length > 0
+        ? `\n\n=== EXTRACTED TEXT FROM PDF ===\n${pdfText.substring(0, 12000)}`
+        : '';
 
       // Build message content with images
       const imageContent: Array<{ type: "image_url"; image_url: { url: string; detail: "high" | "low" | "auto" } }> = images.map(img => ({
@@ -21424,7 +21566,7 @@ ACCURACY RULES:
 - If you READ "3600 x 4200" on the plan, calculate 15.12 sqm - that's accurate
 - If you CANNOT find written dimensions, estimate conservatively and ALWAYS flag it
 - Never output precise numbers (like 35.5 sqm) from visual guessing - that's inaccurate
-
+${dimensionsSection}${pdfTextSection}
 Job ID: ${jobId}`,
                 },
                 ...imageContent,
