@@ -804,10 +804,10 @@ export default function JobsPage() {
               )}
             </div>
           ) : viewMode === "board" ? (
-            <div className="p-4">
-              <ScrollArea className="w-full">
+            <div className="overflow-hidden">
+              <ScrollArea className="w-full pb-4">
                 <div 
-                  className="flex gap-4 pb-4"
+                  className="flex gap-4 p-4 min-w-max"
                   onDragLeave={handleDragLeave}
                 >
                   {CONSTRUCTION_STATUSES.map((status) => (
@@ -830,7 +830,7 @@ export default function JobsPage() {
                     </div>
                   ))}
                 </div>
-                <ScrollBar orientation="horizontal" />
+                <ScrollBar orientation="horizontal" className="h-3" />
               </ScrollArea>
             </div>
           ) : (
