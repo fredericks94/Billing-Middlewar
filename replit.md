@@ -22,6 +22,12 @@ Preferred communication style: Simple, everyday language.
 - **Storage**: Replit Object Storage for PDF attachments.
 - **Real-Time Syncing**: WebSocket server for live updates across various modules (e.g., timesheets, jobs, invoices), with automatic React Query cache invalidation and fallback polling.
 - **AI Integration**: Leverages OpenAI for invoice data extraction, column mapping, scope analysis, and an AI-powered import system, using Zod for JSON schema validation.
+- **AI Scope Analysis Output**: Hierarchical cost group structure (not room-based):
+  - `costGroupPath`: Semicolon-delimited hierarchy (e.g., "Plaster Price; Labour; Hangers")
+  - `costCode`: Reference codes (550 Labour – Hanging, 510 Compounds, 520 Plasterboard Materials, etc.)
+  - `costType`: Enum values (Labor, Materials, Delivery)
+  - AI outputs only leaf items; rollup group rows are generated via post-processing
+  - Uses specific product names (e.g., "Gyprock Plus Plasterboard 10mm RE", "Bradford Gold Wall Batts R2.5")
 - **Automated Email Sync**: Processes unread emails from an "invoices" folder every 30 minutes, using AI for data extraction with a high confidence threshold for auto-approval.
 - **AI-Powered Data Import**: A universal import wizard allowing drag-and-drop CSV/spreadsheet uploads, AI-driven column mapping, data preview with validation, and smart matching to prevent duplicates across various entity types (Jobs, Customers, Vendors, Employees, Timesheets).
 - **Invoice Processing**: AI-powered data extraction, human review queue, audit logging, approval/rejection workflows, duplicate detection, and split invoice functionality.
