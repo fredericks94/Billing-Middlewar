@@ -59,7 +59,6 @@ import {
   Wallet,
   Check,
   Home,
-  Settings2,
 } from "lucide-react";
 import type { JobtreadJob, JobScopeAnalysis, ScopeLineItemAnalysis, TakeoffMeasurementItem, RoomAnalysis, TakeoffLine } from "@shared/client-schema";
 import { TAKEOFF_ITEM_TYPES } from "@shared/client-schema";
@@ -86,18 +85,6 @@ const STEPS: StepConfig[] = [
   { id: "quote", label: "Quote", icon: Calculator, description: "Assemble quote items" },
   { id: "budget", label: "Budget Preview", icon: Wallet, description: "Review budget allocation" },
 ];
-
-const SCOPE_TYPES = [
-  { id: "plastering", label: "Plastering", description: "Plasterboard, hanging, trowelling" },
-  { id: "insulation", label: "Insulation", description: "Thermal and acoustic batts" },
-  { id: "framing", label: "Framing", description: "Ceiling battens, wall studs" },
-  { id: "cladding", label: "Cladding", description: "External panels, weatherboards" },
-  { id: "cornices", label: "Cornices", description: "Cove and decorative profiles" },
-  { id: "ceilings", label: "Ceilings", description: "Suspended, bulkheads, soffits" },
-  { id: "venetian", label: "Venetian", description: "Polished plaster, decorative render" },
-  { id: "acoustic", label: "Acoustic", description: "Sound insulation, panels" },
-  { id: "fire_rating", label: "Fire Rating", description: "Fire-rated systems, compliance" },
-] as const;
 
 interface ScopeAnalysisResponse {
   current: JobScopeAnalysis;
@@ -165,7 +152,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   const [isUploading, setIsUploading] = useState(false);
   const [showRefreshConfirmation, setShowRefreshConfirmation] = useState(false);
   const [scopeSelections, setScopeSelections] = useState<string[]>(job.scopeSelections || []);
-  const [showScopeSettings, setShowScopeSettings] = useState(false);
   
   const takeoffsRef = useRef<HTMLDivElement>(null);
 
@@ -522,10 +508,9 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
       if (!response.ok) throw new Error("Upload failed");
 
       await queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "files"] });
-      toast({ title: "Plan uploaded", description: `${file.name} uploaded successfully. Select your scope types and click Analyze.` });
+      toast({ title: "Plan uploaded", description: `${file.name} uploaded successfully. Click Analyze to extract scope.` });
       setCurrentStep("scope");
       setExpandedSteps((prev) => new Set([...prev, "scope"]));
-      setShowScopeSettings(true); // Show scope settings so user can select types before analysis
     } catch (error) {
       toast({ title: "Upload failed", description: "Could not upload the file", variant: "destructive" });
     } finally {
@@ -899,72 +884,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
             </CollapsibleTrigger>
             <CollapsibleContent>
               <CardContent className="pt-0 pb-4">
-                <div className="flex items-center justify-end gap-2 mb-4">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setShowScopeSettings(!showScopeSettings)}
-                    data-testid="button-scope-settings"
-                  >
-                    <Settings2 className="h-4 w-4 mr-2" />
-                    Scope Focus
-                    {scopeSelections.length > 0 && (
-                      <Badge variant="secondary" className="ml-2 text-xs">
-                        {scopeSelections.length}
-                      </Badge>
-                    )}
-                  </Button>
-                </div>
-
-                {showScopeSettings && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
-                    className="glass-panel rounded-lg p-4 mb-4"
-                  >
-                    <div className="flex items-center gap-2 mb-3">
-                      <Settings2 className="h-4 w-4 text-primary" />
-                      <h4 className="text-sm font-medium">Scope Focus Settings</h4>
-                    </div>
-                    <p className="text-sm text-muted-foreground mb-4">
-                      Select the scope types for this job. AI will focus on these areas when analyzing plans.
-                    </p>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      {SCOPE_TYPES.map((scopeType) => (
-                        <div
-                          key={scopeType.id}
-                          className="flex items-start gap-2 p-2 rounded-lg border bg-card/50 hover:bg-muted/50 transition-colors"
-                        >
-                          <Checkbox
-                            id={`scope-${scopeType.id}`}
-                            checked={scopeSelections.includes(scopeType.id)}
-                            onCheckedChange={(checked) => handleScopeSelectionChange(scopeType.id, checked === true)}
-                            data-testid={`checkbox-scope-${scopeType.id}`}
-                          />
-                          <div className="grid gap-0.5 leading-none">
-                            <Label
-                              htmlFor={`scope-${scopeType.id}`}
-                              className="text-sm font-medium cursor-pointer"
-                            >
-                              {scopeType.label}
-                            </Label>
-                            <span className="text-xs text-muted-foreground">
-                              {scopeType.description}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                    {scopeSelectionsMutation.isPending && (
-                      <div className="flex items-center gap-2 mt-3 text-sm text-muted-foreground">
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                        Saving...
-                      </div>
-                    )}
-                  </motion.div>
-                )}
-
                 <AnimatePresence mode="wait">
                   <motion.div
                     key="scope-content"
@@ -1085,30 +1004,11 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                         <Sparkles className="h-12 w-12 mx-auto text-purple-400 mb-4" />
                         <h3 className="text-lg font-medium mb-2">Ready to Analyze</h3>
                         <p className="text-sm text-muted-foreground max-w-md mx-auto mb-4">
-                          {scopeSelections.length === 0 
-                            ? "First, select your scope types above (e.g. Plastering, Insulation), then click Analyze."
-                            : "AI will extract rooms, measurements, and generate a detailed scope of work from your plans."}
+                          AI will extract rooms, measurements, and generate a detailed scope of work from your plans.
                         </p>
-                        {scopeSelections.length === 0 && (
-                          <div className="mb-4 p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-400 text-sm">
-                            <AlertCircle className="h-4 w-4 inline mr-2" />
-                            Please select at least one scope type before analyzing
-                          </div>
-                        )}
                         <Button
                           className="neon-glow"
-                          onClick={() => {
-                            if (scopeSelections.length === 0) {
-                              setShowScopeSettings(true);
-                              toast({
-                                title: "Select scope types first",
-                                description: "Please select the types of work to focus on before analyzing.",
-                                variant: "destructive",
-                              });
-                              return;
-                            }
-                            analyzeMutation.mutate();
-                          }}
+                          onClick={() => analyzeMutation.mutate()}
                           disabled={analyzeMutation.isPending}
                           data-testid="button-analyze-plans"
                         >
