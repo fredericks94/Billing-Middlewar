@@ -21302,6 +21302,7 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
       const aiContent = response.choices[0]?.message?.content || "";
       
       console.log(`[Plan Analysis] AI response length: ${aiContent.length} chars`);
+      console.log(`[Plan Analysis] Raw response preview (500 chars):`, aiContent.substring(0, 500));
       
       // Parse JSON from response with robust fallback handling
       let analysisResult: ScopeAnalysisResult;
@@ -21313,19 +21314,47 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
         const codeBlockMatch = aiContent.match(/```(?:json)?\s*([\s\S]*?)```/);
         if (codeBlockMatch) {
           jsonStr = codeBlockMatch[1].trim();
+          console.log(`[Plan Analysis] Extracted JSON from code block (${jsonStr.length} chars)`);
         }
         
-        // Pattern 2: Look for JSON object directly
+        // Pattern 2: Look for JSON object directly (find the largest JSON object)
         if (!jsonStr) {
-          const directJsonMatch = aiContent.match(/\{[\s\S]*\}/);
-          if (directJsonMatch) {
-            jsonStr = directJsonMatch[0].trim();
+          // Match JSON that starts with { and ends with }, accounting for nested objects
+          const matches = aiContent.match(/\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g);
+          if (matches && matches.length > 0) {
+            // Find the longest match (likely the main JSON object)
+            jsonStr = matches.reduce((a, b) => a.length > b.length ? a : b);
+            console.log(`[Plan Analysis] Extracted direct JSON (${jsonStr.length} chars)`);
           }
         }
         
-        // Pattern 3: Use entire response
+        // Pattern 3: Try to find JSON object with balanced braces
+        if (!jsonStr) {
+          let depth = 0;
+          let start = -1;
+          let end = -1;
+          for (let i = 0; i < aiContent.length; i++) {
+            if (aiContent[i] === '{') {
+              if (depth === 0) start = i;
+              depth++;
+            } else if (aiContent[i] === '}') {
+              depth--;
+              if (depth === 0 && start !== -1) {
+                end = i + 1;
+                break;
+              }
+            }
+          }
+          if (start !== -1 && end !== -1) {
+            jsonStr = aiContent.slice(start, end);
+            console.log(`[Plan Analysis] Extracted balanced JSON (${jsonStr.length} chars)`);
+          }
+        }
+        
+        // Pattern 4: Use entire response as last resort
         if (!jsonStr) {
           jsonStr = aiContent.trim();
+          console.log(`[Plan Analysis] Using entire response as JSON (${jsonStr.length} chars)`);
         }
         
         // Parse JSON
@@ -21352,30 +21381,43 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
       } catch (parseError: any) {
         console.error("[Plan Analysis] Failed to parse AI response:", parseError?.message || parseError);
         console.log("[Plan Analysis] Raw AI response (first 2000 chars):", aiContent.substring(0, 2000));
+        console.log("[Plan Analysis] Parse error details:", JSON.stringify(parseError, null, 2));
         
         // Detect if the AI indicated the documents aren't construction plans
         const notPlanKeywords = [
           "invoice", "quote", "receipt", "bill", "payment", "statement",
           "not a construction plan", "not construction plans", "cannot extract",
           "no floor plan", "no architectural", "not a floor plan",
-          "unable to extract", "cannot analyze", "not able to"
+          "unable to extract", "cannot analyze", "not able to", "i cannot",
+          "i'm unable", "i am unable", "cannot provide", "can't provide",
+          "not a building", "not construction", "doesn't appear"
         ];
         const lowerContent = aiContent.toLowerCase();
         const isNotPlan = notPlanKeywords.some(keyword => lowerContent.includes(keyword));
         
         // Check if it's a JSON parse error vs schema validation error
-        const isJsonError = parseError?.message?.includes("JSON") || parseError?.message?.includes("Unexpected token");
+        const isJsonError = parseError?.message?.includes("JSON") || 
+                           parseError?.message?.includes("Unexpected token") ||
+                           parseError?.message?.includes("Unexpected end");
         const isSchemaError = parseError?.issues?.length > 0;
+        
+        // Check if the AI returned an empty or minimal response
+        const isEmptyResponse = aiContent.length < 100;
         
         let errorMessage: string;
         let hint: string;
         
-        if (isNotPlan) {
+        if (isEmptyResponse) {
+          errorMessage = "The AI couldn't analyze this document. The response was too short.";
+          hint = "This may be a temporary issue. Please try again or upload a different PDF.";
+        } else if (isNotPlan) {
           errorMessage = "The uploaded documents don't appear to be construction plans. Please upload floor plans, architectural drawings, or building plans for AI scope analysis.";
           hint = "Upload PDF construction plans (floor plans, architectural drawings) instead of invoices or quotes.";
         } else if (isJsonError) {
+          // Include partial AI response in hint for debugging
+          const responsePreview = aiContent.substring(0, 300).replace(/\n/g, ' ');
           errorMessage = "AI returned an unexpected response format. Please try again.";
-          hint = "The AI may have had difficulty processing the document. Try again or upload a different file.";
+          hint = `The AI may have had difficulty processing the document. Response preview: "${responsePreview}..."`;
         } else if (isSchemaError) {
           const fieldErrors = parseError.issues?.map((i: any) => `${i.path?.join('.')}: ${i.message}`).join('; ') || "";
           errorMessage = `Analysis completed but some data couldn't be extracted: ${fieldErrors.substring(0, 200)}`;
@@ -21597,6 +21639,7 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
       const aiContent = response.choices[0]?.message?.content || "";
       
       console.log(`[Scope Analysis] AI response length: ${aiContent.length} chars`);
+      console.log(`[Scope Analysis] Raw response preview (500 chars):`, aiContent.substring(0, 500));
       
       // Parse JSON from response with robust fallback handling
       let analysisResult: ScopeAnalysisResult;
@@ -21608,19 +21651,47 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
         const codeBlockMatch = aiContent.match(/```(?:json)?\s*([\s\S]*?)```/);
         if (codeBlockMatch) {
           jsonStr = codeBlockMatch[1].trim();
+          console.log(`[Scope Analysis] Extracted JSON from code block (${jsonStr.length} chars)`);
         }
         
-        // Pattern 2: Look for JSON object directly
+        // Pattern 2: Look for JSON object directly (find the largest JSON object)
         if (!jsonStr) {
-          const directJsonMatch = aiContent.match(/\{[\s\S]*\}/);
-          if (directJsonMatch) {
-            jsonStr = directJsonMatch[0].trim();
+          // Match JSON that starts with { and ends with }, accounting for nested objects
+          const matches = aiContent.match(/\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g);
+          if (matches && matches.length > 0) {
+            // Find the longest match (likely the main JSON object)
+            jsonStr = matches.reduce((a, b) => a.length > b.length ? a : b);
+            console.log(`[Scope Analysis] Extracted direct JSON (${jsonStr.length} chars)`);
           }
         }
         
-        // Pattern 3: Use entire response
+        // Pattern 3: Try to find JSON object with balanced braces
+        if (!jsonStr) {
+          let depth = 0;
+          let start = -1;
+          let end = -1;
+          for (let i = 0; i < aiContent.length; i++) {
+            if (aiContent[i] === '{') {
+              if (depth === 0) start = i;
+              depth++;
+            } else if (aiContent[i] === '}') {
+              depth--;
+              if (depth === 0 && start !== -1) {
+                end = i + 1;
+                break;
+              }
+            }
+          }
+          if (start !== -1 && end !== -1) {
+            jsonStr = aiContent.slice(start, end);
+            console.log(`[Scope Analysis] Extracted balanced JSON (${jsonStr.length} chars)`);
+          }
+        }
+        
+        // Pattern 4: Use entire response as last resort
         if (!jsonStr) {
           jsonStr = aiContent.trim();
+          console.log(`[Scope Analysis] Using entire response as JSON (${jsonStr.length} chars)`);
         }
         
         // Parse JSON
@@ -21647,30 +21718,43 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
       } catch (parseError: any) {
         console.error("[Scope Analysis] Failed to parse AI response:", parseError?.message || parseError);
         console.log("[Scope Analysis] Raw AI response (first 2000 chars):", aiContent.substring(0, 2000));
+        console.log("[Scope Analysis] Parse error details:", JSON.stringify(parseError, null, 2));
         
         // Detect if the AI indicated the documents aren't construction plans
         const notPlanKeywords = [
           "invoice", "quote", "receipt", "bill", "payment", "statement",
           "not a construction plan", "not construction plans", "cannot extract",
           "no floor plan", "no architectural", "not a floor plan",
-          "unable to extract", "cannot analyze", "not able to"
+          "unable to extract", "cannot analyze", "not able to", "i cannot",
+          "i'm unable", "i am unable", "cannot provide", "can't provide",
+          "not a building", "not construction", "doesn't appear"
         ];
         const lowerContent = aiContent.toLowerCase();
         const isNotPlan = notPlanKeywords.some(keyword => lowerContent.includes(keyword));
         
         // Check if it's a JSON parse error vs schema validation error
-        const isJsonError = parseError?.message?.includes("JSON") || parseError?.message?.includes("Unexpected token");
+        const isJsonError = parseError?.message?.includes("JSON") || 
+                           parseError?.message?.includes("Unexpected token") ||
+                           parseError?.message?.includes("Unexpected end");
         const isSchemaError = parseError?.issues?.length > 0;
+        
+        // Check if the AI returned an empty or minimal response
+        const isEmptyResponse = aiContent.length < 100;
         
         let errorMessage: string;
         let hint: string;
         
-        if (isNotPlan) {
+        if (isEmptyResponse) {
+          errorMessage = "The AI couldn't analyze this document. The response was too short.";
+          hint = "This may be a temporary issue. Please try again or upload a different PDF.";
+        } else if (isNotPlan) {
           errorMessage = "The uploaded documents don't appear to be construction plans. Please upload floor plans, architectural drawings, or building plans for AI scope analysis.";
           hint = "Upload PDF construction plans (floor plans, architectural drawings) instead of invoices or quotes.";
         } else if (isJsonError) {
+          // Include partial AI response in hint for debugging
+          const responsePreview = aiContent.substring(0, 300).replace(/\n/g, ' ');
           errorMessage = "AI returned an unexpected response format. Please try again.";
-          hint = "The AI may have had difficulty processing the document. Try again or upload a different file.";
+          hint = `The AI may have had difficulty processing the document. Response preview: "${responsePreview}..."`;
         } else if (isSchemaError) {
           const fieldErrors = parseError.issues?.map((i: any) => `${i.path?.join('.')}: ${i.message}`).join('; ') || "";
           errorMessage = `Analysis completed but some data couldn't be extracted: ${fieldErrors.substring(0, 200)}`;
