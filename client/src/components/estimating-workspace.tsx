@@ -1053,8 +1053,17 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                             onClick={() => analyzeMutation.mutate()}
                             disabled={analyzeMutation.isPending}
                           >
-                            <RefreshCw className="h-4 w-4 mr-2" />
-                            Re-analyze
+                            {analyzeMutation.isPending ? (
+                              <>
+                                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                                Analyzing...
+                              </>
+                            ) : (
+                              <>
+                                <RefreshCw className="h-4 w-4 mr-2" />
+                                Re-analyze
+                              </>
+                            )}
                           </Button>
                           <Button
                             onClick={() => {
