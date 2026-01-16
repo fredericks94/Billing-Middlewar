@@ -1,0 +1,162 @@
+Understood. If you want this to work for any trade, you need to stop thinking of it as a “plastering AI” and make it a generic scope engine with:
+	1.	Trade-agnostic scope discovery (from notes/specs + schedules + legends)
+	2.	Trade plugins (rules + quantity calculators per trade)
+	3.	A measurement core (geometry + scale) that any trade can reuse
+
+Right now your app is stuck at “room areas = scope,” because it’s only reading the easiest table and not extracting the actual specification content.
+
+Here’s how to fix it in a way that scales across trades.
+
+⸻
+
+The architecture you want
+
+A) Core Engine (trade-agnostic)
+
+Input: plan PDF
+Output: structured project model
+	•	Pages classified into: floor plans, RCP/lighting, elevations/sections, schedules, specs/notes, legends, site plan
+	•	Extracted entities:
+	•	rooms (name, area)
+	•	levels
+	•	heights (ceiling heights, window head heights, etc.)
+	•	openings (doors/windows IDs + sizes if schedules exist)
+	•	spec facts (materials, standards, insulation R-values, fire ratings, waterproofing notes, etc.)
+
+This is the “single source of truth” every trade uses.
+
+B) Trade Plugins (configurable)
+
+Each trade plugin defines:
+	•	Scope items it cares about
+	•	Triggers (keywords/patterns + room types)
+	•	Quantity methods (measured from geometry vs derived from schedules vs default rules)
+	•	Output mapping (line items + units)
+
+Examples:
+	•	Plaster: walls m², ceilings m², reveals lm, corners lm
+	•	Insulation: R-values + ceiling m², wall m²
+	•	Painting: walls m², ceilings m², doors count, trim lm
+	•	Flooring: floor m² per room type + waste factor
+	•	Electrical: lights count from RCP symbols + power points count from legend
+	•	HVAC: diffusers/grilles count + duct insulation notes
+	•	Carpentry: skirting/architrave lm + doors/windows count
+
+You can start with “Plaster + Insulation” as Plugin #1, but the engine stays generic.
+
+⸻
+
+What to write to Replit (generic scope engine prompt)
+
+Paste this as your main spec:
+
+You are building a TRADE-AGNOSTIC "AI Scope Analyzer".
+
+GOAL
+From a plan-set PDF, produce a detailed scope breakdown per room AND globally, usable by multiple trades.
+The analyzer must not stop at floor area— it must extract scope-relevant specs, materials, fixtures, and notes.
+
+OUTPUT MUST INCLUDE TWO LAYERS
+1) Project Model (trade-agnostic):
+   - pages classified by type
+   - rooms with areas and level
+   - extracted facts from specs/notes (materials, standards, R-values, ratings, waterproofing, etc.)
+   - openings from schedules where possible (windows/doors sizes and IDs)
+   - heights (ceiling heights, window head heights) where noted
+2) Trade Packs (plugin outputs):
+   For each enabled trade (e.g. plaster, insulation, painting, flooring, electrical),
+   output room-by-room scope items + quantities + confidence.
+
+GUARDRAILS
+- Never treat "site coverage", "floor area summary", or planning tables as takeoff quantities for ceilings/walls.
+- Each scope item must include source (page/sheet if possible) and confidence.
+- If a quantity cannot be computed reliably, output the scope item with needs_confirmation=true and provide the measurement method.
+
+PIPELINE
+A) Page classification
+B) Fact extraction (specs/notes/schedules/legends)
+C) Room list extraction (room names + areas)
+D) Trade plugin execution (scope + quantities)
+
+TRADE PLUGINS MUST USE:
+- keyword triggers + pattern matching + room type inference
+- deterministic math for quantities where inputs exist
+- fallbacks + flags when inputs missing
+
+OUTPUT JSON SCHEMA
+{
+  "project_model": {
+    "pages":[{ "page":n, "type":"floor_plan|rcp|schedule|notes|elevation|site_plan", "confidence":0-1 }],
+    "rooms":[{ "name":string, "level":string, "area_m2":number }],
+    "facts":[{ "category":"insulation|fire|waterproofing|materials|heights|general", "fact":string, "source":{ "page":n }, "confidence":0-1 }],
+    "openings":{ "windows":[...], "doors":[...] }
+  },
+  "trade_packs": {
+    "<trade_name>": {
+      "room_scopes":[
+        {
+          "room":"Bathroom",
+          "scope_items":[{ "item":"...", "unit":"m2|lm|count", "quantity":number|null, "needs_confirmation":boolean, "source":{...}, "confidence":0-1 }]
+        }
+      ],
+      "totals":[...],
+      "flags":[...]
+    }
+  }
+}
+
+ACCEPTANCE TESTS
+1) It must extract at least 10 facts from notes/specs/schedules (not just room areas).
+2) It must output per-room scope items for enabled trades (even if some quantities are pending).
+3) It must not mislabel planning summary area as ceiling/wall quantities.
+
+
+⸻
+
+Why you’re only getting floor space today (and how to force scope)
+
+Your model is likely only being fed:
+	•	the room/area table (or a single page)
+	•	or a single “AI scope” step that doesn’t scan notes/spec pages
+
+To fix it, your code must:
+	1.	Extract text from ALL pages, not just one
+	2.	Classify pages
+	3.	Spec-scan notes pages aggressively for scope facts (that’s where “real scope” lives)
+
+Your own plan set already contains insulation requirements and window height notes in the spec text—those are exactly the kind of trade-agnostic “facts” you want the engine to pull out first.
+
+⸻
+
+The MVP that makes this usable across trades (fastest path)
+
+Do this in 3 releases:
+
+Release 1 — “Scope Facts + Room Scopes” (no geometry)
+	•	Rooms: name + area
+	•	Facts: spec extraction (R-values, materials, waterproofing notes, ratings)
+	•	Per-room scope checklists (no quantities except room area → floor m² / ceiling m²)
+
+This immediately makes it feel “smart” vs “just floor space”.
+
+Release 2 — “Quantities from schedules”
+	•	Window/door schedule parsing → reveals, trim counts, doors for painting, etc.
+
+Release 3 — “Quantities from geometry”
+	•	True room polygons + perimeters → wall m², skirting lm, cornice lm, etc.
+
+⸻
+
+What I need from you to implement this cleanly (no fluff)
+
+Paste:
+	1.	What trade(s) you want enabled in the UI right now (even if it’s just a list):
+["plaster", "insulation", "painting", "flooring"] etc.
+	2.	The exact payload you currently send to your AI (prompt + PDF text handling)
+
+Even without your code, I can give you:
+	•	a working trade-agnostic scope-extraction prompt
+	•	a plugin template you can add trades to in minutes
+	•	and the output JSON that drives your Step 2 / Step 3 screens.
+
+If you paste your current AI request body, I’ll rewrite it so it stops returning “floor space” and starts returning a proper scope facts inventory + per-room scope lists immediately.
