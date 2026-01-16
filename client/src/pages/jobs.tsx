@@ -535,33 +535,6 @@ export default function JobsPage() {
     },
   });
 
-  // Bulk selection helpers
-  const toggleJobSelection = useCallback((jobId: string) => {
-    setSelectedJobs(prev => {
-      const next = new Set(prev);
-      if (next.has(jobId)) {
-        next.delete(jobId);
-      } else {
-        next.add(jobId);
-      }
-      return next;
-    });
-  }, []);
-
-  const selectAllJobs = useCallback(() => {
-    if (!filteredJobs) return;
-    setSelectedJobs(new Set(filteredJobs.map(j => j.jobtreadId)));
-  }, [filteredJobs]);
-
-  const clearSelection = useCallback(() => {
-    setSelectedJobs(new Set());
-  }, []);
-
-  const isAllSelected = useMemo(() => {
-    if (!filteredJobs || filteredJobs.length === 0) return false;
-    return filteredJobs.every(j => selectedJobs.has(j.jobtreadId));
-  }, [filteredJobs, selectedJobs]);
-
   const handleCreateJob = () => {
     if (!newJobName.trim()) {
       toast({
@@ -647,6 +620,33 @@ export default function JobsPage() {
       return a.name.localeCompare(b.name);
     });
   }, [jobs, searchQuery, showFavoritesOnly, hideClosedJobs, favoriteJobIds]);
+
+  // Bulk selection helpers (must come after filteredJobs is defined)
+  const toggleJobSelection = useCallback((jobId: string) => {
+    setSelectedJobs(prev => {
+      const next = new Set(prev);
+      if (next.has(jobId)) {
+        next.delete(jobId);
+      } else {
+        next.add(jobId);
+      }
+      return next;
+    });
+  }, []);
+
+  const selectAllJobs = useCallback(() => {
+    if (!filteredJobs) return;
+    setSelectedJobs(new Set(filteredJobs.map(j => j.jobtreadId)));
+  }, [filteredJobs]);
+
+  const clearSelection = useCallback(() => {
+    setSelectedJobs(new Set());
+  }, []);
+
+  const isAllSelected = useMemo(() => {
+    if (!filteredJobs || filteredJobs.length === 0) return false;
+    return filteredJobs.every(j => selectedJobs.has(j.jobtreadId));
+  }, [filteredJobs, selectedJobs]);
 
   const jobsByStatus = useMemo(() => {
     const statusMap: Record<string, JobtreadJob[]> = {};
