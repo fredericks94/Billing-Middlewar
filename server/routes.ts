@@ -718,6 +718,10 @@ async function processAiAnalysisJob(aiJobId: number, takeoff: Takeoff) {
 
 Your task is to perform a COMPREHENSIVE analysis of building plans to extract ALL information needed for accurate plastering and insulation quotations.
 
+=== PROJECT MODEL EXTRACTION (ROOM-BASED) ===
+NOTE: The following extraction requirements apply ONLY to projectModel.rooms array for calculation inputs.
+This does NOT define trade pack or scope output format. Trade packs use cost-group hierarchy (see separate prompt).
+
 CRITICAL EXTRACTION REQUIREMENTS:
 
 1. SCALE INFORMATION:
@@ -845,7 +849,7 @@ Return JSON with this exact structure:
             { type: "text", text: `Analyze these construction plans for ${takeoff.jobName || 'a plastering project'}. 
             
 Extract ALL information needed for a plastering and insulation quote including:
-- Room-by-room breakdown with dimensions
+- Room-by-room inputs for takeoff calculations (projectModel data, NOT scope packs)
 - Ceiling types and heights for every area
 - Wall types and finishes
 - Insulation R-values and locations
@@ -21141,7 +21145,7 @@ Respond in JSON format:
 
 From plan-set PDF pages, produce:
 1. **Project Model** - All facts, rooms, specs, schedules extracted (trade-agnostic)
-2. **Trade Packs** - Per-room scope items for enabled trades (plaster, insulation, cornices, framing)
+2. **Trade Packs** - Cost-group-organized scope items for all trades (plaster, insulation, cornices, framing)
 
 ## CRITICAL RULES
 
@@ -21271,104 +21275,107 @@ From floor plans:
 - Area in sqm
 - Room type (wet_area, living, bedroom, garage, external)
 
-### D) TRADE PACK EXECUTION
-For each enabled trade, generate room-by-room scope items with quantities.
+=== TRADE PACK FORMAT FIREWALL ===
+IGNORE all room-based guidance from project model extraction above. Trade packs are cost-group ONLY.
+Trade packs must NEVER use per-room breakdown. They use cost-group hierarchy (Trade > Category > Sub-category).
 
-## ENABLED TRADES
+### D) TRADE PACK EXECUTION - COST GROUP HIERARCHY FORMAT
+Generate scope items organized by COST GROUP HIERARCHY, NOT by room.
+Each scope item MUST include costGroupPath, costCode, and costType.
 
-### 1. PLASTER
-**Triggers:** Any room with walls/ceilings
+## COST GROUP STRUCTURE (MANDATORY)
+Output ALL items using semicolon-delimited cost group paths:
+- "Plaster Price; Labour; Hangers" - for hanging labour
+- "Plaster Price; Labour; Trowelling" - for stopping/trowelling labour  
+- "Plaster Price; Labour; Ceiling framing" - for batten install labour
+- "Plaster Price; Delivery; Deliverys M2" - for delivery costs
+- "Plaster Price; Materials; Beads" - for angle beads and reveals
+- "Plaster Price; Materials; Plaster" - for plasterboard sheets
+- "Plaster Price; Materials; Plaster; Wet areas" - for wet area boards
+- "Plaster Price; Materials; Ceiling framing" - for battens
+- "Plaster Price; Materials; Fixings" - for screws and fasteners
+- "Plaster Price; Materials; Consumables" - for sanding, staples
+- "Plaster Price; Materials; Compounds" - for compounds, tapes, adhesives
+- "Insulation Price; Insulation" - for all insulation materials
 
-**GENERATE DETAILED SCOPE - Break down into specific tasks and materials per room.**
+## COST CODES (USE THESE EXACTLY)
+- 500 Plastering - general plastering items
+- 510 Compounds - tapes, compounds, adhesives
+- 520 Plasterboard Materials - all plasterboard sheets
+- 530 Angles & Reveals - beads, angles, tearaways
+- 540 Battens & Fixings - ceiling battens, screws
+- 550 Labour – Hanging - hanging labour and travel
+- 551 Labour – Stopping - trowelling, stopping, cornice labour
+- 554 Labour – Battens Install - batten installation labour
+- 570 Delivery & Freight - delivery costs
+- 580 Consumables - sanding, staples, misc
+- 600 Framing - access panels, framing materials
+- 1300 Insulation - all insulation products
 
-**BOARD TYPES (apply based on room type):**
-- Standard areas: "10mm plasterboard" or "13mm plasterboard"
-- Wet areas (bathroom, ensuite, laundry, WC): "Moisture resistant plasterboard" or "Villaboard"
-- If specific type noted in plans (Aquachek, Fyrchek, Soundchek): use that name
-- Garage/high traffic: "Impact resistant plasterboard"
+## COST TYPES (USE ONLY THESE VALUES)
+- "Labor" - for all labour items
+- "Materials" - for all materials and products
+- "Delivery" - for delivery/freight
 
-**FOR EACH ROOM, generate these scope items with category:**
+## PRODUCT NAMES (USE SPECIFIC AUSTRALIAN PRODUCTS)
+**Plasterboard:**
+- "Gyprock Plus Plasterboard 10mm RE" - standard areas
+- "Gyprock Aquachek Plasterboard 10mm RE" - wet areas (bathroom, ensuite, laundry, WC)
 
-**MATERIALS (category: "materials"):**
-- Supply [board type] ceiling sheets - [room] (sqm)
-- Supply [board type] wall sheets - [room] (sqm)
-- Supply plasterboard screws - [room] (box)
-- Supply jointing compound - [room] (bucket)
-- Supply paper tape - [room] (roll)
+**Compounds:**
+- "Gyprock Base Coat 60 20kg bag"
+- "Gyprock Easy-Flow 15kg bucket"
+- "Gyprock Cornice Cement 60 20kg bag"
+- "Gyprock Papertape 76m Perforated Jointing Tape"
+- "Gyprock FibaFuse Joint Tape 50mm x 76m"
+- "Gyprock Easy Tape 50mm x 90mt"
+- "Gyprock Back Blocking Cement 20kg bag"
+- "Gyprock Acrylic Stud Adhesive 5.5kg Bucket"
 
-**LABOUR (category: "labour"):**
-- Fix plasterboard to ceiling - [room] (sqm)
-- Fix plasterboard to walls - [room] (sqm)
-- Tape and first coat joints - [room] (sqm)
-- Second coat and sand - [room] (sqm)
-- Final coat and finish L4 - [room] (sqm)
+**Beads:**
+- "External Angle mini 30mm 90d 0.30bmt 2700 P01" - 2.7m height
+- "External Angle mini 30mm 90d 0.30bmt 3600 P01" - 3.6m height
+- "Plaster Internal Angle 28mm x 28mm 0.30bmt 2400mm P18"
+- "Trim-Tex Tearaway L Bead 10mm x 3m 72-9004"
+- "Access Panel Metal Set Bead 600mm Budget lock Trademark AP18"
 
-**WET AREA ADDITIONAL SCOPE:**
-- Supply moisture resistant board - [room] (sqm)
-- Screw fix only (no adhesive) - [room] (sqm)
-- Tile backer board if tiled areas (sqm)
+**Fixings:**
+- "Screws Collated 30mm Dual Thread Needle Point 1000pk Trademark"
+- "Screws Collated 40mm Coarse Needle Point 1000pk Gyprock"
+- "Staples Trademark 10mm Chisel Point 5000pk"
 
-**SPECIAL REQUIREMENTS (only if stated in plans):**
-- Fire rated board FRL [value] (sqm) - if FRL specified
-- Acoustic board (sqm) - if acoustic requirement noted
-- Square set/shadowline (lm) - if explicitly noted
-- Raking/curved walls (sqm) - if noted
+**Battens:**
+- "Batten Ceiling 16mm x 36mm 0.42bmt 6000mm 301"
 
-### 2. INSULATION
-**Triggers:** Energy efficiency requirements - generate for all habitable rooms
+**Cornices:**
+- "Gyprock Opera Cornice 90mm 4800mm"
+- Use actual size from plans if specified
 
-**GENERATE DETAILED SCOPE per room:**
+**Insulation (Bradford Gold products):**
+- "Bradford Gold Wall Batts R2.5 HP 420 Wide 14pc 6pk/multi 1160mm x 420mm x90mm"
+- "Bradford Gold Ceiling Batts R5.0 1160mm x 580mm"
 
-**MATERIALS (category: "materials"):**
-- Supply ceiling insulation batts R[value] - [room] (sqm)
-- Supply wall insulation batts R[value] - [room] (sqm)
-- Supply acoustic batts - [room] (sqm) - for party walls, bedrooms
+**Consumables:**
+- "Sanding Pad Superpad 180g 6pk German Trademark"
+- "Sanding Block Large Angled Fine/Medium Trim-Tex 72-886"
 
-**LABOUR (category: "labour"):**
-- Install ceiling insulation - [room] (sqm)
-- Install wall insulation - [room] (sqm)
+## QUANTITY FORMULAS (USE THESE PATTERNS)
+- "{Ceilings}+{Walls}" - for total board area
+- "{Ceilings}+{Walls}+{Walls Wet Area}" - for delivery sqm
+- "({Total board m2}*9)/1000" - for screw packs
+- "{Total board m2}/75" - for tape rolls
+- "{Ceilings}/200" - for back blocking cement
+- "(3*8)*3" - for hanging hours (crew x hours x days)
+- "(2*8)*5" - for trowelling hours
 
-**R-VALUES:** Use values from plans if stated, otherwise note "R-value TBC" with needsConfirmation=true
+## LABOUR HOURS ESTIMATION
+Based on total board sqm, estimate labour hours:
+- Hanging: ~12 sqm/hour for standard residential
+- Trowelling: ~8 sqm/hour for L4 finish
+- Cornice: ~20 lm/hour for standard cove
+- Battens: ~25 lm/hour
 
-### 3. CORNICES
-**Triggers:** All internal rooms require cornices unless "square set" specified
-
-**GENERATE DETAILED SCOPE per room:**
-
-**MATERIALS (category: "materials"):**
-- Supply [size]mm cove cornice - [room] (lm)
-- Supply cornice cement - [room] (kg)
-- Supply internal corners - [room] (no.)
-- Supply external corners - [room] (no.)
-
-**LABOUR (category: "labour"):**
-- Fix cornice - [room] (lm)
-- Mitre and set internal corners - [room] (no.)
-- Mitre and set external corners - [room] (no.)
-
-**SIZES:** Use size from plans if stated (55mm, 75mm, 90mm), otherwise note "cornice size TBC"
-
-**SQUARE SET (if specified):**
-- Supply shadowline bead - [room] (lm)
-- Fix shadowline bead - [room] (lm)
-- Set square set junction - [room] (lm)
-
-### 4. FRAMING/BATTENS
-**Triggers:** Ceiling batten requirements for plasterboard installation
-
-**GENERATE DETAILED SCOPE per room:**
-
-**MATERIALS (category: "materials"):**
-- Supply ceiling battens [type] - [room] (lm)
-- Supply batten screws/clips - [room] (box)
-- Supply wall furring channels - [room] (lm) - if masonry
-
-**LABOUR (category: "labour"):**
-- Fix ceiling battens - [room] (lm)
-- Set out and level battens - [room] (sqm)
-- Fix wall furring - [room] (lm) - if masonry
-
-**TYPES:** Timber 42x19 (standard), Steel Rondo (if steel frame or masonry noted)
+Always include Travel hours (typically 10-15% of work hours)
 
 ## AUSTRALIAN STANDARDS REFERENCE (Use ONLY to validate specs found in plans)
 When you find specifications in plans, validate against these Australian standards:
@@ -21494,13 +21501,22 @@ Also include these legacy fields:
 
 Quote groups for lineItems: "Framing/Battens", "Insulation", "Plastering - Labour Hanging", "Plastering - Labour Trowelling", "Plastering - Materials", "Cornices", "Other"
 
-## ACCEPTANCE CRITERIA
+## ACCEPTANCE CRITERIA (MANDATORY)
 
 1. Extract at least 5 FACTS from specs/notes/schedules (not just room areas)
-2. Output per-room scope items for all 4 trades
-3. Never mislabel planning summary area as ceiling/wall quantities
-4. Flag items that need confirmation
-5. Include source page references for facts
+2. Output COMPLETE scope items using costGroupPath format for ALL trades:
+   - PLASTER LABOUR: Minimum 4 items (Hanging, Trowelling, Travel, Cornice hours)
+   - PLASTER MATERIALS: Minimum 12 items (boards, beads, compounds, fixings, consumables)
+   - CORNICES: Minimum 1 item (cornice product with linear meters)
+   - BATTENS: Minimum 1 item (ceiling battens)
+   - INSULATION: Minimum 2 items (wall batts, ceiling batts)
+   - DELIVERY: Minimum 1 item (delivery based on total sqm)
+3. EVERY scope item MUST have: costGroupPath, costCode, costType, item, unit, quantity
+4. Use SPECIFIC product names (Gyprock, Bradford, Trim-Tex) not generic descriptions
+5. Flag items with needsConfirmation=true if quantities are estimated
+6. Include source page references for extracted facts
+7. NEVER output room-by-room scope format - use cost group hierarchy ONLY
+8. Total minimum items: 20+ scope items covering all cost groups
 
 Be THOROUGH. Extract EVERYTHING. Never return empty.`;
 
