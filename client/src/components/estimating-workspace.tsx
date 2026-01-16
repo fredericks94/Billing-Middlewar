@@ -586,9 +586,10 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     const currentIndex = STEPS.findIndex((s) => s.id === currentStep);
 
     if (step === "plans" && planFiles.length > 0) return "complete";
-    // Scope is only complete if we have valid analysis results (rooms or line items)
+    // Scope is complete if we have valid analysis results (rooms, line items, OR meaningful scope text)
     const scopeHasValidResults = analysis?.status === "completed" && 
-      ((analysis?.rooms?.length ?? 0) > 0 || (analysis?.lineItems?.length ?? 0) > 0);
+      ((analysis?.rooms?.length ?? 0) > 0 || (analysis?.lineItems?.length ?? 0) > 0 || 
+       (analysis?.scopeText && analysis.scopeText.length > 50));
     if (step === "scope" && scopeHasValidResults) return "complete";
     if (step === "takeoffs" && analysis?.takeoffMeasurements?.length) return "complete";
     if (stepIndex < currentIndex) return "complete";
@@ -599,9 +600,10 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   const progressPercent = useMemo(() => {
     let completed = 0;
     if (planFiles.length > 0) completed++;
-    // Only count scope as complete if we have valid results
+    // Count scope as complete if we have valid results (rooms, line items, OR meaningful scope text)
     const scopeHasValidResults = analysis?.status === "completed" && 
-      ((analysis?.rooms?.length ?? 0) > 0 || (analysis?.lineItems?.length ?? 0) > 0);
+      ((analysis?.rooms?.length ?? 0) > 0 || (analysis?.lineItems?.length ?? 0) > 0 || 
+       (analysis?.scopeText && analysis.scopeText.length > 50));
     if (scopeHasValidResults) completed++;
     if (analysis?.takeoffMeasurements?.length) completed++;
     if (editableLineItems.length > 0) completed++;
@@ -609,8 +611,10 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   }, [planFiles, analysis, editableLineItems]);
 
   const isProcessing = analysis?.status === "processing" || analysis?.status === "pending";
-  // Only consider completed if we actually have rooms/line items extracted
-  const hasValidResults = (analysis?.rooms?.length ?? 0) > 0 || (analysis?.lineItems?.length ?? 0) > 0;
+  // Consider completed if we have rooms, line items, OR meaningful scope text
+  const hasValidResults = (analysis?.rooms?.length ?? 0) > 0 || 
+                          (analysis?.lineItems?.length ?? 0) > 0 || 
+                          (analysis?.scopeText && analysis.scopeText.length > 50);
   const isCompleted = analysis?.status === "completed" && hasValidResults;
   const isFailed = analysis?.status === "failed" || (analysis?.status === "completed" && !hasValidResults);
 
