@@ -20995,6 +20995,25 @@ From plan-set PDF pages, produce:
 2. **Extract FACTS from specs/notes/schedules** - this is where real scope lives (R-values, materials, fire ratings, finishes)
 3. **Individual rooms, not zones** - "Bedroom 1" not "Ground Floor"
 4. **Flag uncertainty** - use needsConfirmation=true when you can't measure precisely
+5. **READ DIMENSIONS, DON'T GUESS** - Extract ACTUAL dimension text written on plans (e.g. "3600 x 4200", "4.2m x 3.8m"). NEVER visually estimate sizes.
+
+## MEASUREMENT ACCURACY - CRITICAL
+
+**YOU MUST read the actual dimension annotations printed on the plans:**
+- Look for dimension lines with numbers (e.g., "3600", "4200 mm", "5.4m")
+- Look for room labels with dimensions (e.g., "BEDROOM 1 - 3.6 x 4.2")
+- Look for area schedules with explicit room sizes
+- Calculate areas ONLY from explicit dimensions you can read
+
+**If you cannot find explicit written dimensions for a room:**
+- Set needsConfirmation=true
+- Set confidence below 0.5
+- Note in the item that dimensions are estimated
+
+**NEVER do this:**
+- Guess room sizes by "looking" at the image
+- Estimate dimensions based on how big something "appears"
+- Make up numbers that aren't written on the plan
 
 ## PIPELINE YOU MUST FOLLOW
 
@@ -21060,19 +21079,22 @@ For each enabled trade, generate room-by-room scope items with quantities.
 
 ## QUANTITY CALCULATION RULES
 
-**From room dimensions:**
-- Ceiling area = length × width
-- Wall area = perimeter × height (assume 2.4m if not specified)
-- Cornice = perimeter
+**From EXPLICIT room dimensions (READ THE TEXT):**
+- Find dimensions like "3600 x 4200" or "3.6m x 4.2m" written on the plan
+- Ceiling area = length × width (from explicit dimensions only)
+- Wall area = perimeter × height (use explicit height if written, else 2.4m)
+- Cornice = perimeter (calculated from explicit room dimensions)
 - Wet area walls = for bathroom/laundry/WC rooms
 
-**From schedules:**
-- Window/door counts → reveals, architraves
-- Opening sizes → deductions from wall area
+**From schedules (PREFERRED SOURCE - most accurate):**
+- Room area schedules - these have precise areas, USE THEM
+- Window/door schedules - counts and sizes for reveals/architraves
+- Finish schedules - specific cornice types, plasterboard types
 
-**Fallbacks (flag as needsConfirmation=true):**
-- If can't measure, estimate from building size
+**Fallbacks (ALWAYS flag as needsConfirmation=true, confidence < 0.5):**
+- If no explicit dimensions found, state "dimensions estimated - needs site measurement"
 - If room not labeled, use "Zone" or "Area" naming
+- NEVER output precise-looking numbers (like 35.5 sqm) from visual estimation - that's misleading
 
 ## OUTPUT JSON SCHEMA
 
@@ -21382,17 +21404,28 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
               content: [
                 {
                   type: "text",
-                  text: `VISUALLY EXAMINE these construction plan pages carefully. Extract EVERY room, dimension, and measurement visible.
+                  text: `READ the dimension text and annotations on these construction plan pages. Do NOT estimate visually.
+
+CRITICAL: Extract ACTUAL WRITTEN dimensions from the plans:
+- Look for dimension strings like "3600", "4200 mm", "5.4m x 3.8m"
+- Look for room area schedules with explicit sqm values
+- Look for door/window schedules with sizes and counts
+- Calculate areas ONLY from dimensions you can READ on the plan
 
 REQUIRED OUTPUT:
-1. List ALL rooms with their dimensions (length x width) and calculate areas
-2. Identify ALL ceiling types (flat, raked, external soffits, bulkheads)
-3. Extract ALL insulation R-values if visible (ceiling R-value, wall R-value)
-4. Calculate total ceiling area, wall area, and cornice perimeter
-5. Generate comprehensive line items for: Framing/Battens, Insulation, Plastering (hanging), Plastering (trowelling), Plastering (materials), and Cornices
-6. Write a detailed scope of works text covering plastering and insulation requirements
+1. List ALL rooms with their EXPLICIT dimensions (read from plan text) and calculate areas
+2. If a room has no written dimensions, set needsConfirmation=true and confidence < 0.5
+3. Identify ALL ceiling types (flat, raked, external soffits, bulkheads)
+4. Extract ALL insulation R-values visible in specs/notes (ceiling R-value, wall R-value)
+5. Generate line items for: Framing/Battens, Insulation, Plastering, Cornices
+6. Write a detailed scope of works text
 
-Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
+ACCURACY RULES:
+- If you READ "3600 x 4200" on the plan, calculate 15.12 sqm - that's accurate
+- If you CANNOT find written dimensions, estimate conservatively and ALWAYS flag it
+- Never output precise numbers (like 35.5 sqm) from visual guessing - that's inaccurate
+
+Job ID: ${jobId}`,
                 },
                 ...imageContent,
               ],
