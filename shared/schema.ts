@@ -4536,11 +4536,11 @@ export const takeoffMeasurementItemSchema = z.object({
 
 // Compliance information schema for energy reports
 export const complianceInfoSchema = z.object({
-  clientName: z.string().optional(),
-  buildingAddress: z.string().optional(),
-  climateZone: z.string().optional(),
-  requirements: z.array(z.string()).optional(),
-}).optional();
+  clientName: z.string().nullable().optional(),
+  buildingAddress: z.string().nullable().optional(),
+  climateZone: z.string().nullable().optional(),
+  requirements: z.array(z.string()).nullable().optional(),
+}).nullable().optional();
 
 // Complete scope analysis result schema
 export const scopeAnalysisResultSchema = z.object({
