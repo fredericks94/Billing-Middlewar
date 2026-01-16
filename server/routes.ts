@@ -21222,12 +21222,17 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
 
   // Legacy schema compatibility - convert new format to old format if needed
   function convertToLegacyFormat(analysis: any): any {
-    // If already in legacy format, return as-is
-    if (analysis.lineItems && !analysis.tradePacks) {
+    // If already in legacy format with lineItems but no tradePacks, return as-is
+    if (analysis.lineItems && analysis.lineItems.length > 0 && !analysis.tradePacks) {
       return analysis;
     }
     
-    // Convert from new format
+    // If has both legacy lineItems and new tradePacks, keep the new data attached but return legacy
+    if (analysis.lineItems && analysis.lineItems.length > 0 && analysis.tradePacks) {
+      return analysis; // Already has both formats from AI
+    }
+    
+    // Convert from new format (only tradePacks, no lineItems)
     const legacyLineItems: any[] = [];
     const tradePacks = analysis.tradePacks || {};
     
@@ -21240,42 +21245,87 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
     };
     
     for (const [tradeName, tradePack] of Object.entries(tradePacks as Record<string, any>)) {
+      if (!tradePack) continue;
+      
       const quoteGroups = tradeToQuoteGroup[tradeName] || ["Other"];
       
-      // Add totals as line items
+      // Add totals as line items (primary source for legacy)
       for (const total of (tradePack.totals || [])) {
+        if (!total || !total.item) continue;
+        
         let quoteGroup = quoteGroups[0];
-        if (total.item?.toLowerCase().includes("hang")) quoteGroup = "Plastering - Labour Hanging";
-        if (total.item?.toLowerCase().includes("trowel")) quoteGroup = "Plastering - Labour Trowelling";
+        const itemLower = (total.item || "").toLowerCase();
+        if (itemLower.includes("hang")) quoteGroup = "Plastering - Labour Hanging";
+        if (itemLower.includes("trowel") || itemLower.includes("finish")) quoteGroup = "Plastering - Labour Trowelling";
+        if (itemLower.includes("villaboard") || itemLower.includes("plasterboard") || itemLower.includes("sheet")) quoteGroup = "Plastering - Materials";
         
         legacyLineItems.push({
           description: total.item,
-          quantity: total.quantity,
-          unit: total.unit,
+          quantity: total.quantity || 0,
+          unit: total.unit || "sqm",
           category: tradeName === "plaster" ? "labour" : "materials",
           subcategory: tradeName,
           quoteGroup,
           room: "All Areas"
         });
       }
+      
+      // If no totals but has roomScopes, aggregate from room scopes
+      if ((!tradePack.totals || tradePack.totals.length === 0) && tradePack.roomScopes) {
+        const aggregated: Record<string, { item: string; unit: string; quantity: number }> = {};
+        
+        for (const roomScope of (tradePack.roomScopes || [])) {
+          for (const scopeItem of (roomScope.scopeItems || [])) {
+            const key = `${scopeItem.item}-${scopeItem.unit}`;
+            if (!aggregated[key]) {
+              aggregated[key] = { item: scopeItem.item, unit: scopeItem.unit, quantity: 0 };
+            }
+            aggregated[key].quantity += scopeItem.quantity || 0;
+          }
+        }
+        
+        for (const agg of Object.values(aggregated)) {
+          let quoteGroup = quoteGroups[0];
+          const itemLower = (agg.item || "").toLowerCase();
+          if (itemLower.includes("hang")) quoteGroup = "Plastering - Labour Hanging";
+          if (itemLower.includes("trowel") || itemLower.includes("finish")) quoteGroup = "Plastering - Labour Trowelling";
+          
+          legacyLineItems.push({
+            description: agg.item,
+            quantity: agg.quantity,
+            unit: agg.unit,
+            category: tradeName === "plaster" ? "labour" : "materials",
+            subcategory: tradeName,
+            quoteGroup,
+            room: "All Areas"
+          });
+        }
+      }
     }
     
     // Convert project model rooms to legacy format
-    const legacyRooms = (analysis.projectModel?.rooms || []).map((r: any) => ({
-      name: r.name,
-      areaSqm: r.areaSqm,
+    const projectRooms = analysis.projectModel?.rooms || [];
+    const legacyRooms = projectRooms.map((r: any) => ({
+      name: r.name || "Unknown Room",
+      areaSqm: r.areaSqm || 0,
       measurements: {
-        ceilingAreaSqm: r.areaSqm,
-        wallAreaSqm: (r.areaSqm || 0) * 1.5, // Estimate
+        ceilingAreaSqm: r.areaSqm || 0,
+        wallAreaSqm: (r.areaSqm || 0) * 1.5, // Estimate wall area as 1.5x floor area
       }
     }));
+    
+    // Calculate totals
+    const totalArea = analysis.totalAreaSqm || legacyRooms.reduce((sum: number, r: any) => sum + (r.areaSqm || 0), 0);
+    const totalCeilingArea = analysis.totalCeilingAreaSqm || totalArea;
+    const totalWallArea = analysis.totalWallAreaSqm || totalArea * 1.5;
     
     return {
       ...analysis,
       rooms: legacyRooms.length > 0 ? legacyRooms : analysis.rooms || [],
       lineItems: legacyLineItems.length > 0 ? legacyLineItems : analysis.lineItems || [],
-      totalAreaSqm: analysis.totalAreaSqm || legacyRooms.reduce((sum: number, r: any) => sum + (r.areaSqm || 0), 0),
-      totalCeilingAreaSqm: analysis.totalCeilingAreaSqm || legacyRooms.reduce((sum: number, r: any) => sum + (r.areaSqm || 0), 0),
+      totalAreaSqm: totalArea,
+      totalCeilingAreaSqm: totalCeilingArea,
+      totalWallAreaSqm: totalWallArea,
     };
   }
 

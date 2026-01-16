@@ -43,6 +43,14 @@ import {
   ChevronDown,
   ChevronRight,
   Settings2,
+  Flame,
+  ThermometerSnowflake,
+  Droplets,
+  Volume2,
+  Building2,
+  Lightbulb,
+  ArrowUpDown,
+  Package,
 } from "lucide-react";
 import type { JobtreadJob, JobScopeAnalysis, ScopeLineItemAnalysis, RoomAnalysis } from "@shared/schema";
 import { QUOTE_GROUPS } from "@shared/schema";
@@ -61,6 +69,55 @@ interface ScopeAnalysisResponse {
 interface EditableLineItem extends ScopeLineItemAnalysis {
   id: string;
   isEditing?: boolean;
+}
+
+// Extended types for new AI scope engine
+interface ProjectFact {
+  category: string;
+  fact: string;
+  source?: { page?: number; location?: string };
+  confidence?: number;
+}
+
+interface TradeScopeItem {
+  item: string;
+  unit: string;
+  quantity: number;
+  needsConfirmation?: boolean;
+  confidence?: number;
+}
+
+interface TradeRoomScope {
+  room: string;
+  scopeItems: TradeScopeItem[];
+}
+
+interface TradePack {
+  roomScopes?: TradeRoomScope[];
+  totals?: Array<{ item: string; unit: string; quantity: number }>;
+  flags?: string[];
+}
+
+interface ProjectModel {
+  pages?: Array<{ page: number; type: string; title?: string; confidence?: number }>;
+  rooms?: Array<{ name: string; level?: string; areaSqm?: number; roomType?: string }>;
+  facts?: ProjectFact[];
+  heights?: Array<{ area: string; ceilingHeight?: number; source?: { page?: number } }>;
+  openings?: {
+    windows?: Array<{ id: string; size?: string; count?: number }>;
+    doors?: Array<{ id: string; size?: string; count?: number }>;
+  };
+  projectInfo?: {
+    projectName?: string;
+    address?: string;
+    builder?: string;
+    climateZone?: number;
+  };
+}
+
+interface ExtendedScopeAnalysis extends JobScopeAnalysis {
+  projectModel?: ProjectModel;
+  tradePacks?: Record<string, TradePack>;
 }
 
 function formatNumber(num: number | null | undefined): string {
@@ -118,6 +175,84 @@ function getQuoteGroupColor(quoteGroup: string): string {
     case "Cornices":
       return "bg-purple-500/20 text-purple-400 border-purple-500/30";
     case "Other":
+    default:
+      return "bg-muted text-muted-foreground";
+  }
+}
+
+function getFactCategoryIcon(category: string) {
+  switch (category.toLowerCase()) {
+    case "insulation":
+      return <ThermometerSnowflake className="h-3.5 w-3.5" />;
+    case "fire":
+    case "fire_rating":
+      return <Flame className="h-3.5 w-3.5" />;
+    case "waterproofing":
+    case "wet_area":
+      return <Droplets className="h-3.5 w-3.5" />;
+    case "acoustic":
+      return <Volume2 className="h-3.5 w-3.5" />;
+    case "materials":
+      return <Package className="h-3.5 w-3.5" />;
+    case "heights":
+      return <ArrowUpDown className="h-3.5 w-3.5" />;
+    case "finishes":
+      return <Lightbulb className="h-3.5 w-3.5" />;
+    case "general":
+    default:
+      return <Building2 className="h-3.5 w-3.5" />;
+  }
+}
+
+function getFactCategoryColor(category: string): string {
+  switch (category.toLowerCase()) {
+    case "insulation":
+      return "bg-cyan-500/20 text-cyan-400 border-cyan-500/30";
+    case "fire":
+    case "fire_rating":
+      return "bg-orange-500/20 text-orange-400 border-orange-500/30";
+    case "waterproofing":
+    case "wet_area":
+      return "bg-blue-500/20 text-blue-400 border-blue-500/30";
+    case "acoustic":
+      return "bg-purple-500/20 text-purple-400 border-purple-500/30";
+    case "materials":
+      return "bg-amber-500/20 text-amber-400 border-amber-500/30";
+    case "heights":
+      return "bg-green-500/20 text-green-400 border-green-500/30";
+    case "finishes":
+      return "bg-pink-500/20 text-pink-400 border-pink-500/30";
+    case "general":
+    default:
+      return "bg-muted text-muted-foreground";
+  }
+}
+
+function getTradeDisplayName(tradeId: string): string {
+  switch (tradeId) {
+    case "plaster":
+      return "Plastering";
+    case "insulation":
+      return "Insulation";
+    case "cornices":
+      return "Cornices";
+    case "framing":
+      return "Framing/Battens";
+    default:
+      return tradeId.charAt(0).toUpperCase() + tradeId.slice(1);
+  }
+}
+
+function getTradeColor(tradeId: string): string {
+  switch (tradeId) {
+    case "plaster":
+      return "bg-blue-500/20 text-blue-400 border-blue-500/30";
+    case "insulation":
+      return "bg-pink-500/20 text-pink-400 border-pink-500/30";
+    case "cornices":
+      return "bg-purple-500/20 text-purple-400 border-purple-500/30";
+    case "framing":
+      return "bg-orange-500/20 text-orange-400 border-orange-500/30";
     default:
       return "bg-muted text-muted-foreground";
   }
@@ -729,6 +864,180 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
                             </div>
                           )}
                         </motion.div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              </motion.div>
+            )}
+
+            {/* Facts Extracted from Specs/Notes/Schedules */}
+            {(analysis as ExtendedScopeAnalysis).projectModel?.facts && (analysis as ExtendedScopeAnalysis).projectModel!.facts!.length > 0 && (
+              <motion.div variants={fadeInUp}>
+                <Card className="premium-card" data-testid="card-specification-facts">
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+                      <Lightbulb className="h-4 w-4 text-amber-500" />
+                      Specification Facts Extracted
+                      <Badge variant="secondary" className="ml-2 text-xs" data-testid="badge-facts-count">
+                        {(analysis as ExtendedScopeAnalysis).projectModel!.facts!.length} facts
+                      </Badge>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-xs text-muted-foreground mb-3">
+                      These requirements were extracted from specifications, notes, and schedules in the plans.
+                    </p>
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+                      {(analysis as ExtendedScopeAnalysis).projectModel!.facts!.map((fact: ProjectFact, idx: number) => (
+                        <div
+                          key={`fact-${idx}`}
+                          className="flex items-start gap-2 p-2 rounded-lg border bg-card/50"
+                          data-testid={`row-fact-${idx}`}
+                        >
+                          <Badge 
+                            variant="outline" 
+                            className={`text-xs shrink-0 ${getFactCategoryColor(fact.category)}`}
+                            data-testid={`badge-fact-category-${idx}`}
+                          >
+                            {getFactCategoryIcon(fact.category)}
+                            <span className="ml-1">{fact.category}</span>
+                          </Badge>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm" data-testid={`text-fact-${idx}`}>{fact.fact}</p>
+                            {fact.source && (
+                              <p className="text-xs text-muted-foreground mt-1" data-testid={`text-fact-source-${idx}`}>
+                                {fact.source.page && `Page ${fact.source.page}`}
+                                {fact.source.location && ` - ${fact.source.location}`}
+                              </p>
+                            )}
+                          </div>
+                          {fact.confidence !== undefined && fact.confidence < 0.8 && (
+                            <Badge variant="outline" className="text-xs bg-yellow-500/10 text-yellow-500 border-yellow-500/30" data-testid={`badge-fact-tbc-${idx}`}>
+                              TBC
+                            </Badge>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              </motion.div>
+            )}
+
+            {/* Trade Packs - Per-Trade Scope Items */}
+            {(analysis as ExtendedScopeAnalysis).tradePacks && Object.keys((analysis as ExtendedScopeAnalysis).tradePacks!).length > 0 && (
+              <motion.div variants={fadeInUp}>
+                <Card className="premium-card" data-testid="card-trade-scope-summary">
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+                      <Layers className="h-4 w-4 text-cyan-500" />
+                      Trade Scope Summary
+                      <Badge variant="secondary" className="ml-2 text-xs" data-testid="badge-trades-count">
+                        {Object.keys((analysis as ExtendedScopeAnalysis).tradePacks!).length} trades
+                      </Badge>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-4">
+                      {Object.entries((analysis as ExtendedScopeAnalysis).tradePacks!).map(([tradeId, tradePack]) => (
+                        <div key={tradeId} className="border rounded-lg" data-testid={`card-trade-${tradeId}`}>
+                          <div 
+                            className="flex items-center justify-between p-3 bg-muted/30 cursor-pointer rounded-t-lg"
+                            onClick={() => toggleGroup(`trade-${tradeId}`)}
+                            data-testid={`button-toggle-trade-${tradeId}`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <Badge variant="outline" className={`text-xs ${getTradeColor(tradeId)}`} data-testid={`badge-trade-name-${tradeId}`}>
+                                {getTradeDisplayName(tradeId)}
+                              </Badge>
+                              {tradePack.totals && tradePack.totals.length > 0 && (
+                                <span className="text-xs text-muted-foreground" data-testid={`text-trade-items-count-${tradeId}`}>
+                                  {tradePack.totals.length} total items
+                                </span>
+                              )}
+                              {tradePack.roomScopes && tradePack.roomScopes.length > 0 && (
+                                <span className="text-xs text-muted-foreground" data-testid={`text-trade-rooms-count-${tradeId}`}>
+                                  {tradePack.roomScopes.length} rooms
+                                </span>
+                              )}
+                            </div>
+                            {expandedGroups.has(`trade-${tradeId}`) ? (
+                              <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                            ) : (
+                              <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                            )}
+                          </div>
+                          
+                          {expandedGroups.has(`trade-${tradeId}`) && (
+                            <div className="p-3 border-t space-y-3">
+                              {/* Trade Totals */}
+                              {tradePack.totals && tradePack.totals.length > 0 && (
+                                <div>
+                                  <p className="text-xs font-medium text-muted-foreground mb-2">Totals</p>
+                                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                    {tradePack.totals.map((total, idx) => (
+                                      <div key={idx} className="flex items-center justify-between p-2 rounded bg-muted/30" data-testid={`row-trade-total-${tradeId}-${idx}`}>
+                                        <span className="text-sm truncate" data-testid={`text-trade-total-item-${tradeId}-${idx}`}>{total.item}</span>
+                                        <Badge variant="secondary" className="text-xs ml-2 shrink-0" data-testid={`badge-trade-total-qty-${tradeId}-${idx}`}>
+                                          {formatNumber(total.quantity)} {total.unit}
+                                        </Badge>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                              
+                              {/* Room Scopes with Confidence */}
+                              {tradePack.roomScopes && tradePack.roomScopes.length > 0 && (
+                                <div>
+                                  <p className="text-xs font-medium text-muted-foreground mb-2">Room Breakdown</p>
+                                  <div className="space-y-2">
+                                    {tradePack.roomScopes.slice(0, 5).map((roomScope, idx) => (
+                                      <div key={idx} className="p-2 rounded bg-card/50 border" data-testid={`row-room-scope-${tradeId}-${idx}`}>
+                                        <p className="text-sm font-medium" data-testid={`text-room-name-${tradeId}-${idx}`}>{roomScope.room}</p>
+                                        <div className="flex flex-wrap gap-1 mt-1">
+                                          {roomScope.scopeItems.slice(0, 4).map((item, itemIdx) => (
+                                            <Badge 
+                                              key={itemIdx} 
+                                              variant="outline" 
+                                              className={`text-xs ${item.needsConfirmation ? 'bg-yellow-500/10 border-yellow-500/30' : ''}`}
+                                              data-testid={`badge-scope-item-${tradeId}-${idx}-${itemIdx}`}
+                                            >
+                                              {item.item}: {formatNumber(item.quantity)} {item.unit}
+                                              {item.confidence !== undefined && item.confidence < 0.8 && ' (TBC)'}
+                                            </Badge>
+                                          ))}
+                                          {roomScope.scopeItems.length > 4 && (
+                                            <Badge variant="secondary" className="text-xs">+{roomScope.scopeItems.length - 4} more</Badge>
+                                          )}
+                                        </div>
+                                      </div>
+                                    ))}
+                                    {tradePack.roomScopes.length > 5 && (
+                                      <p className="text-xs text-muted-foreground">+{tradePack.roomScopes.length - 5} more rooms</p>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+                              
+                              {/* Trade Flags (TBC items) */}
+                              {tradePack.flags && tradePack.flags.length > 0 && (
+                                <div>
+                                  <p className="text-xs font-medium text-muted-foreground mb-2">Items Needing Confirmation</p>
+                                  <div className="space-y-1">
+                                    {tradePack.flags.map((flag, idx) => (
+                                      <div key={idx} className="flex items-center gap-2 p-2 rounded bg-yellow-500/10 border border-yellow-500/20" data-testid={`row-trade-flag-${tradeId}-${idx}`}>
+                                        <AlertCircle className="h-3.5 w-3.5 text-yellow-500 shrink-0" />
+                                        <span className="text-sm text-yellow-600 dark:text-yellow-400" data-testid={`text-trade-flag-${tradeId}-${idx}`}>{flag}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       ))}
                     </div>
                   </CardContent>
