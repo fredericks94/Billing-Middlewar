@@ -1584,6 +1584,25 @@ export const takeoffAiJobs = pgTable("takeoff_ai_jobs", {
       title: string;
       content: string;
     }>;
+    
+    // Enhanced AI analysis output
+    takeoffItems?: Array<{
+      area: string;
+      measurementType: string;
+      value: number;
+      unit: string;
+      notes?: string;
+    }>;
+    rooms?: Array<{
+      name: string;
+      area?: number;
+      wallArea?: number;
+      ceilingArea?: number;
+    }>;
+    ceilingSchedule?: unknown;
+    insulationSchedule?: unknown;
+    specialAreas?: unknown;
+    notes?: string[];
   }>(),
   
   // Error handling

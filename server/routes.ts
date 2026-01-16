@@ -13288,12 +13288,10 @@ Analyze if more time is needed to complete this job.`
         for (const admin of admins) {
           if (admin.userId) {
             await storage.createNotification({
-              userId: admin.userId,
-              title: "Scheduling Suggestion",
+              recipientUserId: admin.userId,
               message: `${employeeName} needs more time at ${dailyLog.jobName || "a job"}: ${workerChoice === 'alone' ? 'Working alone' : workerChoice === 'with_help' ? 'Needs additional help' : workerNotes || 'See details'}`,
               type: "scheduling",
-              link: "/admin",
-              isRead: false,
+              channel: "in_app",
             });
           }
         }
@@ -13460,8 +13458,9 @@ Analyze if more time is needed to complete this job.`
         
         if (fileName.endsWith('.pdf')) {
           // Use pdf-parse for PDF extraction
-          const pdfParse = await import('pdf-parse');
-          const pdfData = await pdfParse.default(fileBuffer);
+          const pdfParseModule = await import('pdf-parse') as any;
+          const pdfParse = pdfParseModule.default || pdfParseModule;
+          const pdfData = await pdfParse(fileBuffer);
           content = pdfData.text;
         } else if (fileName.endsWith('.txt') || fileName.endsWith('.doc') || fileName.endsWith('.docx')) {
           // For text files, just convert buffer to string
@@ -14246,10 +14245,14 @@ DPS Plastering PTY LTD
         return res.status(400).json({ error: "Content is required" });
       }
 
-      const openai = await getOpenAIClient();
-      if (!openai) {
+      if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY || !process.env.AI_INTEGRATIONS_OPENAI_BASE_URL) {
         return res.status(500).json({ error: "AI service not available" });
       }
+      
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
 
       const systemPrompt = `You are a scope of works analyzer for construction projects. Analyze the input and extract structured scope data.
 
@@ -17076,10 +17079,10 @@ Generate the scope text only, without any additional commentary.`;
       const groupedByJob: Record<string, { job: any; threads: any[] }> = {};
       
       for (const row of allThreads) {
-        const jobKey = row.thread.jobId;
+        const jobKey = row.thread.jobId || 'unknown';
         if (!groupedByJob[jobKey]) {
           groupedByJob[jobKey] = {
-            job: row.job || { jobtreadId: row.thread.jobId, name: row.thread.jobId },
+            job: row.job || { jobtreadId: row.thread.jobId, name: row.thread.jobId || 'Unknown' },
             threads: []
           };
         }
@@ -17115,7 +17118,9 @@ Generate the scope text only, without any additional commentary.`;
       }
 
       // Fetch job info
-      const [job] = await db.select().from(jobtreadJobs).where(eq(jobtreadJobs.jobtreadId, thread.jobId));
+      const [job] = thread.jobId 
+        ? await db.select().from(jobtreadJobs).where(eq(jobtreadJobs.jobtreadId, thread.jobId))
+        : [undefined];
 
       // Fetch messages in this thread
       const messages = await db.select()
@@ -21925,16 +21930,16 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
       const preview = await aiImportService.generatePreview(id);
       
       const validCount = preview.filter(p => p.status === 'valid').length;
-      const matchedCount = preview.filter(p => p.status === 'matched' || p.match?.matched).length;
-      const errorCount = preview.filter(p => p.status === 'error' || p.status === 'invalid').length;
+      const matchedCount = preview.filter(p => p.match?.matched).length;
+      const errorCount = preview.filter(p => p.status === 'invalid').length;
 
       // Format rows to match PreviewRow interface expected by client
       const rows = preview.map((p, index) => ({
         rowNumber: p.rowNumber ?? index + 1,
-        status: p.status === 'invalid' ? 'error' : p.status as 'valid' | 'matched' | 'error',
+        status: p.status === 'invalid' ? 'error' as const : p.match?.matched ? 'matched' as const : 'valid' as const,
         data: p.mappedData || {},
-        errors: p.errors || [],
-        matchedRecord: p.match?.matched ? { id: String(p.match.id), name: p.match.name || '' } : undefined,
+        errors: p.validationErrors || [],
+        matchedRecord: p.match?.matched ? { id: String(p.match.matchedRecordId || ''), name: p.match.matchReason || '' } : undefined,
       }));
 
       res.json({
