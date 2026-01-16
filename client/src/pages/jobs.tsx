@@ -326,6 +326,11 @@ export default function JobsPage() {
   const [previewJobId, setPreviewJobId] = useState<string | null>(null);
   const [showImportWizard, setShowImportWizard] = useState(false);
   const [deletingJob, setDeletingJob] = useState<JobtreadJob | null>(null);
+  
+  // Bulk selection state
+  const [selectedJobs, setSelectedJobs] = useState<Set<string>>(new Set());
+  const [bulkStatusDialogOpen, setBulkStatusDialogOpen] = useState(false);
+  const [bulkNewStatus, setBulkNewStatus] = useState<string>("");
 
   // Check if user is admin or director for delete permissions
   const canDeleteJobs = viewAsRole === "admin" || viewAsRole === "director";
@@ -499,6 +504,63 @@ export default function JobsPage() {
       });
     },
   });
+
+  // Bulk status update mutation
+  const bulkUpdateStatusMutation = useMutation({
+    mutationFn: async ({ jobIds, status }: { jobIds: string[]; status: string }) => {
+      const results = await Promise.allSettled(
+        jobIds.map(jobId => 
+          apiRequest("PATCH", `/api/jobtread/jobs/${encodeURIComponent(jobId)}/status`, { status })
+        )
+      );
+      const successCount = results.filter(r => r.status === "fulfilled").length;
+      return { successCount, total: jobIds.length };
+    },
+    onSuccess: ({ successCount, total }) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobtread/cached-jobs"] });
+      setSelectedJobs(new Set());
+      setBulkStatusDialogOpen(false);
+      setBulkNewStatus("");
+      toast({
+        title: "Status Updated",
+        description: `Updated ${successCount} of ${total} jobs.`,
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update some jobs.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Bulk selection helpers
+  const toggleJobSelection = useCallback((jobId: string) => {
+    setSelectedJobs(prev => {
+      const next = new Set(prev);
+      if (next.has(jobId)) {
+        next.delete(jobId);
+      } else {
+        next.add(jobId);
+      }
+      return next;
+    });
+  }, []);
+
+  const selectAllJobs = useCallback(() => {
+    if (!filteredJobs) return;
+    setSelectedJobs(new Set(filteredJobs.map(j => j.jobtreadId)));
+  }, [filteredJobs]);
+
+  const clearSelection = useCallback(() => {
+    setSelectedJobs(new Set());
+  }, []);
+
+  const isAllSelected = useMemo(() => {
+    if (!filteredJobs || filteredJobs.length === 0) return false;
+    return filteredJobs.every(j => selectedJobs.has(j.jobtreadId));
+  }, [filteredJobs, selectedJobs]);
 
   const handleCreateJob = () => {
     if (!newJobName.trim()) {
@@ -835,9 +897,45 @@ export default function JobsPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
+              {/* Bulk Actions Bar */}
+              {selectedJobs.size > 0 && (
+                <div className="flex items-center gap-4 p-3 bg-primary/10 border-b" data-testid="bulk-actions-bar">
+                  <span className="text-sm font-medium">{selectedJobs.size} job{selectedJobs.size !== 1 ? 's' : ''} selected</span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setBulkStatusDialogOpen(true)}
+                    data-testid="button-bulk-status"
+                  >
+                    Change Status
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={clearSelection}
+                    data-testid="button-clear-selection"
+                  >
+                    <X className="h-4 w-4 mr-1" />
+                    Clear
+                  </Button>
+                </div>
+              )}
               <Table>
                 <TableHeader>
                   <TableRow className="jt-table-header">
+                    <TableHead className="w-10">
+                      <Checkbox
+                        checked={isAllSelected && filteredJobs.length > 0}
+                        onCheckedChange={(checked) => {
+                          if (checked) {
+                            selectAllJobs();
+                          } else {
+                            clearSelection();
+                          }
+                        }}
+                        data-testid="checkbox-select-all"
+                      />
+                    </TableHead>
                     <TableHead className="w-12"></TableHead>
                     <TableHead className="font-semibold">Job Number</TableHead>
                     <TableHead className="font-semibold">Job Name</TableHead>
@@ -850,14 +948,22 @@ export default function JobsPage() {
                 <TableBody>
                   {filteredJobs.map((job) => {
                     const isFavorite = favoriteJobIds.has(job.jobtreadId);
+                    const isSelected = selectedJobs.has(job.jobtreadId);
 
                     return (
                       <TableRow 
                         key={job.jobtreadId} 
-                        className="jt-data-row group cursor-pointer hover:bg-muted/50 transition-colors" 
+                        className={`jt-data-row group cursor-pointer hover:bg-muted/50 transition-colors ${isSelected ? 'bg-primary/5' : ''}`}
                         data-testid={`row-job-${job.jobtreadId}`}
                         onClick={() => navigate(`/jobs/${job.jobtreadId}`)}
                       >
+                        <TableCell onClick={(e) => e.stopPropagation()}>
+                          <Checkbox
+                            checked={isSelected}
+                            onCheckedChange={() => toggleJobSelection(job.jobtreadId)}
+                            data-testid={`checkbox-job-${job.jobtreadId}`}
+                          />
+                        </TableCell>
                         <TableCell onClick={(e) => e.stopPropagation()}>
                           <Button
                             size="icon"
@@ -1251,6 +1357,68 @@ export default function JobsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Bulk Status Change Dialog */}
+      <Dialog open={bulkStatusDialogOpen} onOpenChange={setBulkStatusDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Change Status for {selectedJobs.size} Jobs</DialogTitle>
+            <DialogDescription>
+              Select a new status to apply to all selected jobs.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="bulk-status">New Status</Label>
+              <Select value={bulkNewStatus} onValueChange={setBulkNewStatus}>
+                <SelectTrigger data-testid="select-bulk-status">
+                  <SelectValue placeholder="Select status..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {CONSTRUCTION_STATUSES.map((status) => (
+                    <SelectItem key={status.key} value={status.key}>
+                      {status.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setBulkStatusDialogOpen(false);
+                setBulkNewStatus("");
+              }}
+              data-testid="button-cancel-bulk-status"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                if (bulkNewStatus) {
+                  bulkUpdateStatusMutation.mutate({
+                    jobIds: Array.from(selectedJobs),
+                    status: bulkNewStatus,
+                  });
+                }
+              }}
+              disabled={!bulkNewStatus || bulkUpdateStatusMutation.isPending}
+              data-testid="button-confirm-bulk-status"
+            >
+              {bulkUpdateStatusMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Updating...
+                </>
+              ) : (
+                "Update Status"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
