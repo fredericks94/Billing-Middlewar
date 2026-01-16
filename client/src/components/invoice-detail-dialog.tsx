@@ -152,7 +152,7 @@ export function InvoiceDetailDialog({
     },
   });
 
-  // Add line items to material catalog mutation
+  // Add line items to catalog mutation
   const addToCatalogMutation = useMutation({
     mutationFn: async (items: Array<{ description: string; amount: number; category?: string }>) => {
       const vendorName = email?.vendorName || "Unknown Vendor";
@@ -166,9 +166,9 @@ export function InvoiceDetailDialog({
     onSuccess: (_, variables) => {
       toast({ 
         title: "Added to Catalog", 
-        description: `${variables.length} item(s) added to material catalog under ${email?.vendorName || "Unknown Vendor"}` 
+        description: `${variables.length} item(s) added to catalog under ${email?.vendorName || "Unknown Vendor"}` 
       });
-      queryClient.invalidateQueries({ queryKey: ['/api/materials'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/catalog-items'] });
     },
     onError: (error: Error) => {
       toast({ title: "Failed to add to catalog", description: error.message, variant: "destructive" });

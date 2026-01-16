@@ -15060,7 +15060,7 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
-  // Add line items from invoice to materials catalog
+  // Add line items from invoice to catalog items (quote catalog)
   app.post("/api/materials/from-invoice", async (req, res) => {
     try {
       const { items, vendorName, invoiceNumber, invoiceId } = req.body;
@@ -15079,28 +15079,29 @@ Generate the scope text only, without any additional commentary.`;
         return res.status(400).json({ error: "No valid line items to add (items must have description and valid amount)" });
       }
       
-      const createdMaterials = [];
+      const createdItems = [];
       const skipped = [];
       const safeVendor = vendorName || "Unknown Vendor";
       
       for (const item of validItems) {
         try {
-          const materialData = {
+          // Add to catalogItems table (the quote catalog used in catalog management)
+          const catalogItemData = {
             name: item.description.trim(),
             description: `From invoice ${invoiceNumber || "unknown"} - ${safeVendor}`,
             category: (item.category && typeof item.category === "string") ? item.category.trim() : safeVendor,
             unitCost: item.amount,
+            unitPrice: item.amount, // Default price same as cost
             unit: "Each",
-            source: "invoice",
-            notes: `Added from vendor invoice. Vendor: ${safeVendor}${invoiceNumber ? `, Invoice #: ${invoiceNumber}` : ""}`,
+            costType: "Materials",
             isActive: true,
             isTaxable: true,
           };
           
-          const material = await storage.createMaterial(materialData);
-          createdMaterials.push(material);
+          const catalogItem = await storage.createCatalogItem(catalogItemData);
+          createdItems.push(catalogItem);
         } catch (itemError) {
-          console.error("Error creating material item:", itemError);
+          console.error("Error creating catalog item:", itemError);
           skipped.push({ description: item.description, reason: "Failed to create" });
         }
       }
@@ -15108,29 +15109,29 @@ Generate the scope text only, without any additional commentary.`;
       // Create audit log (don't fail the whole request if this fails)
       try {
         await storage.createAuditLog({
-          eventType: "materials_added_from_invoice",
+          eventType: "catalog_items_added_from_invoice",
           payload: { 
             invoiceId,
             invoiceNumber,
             vendorName: safeVendor,
-            itemCount: createdMaterials.length,
+            itemCount: createdItems.length,
             skippedCount: skipped.length,
-            materialIds: createdMaterials.map(m => m.id),
+            catalogItemIds: createdItems.map(m => m.id),
           },
         });
       } catch (auditError) {
-        console.error("Error creating audit log for materials import:", auditError);
+        console.error("Error creating audit log for catalog import:", auditError);
       }
       
       res.status(201).json({ 
         success: true, 
-        count: createdMaterials.length, 
+        count: createdItems.length, 
         skipped: skipped.length,
-        materials: createdMaterials 
+        items: createdItems 
       });
     } catch (error) {
-      console.error("Error adding materials from invoice:", error);
-      res.status(500).json({ error: "Failed to add materials from invoice" });
+      console.error("Error adding items from invoice to catalog:", error);
+      res.status(500).json({ error: "Failed to add items to catalog" });
     }
   });
 

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   Dialog,
   DialogContent,
@@ -19,10 +19,24 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Pencil, Plus, Trash2, Save, RefreshCw } from "lucide-react";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Pencil, Plus, Trash2, Save, RefreshCw, ChevronsUpDown, Check, Search, MapPin } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
 import type { ProcessedEmail, ExpenseCategory, JobtreadJob, JobtreadVendorCached } from "@shared/schema";
 
 interface EditInvoiceDialogProps {
@@ -60,6 +74,8 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
   const [lineItems, setLineItems] = useState<LineItem[]>([]);
   const [jobtreadJobId, setJobtreadJobId] = useState("");
   const [jobtreadVendorId, setJobtreadVendorId] = useState("");
+  const [jobPopoverOpen, setJobPopoverOpen] = useState(false);
+  const [jobSearchQuery, setJobSearchQuery] = useState("");
 
   const { data: expenseCategories } = useQuery<ExpenseCategory[]>({
     queryKey: ["/api/settings/expense-categories"],
@@ -121,13 +137,20 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
     }
   }, [email]);
 
+  // Get currently selected job for display
+  const selectedJob = useMemo(() => {
+    return cachedJobs?.find(j => j.jobtreadId === jobtreadJobId);
+  }, [cachedJobs, jobtreadJobId]);
+
   const handleJobSelect = (jobtreadId: string) => {
     setJobtreadJobId(jobtreadId);
-    const selectedJob = cachedJobs?.find(j => j.jobtreadId === jobtreadId);
-    if (selectedJob) {
-      setJobId(selectedJob.jobtreadId);
-      setJobName(selectedJob.name);
+    const job = cachedJobs?.find(j => j.jobtreadId === jobtreadId);
+    if (job) {
+      setJobId(job.jobtreadId);
+      setJobName(job.name);
     }
+    setJobPopoverOpen(false);
+    setJobSearchQuery("");
   };
 
   const handleVendorSelect = (jobtreadId: string) => {
@@ -274,7 +297,7 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
 
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <Label>Job</Label>
+                <Label>Job (search by address or job number)</Label>
                 <Button
                   type="button"
                   variant="ghost"
@@ -287,23 +310,85 @@ export function EditInvoiceDialog({ email, open, onOpenChange }: EditInvoiceDial
                   Sync
                 </Button>
               </div>
-              <Select value={jobtreadJobId} onValueChange={handleJobSelect}>
-                <SelectTrigger data-testid="select-jobtread-job">
-                  <SelectValue placeholder={isLoadingJobs ? "Loading..." : "Select a job"} />
-                </SelectTrigger>
-                <SelectContent>
-                  {cachedJobs?.map((job) => (
-                    <SelectItem key={job.jobtreadId} value={job.jobtreadId}>
-                      {job.address || job.name}{job.number ? ` (${job.number})` : ""}
-                    </SelectItem>
-                  ))}
-                  {(!cachedJobs || cachedJobs.length === 0) && (
-                    <div className="px-2 py-4 text-center text-sm text-muted-foreground">
-                      No jobs cached. Click Sync to fetch.
-                    </div>
-                  )}
-                </SelectContent>
-              </Select>
+              <Popover open={jobPopoverOpen} onOpenChange={setJobPopoverOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    role="combobox"
+                    aria-expanded={jobPopoverOpen}
+                    className="w-full justify-between font-normal"
+                    data-testid="select-jobtread-job"
+                  >
+                    {selectedJob ? (
+                      <span className="truncate">
+                        {selectedJob.address || selectedJob.name}
+                        {selectedJob.number ? ` (${selectedJob.number})` : ""}
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">
+                        {isLoadingJobs ? "Loading..." : "Search jobs..."}
+                      </span>
+                    )}
+                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[400px] p-0" align="start">
+                  <Command shouldFilter={false}>
+                    <CommandInput 
+                      placeholder="Search by address or job number..." 
+                      value={jobSearchQuery}
+                      onValueChange={setJobSearchQuery}
+                      data-testid="input-job-search"
+                    />
+                    <CommandList>
+                      <CommandEmpty>
+                        {!cachedJobs || cachedJobs.length === 0 
+                          ? "No jobs cached. Click Sync to fetch."
+                          : "No jobs found matching your search."}
+                      </CommandEmpty>
+                      <CommandGroup>
+                        {cachedJobs
+                          ?.filter(job => {
+                            if (!jobSearchQuery) return true;
+                            const query = jobSearchQuery.toLowerCase();
+                            return (
+                              job.address?.toLowerCase().includes(query) ||
+                              job.name?.toLowerCase().includes(query) ||
+                              job.number?.toLowerCase().includes(query)
+                            );
+                          })
+                          .slice(0, 50)
+                          .map((job) => (
+                            <CommandItem
+                              key={job.jobtreadId}
+                              value={job.jobtreadId}
+                              onSelect={() => handleJobSelect(job.jobtreadId)}
+                              className="cursor-pointer"
+                              data-testid={`job-option-${job.jobtreadId}`}
+                            >
+                              <Check
+                                className={cn(
+                                  "mr-2 h-4 w-4",
+                                  jobtreadJobId === job.jobtreadId ? "opacity-100" : "opacity-0"
+                                )}
+                              />
+                              <div className="flex flex-col gap-0.5 overflow-hidden">
+                                <span className="font-medium truncate">
+                                  {job.address || job.name}
+                                </span>
+                                <span className="text-xs text-muted-foreground truncate">
+                                  {job.number && `#${job.number}`}
+                                  {job.number && job.name && job.address && " • "}
+                                  {job.address ? job.name : ""}
+                                </span>
+                              </div>
+                            </CommandItem>
+                          ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
