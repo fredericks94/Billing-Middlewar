@@ -21297,6 +21297,7 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
         ],
         max_tokens: 8192,
         temperature: 0.1,
+        response_format: { type: "json_object" },
       });
 
       const aiContent = response.choices[0]?.message?.content || "";
@@ -21634,6 +21635,7 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
         ],
         max_tokens: 8192,
         temperature: 0.1,
+        response_format: { type: "json_object" },
       });
 
       const aiContent = response.choices[0]?.message?.content || "";

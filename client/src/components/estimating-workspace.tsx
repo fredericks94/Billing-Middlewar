@@ -586,7 +586,10 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     const currentIndex = STEPS.findIndex((s) => s.id === currentStep);
 
     if (step === "plans" && planFiles.length > 0) return "complete";
-    if (step === "scope" && analysis?.status === "completed") return "complete";
+    // Scope is only complete if we have valid analysis results (rooms or line items)
+    const scopeHasValidResults = analysis?.status === "completed" && 
+      ((analysis?.rooms?.length ?? 0) > 0 || (analysis?.lineItems?.length ?? 0) > 0);
+    if (step === "scope" && scopeHasValidResults) return "complete";
     if (step === "takeoffs" && analysis?.takeoffMeasurements?.length) return "complete";
     if (stepIndex < currentIndex) return "complete";
     if (stepIndex === currentIndex) return "current";
@@ -596,15 +599,20 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   const progressPercent = useMemo(() => {
     let completed = 0;
     if (planFiles.length > 0) completed++;
-    if (analysis?.status === "completed") completed++;
+    // Only count scope as complete if we have valid results
+    const scopeHasValidResults = analysis?.status === "completed" && 
+      ((analysis?.rooms?.length ?? 0) > 0 || (analysis?.lineItems?.length ?? 0) > 0);
+    if (scopeHasValidResults) completed++;
     if (analysis?.takeoffMeasurements?.length) completed++;
     if (editableLineItems.length > 0) completed++;
     return (completed / STEPS.length) * 100;
   }, [planFiles, analysis, editableLineItems]);
 
   const isProcessing = analysis?.status === "processing" || analysis?.status === "pending";
-  const isCompleted = analysis?.status === "completed";
-  const isFailed = analysis?.status === "failed";
+  // Only consider completed if we actually have rooms/line items extracted
+  const hasValidResults = (analysis?.rooms?.length ?? 0) > 0 || (analysis?.lineItems?.length ?? 0) > 0;
+  const isCompleted = analysis?.status === "completed" && hasValidResults;
+  const isFailed = analysis?.status === "failed" || (analysis?.status === "completed" && !hasValidResults);
 
   const totalQuoteAmount = editableLineItems.reduce(
     (sum, item) => sum + (item.quantity || 0) * (item.ratePerUnit || 0),
@@ -920,7 +928,10 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                         <div className="flex-1">
                           <h3 className="font-medium text-red-400">Analysis Failed</h3>
                           <p className="text-sm text-muted-foreground">
-                            {analysis?.errorMessage || "An error occurred. Please try again."}
+                            {analysis?.errorMessage || 
+                             (analysis?.status === "completed" && !hasValidResults 
+                               ? "No rooms or measurements could be extracted from the plans. The AI may need clearer floor plans with visible room labels and dimensions." 
+                               : "An error occurred. Please try again.")}
                           </p>
                         </div>
                         <Button variant="outline" onClick={() => analyzeMutation.mutate()} data-testid="button-retry-analysis">
