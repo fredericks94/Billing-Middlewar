@@ -5552,17 +5552,20 @@ export async function registerRoutes(
   // Field worker dashboard data
   app.get("/api/dashboard/field-worker", async (req, res) => {
     try {
-      let employeeId = parseInt(req.query.employeeId as string);
-      
-      // If no employeeId provided, try to get from session user
-      if (!employeeId && req.session?.userId) {
-        const [dbUser] = await db.select().from(users).where(eq(users.id, req.session.userId));
-        if (dbUser) {
-          const allEmployees = await storage.getEmployees();
-          const employee = allEmployees.find(e => e.email?.toLowerCase() === dbUser.email?.toLowerCase());
-          employeeId = employee?.id || 0;
-        }
+      // Security: Only derive employeeId from session user, never from query params
+      // This ensures field workers can only see their own data
+      if (!req.session?.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
       }
+      
+      const [dbUser] = await db.select().from(users).where(eq(users.id, req.session.userId));
+      if (!dbUser) {
+        return res.status(401).json({ error: "User not found" });
+      }
+      
+      const allEmployees = await storage.getEmployees();
+      const sessionEmployee = allEmployees.find(e => e.email?.toLowerCase() === dbUser.email?.toLowerCase());
+      const employeeId = sessionEmployee?.id || 0;
       
       if (!employeeId) {
         return res.json({
@@ -5574,6 +5577,14 @@ export async function registerRoutes(
           activeEntry: null,
           weekStart: null,
           weekEnd: null,
+          timeSummary: {
+            totalEntries: 0,
+            workHours: 0,
+            pendingEntries: 0,
+            travelHours: 0,
+            kilometers: 0,
+            totalEarnings: 0,
+          },
         });
       }
       
@@ -5740,6 +5751,29 @@ export async function registerRoutes(
       // Calculate productivity rate
       const productivityRate = Math.min(Math.round((weeklyHours / 38) * 100), 100);
       
+      // Calculate time summary for dashboard (entries, travel, earnings)
+      // Only include completed or approved travel segments for accurate weekly totals
+      const allEmployeeTravelSegments = await storage.getTravelSegments({
+        employeeId,
+        startDate: weekStart,
+        endDate: weekEnd,
+      });
+      // Filter to only completed/approved segments that have calculated hours
+      const weeklyTravelSegments = allEmployeeTravelSegments.filter(t => 
+        ['completed', 'approved'].includes(t.status) && t.travelHours != null
+      );
+      
+      const totalWorkHours = weeklyEntries.reduce((sum, e) => sum + (e.totalHours || 0), 0);
+      const totalTravelHours = weeklyTravelSegments.reduce((sum, t) => sum + (t.travelHours || 0), 0);
+      const totalKilometers = weeklyTravelSegments.reduce((sum, t) => sum + (t.distanceKm || 0), 0);
+      const pendingEntriesCount = weeklyEntries.filter(e => e.status === 'pending').length;
+      
+      // Calculate earnings based on employee hourly rate
+      const employeeHourlyRate = employee?.hourlyRate || 0;
+      const workEarnings = totalWorkHours * employeeHourlyRate;
+      const travelEarnings = totalTravelHours * employeeHourlyRate;
+      const totalEarnings = workEarnings + travelEarnings;
+      
       // Generate AI Productivity Insights
       let aiInsight = '';
       try {
@@ -5797,6 +5831,15 @@ Write exactly 2 short, encouraging sentences (max 30 words total) summarizing th
         productivityRate,
         // AI insights
         aiInsight,
+        // Time summary for dashboard
+        timeSummary: {
+          totalEntries: weeklyEntries.length,
+          workHours: Math.round(totalWorkHours * 10) / 10,
+          pendingEntries: pendingEntriesCount,
+          travelHours: Math.round(totalTravelHours * 10) / 10,
+          kilometers: Math.round(totalKilometers * 10) / 10,
+          totalEarnings: Math.round(totalEarnings * 100) / 100,
+        },
       });
     } catch (error) {
       console.error("Error fetching field worker dashboard:", error);

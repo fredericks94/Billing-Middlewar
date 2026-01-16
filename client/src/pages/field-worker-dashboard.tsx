@@ -27,6 +27,10 @@ import {
   Sparkles,
   Flame,
   Target,
+  Car,
+  DollarSign,
+  Hourglass,
+  FileText,
 } from "lucide-react";
 import { Link } from "wouter";
 import { cn } from "@/lib/utils";
@@ -60,6 +64,14 @@ interface FieldWorkerDashboardData {
   };
   productivityRate: number;
   aiInsight: string;
+  timeSummary: {
+    totalEntries: number;
+    workHours: number;
+    pendingEntries: number;
+    travelHours: number;
+    kilometers: number;
+    totalEarnings: number;
+  };
 }
 
 interface WeeklyScheduleItem {
@@ -435,6 +447,84 @@ export default function FieldWorkerDashboard() {
                 </div>
                 <p className="text-xs text-muted-foreground text-center">
                   {data?.defects?.total || 0} total defects tracked
+                </p>
+              </CardContent>
+            </Card>
+          </motion.div>
+
+          {/* Time Summary Card - Personal time stats */}
+          <motion.div variants={cardVariant} className="md:col-span-2 lg:col-span-3">
+            <Card className="border shadow-premium card-premium gradient-card-premium" data-testid="card-time-summary">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium flex items-center justify-between gap-2">
+                  Time Summary
+                  <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-blue-500 to-cyan-600 flex items-center justify-center">
+                    <Clock className="h-4 w-4 text-white" />
+                  </div>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-3 md:grid-cols-6 gap-4">
+                  <div className="text-center p-3 rounded-md bg-muted/50">
+                    <div className="flex items-center justify-center gap-1 mb-1">
+                      <FileText className="h-4 w-4 text-muted-foreground" />
+                    </div>
+                    <span className="text-2xl font-bold" data-testid="text-total-entries">
+                      {data?.timeSummary?.totalEntries || 0}
+                    </span>
+                    <p className="text-xs text-muted-foreground">Entries</p>
+                  </div>
+                  <div className="text-center p-3 rounded-md bg-blue-50 dark:bg-blue-900/20">
+                    <div className="flex items-center justify-center gap-1 mb-1">
+                      <Clock className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                    </div>
+                    <span className="text-2xl font-bold text-blue-600 dark:text-blue-400" data-testid="text-work-hours">
+                      {data?.timeSummary?.workHours || 0}
+                    </span>
+                    <p className="text-xs text-muted-foreground">Work Hrs</p>
+                  </div>
+                  <div className="text-center p-3 rounded-md bg-orange-50 dark:bg-orange-900/20">
+                    <div className="flex items-center justify-center gap-1 mb-1">
+                      <Hourglass className="h-4 w-4 text-orange-600 dark:text-orange-400" />
+                    </div>
+                    <span className="text-2xl font-bold text-orange-600 dark:text-orange-400" data-testid="text-pending-entries">
+                      {data?.timeSummary?.pendingEntries || 0}
+                    </span>
+                    <p className="text-xs text-muted-foreground">Pending</p>
+                  </div>
+                  <div className="text-center p-3 rounded-md bg-purple-50 dark:bg-purple-900/20">
+                    <div className="flex items-center justify-center gap-1 mb-1">
+                      <Car className="h-4 w-4 text-purple-600 dark:text-purple-400" />
+                    </div>
+                    <span className="text-2xl font-bold text-purple-600 dark:text-purple-400" data-testid="text-travel-hours">
+                      {data?.timeSummary?.travelHours || 0}
+                    </span>
+                    <p className="text-xs text-muted-foreground">Travel Hrs</p>
+                  </div>
+                  <div className="text-center p-3 rounded-md bg-cyan-50 dark:bg-cyan-900/20">
+                    <div className="flex items-center justify-center gap-1 mb-1">
+                      <MapPin className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
+                    </div>
+                    <span className="text-2xl font-bold text-cyan-600 dark:text-cyan-400" data-testid="text-kilometers">
+                      {data?.timeSummary?.kilometers || 0}
+                    </span>
+                    <p className="text-xs text-muted-foreground">KM</p>
+                  </div>
+                  <div className="text-center p-3 rounded-md bg-green-50 dark:bg-green-900/20">
+                    <div className="flex items-center justify-center gap-1 mb-1">
+                      <DollarSign className="h-4 w-4 text-green-600 dark:text-green-400" />
+                    </div>
+                    <span className="text-2xl font-bold text-green-600 dark:text-green-400" data-testid="text-total-earnings">
+                      ${(data?.timeSummary?.totalEarnings || 0).toLocaleString()}
+                    </span>
+                    <p className="text-xs text-muted-foreground">Earnings</p>
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground text-center mt-3">
+                  {data?.weekStart && data?.weekEnd ? 
+                    `Week of ${format(new Date(data.weekStart), "MMM d")} - ${format(new Date(data.weekEnd), "MMM d")}` :
+                    "This week's summary"
+                  }
                 </p>
               </CardContent>
             </Card>
