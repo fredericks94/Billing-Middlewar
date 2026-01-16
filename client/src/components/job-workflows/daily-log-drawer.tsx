@@ -1068,136 +1068,128 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Camera className="h-5 w-5" />
                   Photos Upload
-                  {photos.length > 0 && (
-                    <Badge variant="secondary" className="ml-2">{photos.length}</Badge>
+                  {(photos.length > 0 || stagedPhotos.length > 0) && (
+                    <Badge variant="secondary" className="ml-2">{photos.length + stagedPhotos.length}</Badge>
                   )}
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                {!currentLogId ? (
-                  <div className="text-center py-6 text-muted-foreground border-2 border-dashed rounded-lg" data-testid="photos-save-first">
-                    <Image className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                    <p className="text-sm font-medium">Save the log first to add photos</p>
-                    <p className="text-xs mt-1">Click Save below, then you can upload photos</p>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      onChange={handleFileSelect}
-                      className="hidden"
-                      data-testid="input-photo-file"
-                    />
-                    
-                    <div className="grid grid-cols-3 gap-2">
-                      {/* Existing uploaded photos */}
-                      {photos.map((photo) => (
-                        <div
-                          key={photo.id}
-                          className="relative aspect-square rounded-md overflow-hidden bg-muted group"
-                          data-testid={`photo-${photo.id}`}
-                        >
-                          {photoUrls[photo.id] ? (
-                            <img
-                              src={photoUrls[photo.id]}
-                              alt={photo.caption || "Daily log photo"}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center">
-                              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-                            </div>
-                          )}
-                          <Button
-                            variant="destructive"
-                            size="icon"
-                            className="absolute top-1 right-1 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
-                            onClick={() => deleteMutation.mutate(photo.id)}
-                            data-testid={`button-delete-photo-${photo.id}`}
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </Button>
-                          <Badge
-                            variant="secondary"
-                            className="absolute bottom-1 left-1 text-[10px] px-1 py-0"
-                          >
-                            {photo.photoType}
-                          </Badge>
-                        </div>
-                      ))}
-                      
-                      {/* Staged photos (not yet uploaded) */}
-                      {stagedPhotos.map((staged, index) => (
-                        <div
-                          key={`staged-${index}`}
-                          className="relative aspect-square rounded-md overflow-hidden bg-muted group ring-2 ring-primary/50"
-                          data-testid={`staged-photo-${index}`}
-                        >
+                <div className="space-y-4">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handleFileSelect}
+                    className="hidden"
+                    data-testid="input-photo-file"
+                  />
+                  
+                  <div className="grid grid-cols-3 gap-2">
+                    {/* Existing uploaded photos (only shown if log already saved) */}
+                    {currentLogId && photos.map((photo) => (
+                      <div
+                        key={photo.id}
+                        className="relative aspect-square rounded-md overflow-hidden bg-muted group"
+                        data-testid={`photo-${photo.id}`}
+                      >
+                        {photoUrls[photo.id] ? (
                           <img
-                            src={staged.preview}
-                            alt={`Staged photo ${index + 1}`}
+                            src={photoUrls[photo.id]}
+                            alt={photo.caption || "Daily log photo"}
                             className="w-full h-full object-cover"
                           />
-                          <Button
-                            variant="destructive"
-                            size="icon"
-                            className="absolute top-1 right-1 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
-                            onClick={() => removeStagedPhoto(index)}
-                            data-testid={`button-remove-staged-${index}`}
-                          >
-                            <X className="h-3 w-3" />
-                          </Button>
-                          <Badge
-                            variant="default"
-                            className="absolute bottom-1 left-1 text-[10px] px-1 py-0"
-                          >
-                            pending
-                          </Badge>
-                        </div>
-                      ))}
-                      
-                      {/* Add photo button */}
-                      {photos.length + stagedPhotos.length < MAX_PHOTOS && (
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center">
+                            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                          </div>
+                        )}
                         <Button
-                          variant="outline"
-                          className="aspect-square flex flex-col items-center justify-center gap-2 border-dashed"
-                          onClick={() => fileInputRef.current?.click()}
-                          disabled={isUploading}
-                          data-testid="button-upload-photo"
+                          variant="destructive"
+                          size="icon"
+                          className="absolute top-1 right-1 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+                          onClick={() => deleteMutation.mutate(photo.id)}
+                          data-testid={`button-delete-photo-${photo.id}`}
                         >
-                          {isUploading ? (
-                            <Loader2 className="h-6 w-6 animate-spin" />
-                          ) : (
-                            <>
-                              <Camera className="h-6 w-6" />
-                              <span className="text-xs">Add Photos</span>
-                              <span className="text-[10px] text-muted-foreground">
-                                {photos.length + stagedPhotos.length}/{MAX_PHOTOS}
-                              </span>
-                            </>
-                          )}
+                          <Trash2 className="h-3 w-3" />
                         </Button>
-                      )}
-                    </div>
-
-                    {photos.length === 0 && stagedPhotos.length === 0 && (
-                      <p className="text-sm text-amber-600 dark:text-amber-400 flex items-center gap-2">
-                        <AlertTriangle className="h-4 w-4" />
-                        At least one photo is required
-                      </p>
-                    )}
+                        <Badge
+                          variant="secondary"
+                          className="absolute bottom-1 left-1 text-[10px] px-1 py-0"
+                        >
+                          {photo.photoType}
+                        </Badge>
+                      </div>
+                    ))}
                     
-                    {stagedPhotos.length > 0 && (
-                      <p className="text-sm text-muted-foreground flex items-center gap-2">
-                        <CheckCircle2 className="h-4 w-4 text-primary" />
-                        {stagedPhotos.length} photo{stagedPhotos.length > 1 ? 's' : ''} ready to upload when you save
-                      </p>
+                    {/* Staged photos (not yet uploaded - works before AND after saving) */}
+                    {stagedPhotos.map((staged, index) => (
+                      <div
+                        key={`staged-${index}`}
+                        className="relative aspect-square rounded-md overflow-hidden bg-muted group ring-2 ring-primary/50"
+                        data-testid={`staged-photo-${index}`}
+                      >
+                        <img
+                          src={staged.preview}
+                          alt={`Staged photo ${index + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                        <Button
+                          variant="destructive"
+                          size="icon"
+                          className="absolute top-1 right-1 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+                          onClick={() => removeStagedPhoto(index)}
+                          data-testid={`button-remove-staged-${index}`}
+                        >
+                          <X className="h-3 w-3" />
+                        </Button>
+                        <Badge
+                          variant="default"
+                          className="absolute bottom-1 left-1 text-[10px] px-1 py-0"
+                        >
+                          pending
+                        </Badge>
+                      </div>
+                    ))}
+                    
+                    {/* Add photo button - always visible */}
+                    {photos.length + stagedPhotos.length < MAX_PHOTOS && (
+                      <Button
+                        variant="outline"
+                        className="aspect-square flex flex-col items-center justify-center gap-2 border-dashed"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={isUploading}
+                        data-testid="button-upload-photo"
+                      >
+                        {isUploading ? (
+                          <Loader2 className="h-6 w-6 animate-spin" />
+                        ) : (
+                          <>
+                            <Camera className="h-6 w-6" />
+                            <span className="text-xs">Add Photos</span>
+                            <span className="text-[10px] text-muted-foreground">
+                              {photos.length + stagedPhotos.length}/{MAX_PHOTOS}
+                            </span>
+                          </>
+                        )}
+                      </Button>
                     )}
                   </div>
-                )}
+
+                  {photos.length === 0 && stagedPhotos.length === 0 && (
+                    <p className="text-sm text-amber-600 dark:text-amber-400 flex items-center gap-2">
+                      <AlertTriangle className="h-4 w-4" />
+                      At least one photo is recommended
+                    </p>
+                  )}
+                  
+                  {stagedPhotos.length > 0 && (
+                    <p className="text-sm text-muted-foreground flex items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4 text-primary" />
+                      {stagedPhotos.length} photo{stagedPhotos.length > 1 ? 's' : ''} ready to upload when you save
+                    </p>
+                  )}
+                </div>
               </CardContent>
             </Card>
           </div>
