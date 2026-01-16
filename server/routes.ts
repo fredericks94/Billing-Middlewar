@@ -21145,17 +21145,46 @@ From plan-set PDF pages, produce:
 
 ## CRITICAL RULES
 
-1. **GENERATE DETAILED SCOPE** - Break down into specific tasks with materials AND labour categories for each room
-2. **Extract FACTS from specs/notes/schedules** - R-values, materials, fire ratings, finishes
-3. **Individual rooms, not zones** - "Bedroom 1" not "Ground Floor"
-4. **SEPARATE MATERIALS AND LABOUR** - Each scope item must have a "category" field: "materials" or "labour"
-5. **DETAILED ITEM NAMES** - Include room name, task type, and material spec (e.g., "Fix 10mm plasterboard ceiling - Living")
-6. **QUANTITIES** - Use explicit dimensions when found. If not found, use estimated values but set needsConfirmation=true
-7. **ROOM TYPE ASSUMPTIONS** - Apply sensible material types based on room function:
-   - Wet areas (bathroom, ensuite, laundry, WC) → moisture resistant board
-   - Standard areas → 10mm or 13mm plasterboard
-   - Garage → impact resistant (optional)
-8. **SPEC UNCERTAINTY** - When specs not stated in plans (R-values, cornice sizes), include scope item but note "[TBC]" in item name
+1. **MINIMUM 15-20 ITEMS PER ROOM** - Each room MUST have at least 15 scope items. Generate the full checklist below.
+2. **DO NOT MERGE ITEMS** - Keep ceiling and walls separate. Keep base coat and top coat separate. Keep supply and fix separate.
+3. **SEPARATE MATERIALS AND LABOUR** - Each scope item must have a "category" field: "materials" or "labour"
+4. **Individual rooms, not zones** - "Bedroom 1" not "Ground Floor"
+5. **QUANTITIES** - Use explicit dimensions when found. If not found, estimate but set needsConfirmation=true
+6. **SPEC UNCERTAINTY** - When specs not stated, include item but note "[TBC]" in name
+
+## MANDATORY PER-ROOM PLASTER CHECKLIST (generate ALL of these for each room):
+
+**MATERIALS (category: "materials"):**
+1. Supply plasterboard sheets - ceiling
+2. Supply plasterboard sheets - walls
+3. Supply plasterboard screws (32mm for ceiling)
+4. Supply plasterboard screws (25mm for walls)
+5. Supply paper tape
+6. Supply fibre tape (corners)
+7. Supply base coat compound
+8. Supply top coat compound
+9. Supply external corner beads
+10. Supply internal corner beads (if applicable)
+
+**LABOUR (category: "labour"):**
+11. Fix plasterboard to ceiling joists/battens
+12. Fix plasterboard to wall studs
+13. Cut and fit around services (GPOs, lights, aircon)
+14. Install corner beads
+15. Tape and first coat - ceiling joints
+16. Tape and first coat - wall joints
+17. Second coat - ceiling
+18. Second coat - walls
+19. Final coat and sand L4 finish - ceiling
+20. Final coat and sand L4 finish - walls
+
+For WET AREAS add: Supply moisture resistant board, waterproofing prep if required
+For GARAGES add: Supply impact resistant board
+
+## ROOM TYPE ASSUMPTIONS
+- Wet areas (bathroom, ensuite, laundry, WC) → moisture resistant board
+- Standard areas → 10mm or 13mm plasterboard
+- Garage → impact resistant (optional)
 
 ## MEASUREMENT ACCURACY - CRITICAL
 
@@ -21368,25 +21397,51 @@ These are for reference only - never apply unless explicitly stated in the drawi
         {
           "room": "Living",
           "scopeItems": [
-            { "item": "Supply 10mm plasterboard ceiling sheets - Living", "unit": "sqm", "quantity": 35.5, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Supply 10mm plasterboard wall sheets - Living", "unit": "sqm", "quantity": 64.8, "category": "materials", "needsConfirmation": false, "confidence": 0.85 },
-            { "item": "Supply plasterboard screws - Living", "unit": "box", "quantity": 2, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Supply jointing compound - Living", "unit": "bucket", "quantity": 1, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Fix plasterboard to ceiling - Living", "unit": "sqm", "quantity": 35.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Fix plasterboard to walls - Living", "unit": "sqm", "quantity": 64.8, "category": "labour", "needsConfirmation": false, "confidence": 0.85 },
-            { "item": "Tape and first coat joints - Living", "unit": "sqm", "quantity": 100.3, "category": "labour", "needsConfirmation": false, "confidence": 0.85 },
-            { "item": "Second coat and sand - Living", "unit": "sqm", "quantity": 100.3, "category": "labour", "needsConfirmation": false, "confidence": 0.85 },
-            { "item": "Final coat and finish L4 - Living", "unit": "sqm", "quantity": 100.3, "category": "labour", "needsConfirmation": false, "confidence": 0.85 }
+            { "item": "Supply 10mm plasterboard sheets ceiling - Living", "unit": "sqm", "quantity": 35.5, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Supply 10mm plasterboard sheets walls - Living", "unit": "sqm", "quantity": 64.8, "category": "materials", "needsConfirmation": false, "confidence": 0.85 },
+            { "item": "Supply plasterboard screws 32mm ceiling - Living", "unit": "box", "quantity": 2, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Supply plasterboard screws 25mm walls - Living", "unit": "box", "quantity": 3, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Supply paper tape - Living", "unit": "roll", "quantity": 2, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Supply fibre tape corners - Living", "unit": "roll", "quantity": 1, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Supply base coat compound - Living", "unit": "bucket", "quantity": 1, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Supply top coat compound - Living", "unit": "bucket", "quantity": 1, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Supply external corner beads - Living", "unit": "lm", "quantity": 8, "category": "materials", "needsConfirmation": false, "confidence": 0.85 },
+            { "item": "Supply internal corner beads - Living", "unit": "lm", "quantity": 12, "category": "materials", "needsConfirmation": false, "confidence": 0.85 },
+            { "item": "Fix plasterboard to ceiling joists - Living", "unit": "sqm", "quantity": 35.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Fix plasterboard to wall studs - Living", "unit": "sqm", "quantity": 64.8, "category": "labour", "needsConfirmation": false, "confidence": 0.85 },
+            { "item": "Cut and fit around services - Living", "unit": "no.", "quantity": 12, "category": "labour", "needsConfirmation": true, "confidence": 0.7 },
+            { "item": "Install corner beads - Living", "unit": "lm", "quantity": 20, "category": "labour", "needsConfirmation": false, "confidence": 0.85 },
+            { "item": "Tape and first coat ceiling joints - Living", "unit": "sqm", "quantity": 35.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Tape and first coat wall joints - Living", "unit": "sqm", "quantity": 64.8, "category": "labour", "needsConfirmation": false, "confidence": 0.85 },
+            { "item": "Second coat ceiling - Living", "unit": "sqm", "quantity": 35.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Second coat walls - Living", "unit": "sqm", "quantity": 64.8, "category": "labour", "needsConfirmation": false, "confidence": 0.85 },
+            { "item": "Final coat and sand L4 finish ceiling - Living", "unit": "sqm", "quantity": 35.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Final coat and sand L4 finish walls - Living", "unit": "sqm", "quantity": 64.8, "category": "labour", "needsConfirmation": false, "confidence": 0.85 }
           ]
         },
         {
           "room": "Bathroom",
           "scopeItems": [
+            { "item": "Supply moisture resistant board ceiling - Bathroom", "unit": "sqm", "quantity": 6.5, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
             { "item": "Supply moisture resistant board walls - Bathroom", "unit": "sqm", "quantity": 18.5, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Supply 10mm plasterboard ceiling - Bathroom", "unit": "sqm", "quantity": 6.5, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Screw fix moisture resistant board - Bathroom", "unit": "sqm", "quantity": 18.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Fix plasterboard to ceiling - Bathroom", "unit": "sqm", "quantity": 6.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
-            { "item": "Tape and set joints - Bathroom", "unit": "sqm", "quantity": 25, "category": "labour", "needsConfirmation": false, "confidence": 0.9 }
+            { "item": "Supply plasterboard screws 32mm - Bathroom", "unit": "box", "quantity": 1, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Supply plasterboard screws 25mm - Bathroom", "unit": "box", "quantity": 1, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Supply paper tape - Bathroom", "unit": "roll", "quantity": 1, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Supply fibre tape corners - Bathroom", "unit": "roll", "quantity": 1, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Supply base coat compound - Bathroom", "unit": "bucket", "quantity": 1, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Supply top coat compound - Bathroom", "unit": "bucket", "quantity": 1, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Supply external corner beads - Bathroom", "unit": "lm", "quantity": 4, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Supply internal corner beads - Bathroom", "unit": "lm", "quantity": 8, "category": "materials", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Fix moisture resistant board to ceiling - Bathroom", "unit": "sqm", "quantity": 6.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Fix moisture resistant board to walls - Bathroom", "unit": "sqm", "quantity": 18.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Cut and fit around services - Bathroom", "unit": "no.", "quantity": 8, "category": "labour", "needsConfirmation": true, "confidence": 0.7 },
+            { "item": "Install corner beads - Bathroom", "unit": "lm", "quantity": 12, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Tape and first coat ceiling joints - Bathroom", "unit": "sqm", "quantity": 6.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Tape and first coat wall joints - Bathroom", "unit": "sqm", "quantity": 18.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Second coat ceiling - Bathroom", "unit": "sqm", "quantity": 6.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Second coat walls - Bathroom", "unit": "sqm", "quantity": 18.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Final coat and sand L4 finish ceiling - Bathroom", "unit": "sqm", "quantity": 6.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Final coat and sand L4 finish walls - Bathroom", "unit": "sqm", "quantity": 18.5, "category": "labour", "needsConfirmation": false, "confidence": 0.9 }
           ]
         }
       ],
