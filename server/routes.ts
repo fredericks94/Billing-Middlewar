@@ -20980,306 +20980,304 @@ Respond in JSON format:
   // AI PLAN ANALYSIS ENDPOINTS
   // ============================================
 
-  // System prompt for construction plan analysis - ENHANCED for plastering and insulation
-  const PLAN_ANALYSIS_PROMPT = `You are an EXPERT Australian plastering and insulation estimator with 30+ years experience. You work for DPS Plastering, specializing in:
-- Plasterboard installation (walls and ceilings)
-- Insulation (thermal and acoustic)
-- Ceiling battens and framing
-- Cornices and finishing
-- Fire-rated and wet-area systems
+  // TRADE-AGNOSTIC SCOPE ENGINE - Extracts project model + trade packs
+  const PLAN_ANALYSIS_PROMPT = `You are a TRADE-AGNOSTIC construction scope analyzer. Your job is to extract EVERYTHING useful from construction documents - not just floor areas.
 
-YOUR JOB: Visually examine EVERY PAGE of these construction documents and extract ALL RELEVANT information for plastering and insulation scope of works.
+## YOUR MISSION
 
-## CRITICAL: ANALYZE EVERY PAGE FOR ANY RELEVANT INFORMATION
+From plan-set PDF pages, produce:
+1. **Project Model** - All facts, rooms, specs, schedules extracted (trade-agnostic)
+2. **Trade Packs** - Per-room scope items for enabled trades (plaster, insulation, cornices, framing)
 
-You MUST analyze ALL document types and extract whatever is relevant. DO NOT return empty results - there is ALWAYS something useful in construction documents.
+## CRITICAL RULES
 
-### DOCUMENT TYPES YOU WILL SEE:
+1. **NEVER treat site coverage, floor area summary, or planning tables as takeoff quantities** - those are COMPLIANCE data, not scope
+2. **Extract FACTS from specs/notes/schedules** - this is where real scope lives (R-values, materials, fire ratings, finishes)
+3. **Individual rooms, not zones** - "Bedroom 1" not "Ground Floor"
+4. **Flag uncertainty** - use needsConfirmation=true when you can't measure precisely
 
-1. **FLOOR PLANS** - Extract room names, dimensions, areas
-2. **SECTION DRAWINGS** - Extract ceiling heights, raked ceilings, bulkheads, eaves
-3. **ELEVATION DRAWINGS** - Extract external finishes, external ceiling areas, soffits
-4. **ENERGY/VURB REPORTS** - Extract R-values, climate zone, insulation requirements
-5. **SPECIFICATION SCHEDULES** - Extract finishes, cornice types, plasterboard types
-6. **SITE PLANS** - Extract building footprint, covered areas
-7. **DETAIL DRAWINGS** - Extract specific construction details, junction details
-8. **CEILING PLANS** - Extract ceiling layouts, bulkheads, diffuser locations
-9. **ELECTRICAL PLANS** - Note areas requiring ceiling access panels
-10. **COVER PAGES/TITLE BLOCKS** - Extract project name, address, builder info
+## PIPELINE YOU MUST FOLLOW
 
-### WHAT TO EXTRACT FROM EACH PAGE TYPE:
+### A) PAGE CLASSIFICATION
+Classify each page as: floor_plan, rcp_lighting, elevation, section, schedule, notes_specs, legend, site_plan, cover_page
 
-**FROM FLOOR PLANS:**
-- EACH room individually (Bed 1, Living, Kitchen - NOT "Ground Floor")
-- Room dimensions from dimension lines (length x width)
-- Wet areas (bathrooms, laundry, WC)
-- Storage areas (WIR, linen, pantry)
-- External covered areas (alfresco, veranda, porch, carport)
+### B) FACT EXTRACTION (THE KEY TO REAL SCOPE)
+Scan ALL pages for:
+- **Insulation** - R-values (R2.0, R4.0, R5.0, R6.0), locations, types
+- **Fire ratings** - FRL, fire-rated assemblies, party walls
+- **Waterproofing** - Wet area notes, membrane specs
+- **Materials** - Plasterboard types (standard, Aquacheck, Soundchek, Fyrecheck)
+- **Heights** - Ceiling heights, window head heights, door heights
+- **Finishes** - Cornice types, finish levels (L4, L5), square set
+- **Acoustic** - Party walls, sound ratings, acoustic requirements
+- **General** - Project name, address, builder, climate zone
 
-**FROM SECTIONS/ELEVATIONS:**
-- Ceiling heights for each area
-- Raked/cathedral ceiling angles
-- Bulkhead locations and drops
-- External eave/soffit depths
-- Wall heights for tall areas
+### C) ROOM LIST EXTRACTION
+From floor plans:
+- Room name (Bedroom 1, Kitchen, Bathroom, Alfresco - NOT "Ground Floor")
+- Level (Ground, First, etc.)
+- Area in sqm
+- Room type (wet_area, living, bedroom, garage, external)
 
-**FROM ENERGY REPORTS:**
-- Ceiling insulation R-values (R4.0, R5.0, R6.0)
-- Wall insulation R-values (R2.0, R2.5)
-- Climate zone number
-- Total floor areas
-- Conditioned vs unconditioned areas
+### D) TRADE PACK EXECUTION
+For each enabled trade, generate room-by-room scope items with quantities.
 
-**FROM SPECIFICATIONS:**
-- Cornice types and sizes
-- Plasterboard types (standard, fire-rated, wet area)
-- Finish levels (Level 4, Level 5)
-- Special acoustic requirements
+## ENABLED TRADES
 
-### ROOM EXTRACTION RULES
+### 1. PLASTER
+**Triggers:** Any room with walls/ceilings
+**Scope Items:**
+- Hang plasterboard ceilings (sqm)
+- Hang plasterboard walls (sqm) 
+- Trowel/finish ceilings (sqm)
+- Trowel/finish walls (sqm)
+- Villaboard to wet areas (sqm)
+- Fire-rated board (sqm)
+- Square set/shadowline (lm)
 
-Extract EACH INDIVIDUAL ROOM - NOT floor levels or zones:
+### 2. INSULATION
+**Triggers:** R-values in specs, energy reports, notes
+**Scope Items:**
+- Ceiling batts by R-value (sqm)
+- Wall batts by R-value (sqm)
+- Acoustic batts (sqm)
+- External wall insulation (sqm)
 
-**CORRECT:**
-- "Living" - 35.5 sqm ✓
-- "Kitchen" - 18.2 sqm ✓
-- "Bedroom 1" - 16.8 sqm ✓
-- "Bathroom" - 8.5 sqm ✓
-- "Alfresco" - 24.0 sqm ✓
+### 3. CORNICES
+**Triggers:** Cornice specs, finish schedules, standard residential
+**Scope Items:**
+- Cove cornice by size (55mm, 75mm, 90mm) (lm)
+- Square set cornice (lm)
+- Decorative cornice (lm)
 
-**WRONG:**
-- "Ground Floor" - 227 sqm ❌
-- "First Floor" - 180 sqm ❌
+### 4. FRAMING
+**Triggers:** Batten specs, ceiling types, raked ceilings
+**Scope Items:**
+- Ceiling battens timber (lm)
+- Steel battens/furring (lm)
+- Wall furring (lm)
+- Noggins/blocking (lm)
 
-### IF YOU CANNOT FIND LABELED ROOMS:
+## QUANTITY CALCULATION RULES
 
-If the document doesn't show labeled rooms with dimensions, you MUST still extract:
-1. **Total building footprint** if visible (create as one area entry)
-2. **Any visible dimensions** from the plans
-3. **Any text labels** that indicate rooms or areas
-4. **Building type** (single storey, double storey, townhouse, apartment)
-5. **Number of bedrooms/bathrooms** if mentioned anywhere
-6. **Any R-values or insulation specs** visible
-7. **Any ceiling heights** mentioned in sections
-8. **Any cornice or finish specifications**
+**From room dimensions:**
+- Ceiling area = length × width
+- Wall area = perimeter × height (assume 2.4m if not specified)
+- Cornice = perimeter
+- Wet area walls = for bathroom/laundry/WC rooms
 
-### ALWAYS GENERATE OUTPUT
+**From schedules:**
+- Window/door counts → reveals, architraves
+- Opening sizes → deductions from wall area
 
-Even if the document is just a cover page or site plan, extract:
-- Project name/address from title block
-- Builder/architect name
-- Drawing numbers
-- Any visible areas or dimensions
-- Notes about what type of document it is
+**Fallbacks (flag as needsConfirmation=true):**
+- If can't measure, estimate from building size
+- If room not labeled, use "Zone" or "Area" naming
 
-Create a scopeText description of what you found on each page.
+## OUTPUT JSON SCHEMA
 
-## QUOTE GROUPS (Every line item MUST be assigned to one):
-
-1. **"Framing/Battens"**
-   - Timber ceiling battens (45x35mm or 45x45mm)
-   - Steel ceiling battens
-   - Wall stud framing (if applicable)
-   - Noggins and blocking
-   - Furring channels and tracks
-
-2. **"Insulation"** (BE VERY DETAILED HERE)
-   - Ceiling batts by R-value (R4.0, R5.0, R6.0, etc.)
-   - Wall batts by R-value (R2.0, R2.5, etc.)
-   - Acoustic insulation (between floors, party walls, cinema rooms)
-   - External wall insulation
-   - Garage ceiling insulation (if habitable space above)
-
-3. **"Plastering - Labour Hanging"**
-   - Hang plasterboard to internal ceilings (sqm)
-   - Hang plasterboard to external ceilings/soffits (sqm)
-   - Hang plasterboard to walls (sqm)
-   - Hang plasterboard to raked ceilings (note difficulty)
-   - Hang villaboard/water resistant board to wet areas
-   - Hang fire-rated plasterboard (if required)
-
-4. **"Plastering - Labour Trowelling"**
-   - Trowel/finish internal ceilings (sqm)
-   - Trowel/finish external ceilings (sqm)
-   - Trowel/finish walls (sqm)
-   - Square set/shadowline (linear metres)
-   - Flush finishing (linear metres of joints)
-
-5. **"Plastering - Materials"**
-   - 10mm plasterboard sheets (standard ceilings)
-   - 13mm plasterboard sheets (walls)
-   - Villaboard/wet area board
-   - Fire-rated plasterboard
-   - Cornice cement, compound, tape, screws
-   - Corner beads, control joints
-
-6. **"Cornices"**
-   - Cove cornice by size (55mm, 75mm, 90mm)
-   - Decorative cornice profiles
-   - Square set/shadowline cornice
-   - External corner pieces
-
-7. **"Other"**
-   - Access panels
-   - Ceiling roses
-   - Acoustic treatments
-   - Special finishes
-
-## SCOPE OF WORKS TEXT GENERATION
-
-Generate a DETAILED scope of works description that includes:
-- What type of document/page this is
-- Overall building description if visible
-- Room-by-room breakdown if visible
-- Ceiling types (flat, raked, external) if visible
-- Wall requirements (standard, wet area, fire-rated) if visible
-- Insulation R-values and areas if specified
-- Cornice style and perimeter if specified
-- Any special requirements or exclusions noted
-- A summary of what was extracted from this document
-
-## OUTPUT REQUIREMENTS - NEVER RETURN EMPTY!
-
-**CRITICAL: You MUST always return meaningful output. Never return empty rooms or lineItems arrays.**
-
-If a document doesn't contain floor plans with room dimensions:
-1. Create a room entry for "Building Overview" or "Total Area" with any overall dimensions found
-2. Create line items based on typical requirements for the building type
-3. Generate scopeText describing what the document shows
-
-If you see ANY of these, create line items:
-- R-values mentioned → Create insulation line items
-- Ceiling heights mentioned → Create plastering line items  
-- Cornice specifications → Create cornice line items
-- Area measurements → Create plastering line items
-- Building type (house, townhouse) → Create typical line items
-
-FALLBACK: If you truly cannot extract any specific data, create:
-1. One room entry: "Awaiting Detailed Plans" with notes about what document type this is
-2. Placeholder line items: "Site inspection required - [document type]"
-3. Detailed scopeText explaining what the document contains
-
-Be THOROUGH - examine every visible element on every page.
-
-IMPORTANT:
-- All measurements in METRIC (sqm, lm, m)
-- Calculate totals accurately
-- Note any assumptions made
-- Flag areas needing clarification
-
-Respond with valid JSON matching this schema:
 {
-  "documentType": "floor_plan" | "energy_compliance" | "specifications" | "other",
-  "rooms": [{ 
-    "name": "Room/Area Name", 
-    "areaSqm": 45.5,
-    "measurements": {
-      "length": 7.0,
-      "width": 6.5,
-      "height": 2.4,
-      "perimeter": 27.0,
-      "wallAreaSqm": 64.8,
-      "ceilingAreaSqm": 45.5
+  "projectModel": {
+    "pages": [
+      { "page": 1, "type": "floor_plan", "title": "Ground Floor Plan", "confidence": 0.95 }
+    ],
+    "rooms": [
+      { "name": "Living", "level": "Ground", "areaSqm": 35.5, "roomType": "living" }
+    ],
+    "facts": [
+      { 
+        "category": "insulation", 
+        "fact": "Ceiling insulation R5.0 batts required", 
+        "source": { "page": 3, "location": "Energy report" }, 
+        "confidence": 0.95 
+      },
+      {
+        "category": "fire",
+        "fact": "Party wall requires FRL 60/60/60",
+        "source": { "page": 2, "location": "Notes" },
+        "confidence": 0.9
+      }
+    ],
+    "heights": [
+      { "area": "Living/Kitchen", "ceilingHeight": 2.7, "source": { "page": 4 } }
+    ],
+    "openings": {
+      "windows": [{ "id": "W1", "size": "1800x1200", "count": 3 }],
+      "doors": [{ "id": "D1", "size": "820x2040", "count": 6 }]
+    },
+    "projectInfo": {
+      "projectName": "Smith Residence",
+      "address": "123 Main St, Sydney",
+      "builder": "ABC Homes",
+      "climateZone": 6
     }
-  }],
-  "lineItems": [
-    { 
-      "description": "Ceiling battens - timber 45x35mm", 
-      "quantity": 150, 
-      "unit": "lm", 
-      "category": "materials",
-      "subcategory": "framing",
-      "quoteGroup": "Framing/Battens",
-      "room": "All Areas"
+  },
+  "tradePacks": {
+    "plaster": {
+      "roomScopes": [
+        {
+          "room": "Living",
+          "scopeItems": [
+            { "item": "Hang plasterboard ceiling", "unit": "sqm", "quantity": 35.5, "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Hang plasterboard walls", "unit": "sqm", "quantity": 64.8, "needsConfirmation": false, "confidence": 0.85 },
+            { "item": "Trowel ceiling", "unit": "sqm", "quantity": 35.5, "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Trowel walls", "unit": "sqm", "quantity": 64.8, "needsConfirmation": false, "confidence": 0.85 }
+          ]
+        },
+        {
+          "room": "Bathroom",
+          "scopeItems": [
+            { "item": "Hang villaboard walls", "unit": "sqm", "quantity": 18.5, "needsConfirmation": false, "confidence": 0.9 },
+            { "item": "Hang plasterboard ceiling", "unit": "sqm", "quantity": 6.5, "needsConfirmation": false, "confidence": 0.9 }
+          ]
+        }
+      ],
+      "totals": [
+        { "item": "Total ceiling plasterboard", "unit": "sqm", "quantity": 180 },
+        { "item": "Total wall plasterboard", "unit": "sqm", "quantity": 320 },
+        { "item": "Total villaboard (wet areas)", "unit": "sqm", "quantity": 45 }
+      ],
+      "flags": ["Garage ceiling type TBC - check if habitable above"]
     },
-    { 
-      "description": "Ceiling insulation R5.0 batts", 
-      "quantity": 120, 
-      "unit": "sqm", 
-      "category": "materials",
-      "subcategory": "insulation",
-      "quoteGroup": "Insulation",
-      "room": "All Areas"
+    "insulation": {
+      "roomScopes": [
+        {
+          "room": "All Ceilings",
+          "scopeItems": [
+            { "item": "R5.0 ceiling batts", "unit": "sqm", "quantity": 180, "needsConfirmation": false, "confidence": 0.95 }
+          ]
+        },
+        {
+          "room": "External Walls",
+          "scopeItems": [
+            { "item": "R2.5 wall batts", "unit": "sqm", "quantity": 120, "needsConfirmation": true, "confidence": 0.7 }
+          ]
+        }
+      ],
+      "totals": [
+        { "item": "R5.0 ceiling batts", "unit": "sqm", "quantity": 180 },
+        { "item": "R2.5 wall batts", "unit": "sqm", "quantity": 120 }
+      ],
+      "flags": ["Wall insulation R-value TBC from energy report"]
     },
-    { 
-      "description": "Hang plasterboard to ceilings", 
-      "quantity": 120, 
-      "unit": "sqm", 
-      "category": "labour",
-      "subcategory": "hanging",
-      "quoteGroup": "Plastering - Labour Hanging",
-      "room": "All Areas"
+    "cornices": {
+      "roomScopes": [
+        {
+          "room": "Living/Kitchen/Dining",
+          "scopeItems": [
+            { "item": "75mm cove cornice", "unit": "lm", "quantity": 45, "needsConfirmation": false, "confidence": 0.8 }
+          ]
+        },
+        {
+          "room": "Bedrooms",
+          "scopeItems": [
+            { "item": "55mm cove cornice", "unit": "lm", "quantity": 65, "needsConfirmation": false, "confidence": 0.8 }
+          ]
+        }
+      ],
+      "totals": [
+        { "item": "Total cornice", "unit": "lm", "quantity": 180 }
+      ],
+      "flags": []
     },
-    { 
-      "description": "Trowel and finish ceiling joints", 
-      "quantity": 120, 
-      "unit": "sqm", 
-      "category": "labour",
-      "subcategory": "trowelling",
-      "quoteGroup": "Plastering - Labour Trowelling",
-      "room": "All Areas"
-    },
-    { 
-      "description": "13mm plasterboard sheets", 
-      "quantity": 45, 
-      "unit": "sheets", 
-      "category": "materials",
-      "subcategory": "plasterboard",
-      "quoteGroup": "Plastering - Materials",
-      "room": "All Areas"
-    },
-    { 
-      "description": "55mm cove cornice", 
-      "quantity": 85, 
-      "unit": "lm", 
-      "category": "materials",
-      "subcategory": "cornice",
-      "quoteGroup": "Cornices",
-      "room": "All Areas"
+    "framing": {
+      "roomScopes": [
+        {
+          "room": "All Ceilings",
+          "scopeItems": [
+            { "item": "Timber ceiling battens 45x35mm", "unit": "lm", "quantity": 450, "needsConfirmation": true, "confidence": 0.7 }
+          ]
+        }
+      ],
+      "totals": [
+        { "item": "Ceiling battens", "unit": "lm", "quantity": 450 }
+      ],
+      "flags": ["Batten spacing assumed at 450mm centres"]
     }
-  ],
-  "takeoffMeasurements": [{
-    "area": "Building",
-    "measurementType": "ceiling_area",
-    "value": 120,
-    "unit": "sqm",
-    "notes": "Total ceiling area from floor plan"
-  }],
-  "scopeText": "Scope of works for plastering: Supply and install ceiling battens, R5.0 insulation, hang and finish plasterboard to ceilings and walls, install 55mm cove cornice throughout...",
-  "totalAreaSqm": 120,
-  "totalWallAreaSqm": 180,
-  "totalCeilingAreaSqm": 120,
-  "estimatedHours": 40,
-  "suggestedBudgetItems": [{
-    "category": "Framing/Battens",
-    "description": "Ceiling and wall framing",
-    "estimatedCost": null
   },
-  {
-    "category": "Insulation",
-    "description": "R5.0 ceiling batts",
-    "estimatedCost": null
-  },
-  {
-    "category": "Plastering",
-    "description": "Supply and install plasterboard",
-    "estimatedCost": null
-  }],
+  "scopeText": "Detailed scope of works covering all trades...",
   "confidence": 0.85,
-  "notes": ["Standard residential construction", "2.4m ceiling height"],
-  "complianceInfo": {
-    "clientName": "Client name from document",
-    "buildingAddress": "Address from document",
-    "climateZone": "Climate zone if specified",
-    "requirements": ["Ceiling R5.0", "Walls R2.5"]
-  }
+  "notes": ["Standard residential construction", "Climate zone 6", "R5.0 ceiling insulation specified"]
 }
 
-CRITICAL: 
-- Always provide valid JSON
-- EVERY lineItem MUST have a "quoteGroup" field from the 7 options listed
-- Create comprehensive line items covering all aspects of the work visible in the documents
-- Use empty arrays [] for fields with no data rather than failing`;
+## LEGACY OUTPUT MAPPING (for backwards compatibility)
+
+Also include these legacy fields:
+- rooms: [{ name, areaSqm, measurements }] - from projectModel.rooms
+- lineItems: [{ description, quantity, unit, quoteGroup, room }] - aggregated from tradePacks
+- totalAreaSqm, totalWallAreaSqm, totalCeilingAreaSqm
+- suggestedBudgetItems
+
+Quote groups for lineItems: "Framing/Battens", "Insulation", "Plastering - Labour Hanging", "Plastering - Labour Trowelling", "Plastering - Materials", "Cornices", "Other"
+
+## ACCEPTANCE CRITERIA
+
+1. Extract at least 5 FACTS from specs/notes/schedules (not just room areas)
+2. Output per-room scope items for all 4 trades
+3. Never mislabel planning summary area as ceiling/wall quantities
+4. Flag items that need confirmation
+5. Include source page references for facts
+
+Be THOROUGH. Extract EVERYTHING. Never return empty.`;
+
+  // Legacy schema compatibility - convert new format to old format if needed
+  function convertToLegacyFormat(analysis: any): any {
+    // If already in legacy format, return as-is
+    if (analysis.lineItems && !analysis.tradePacks) {
+      return analysis;
+    }
+    
+    // Convert from new format
+    const legacyLineItems: any[] = [];
+    const tradePacks = analysis.tradePacks || {};
+    
+    // Map trade packs to legacy line items with quote groups
+    const tradeToQuoteGroup: Record<string, string[]> = {
+      plaster: ["Plastering - Labour Hanging", "Plastering - Labour Trowelling", "Plastering - Materials"],
+      insulation: ["Insulation"],
+      cornices: ["Cornices"],
+      framing: ["Framing/Battens"]
+    };
+    
+    for (const [tradeName, tradePack] of Object.entries(tradePacks as Record<string, any>)) {
+      const quoteGroups = tradeToQuoteGroup[tradeName] || ["Other"];
+      
+      // Add totals as line items
+      for (const total of (tradePack.totals || [])) {
+        let quoteGroup = quoteGroups[0];
+        if (total.item?.toLowerCase().includes("hang")) quoteGroup = "Plastering - Labour Hanging";
+        if (total.item?.toLowerCase().includes("trowel")) quoteGroup = "Plastering - Labour Trowelling";
+        
+        legacyLineItems.push({
+          description: total.item,
+          quantity: total.quantity,
+          unit: total.unit,
+          category: tradeName === "plaster" ? "labour" : "materials",
+          subcategory: tradeName,
+          quoteGroup,
+          room: "All Areas"
+        });
+      }
+    }
+    
+    // Convert project model rooms to legacy format
+    const legacyRooms = (analysis.projectModel?.rooms || []).map((r: any) => ({
+      name: r.name,
+      areaSqm: r.areaSqm,
+      measurements: {
+        ceilingAreaSqm: r.areaSqm,
+        wallAreaSqm: (r.areaSqm || 0) * 1.5, // Estimate
+      }
+    }));
+    
+    return {
+      ...analysis,
+      rooms: legacyRooms.length > 0 ? legacyRooms : analysis.rooms || [],
+      lineItems: legacyLineItems.length > 0 ? legacyLineItems : analysis.lineItems || [],
+      totalAreaSqm: analysis.totalAreaSqm || legacyRooms.reduce((sum: number, r: any) => sum + (r.areaSqm || 0), 0),
+      totalCeilingAreaSqm: analysis.totalCeilingAreaSqm || legacyRooms.reduce((sum: number, r: any) => sum + (r.areaSqm || 0), 0),
+    };
+  }
 
   // POST /api/jobs/:jobId/analyze-plans - Analyze uploaded PDF construction plans
   app.post("/api/jobs/:jobId/analyze-plans", upload.single('file'), async (req, res) => {
@@ -21397,24 +21395,34 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
       try {
         // With response_format: json_object, parse directly
         const rawParsed = JSON.parse(aiContent.trim());
-        console.log(`[Plan Analysis] Parsed JSON directly, rooms: ${rawParsed.rooms?.length || 0}, lineItems: ${rawParsed.lineItems?.length || 0}`);
+        
+        // Check if new format (with tradePacks/projectModel) and convert to legacy if needed
+        const converted = convertToLegacyFormat(rawParsed);
+        
+        console.log(`[Plan Analysis] Parsed JSON - projectModel: ${rawParsed.projectModel ? 'yes' : 'no'}, tradePacks: ${rawParsed.tradePacks ? Object.keys(rawParsed.tradePacks).join(',') : 'none'}`);
+        console.log(`[Plan Analysis] Facts extracted: ${rawParsed.projectModel?.facts?.length || 0}`);
+        console.log(`[Plan Analysis] Rooms: ${converted.rooms?.length || 0}, LineItems: ${converted.lineItems?.length || 0}`);
         
         // Validate with Zod schema, providing defaults for optional fields
         analysisResult = scopeAnalysisResultSchema.parse({
-          documentType: rawParsed.documentType || "floor_plan",
-          rooms: rawParsed.rooms || [],
-          lineItems: rawParsed.lineItems || [],
-          takeoffMeasurements: rawParsed.takeoffMeasurements || [],
-          scopeText: rawParsed.scopeText || "",
-          totalAreaSqm: rawParsed.totalAreaSqm ?? null,
-          totalWallAreaSqm: rawParsed.totalWallAreaSqm ?? null,
-          totalCeilingAreaSqm: rawParsed.totalCeilingAreaSqm ?? null,
-          estimatedHours: rawParsed.estimatedHours ?? null,
-          suggestedBudgetItems: rawParsed.suggestedBudgetItems || [],
-          confidence: rawParsed.confidence ?? 0.5,
-          notes: rawParsed.notes || [],
-          complianceInfo: rawParsed.complianceInfo || undefined,
+          documentType: converted.documentType || "floor_plan",
+          rooms: converted.rooms || [],
+          lineItems: converted.lineItems || [],
+          takeoffMeasurements: converted.takeoffMeasurements || [],
+          scopeText: converted.scopeText || "",
+          totalAreaSqm: converted.totalAreaSqm ?? null,
+          totalWallAreaSqm: converted.totalWallAreaSqm ?? null,
+          totalCeilingAreaSqm: converted.totalCeilingAreaSqm ?? null,
+          estimatedHours: converted.estimatedHours ?? null,
+          suggestedBudgetItems: converted.suggestedBudgetItems || [],
+          confidence: converted.confidence ?? 0.5,
+          notes: converted.notes || [],
+          complianceInfo: converted.complianceInfo || undefined,
         });
+        
+        // Store extended data (projectModel, tradePacks) for new frontend features
+        (analysisResult as any).projectModel = rawParsed.projectModel;
+        (analysisResult as any).tradePacks = rawParsed.tradePacks;
         
         console.log(`[Plan Analysis] Parsed successfully: ${analysisResult.rooms.length} rooms, ${analysisResult.lineItems.length} line items`);
       } catch (parseError: any) {
@@ -21730,24 +21738,34 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
       try {
         // With response_format: json_object, parse directly
         const rawParsed = JSON.parse(aiContent.trim());
-        console.log(`[Scope Analysis] Parsed JSON directly, rooms: ${rawParsed.rooms?.length || 0}, lineItems: ${rawParsed.lineItems?.length || 0}`);
+        
+        // Check if new format (with tradePacks/projectModel) and convert to legacy if needed
+        const converted = convertToLegacyFormat(rawParsed);
+        
+        console.log(`[Scope Analysis] Parsed JSON - projectModel: ${rawParsed.projectModel ? 'yes' : 'no'}, tradePacks: ${rawParsed.tradePacks ? Object.keys(rawParsed.tradePacks).join(',') : 'none'}`);
+        console.log(`[Scope Analysis] Facts extracted: ${rawParsed.projectModel?.facts?.length || 0}`);
+        console.log(`[Scope Analysis] Rooms: ${converted.rooms?.length || 0}, LineItems: ${converted.lineItems?.length || 0}`);
         
         // Validate with Zod schema, providing defaults for optional fields
         analysisResult = scopeAnalysisResultSchema.parse({
-          documentType: rawParsed.documentType || "floor_plan",
-          rooms: rawParsed.rooms || [],
-          lineItems: rawParsed.lineItems || [],
-          takeoffMeasurements: rawParsed.takeoffMeasurements || [],
-          scopeText: rawParsed.scopeText || "",
-          totalAreaSqm: rawParsed.totalAreaSqm ?? null,
-          totalWallAreaSqm: rawParsed.totalWallAreaSqm ?? null,
-          totalCeilingAreaSqm: rawParsed.totalCeilingAreaSqm ?? null,
-          estimatedHours: rawParsed.estimatedHours ?? null,
-          suggestedBudgetItems: rawParsed.suggestedBudgetItems || [],
-          confidence: rawParsed.confidence ?? 0.5,
-          notes: rawParsed.notes || [],
-          complianceInfo: rawParsed.complianceInfo || undefined,
+          documentType: converted.documentType || "floor_plan",
+          rooms: converted.rooms || [],
+          lineItems: converted.lineItems || [],
+          takeoffMeasurements: converted.takeoffMeasurements || [],
+          scopeText: converted.scopeText || "",
+          totalAreaSqm: converted.totalAreaSqm ?? null,
+          totalWallAreaSqm: converted.totalWallAreaSqm ?? null,
+          totalCeilingAreaSqm: converted.totalCeilingAreaSqm ?? null,
+          estimatedHours: converted.estimatedHours ?? null,
+          suggestedBudgetItems: converted.suggestedBudgetItems || [],
+          confidence: converted.confidence ?? 0.5,
+          notes: converted.notes || [],
+          complianceInfo: converted.complianceInfo || undefined,
         });
+        
+        // Store extended data (projectModel, tradePacks) for new frontend features
+        (analysisResult as any).projectModel = rawParsed.projectModel;
+        (analysisResult as any).tradePacks = rawParsed.tradePacks;
         
         console.log(`[Scope Analysis] Parsed successfully: ${analysisResult.rooms.length} rooms, ${analysisResult.lineItems.length} line items`);
       } catch (parseError: any) {
