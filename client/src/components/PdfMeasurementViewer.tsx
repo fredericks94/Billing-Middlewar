@@ -70,7 +70,7 @@ export interface PdfMeasurementViewerProps {
   onMeasurementDelete?: (measurementId: number) => void;
   onPageDimensions?: (width: number, height: number) => void;
   selectedMeasurementId?: number | null;
-  onPresetScaleApply?: (scaleRatio: number, paperSize: string) => void;
+  onPresetScaleApply?: (scaleRatio: number, paperSize: string, canvasDimensions: { width: number; height: number }) => void;
   wallHeight?: number;
   onWallHeightChange?: (height: number) => void;
 }
@@ -127,7 +127,7 @@ export const PRESET_SCALES = [
 ];
 
 // Standard paper sizes in mm
-const PAPER_SIZES = [
+export const PAPER_SIZES = [
   { label: "A0", width: 1189, height: 841 },
   { label: "A1", width: 841, height: 594 },
   { label: "A2", width: 594, height: 420 },
@@ -237,7 +237,6 @@ export function PdfMeasurementViewer({
   const [scaleDialogOpen, setScaleDialogOpen] = useState(false);
   const [selectedPresetScale, setSelectedPresetScale] = useState<string>("");
   const [selectedPaperSize, setSelectedPaperSize] = useState<string>("A3");
-  const [localWallHeight, setLocalWallHeight] = useState(wallHeight.toString());
 
   const loadPdf = useCallback(async () => {
     if (!pdfUrl) return;
@@ -1404,27 +1403,6 @@ export function PdfMeasurementViewer({
           
           <div className="h-4 w-px bg-border" />
           
-          <div className="flex items-center gap-1.5 bg-muted/50 rounded-md px-2 py-1">
-            <Label className="text-xs font-medium whitespace-nowrap">Wall H:</Label>
-            <Input
-              type="number"
-              value={localWallHeight}
-              onChange={(e) => {
-                setLocalWallHeight(e.target.value);
-                const height = parseFloat(e.target.value);
-                if (!isNaN(height) && height > 0 && onWallHeightChange) {
-                  onWallHeightChange(height);
-                }
-              }}
-              className="h-7 w-16 text-xs bg-background"
-              placeholder="2400"
-              data-testid="input-wall-height"
-            />
-            <span className="text-xs font-medium">mm</span>
-          </div>
-          
-          <div className="h-4 w-px bg-border" />
-          
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -1681,7 +1659,7 @@ export function PdfMeasurementViewer({
               onClick={() => {
                 const scale = PRESET_SCALES.find(s => s.label === selectedPresetScale);
                 if (scale && onPresetScaleApply) {
-                  onPresetScaleApply(scale.ratio, selectedPaperSize);
+                  onPresetScaleApply(scale.ratio, selectedPaperSize, canvasDimensions);
                 }
                 setScaleDialogOpen(false);
               }}

@@ -19,7 +19,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import type { ToolMode } from "@/components/PdfMeasurementViewer";
-import PdfMeasurementViewer, { MEASUREMENT_COLORS } from "@/components/PdfMeasurementViewer";
+import PdfMeasurementViewer, { MEASUREMENT_COLORS, PAPER_SIZES, PRESET_SCALES } from "@/components/PdfMeasurementViewer";
 import {
   ArrowLeft,
   Plus,
@@ -63,6 +63,7 @@ const measurementFormSchema = z.object({
   materialName: z.string().optional(),
   color: z.string().optional(),
   wasteFactor: z.coerce.number().min(1, "Waste factor must be at least 1"),
+  heightMm: z.coerce.number().min(0).optional(),
 });
 
 type MeasurementFormData = z.infer<typeof measurementFormSchema>;
@@ -325,6 +326,7 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
       materialName: "",
       color: "#00B4D8",
       wasteFactor: 1.1,
+      heightMm: 0,
     },
   });
 
@@ -392,10 +394,12 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
       unit: string;
       calibrationLine?: { startX: number; startY: number; endX: number; endY: number };
       scaleRatio?: number;
+      paperSize?: { label: string; width: number; height: number };
+      canvasDimensions?: { width: number; height: number };
     }) => {
-      const { pageId, realLength, unit, calibrationLine, scaleRatio } = params;
+      const { pageId, realLength, unit, calibrationLine, scaleRatio, paperSize, canvasDimensions } = params;
       const body = scaleRatio !== undefined 
-        ? { scaleRatio, unit }
+        ? { scaleRatio, unit, paperSize, canvasDimensions }
         : { realLength, unit, calibrationLine };
       const response = await apiRequest("POST", `/api/takeoff-pages/${pageId}/calibrate`, body);
       return response.json();
@@ -594,6 +598,7 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
         materialName: measurement.materialName || "",
         color: measurement.color || "#00B4D8",
         wasteFactor: measurement.wasteFactor || 1.1,
+        heightMm: measurement.heightMm || 0,
       });
     } else {
       setEditingMeasurement(null);
@@ -605,6 +610,7 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
         materialName: "",
         color: "#00B4D8",
         wasteFactor: 1.1,
+        heightMm: 2400, // Default wall height 2.4m
       });
     }
     setIsMeasurementDialogOpen(true);
@@ -620,6 +626,7 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
       color: data.color || "#00B4D8",
       wasteFactor: data.wasteFactor,
       materialQuantity: data.value * data.wasteFactor,
+      heightMm: data.heightMm || null,
     };
 
     if (editingMeasurement) {
@@ -632,6 +639,46 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
   const handleCalibrationComplete = (line: { startX: number; startY: number; endX: number; endY: number }) => {
     setCalibrationLine(line);
     setIsCalibrationDialogOpen(true);
+  };
+
+  const handlePresetScaleApply = async (scaleRatio: number, paperSizeLabel: string, canvasDimensions: { width: number; height: number }) => {
+    const paperSize = PAPER_SIZES.find(p => p.label === paperSizeLabel);
+    if (!paperSize) {
+      toast({ title: "Error", description: "Invalid paper size selected.", variant: "destructive" });
+      return;
+    }
+
+    const pageId = currentPageData?.id;
+    const calibrationPayload = {
+      scaleRatio,
+      unit: "mm" as const,
+      paperSize: { label: paperSize.label, width: paperSize.width, height: paperSize.height },
+      canvasDimensions,
+    };
+    
+    if (!pageId && takeoffId) {
+      createPageMutation.mutate({ pageNumber: currentPage }, {
+        onSuccess: (newPage: TakeoffPage) => {
+          calibratePageMutation.mutate({
+            pageId: newPage.id,
+            ...calibrationPayload,
+          });
+        },
+      });
+      return;
+    }
+    
+    if (!pageId) {
+      toast({ title: "Error", description: "Page not found.", variant: "destructive" });
+      return;
+    }
+
+    calibratePageMutation.mutate({
+      pageId,
+      ...calibrationPayload,
+    });
+    
+    toast({ title: "Scale Applied", description: `Applied 1:${scaleRatio} scale for ${paperSizeLabel} paper.` });
   };
 
   const handleSaveCalibration = () => {
@@ -1134,6 +1181,7 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
                   onMeasurementSelect={handleMeasurementSelect}
                   onMeasurementDelete={(id) => deleteMeasurementMutation.mutate(id)}
                   selectedMeasurementId={selectedMeasurementId}
+                  onPresetScaleApply={handlePresetScaleApply}
                 />
               ) : (
                 <div className="h-full flex flex-col items-center justify-center text-muted-foreground">
@@ -1329,9 +1377,16 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
                         </div>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <Badge variant={getMeasurementTypeBadgeVariant(measurement.measurementType)} className="text-xs">
-                          {getMeasurementTypeLabel(measurement.measurementType)}
-                        </Badge>
+                        <div className="flex items-center gap-1">
+                          <Badge variant={getMeasurementTypeBadgeVariant(measurement.measurementType)} className="text-xs">
+                            {getMeasurementTypeLabel(measurement.measurementType)}
+                          </Badge>
+                          {measurement.heightMm && measurement.heightMm > 0 && (
+                            <Badge variant="outline" className="text-xs">
+                              H: {(measurement.heightMm / 1000).toFixed(1)}m
+                            </Badge>
+                          )}
+                        </div>
                         <span className="text-sm font-medium">
                           {formatNumber(measurement.value)} {measurement.unit}
                         </span>
@@ -1454,6 +1509,27 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
                   <FormMessage />
                 </FormItem>
               )} />
+
+              {(measurementForm.watch("measurementType") === "length" || measurementForm.watch("unit") === "lm") && (
+                <FormField control={measurementForm.control} name="heightMm" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Wall Height (mm) - for perimeter measurements</FormLabel>
+                    <FormControl>
+                      <Input 
+                        type="number" 
+                        step="100" 
+                        placeholder="2400" 
+                        {...field} 
+                        data-testid="input-measurement-wall-height" 
+                      />
+                    </FormControl>
+                    <p className="text-xs text-muted-foreground">
+                      Enter wall height in mm to calculate wall area (perimeter × height)
+                    </p>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+              )}
 
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setIsMeasurementDialogOpen(false)}>Cancel</Button>

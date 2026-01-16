@@ -10202,33 +10202,49 @@ Keep the tone professional but clear.`;
       const ratioCalibrationSchema = z.object({
         scaleRatio: z.number().positive(),
         unit: z.enum(["mm", "cm", "m", "inches", "feet"]),
+        paperSize: z.object({
+          label: z.string(),
+          width: z.number().positive(),
+          height: z.number().positive(),
+        }).optional(),
+        canvasDimensions: z.object({
+          width: z.number().positive(),
+          height: z.number().positive(),
+        }).optional(),
       });
       
       // Try ratio calibration first (simpler case)
       const ratioResult = ratioCalibrationSchema.safeParse(req.body);
       if (ratioResult.success) {
-        const { scaleRatio, unit } = ratioResult.data;
-        // For scale ratio 1:X, 1 unit on paper = X units in real world
-        // Assume standard PDF resolution of ~72 DPI, where 1 inch = 72 pixels
-        // For mm: 72 pixels / 25.4mm = 2.835 pixels per mm at 1:1 scale
-        // At 1:X scale, pixelsPerUnit = (72 / 25.4) / X for mm
-        const dpi = 72; // Standard PDF DPI
-        const mmPerInch = 25.4;
-        const pixelsPerMmAt1to1 = dpi / mmPerInch;
+        const { scaleRatio, unit, paperSize, canvasDimensions } = ratioResult.data;
         
-        // Convert to the target unit
-        const unitMultipliers: Record<string, number> = {
-          mm: 1,
-          cm: 10,
-          m: 1000,
-          inches: 25.4,
-          feet: 304.8,
-        };
+        let pixelsPerUnit: number;
         
-        // At 1:X scale, 1 paper unit = X real units
-        // pixelsPerUnit = pixels per paper unit / scale ratio
-        const pixelsPerPaperUnit = pixelsPerMmAt1to1 * unitMultipliers[unit];
-        const pixelsPerUnit = pixelsPerPaperUnit / scaleRatio;
+        if (canvasDimensions && paperSize) {
+          // Use actual canvas dimensions and paper size for accurate calculation
+          // At 1:X scale, 1mm on paper = X mm in reality
+          // pixelsPerMm = canvasWidth / paperWidthMm (assuming landscape orientation)
+          const canvasWidth = Math.max(canvasDimensions.width, canvasDimensions.height);
+          const paperWidthMm = Math.max(paperSize.width, paperSize.height);
+          const pixelsPerPaperMm = canvasWidth / paperWidthMm;
+          
+          // Convert to target unit and apply scale ratio
+          const unitMultipliers: Record<string, number> = {
+            mm: 1, cm: 10, m: 1000, inches: 25.4, feet: 304.8,
+          };
+          const pixelsPerPaperUnit = pixelsPerPaperMm * unitMultipliers[unit];
+          pixelsPerUnit = pixelsPerPaperUnit / scaleRatio;
+        } else {
+          // Fallback to static DPI calculation if no dimensions provided
+          const dpi = 72;
+          const mmPerInch = 25.4;
+          const pixelsPerMmAt1to1 = dpi / mmPerInch;
+          const unitMultipliers: Record<string, number> = {
+            mm: 1, cm: 10, m: 1000, inches: 25.4, feet: 304.8,
+          };
+          const pixelsPerPaperUnit = pixelsPerMmAt1to1 * unitMultipliers[unit];
+          pixelsPerUnit = pixelsPerPaperUnit / scaleRatio;
+        }
         
         const page = await storage.updateTakeoffPage(id, {
           pixelsPerUnit,
