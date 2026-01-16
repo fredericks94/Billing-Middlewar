@@ -522,12 +522,10 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
       if (!response.ok) throw new Error("Upload failed");
 
       await queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "files"] });
-      toast({ title: "Plan uploaded", description: `${file.name} - Starting AI analysis...` });
+      toast({ title: "Plan uploaded", description: `${file.name} uploaded successfully. Select your scope types and click Analyze.` });
       setCurrentStep("scope");
       setExpandedSteps((prev) => new Set([...prev, "scope"]));
-      
-      // Automatically trigger AI analysis after upload
-      analyzeMutation.mutate();
+      setShowScopeSettings(true); // Show scope settings so user can select types before analysis
     } catch (error) {
       toast({ title: "Upload failed", description: "Could not upload the file", variant: "destructive" });
     } finally {
@@ -1078,11 +1076,30 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                         <Sparkles className="h-12 w-12 mx-auto text-purple-400 mb-4" />
                         <h3 className="text-lg font-medium mb-2">Ready to Analyze</h3>
                         <p className="text-sm text-muted-foreground max-w-md mx-auto mb-4">
-                          AI will extract rooms, measurements, and generate a detailed scope of work from your plans.
+                          {scopeSelections.length === 0 
+                            ? "First, select your scope types above (e.g. Plastering, Insulation), then click Analyze."
+                            : "AI will extract rooms, measurements, and generate a detailed scope of work from your plans."}
                         </p>
+                        {scopeSelections.length === 0 && (
+                          <div className="mb-4 p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-400 text-sm">
+                            <AlertCircle className="h-4 w-4 inline mr-2" />
+                            Please select at least one scope type before analyzing
+                          </div>
+                        )}
                         <Button
                           className="neon-glow"
-                          onClick={() => analyzeMutation.mutate()}
+                          onClick={() => {
+                            if (scopeSelections.length === 0) {
+                              setShowScopeSettings(true);
+                              toast({
+                                title: "Select scope types first",
+                                description: "Please select the types of work to focus on before analyzing.",
+                                variant: "destructive",
+                              });
+                              return;
+                            }
+                            analyzeMutation.mutate();
+                          }}
                           disabled={analyzeMutation.isPending}
                           data-testid="button-analyze-plans"
                         >
