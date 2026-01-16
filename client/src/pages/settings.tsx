@@ -146,10 +146,7 @@ function GeneralTab() {
 
   const updateSettings = useMutation({
     mutationFn: async (data: Partial<BusinessSettings>) => {
-      return apiRequest("/api/business-settings", {
-        method: "PUT",
-        body: JSON.stringify(data),
-      });
+      return apiRequest("PUT", "/api/business-settings", data);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/business-settings"] });
