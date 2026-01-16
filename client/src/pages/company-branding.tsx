@@ -10,7 +10,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { CompanyBranding } from "@shared/schema";
-import { Building2, Palette, CreditCard, FileText, Upload, ImageIcon } from "lucide-react";
+import { Building2, Palette, CreditCard, FileText, Upload, ImageIcon, ArrowLeft } from "lucide-react";
+import { Link } from "wouter";
 
 interface BrandingFormData {
   companyName: string;
@@ -256,6 +257,18 @@ export default function CompanyBrandingPage() {
 
   return (
     <div className="space-y-6">
+      <div className="flex items-center gap-3">
+        <Link href="/settings">
+          <Button variant="ghost" size="icon" data-testid="button-back-to-settings">
+            <ArrowLeft className="h-5 w-5" />
+          </Button>
+        </Link>
+        <div>
+          <h1 className="text-2xl font-bold">Company Branding</h1>
+          <p className="text-sm text-muted-foreground">Customize your company's branding and document settings</p>
+        </div>
+      </div>
+      
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
           <Card>
