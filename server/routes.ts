@@ -21279,38 +21279,97 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
 
       const aiContent = response.choices[0]?.message?.content || "";
       
-      // Parse JSON from response (handle markdown code blocks)
+      console.log(`[Plan Analysis] AI response length: ${aiContent.length} chars`);
+      
+      // Parse JSON from response with robust fallback handling
       let analysisResult: ScopeAnalysisResult;
       try {
-        const jsonMatch = aiContent.match(/```(?:json)?\s*([\s\S]*?)```/) || [null, aiContent];
-        const jsonStr = jsonMatch[1] || aiContent;
-        analysisResult = scopeAnalysisResultSchema.parse(JSON.parse(jsonStr.trim()));
-      } catch (parseError) {
-        console.error("Failed to parse AI response:", parseError);
-        console.log("Raw AI response:", aiContent);
+        // Try multiple JSON extraction patterns
+        let jsonStr = "";
+        
+        // Pattern 1: Code block with json marker
+        const codeBlockMatch = aiContent.match(/```(?:json)?\s*([\s\S]*?)```/);
+        if (codeBlockMatch) {
+          jsonStr = codeBlockMatch[1].trim();
+        }
+        
+        // Pattern 2: Look for JSON object directly
+        if (!jsonStr) {
+          const directJsonMatch = aiContent.match(/\{[\s\S]*\}/);
+          if (directJsonMatch) {
+            jsonStr = directJsonMatch[0].trim();
+          }
+        }
+        
+        // Pattern 3: Use entire response
+        if (!jsonStr) {
+          jsonStr = aiContent.trim();
+        }
+        
+        // Parse JSON
+        const rawParsed = JSON.parse(jsonStr);
+        
+        // Validate with Zod schema, providing defaults for optional fields
+        analysisResult = scopeAnalysisResultSchema.parse({
+          documentType: rawParsed.documentType || "floor_plan",
+          rooms: rawParsed.rooms || [],
+          lineItems: rawParsed.lineItems || [],
+          takeoffMeasurements: rawParsed.takeoffMeasurements || [],
+          scopeText: rawParsed.scopeText || "",
+          totalAreaSqm: rawParsed.totalAreaSqm ?? null,
+          totalWallAreaSqm: rawParsed.totalWallAreaSqm ?? null,
+          totalCeilingAreaSqm: rawParsed.totalCeilingAreaSqm ?? null,
+          estimatedHours: rawParsed.estimatedHours ?? null,
+          suggestedBudgetItems: rawParsed.suggestedBudgetItems || [],
+          confidence: rawParsed.confidence ?? 0.5,
+          notes: rawParsed.notes || [],
+          complianceInfo: rawParsed.complianceInfo || undefined,
+        });
+        
+        console.log(`[Plan Analysis] Parsed successfully: ${analysisResult.rooms.length} rooms, ${analysisResult.lineItems.length} line items`);
+      } catch (parseError: any) {
+        console.error("[Plan Analysis] Failed to parse AI response:", parseError?.message || parseError);
+        console.log("[Plan Analysis] Raw AI response (first 2000 chars):", aiContent.substring(0, 2000));
         
         // Detect if the AI indicated the documents aren't construction plans
         const notPlanKeywords = [
           "invoice", "quote", "receipt", "bill", "payment", "statement",
           "not a construction plan", "not construction plans", "cannot extract",
-          "no floor plan", "no architectural", "not a floor plan"
+          "no floor plan", "no architectural", "not a floor plan",
+          "unable to extract", "cannot analyze", "not able to"
         ];
         const lowerContent = aiContent.toLowerCase();
         const isNotPlan = notPlanKeywords.some(keyword => lowerContent.includes(keyword));
         
-        const errorMessage = isNotPlan
-          ? "The uploaded documents don't appear to be construction plans. Please upload floor plans, architectural drawings, or building plans for AI scope analysis."
-          : "Failed to parse AI analysis result. The AI could not extract structured data from these documents.";
+        // Check if it's a JSON parse error vs schema validation error
+        const isJsonError = parseError?.message?.includes("JSON") || parseError?.message?.includes("Unexpected token");
+        const isSchemaError = parseError?.issues?.length > 0;
+        
+        let errorMessage: string;
+        let hint: string;
+        
+        if (isNotPlan) {
+          errorMessage = "The uploaded documents don't appear to be construction plans. Please upload floor plans, architectural drawings, or building plans for AI scope analysis.";
+          hint = "Upload PDF construction plans (floor plans, architectural drawings) instead of invoices or quotes.";
+        } else if (isJsonError) {
+          errorMessage = "AI returned an unexpected response format. Please try again.";
+          hint = "The AI may have had difficulty processing the document. Try again or upload a different file.";
+        } else if (isSchemaError) {
+          const fieldErrors = parseError.issues?.map((i: any) => `${i.path?.join('.')}: ${i.message}`).join('; ') || "";
+          errorMessage = `Analysis completed but some data couldn't be extracted: ${fieldErrors.substring(0, 200)}`;
+          hint = "Some fields couldn't be parsed. Try uploading clearer plans.";
+        } else {
+          errorMessage = "Failed to parse AI analysis result. The AI could not extract structured data from these documents.";
+          hint = "Try uploading clearer or higher quality construction plan documents.";
+        }
         
         return res.status(400).json({ 
           error: errorMessage,
-          hint: isNotPlan 
-            ? "Upload PDF construction plans (floor plans, architectural drawings) instead of invoices or quotes."
-            : "Try uploading clearer or higher quality construction plan documents."
+          hint: hint
         });
       }
 
-      console.log(`Plan analysis complete: ${analysisResult.rooms.length} rooms, ${analysisResult.lineItems.length} line items`);
+      console.log(`[Plan Analysis] Complete: ${analysisResult.rooms.length} rooms, ${analysisResult.lineItems.length} line items`);
 
       res.json({
         success: true,
@@ -21515,28 +21574,89 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
 
       const aiContent = response.choices[0]?.message?.content || "";
       
-      // Parse JSON from response
+      console.log(`[Scope Analysis] AI response length: ${aiContent.length} chars`);
+      
+      // Parse JSON from response with robust fallback handling
       let analysisResult: ScopeAnalysisResult;
       try {
-        const jsonMatch = aiContent.match(/```(?:json)?\s*([\s\S]*?)```/) || [null, aiContent];
-        const jsonStr = jsonMatch[1] || aiContent;
-        analysisResult = scopeAnalysisResultSchema.parse(JSON.parse(jsonStr.trim()));
-      } catch (parseError) {
-        console.error("Failed to parse AI response:", parseError);
-        console.log("Raw AI response:", aiContent);
+        // Try multiple JSON extraction patterns
+        let jsonStr = "";
+        
+        // Pattern 1: Code block with json marker
+        const codeBlockMatch = aiContent.match(/```(?:json)?\s*([\s\S]*?)```/);
+        if (codeBlockMatch) {
+          jsonStr = codeBlockMatch[1].trim();
+        }
+        
+        // Pattern 2: Look for JSON object directly
+        if (!jsonStr) {
+          const directJsonMatch = aiContent.match(/\{[\s\S]*\}/);
+          if (directJsonMatch) {
+            jsonStr = directJsonMatch[0].trim();
+          }
+        }
+        
+        // Pattern 3: Use entire response
+        if (!jsonStr) {
+          jsonStr = aiContent.trim();
+        }
+        
+        // Parse JSON
+        const rawParsed = JSON.parse(jsonStr);
+        
+        // Validate with Zod schema, providing defaults for optional fields
+        analysisResult = scopeAnalysisResultSchema.parse({
+          documentType: rawParsed.documentType || "floor_plan",
+          rooms: rawParsed.rooms || [],
+          lineItems: rawParsed.lineItems || [],
+          takeoffMeasurements: rawParsed.takeoffMeasurements || [],
+          scopeText: rawParsed.scopeText || "",
+          totalAreaSqm: rawParsed.totalAreaSqm ?? null,
+          totalWallAreaSqm: rawParsed.totalWallAreaSqm ?? null,
+          totalCeilingAreaSqm: rawParsed.totalCeilingAreaSqm ?? null,
+          estimatedHours: rawParsed.estimatedHours ?? null,
+          suggestedBudgetItems: rawParsed.suggestedBudgetItems || [],
+          confidence: rawParsed.confidence ?? 0.5,
+          notes: rawParsed.notes || [],
+          complianceInfo: rawParsed.complianceInfo || undefined,
+        });
+        
+        console.log(`[Scope Analysis] Parsed successfully: ${analysisResult.rooms.length} rooms, ${analysisResult.lineItems.length} line items`);
+      } catch (parseError: any) {
+        console.error("[Scope Analysis] Failed to parse AI response:", parseError?.message || parseError);
+        console.log("[Scope Analysis] Raw AI response (first 2000 chars):", aiContent.substring(0, 2000));
         
         // Detect if the AI indicated the documents aren't construction plans
         const notPlanKeywords = [
           "invoice", "quote", "receipt", "bill", "payment", "statement",
           "not a construction plan", "not construction plans", "cannot extract",
-          "no floor plan", "no architectural", "not a floor plan"
+          "no floor plan", "no architectural", "not a floor plan",
+          "unable to extract", "cannot analyze", "not able to"
         ];
         const lowerContent = aiContent.toLowerCase();
         const isNotPlan = notPlanKeywords.some(keyword => lowerContent.includes(keyword));
         
-        const errorMessage = isNotPlan
-          ? "The uploaded documents don't appear to be construction plans. Please upload floor plans, architectural drawings, or building plans for AI scope analysis."
-          : "Failed to parse AI analysis result. The AI could not extract structured data from these documents.";
+        // Check if it's a JSON parse error vs schema validation error
+        const isJsonError = parseError?.message?.includes("JSON") || parseError?.message?.includes("Unexpected token");
+        const isSchemaError = parseError?.issues?.length > 0;
+        
+        let errorMessage: string;
+        let hint: string;
+        
+        if (isNotPlan) {
+          errorMessage = "The uploaded documents don't appear to be construction plans. Please upload floor plans, architectural drawings, or building plans for AI scope analysis.";
+          hint = "Upload PDF construction plans (floor plans, architectural drawings) instead of invoices or quotes.";
+        } else if (isJsonError) {
+          errorMessage = "AI returned an unexpected response format. Please try again.";
+          hint = "The AI may have had difficulty processing the document. Try again or upload a different file.";
+        } else if (isSchemaError) {
+          const fieldErrors = parseError.issues?.map((i: any) => `${i.path?.join('.')}: ${i.message}`).join('; ') || "";
+          errorMessage = `Analysis completed but some data couldn't be extracted: ${fieldErrors.substring(0, 200)}`;
+          hint = "Some fields couldn't be parsed. Try uploading clearer plans.";
+        } else {
+          errorMessage = "Failed to parse AI analysis result. The AI could not extract structured data from these documents.";
+          hint = "Try uploading clearer or higher quality construction plan documents.";
+        }
         
         await db.update(jobScopeAnalysis)
           .set({ 
@@ -21547,9 +21667,7 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
         
         return res.status(400).json({ 
           error: errorMessage,
-          hint: isNotPlan 
-            ? "Upload PDF construction plans (floor plans, architectural drawings) instead of invoices or quotes."
-            : "Try uploading clearer or higher quality construction plan documents."
+          hint: hint
         });
       }
 
