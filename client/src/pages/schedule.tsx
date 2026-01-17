@@ -15,6 +15,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Checkbox } from "@/components/ui/checkbox";
 import { 
   ChevronLeft, 
   ChevronRight, 
@@ -144,7 +146,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
   const [draggedAssignment, setDraggedAssignment] = useState<ScheduleAssignment | null>(null);
   const [draggedTask, setDraggedTask] = useState<JobTask | null>(null);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
-  const [selectedEmployee, setSelectedEmployee] = useState<number | null>(null);
+  const [selectedEmployees, setSelectedEmployees] = useState<number[]>([]);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [newAssignment, setNewAssignment] = useState({ 
     jobId: "", 
@@ -619,57 +621,72 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
   };
 
   const handleAddClick = (employeeId: number, date: Date) => {
-    setSelectedEmployee(employeeId);
+    setSelectedEmployees([employeeId]);
     setSelectedDate(format(date, "yyyy-MM-dd"));
     setNewAssignment({ jobId: "", taskType: "", jobTaskId: "", assigneeType: "employee", vendorId: "", vendorName: "", endDate: "" });
     setIsAddDialogOpen(true);
   };
 
   const handleQuickAdd = () => {
-    setSelectedEmployee(activeEmployees[0]?.id || null);
+    setSelectedEmployees([]);
     setSelectedDate(format(weekDays[0], "yyyy-MM-dd"));
     setNewAssignment({ jobId: "", taskType: "", jobTaskId: "", assigneeType: "employee", vendorId: "", vendorName: "", endDate: "" });
     setIsAddDialogOpen(true);
   };
 
-  const handleCreateAssignment = () => {
-    console.log("handleCreateAssignment called", { selectedDate, newAssignment, selectedEmployee });
+  const handleCreateAssignment = async () => {
+    console.log("handleCreateAssignment called", { selectedDate, newAssignment, selectedEmployees });
     
     if (!selectedDate || !newAssignment.jobId) {
       console.log("Early return: missing date or jobId", { selectedDate, jobId: newAssignment.jobId });
       return;
     }
     
-    if (newAssignment.assigneeType === "employee" && !selectedEmployee) {
-      console.log("Early return: employee type but no selected employee");
+    if (newAssignment.assigneeType === "employee" && selectedEmployees.length === 0) {
+      console.log("Early return: employee type but no selected employees");
       return;
     }
     
-    const data: any = {
+    if (newAssignment.assigneeType === "vendor" && !newAssignment.vendorId) {
+      console.log("Early return: vendor type but no vendor selected");
+      return;
+    }
+
+    const baseData: any = {
       jobId: newAssignment.jobId,
       assignedDate: selectedDate,
       taskType: newAssignment.taskType || "General",
       assigneeType: newAssignment.assigneeType,
     };
 
-    if (newAssignment.assigneeType === "employee" && selectedEmployee) {
-      data.employeeId = selectedEmployee;
-    } else if (newAssignment.assigneeType === "vendor" && newAssignment.vendorId) {
-      data.vendorId = newAssignment.vendorId; // Keep as string to match schema
-      data.vendorName = newAssignment.vendorName;
+    if (newAssignment.jobTaskId) {
+      baseData.jobTaskId = parseInt(newAssignment.jobTaskId);
+    }
+    
+    if (newAssignment.endDate && newAssignment.endDate > selectedDate) {
+      baseData.endDate = newAssignment.endDate;
     }
 
-    if (newAssignment.jobTaskId) {
-      data.jobTaskId = parseInt(newAssignment.jobTaskId);
+    if (newAssignment.assigneeType === "vendor") {
+      baseData.vendorId = newAssignment.vendorId;
+      baseData.vendorName = newAssignment.vendorName;
+      console.log("Creating vendor assignment with data:", baseData);
+      createMutation.mutate(baseData);
+    } else {
+      console.log(`Creating ${selectedEmployees.length} employee assignment(s)`);
+      
+      for (const employeeId of selectedEmployees) {
+        const data = { ...baseData, employeeId };
+        console.log("Creating assignment with data:", data);
+        await createMutation.mutateAsync(data);
+      }
+      
+      queryClient.invalidateQueries({ queryKey: ["/api/schedule-assignments"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/job-tasks"] });
+      setIsAddDialogOpen(false);
+      setNewAssignment({ jobId: "", taskType: "", jobTaskId: "", assigneeType: "employee", vendorId: "", vendorName: "", endDate: "" });
+      toast({ title: `Created ${selectedEmployees.length} assignment${selectedEmployees.length > 1 ? 's' : ''}` });
     }
-    
-    // Add endDate if specified (for multi-day assignments)
-    if (newAssignment.endDate && newAssignment.endDate > selectedDate) {
-      data.endDate = newAssignment.endDate;
-    }
-    
-    console.log("Creating assignment with data:", data);
-    createMutation.mutate(data);
   };
 
   // Handle clicking on an assignment to edit it
@@ -1692,7 +1709,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                                         : ""
                                   } hover:bg-muted/30`}
                                   onClick={() => {
-                                    setSelectedEmployee(null);
+                                    setSelectedEmployees([]);
                                     setSelectedDate(format(day, "yyyy-MM-dd"));
                                     setNewAssignment({ 
                                       jobId: "", 
@@ -1984,22 +2001,80 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
 
             {newAssignment.assigneeType === "employee" && (
               <div className="space-y-2">
-                <Label className="text-xs text-muted-foreground uppercase tracking-wide">Employee</Label>
-                <Select
-                  value={selectedEmployee?.toString() || ""}
-                  onValueChange={(value) => setSelectedEmployee(parseInt(value))}
-                >
-                  <SelectTrigger data-testid="select-employee">
-                    <SelectValue placeholder="Select employee" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {activeEmployees.map((emp) => (
-                      <SelectItem key={emp.id} value={emp.id.toString()}>
-                        {emp.firstName} {emp.lastName}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Label className="text-xs text-muted-foreground uppercase tracking-wide">Employees</Label>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline"
+                      role="combobox"
+                      className="w-full justify-between font-normal"
+                      data-testid="select-employees"
+                    >
+                      {selectedEmployees.length === 0 
+                        ? "Select employees..."
+                        : `${selectedEmployees.length} employee${selectedEmployees.length > 1 ? 's' : ''} selected`
+                      }
+                      <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-full p-0" align="start">
+                    <div className="max-h-60 overflow-auto p-1">
+                      {activeEmployees.map((emp) => {
+                        const isSelected = selectedEmployees.includes(emp.id);
+                        return (
+                          <div
+                            key={emp.id}
+                            className="flex items-center space-x-2 rounded-md px-2 py-2 hover:bg-muted cursor-pointer"
+                            onClick={() => {
+                              if (isSelected) {
+                                setSelectedEmployees(prev => prev.filter(id => id !== emp.id));
+                              } else {
+                                setSelectedEmployees(prev => [...prev, emp.id]);
+                              }
+                            }}
+                          >
+                            <Checkbox
+                              id={`employee-${emp.id}`}
+                              checked={isSelected}
+                              data-testid={`checkbox-employee-${emp.id}`}
+                            />
+                            <label
+                              htmlFor={`employee-${emp.id}`}
+                              className="flex-1 text-sm cursor-pointer"
+                            >
+                              {emp.firstName} {emp.lastName}
+                            </label>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </PopoverContent>
+                </Popover>
+                {selectedEmployees.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {selectedEmployees.map((empId) => {
+                      const emp = activeEmployees.find(e => e.id === empId);
+                      if (!emp) return null;
+                      return (
+                        <Badge
+                          key={empId}
+                          variant="secondary"
+                          className="text-xs gap-1 pr-1"
+                        >
+                          {emp.firstName} {emp.lastName}
+                          <button
+                            type="button"
+                            className="ml-1 rounded-full hover:bg-muted-foreground/20 p-0.5"
+                            onClick={() => setSelectedEmployees(prev => prev.filter(id => id !== empId))}
+                            data-testid={`remove-employee-${empId}`}
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </Badge>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 
@@ -2146,7 +2221,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                 onClick={handleCreateAssignment}
                 disabled={!newAssignment.jobId || createMutation.isPending || 
                   (newAssignment.assigneeType === "vendor" && !newAssignment.vendorId) ||
-                  (newAssignment.assigneeType === "employee" && !selectedEmployee)}
+                  (newAssignment.assigneeType === "employee" && selectedEmployees.length === 0)}
                 className="neon-glow"
                 data-testid="button-save-assignment"
               >
