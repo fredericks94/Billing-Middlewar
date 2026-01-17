@@ -61,6 +61,7 @@ import {
 } from "lucide-react";
 import type { JobtreadJob, JobScopeAnalysis, ScopeLineItemAnalysis, TakeoffMeasurementItem, RoomAnalysis, TakeoffLine } from "@shared/client-schema";
 import { TAKEOFF_ITEM_TYPES } from "@shared/client-schema";
+import type { MaterialCatalogItem, LaborRate } from "@shared/schema";
 import { ExternalLink, Zap, CheckCircle2, Link2 } from "lucide-react";
 
 interface EstimatingWorkspaceProps {
@@ -92,6 +93,92 @@ interface ScopeAnalysisResponse {
 
 interface EditableLineItem extends ScopeLineItemAnalysis {
   id: string;
+  costGroupPath?: string;
+  costCode?: string;
+  costType?: string;
+  pricingSource?: 'catalog' | 'labor-rate' | 'manual' | 'none';
+  matchedItemId?: number;
+}
+
+function applyPricingToLineItem(
+  item: EditableLineItem,
+  materials: MaterialCatalogItem[],
+  laborRates: LaborRate[]
+): EditableLineItem {
+  const description = (item.description || '').toLowerCase();
+  const category = (item.category || '').toLowerCase();
+  const costType = (item.costType || '').toLowerCase();
+  const costGroupPath = item.costGroupPath || '';
+  const costCode = item.costCode || '';
+
+  // Only apply labor pricing when costType === 'Labor' or category === 'labour'
+  const isLabor = category === 'labour' || category === 'labor' || costType === 'labor';
+
+  if (isLabor && laborRates.length > 0) {
+    let matchedRate: LaborRate | undefined;
+
+    if (costGroupPath) {
+      matchedRate = laborRates.find(r => r.costGroupPath === costGroupPath);
+    }
+    if (!matchedRate && costCode) {
+      matchedRate = laborRates.find(r => r.costCode === costCode);
+    }
+    if (!matchedRate) {
+      matchedRate = laborRates.find(r => r.isDefault);
+    }
+
+    if (matchedRate) {
+      return {
+        ...item,
+        ratePerUnit: matchedRate.hourlyRate,
+        pricingSource: 'labor-rate',
+        matchedItemId: matchedRate.id,
+      };
+    }
+  }
+
+  // Only apply material pricing when costType === 'Materials' or 'Delivery' or category === 'materials'
+  const isMaterial = category === 'materials' || costType === 'materials' || costType === 'delivery';
+
+  if (isMaterial && materials.length > 0) {
+    let matchedMaterial: MaterialCatalogItem | undefined;
+
+    matchedMaterial = materials.find(m => 
+      description.includes((m.name || '').toLowerCase()) ||
+      (m.name || '').toLowerCase().includes(description)
+    );
+
+    if (!matchedMaterial && costGroupPath) {
+      matchedMaterial = materials.find(m => m.costGroupPath === costGroupPath);
+    }
+    if (!matchedMaterial && costCode) {
+      matchedMaterial = materials.find(m => m.costCode === costCode);
+    }
+    if (!matchedMaterial) {
+      matchedMaterial = materials.find(m => 
+        (m.aliases || []).some(alias => 
+          description.includes(alias.toLowerCase()) ||
+          alias.toLowerCase().includes(description)
+        )
+      );
+    }
+
+    if (matchedMaterial) {
+      const unitPrice = matchedMaterial.unitPrice || matchedMaterial.unitCost || 0;
+      return {
+        ...item,
+        ratePerUnit: unitPrice,
+        pricingSource: 'catalog',
+        matchedItemId: matchedMaterial.id,
+      };
+    }
+  }
+
+  // Return item unchanged (with pricingSource: 'none') for equipment/other categories
+  return {
+    ...item,
+    pricingSource: 'none',
+  };
 }
 
 function formatNumber(num: number | null | undefined): string {
@@ -212,17 +299,58 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
 
   const acceptedLines = takeoffLines.filter(line => line.isAccepted);
 
+  // Fetch material catalog for pricing
+  const { data: materialCatalog = [] } = useQuery<MaterialCatalogItem[]>({
+    queryKey: ["/api/materials"],
+  });
+
+  // Fetch labor rates for pricing
+  const { data: laborRates = [] } = useQuery<LaborRate[]>({
+    queryKey: ["/api/labor-rates"],
+  });
+
   useEffect(() => {
     if (analysis?.lineItems && !isInitialized) {
-      setEditableLineItems(
-        analysis.lineItems.map((item, idx) => ({
-          ...item,
-          id: `line-${idx}`,
-        }))
-      );
+      const initialItems = analysis.lineItems.map((item, idx) => ({
+        ...item,
+        id: `line-${idx}`,
+      }));
+      
+      // Auto-apply pricing if catalog data is available
+      if (materialCatalog.length > 0 || laborRates.length > 0) {
+        const pricedItems = initialItems.map((item) => 
+          applyPricingToLineItem(item, materialCatalog, laborRates)
+        );
+        setEditableLineItems(pricedItems);
+      } else {
+        setEditableLineItems(initialItems);
+      }
       setIsInitialized(true);
     }
   }, [analysis, isInitialized]);
+
+  // Auto-apply pricing when materialCatalog or laborRates become available
+  useEffect(() => {
+    if ((materialCatalog.length > 0 || laborRates.length > 0) && editableLineItems.length > 0 && isInitialized) {
+      const updatedItems = editableLineItems.map((item) => {
+        // Only apply pricing to items that have not been manually priced or don't have a pricing source
+        if (!item.pricingSource || item.pricingSource === 'none') {
+          return applyPricingToLineItem(item, materialCatalog, laborRates);
+        }
+        return item;
+      });
+      
+      // Only update if pricing was actually applied to at least one item
+      const hasChanges = updatedItems.some((item, idx) => 
+        item.pricingSource !== editableLineItems[idx].pricingSource ||
+        item.ratePerUnit !== editableLineItems[idx].ratePerUnit
+      );
+      
+      if (hasChanges) {
+        setEditableLineItems(updatedItems);
+      }
+    }
+  }, [materialCatalog, laborRates, isInitialized, editableLineItems.length]);
 
   useEffect(() => {
     if (planFiles.length > 0 && !analysis) {
@@ -519,7 +647,16 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
 
   const handleLineItemChange = (id: string, field: keyof ScopeLineItemAnalysis, value: string | number) => {
     setEditableLineItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, [field]: value } : item))
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        const updatedItem = { ...item, [field]: value };
+        // Mark as manual if user edits the rate
+        if (field === 'ratePerUnit') {
+          updatedItem.pricingSource = 'manual';
+          updatedItem.matchedItemId = undefined;
+        }
+        return updatedItem;
+      })
     );
   };
 
@@ -565,6 +702,33 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   const handleRefreshFromTakeoffs = () => {
     generateLineItemsFromTakeoffs();
     setShowRefreshConfirmation(false);
+  };
+
+  const handleApplyPricing = () => {
+    if (editableLineItems.length === 0) return;
+
+    let catalogMatches = 0;
+    let laborMatches = 0;
+    let unmatched = 0;
+
+    const updatedItems = editableLineItems.map((item) => {
+      const pricedItem = applyPricingToLineItem(item, materialCatalog, laborRates);
+      if (pricedItem.pricingSource === 'catalog') {
+        catalogMatches++;
+      } else if (pricedItem.pricingSource === 'labor-rate') {
+        laborMatches++;
+      } else {
+        unmatched++;
+      }
+      return pricedItem;
+    });
+
+    setEditableLineItems(updatedItems);
+
+    toast({
+      title: "Pricing applied",
+      description: `Applied pricing: ${catalogMatches} items matched from catalog, ${laborMatches} items matched labor rates, ${unmatched} items unmatched`,
+    });
   };
 
   const toggleStep = (step: WorkspaceStep) => {
@@ -1165,7 +1329,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                 variant="outline"
                                 onClick={() => syncAiQuantitiesMutation.mutate()}
                                 disabled={syncAiQuantitiesMutation.isPending}
-                                className="text-purple-400 border-purple-500/30 hover-elevate"
+                                className="text-purple-400 border-purple-500/30"
                                 data-testid="button-sync-ai-quantities"
                               >
                                 {syncAiQuantitiesMutation.isPending ? (
@@ -1249,7 +1413,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                               <Button
                                                 size="sm"
                                                 variant="ghost"
-                                                className="h-7 px-2 text-xs text-purple-400 hover-elevate"
+                                                className="h-7 px-2 text-xs text-purple-400"
                                                 onClick={() => acceptLineMutation.mutate({ lineIds: [line.id], source: "ai" })}
                                                 disabled={acceptLineMutation.isPending}
                                                 data-testid={`button-accept-ai-${line.id}`}
@@ -1262,7 +1426,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                               <Button
                                                 size="sm"
                                                 variant="ghost"
-                                                className="h-7 px-2 text-xs text-cyan-400 hover-elevate"
+                                                className="h-7 px-2 text-xs text-cyan-400"
                                                 onClick={() => acceptLineMutation.mutate({ lineIds: [line.id], source: "user" })}
                                                 disabled={acceptLineMutation.isPending}
                                                 data-testid={`button-accept-user-${line.id}`}
@@ -1382,7 +1546,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                             <div className="flex items-center gap-2 justify-center">
                               <Button
                                 onClick={generateLineItemsFromTakeoffs}
-                                className="bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 hover-elevate"
+                                className="bg-cyan-500/20 text-cyan-400 border border-cyan-500/30"
                                 data-testid="button-generate-from-takeoffs"
                               >
                                 <Sparkles className="h-4 w-4 mr-2" />
@@ -1421,12 +1585,24 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                             Editable Line Items
                           </p>
                           <div className="flex items-center gap-2">
+                            {(materialCatalog.length > 0 || laborRates.length > 0) && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={handleApplyPricing}
+                                className="text-green-400 border-green-500/30"
+                                data-testid="button-apply-pricing"
+                              >
+                                <DollarSign className="h-4 w-4 mr-1" />
+                                Apply Pricing
+                              </Button>
+                            )}
                             {acceptedLines.length > 0 && (
                               <Button
                                 size="sm"
                                 variant="outline"
                                 onClick={() => setShowRefreshConfirmation(true)}
-                                className="text-cyan-400 border-cyan-500/30 hover-elevate"
+                                className="text-cyan-400 border-cyan-500/30"
                                 data-testid="button-refresh-from-takeoffs"
                               >
                                 <RefreshCw className="h-4 w-4 mr-1" />
@@ -1441,7 +1617,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                         </div>
                         <div className="overflow-x-auto -mx-4 px-4">
                           <div className="w-full">
-                            <Table className="min-w-[700px]">
+                            <Table className="min-w-[800px]">
                               <TableHeader>
                                 <TableRow>
                                   <TableHead className="min-w-[180px]">Description</TableHead>
@@ -1449,6 +1625,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                   <TableHead className="min-w-[60px]">Unit</TableHead>
                                   <TableHead className="min-w-[90px]">Category</TableHead>
                                   <TableHead className="text-right min-w-[90px]">Rate</TableHead>
+                                  <TableHead className="min-w-[80px]">Price Source</TableHead>
                                   <TableHead className="text-right min-w-[90px]">Total</TableHead>
                                   <TableHead className="w-10"></TableHead>
                                 </TableRow>
@@ -1461,6 +1638,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                       value={item.description}
                                       onChange={(e) => handleLineItemChange(item.id, "description", e.target.value)}
                                       className="h-8 text-sm"
+                                      data-testid={`input-description-${item.id}`}
                                     />
                                   </TableCell>
                                   <TableCell>
@@ -1469,6 +1647,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                       value={item.quantity || ""}
                                       onChange={(e) => handleLineItemChange(item.id, "quantity", parseFloat(e.target.value) || 0)}
                                       className="h-8 text-sm text-right w-20"
+                                      data-testid={`input-quantity-${item.id}`}
                                     />
                                   </TableCell>
                                   <TableCell>
@@ -1476,6 +1655,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                       value={item.unit || ""}
                                       onChange={(e) => handleLineItemChange(item.id, "unit", e.target.value)}
                                       className="h-8 text-sm w-16"
+                                      data-testid={`input-unit-${item.id}`}
                                     />
                                   </TableCell>
                                   <TableCell>
@@ -1489,7 +1669,30 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                       value={item.ratePerUnit || ""}
                                       onChange={(e) => handleLineItemChange(item.id, "ratePerUnit", parseFloat(e.target.value) || 0)}
                                       className="h-8 text-sm text-right w-24"
+                                      data-testid={`input-rate-${item.id}`}
                                     />
+                                  </TableCell>
+                                  <TableCell>
+                                    {item.pricingSource === 'catalog' && (
+                                      <Badge className="bg-green-500/20 text-green-400 border-green-500/30 text-xs">
+                                        Catalog
+                                      </Badge>
+                                    )}
+                                    {item.pricingSource === 'labor-rate' && (
+                                      <Badge className="bg-purple-500/20 text-purple-400 border-purple-500/30 text-xs">
+                                        Labor Rate
+                                      </Badge>
+                                    )}
+                                    {item.pricingSource === 'manual' && (
+                                      <Badge className="bg-blue-500/20 text-blue-400 border-blue-500/30 text-xs">
+                                        Manual
+                                      </Badge>
+                                    )}
+                                    {(!item.pricingSource || item.pricingSource === 'none') && (
+                                      <Badge variant="outline" className="text-xs text-muted-foreground">
+                                        None
+                                      </Badge>
+                                    )}
                                   </TableCell>
                                   <TableCell className="text-right tabular-nums font-medium">
                                     {formatCurrency((item.quantity || 0) * (item.ratePerUnit || 0))}
@@ -1500,6 +1703,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                       variant="ghost"
                                       onClick={() => handleDeleteLineItem(item.id)}
                                       className="h-7 w-7"
+                                      data-testid={`button-delete-line-${item.id}`}
                                     >
                                       <Trash2 className="h-4 w-4 text-muted-foreground" />
                                     </Button>
