@@ -11834,9 +11834,8 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
       };
 
       const getEffectiveHourlyRate = (hourlyRate: number, employmentType: string | null | undefined, leaveLoadingRate?: number | null) => {
-        if (employmentType === "casual") {
-          const loading = leaveLoadingRate ?? 25;
-          return hourlyRate * (1 + loading / 100);
+        if (employmentType === "casual" && leaveLoadingRate && leaveLoadingRate > 0) {
+          return hourlyRate * (1 + leaveLoadingRate / 100);
         }
         return hourlyRate;
       };

@@ -61,7 +61,7 @@ import {
 } from "lucide-react";
 import type { JobtreadJob, JobScopeAnalysis, ScopeLineItemAnalysis, TakeoffMeasurementItem, RoomAnalysis, TakeoffLine } from "@shared/client-schema";
 import { TAKEOFF_ITEM_TYPES } from "@shared/client-schema";
-import type { MaterialCatalogItem, LaborRate } from "@shared/schema";
+import type { MaterialCatalogItem } from "@shared/schema";
 import { ExternalLink, Zap, CheckCircle2, Link2 } from "lucide-react";
 
 interface EstimatingWorkspaceProps {
@@ -96,14 +96,23 @@ interface EditableLineItem extends ScopeLineItemAnalysis {
   costGroupPath?: string;
   costCode?: string;
   costType?: string;
-  pricingSource?: 'catalog' | 'labor-rate' | 'manual' | 'none';
+  pricingSource?: 'catalog' | 'labor-rate' | 'costing-calculator' | 'manual' | 'none';
   matchedItemId?: number;
+}
+
+interface ChargeOutRateResponse {
+  chargeOutRate: number;
+  employeeCostPerHour: number;
+  overheadCostPerHour: number;
+  totalCostPerHour: number;
+  targetMarginPct: number;
+  grossProfitPerHour: number;
 }
 
 function applyPricingToLineItem(
   item: EditableLineItem,
   materials: MaterialCatalogItem[],
-  laborRates: LaborRate[]
+  chargeOutRate?: number
 ): EditableLineItem {
   const description = (item.description || '').toLowerCase();
   const category = (item.category || '').toLowerCase();
@@ -111,30 +120,16 @@ function applyPricingToLineItem(
   const costGroupPath = item.costGroupPath || '';
   const costCode = item.costCode || '';
 
-  // Only apply labor pricing when costType === 'Labor' or category === 'labour'
+  // For labor items, use the single charge-out rate from the Costing Calculator
   const isLabor = category === 'labour' || category === 'labor' || costType === 'labor';
 
-  if (isLabor && laborRates.length > 0) {
-    let matchedRate: LaborRate | undefined;
-
-    if (costGroupPath) {
-      matchedRate = laborRates.find(r => r.costGroupPath === costGroupPath);
-    }
-    if (!matchedRate && costCode) {
-      matchedRate = laborRates.find(r => r.costCode === costCode);
-    }
-    if (!matchedRate) {
-      matchedRate = laborRates.find(r => r.isDefault);
-    }
-
-    if (matchedRate) {
-      return {
-        ...item,
-        ratePerUnit: matchedRate.hourlyRate,
-        pricingSource: 'labor-rate',
-        matchedItemId: matchedRate.id,
-      };
-    }
+  if (isLabor && chargeOutRate != null && chargeOutRate > 0) {
+    return {
+      ...item,
+      ratePerUnit: chargeOutRate,
+      pricingSource: 'costing-calculator',
+      matchedItemId: undefined,
+    };
   }
 
   // Only apply material pricing when costType === 'Materials' or 'Delivery' or category === 'materials'
@@ -304,9 +299,9 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     queryKey: ["/api/materials"],
   });
 
-  // Fetch labor rates for pricing
-  const { data: laborRates = [] } = useQuery<LaborRate[]>({
-    queryKey: ["/api/labor-rates"],
+  // Fetch charge-out rate from Costing Calculator for labor pricing
+  const { data: costingData } = useQuery<ChargeOutRateResponse>({
+    queryKey: ["/api/costing/charge-out-rate"],
   });
 
   useEffect(() => {
@@ -316,10 +311,10 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
         id: `line-${idx}`,
       }));
       
-      // Auto-apply pricing if catalog data is available
-      if (materialCatalog.length > 0 || laborRates.length > 0) {
+      // Auto-apply pricing if catalog data or charge-out rate is available
+      if (materialCatalog.length > 0 || costingData?.chargeOutRate) {
         const pricedItems = initialItems.map((item) => 
-          applyPricingToLineItem(item, materialCatalog, laborRates)
+          applyPricingToLineItem(item, materialCatalog, costingData?.chargeOutRate)
         );
         setEditableLineItems(pricedItems);
       } else {
@@ -329,13 +324,13 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     }
   }, [analysis, isInitialized]);
 
-  // Auto-apply pricing when materialCatalog or laborRates become available
+  // Auto-apply pricing when materialCatalog or costingData become available
   useEffect(() => {
-    if ((materialCatalog.length > 0 || laborRates.length > 0) && editableLineItems.length > 0 && isInitialized) {
+    if ((materialCatalog.length > 0 || costingData?.chargeOutRate) && editableLineItems.length > 0 && isInitialized) {
       const updatedItems = editableLineItems.map((item) => {
         // Only apply pricing to items that have not been manually priced or don't have a pricing source
         if (!item.pricingSource || item.pricingSource === 'none') {
-          return applyPricingToLineItem(item, materialCatalog, laborRates);
+          return applyPricingToLineItem(item, materialCatalog, costingData?.chargeOutRate);
         }
         return item;
       });
@@ -350,7 +345,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
         setEditableLineItems(updatedItems);
       }
     }
-  }, [materialCatalog, laborRates, isInitialized, editableLineItems.length]);
+  }, [materialCatalog, costingData, isInitialized, editableLineItems.length]);
 
   useEffect(() => {
     if (planFiles.length > 0 && !analysis) {
@@ -708,15 +703,15 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     if (editableLineItems.length === 0) return;
 
     let catalogMatches = 0;
-    let laborMatches = 0;
+    let chargeOutRateMatches = 0;
     let unmatched = 0;
 
     const updatedItems = editableLineItems.map((item) => {
-      const pricedItem = applyPricingToLineItem(item, materialCatalog, laborRates);
+      const pricedItem = applyPricingToLineItem(item, materialCatalog, costingData?.chargeOutRate);
       if (pricedItem.pricingSource === 'catalog') {
         catalogMatches++;
-      } else if (pricedItem.pricingSource === 'labor-rate') {
-        laborMatches++;
+      } else if (pricedItem.pricingSource === 'costing-calculator') {
+        chargeOutRateMatches++;
       } else {
         unmatched++;
       }
@@ -727,7 +722,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
 
     toast({
       title: "Pricing applied",
-      description: `Applied pricing: ${catalogMatches} items matched from catalog, ${laborMatches} items matched labor rates, ${unmatched} items unmatched`,
+      description: `${catalogMatches} items matched from catalog, ${chargeOutRateMatches} items matched charge-out rate, ${unmatched} items unmatched`,
     });
   };
 
@@ -1585,7 +1580,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                             Editable Line Items
                           </p>
                           <div className="flex items-center gap-2">
-                            {(materialCatalog.length > 0 || laborRates.length > 0) && (
+                            {(materialCatalog.length > 0 || costingData?.chargeOutRate) && (
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -1676,6 +1671,11 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                     {item.pricingSource === 'catalog' && (
                                       <Badge className="bg-green-500/20 text-green-400 border-green-500/30 text-xs">
                                         Catalog
+                                      </Badge>
+                                    )}
+                                    {item.pricingSource === 'costing-calculator' && (
+                                      <Badge className="bg-cyan-500/20 text-cyan-400 border-cyan-500/30 text-xs">
+                                        Charge-Out Rate
                                       </Badge>
                                     )}
                                     {item.pricingSource === 'labor-rate' && (
