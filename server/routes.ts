@@ -22527,11 +22527,16 @@ Job ID: ${jobId}`,
       console.log(`Analyzing ${imagesToAnalyze.length} images from ${files.length} PDF files`);
 
       // Build message content with images
+      // Use "auto" detail for large page counts to stay within token limits
+      // Use "high" only for small page counts (1-3 pages)
+      const detailSetting: "high" | "low" | "auto" = imagesToAnalyze.length <= 3 ? "high" : "auto";
+      console.log(`[Scope Analysis] Using detail: ${detailSetting} for ${imagesToAnalyze.length} images`);
+      
       const imageContent: Array<{ type: "image_url"; image_url: { url: string; detail: "high" | "low" | "auto" } }> = imagesToAnalyze.map(img => ({
         type: "image_url" as const,
         image_url: {
           url: `data:${img.mimeType};base64,${img.base64}`,
-          detail: "high" as const,
+          detail: detailSetting,
         },
       }));
 
