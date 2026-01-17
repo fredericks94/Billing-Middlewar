@@ -772,76 +772,78 @@ CRITICAL EXTRACTION REQUIREMENTS:
    - Areas with no cornice (shadowline/square-set)
    - Any specialty finishes or trims
 
+=== TRADE PACK FORMAT (MANDATORY) ===
+Output scope items organized by COST GROUP HIERARCHY, NOT by room.
+Each scope item MUST have costGroupPath, costCode, and costType.
+
+COST GROUPS (use semicolon-delimited paths):
+- "Plaster Price; Labour; Hangers" (costCode: 550)
+- "Plaster Price; Labour; Trowelling" (costCode: 551)
+- "Plaster Price; Labour; Ceiling framing" (costCode: 554)
+- "Plaster Price; Delivery; Deliverys M2" (costCode: 570)
+- "Plaster Price; Materials; Beads" (costCode: 530)
+- "Plaster Price; Materials; Plaster" (costCode: 520)
+- "Plaster Price; Materials; Plaster; Wet areas" (costCode: 520)
+- "Plaster Price; Materials; Ceiling framing" (costCode: 540)
+- "Plaster Price; Materials; Fixings" (costCode: 540)
+- "Plaster Price; Materials; Consumables" (costCode: 580)
+- "Plaster Price; Materials; Compounds" (costCode: 510)
+- "Insulation Price; Insulation" (costCode: 1300)
+
+PRODUCT NAMES (use specific Australian products):
+- Gyprock Plus Plasterboard 10mm RE, Gyprock Aquachek Plasterboard 10mm RE
+- External Angle mini 30mm 90d 2700mm, Trim-Tex Tearaway L Bead 10mm x 3m
+- Gyprock Base Coat 60 20kg bag, Gyprock Easy-Flow 15kg bucket
+- Bradford Gold Wall Batts R2.5, Bradford Gold Ceiling Batts R5.0
+
+COST TYPES: "Labor", "Materials", "Delivery"
+
 Return JSON with this exact structure:
 {
-  "scaleDetected": {
-    "rawText": "The exact scale text found on the plan",
-    "ratio": 100,
-    "unit": "mm",
-    "confidence": 0.9
+  "scaleDetected": { "rawText": "1:100", "ratio": 100, "unit": "mm", "confidence": 0.9 },
+  "rooms": [{ "name": "Living", "dimensions": "5.2m x 4.0m", "floorArea": 20.8, "ceilingType": "flat", "ceilingHeight": "2700mm" }],
+  "tradePacks": {
+    "plaster": {
+      "scopeItems": [
+        { "costGroupPath": "Plaster Price; Labour; Hangers", "item": "Hanging 10mm", "unit": "hrs", "quantity": 72, "costType": "Labor", "costCode": "550 Labour – Hanging", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Labour; Hangers", "item": "Travel", "unit": "hrs", "quantity": 9, "costType": "Labor", "costCode": "550 Labour – Hanging", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Labour; Trowelling", "item": "Trowelling", "unit": "hrs", "quantity": 80, "costType": "Labor", "costCode": "551 Labour – Stopping", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Labour; Trowelling", "item": "Sydney cornice", "unit": "hrs", "quantity": 60, "costType": "Labor", "costCode": "551 Labour – Stopping", "needsConfirmation": false, "confidence": 0.85 },
+        { "costGroupPath": "Plaster Price; Labour; Trowelling", "item": "Travel", "unit": "hrs", "quantity": 10, "costType": "Labor", "costCode": "551 Labour – Stopping", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Labour; Ceiling framing", "item": "Battens", "unit": "hrs", "quantity": 8, "costType": "Labor", "costCode": "554 Labour – Battens Install", "needsConfirmation": false, "confidence": 0.85 },
+        { "costGroupPath": "Plaster Price; Delivery; Deliverys M2", "item": "Delivery - Zone B", "unit": "sqm", "quantity": 500, "costType": "Delivery", "costCode": "570 Delivery & Freight", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Beads", "item": "External Angle mini 30mm 90d 2700mm", "unit": "ea", "quantity": 20, "costType": "Materials", "costCode": "530 Angles & Reveals", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Beads", "item": "Trim-Tex Tearaway L Bead 10mm x 3m", "unit": "ea", "quantity": 15, "costType": "Materials", "costCode": "530 Angles & Reveals", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Plaster", "item": "Gyprock Plus Plasterboard 10mm RE", "unit": "sqm", "quantity": 400, "costType": "Materials", "costCode": "520 Plasterboard Materials", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Plaster", "item": "Gyprock Opera Cornice 90mm 4800mm", "unit": "ea", "quantity": 50, "costType": "Materials", "costCode": "500 Plastering", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Plaster; Wet areas", "item": "Gyprock Aquachek Plasterboard 10mm RE", "unit": "sqm", "quantity": 75, "costType": "Materials", "costCode": "520 Plasterboard Materials", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Ceiling framing", "item": "Batten Ceiling 16mm x 36mm 6000mm", "unit": "lm", "quantity": 100, "costType": "Materials", "costCode": "540 Battens & Fixings", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Fixings", "item": "Screws Collated 30mm 1000pk", "unit": "pk", "quantity": 8, "costType": "Materials", "costCode": "540 Battens & Fixings", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Consumables", "item": "Sanding Pad 180g 6pk", "unit": "pk", "quantity": 1, "costType": "Materials", "costCode": "580 Consumables", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Compounds", "item": "Gyprock Base Coat 60 20kg bag", "unit": "bag", "quantity": 10, "costType": "Materials", "costCode": "510 Compounds", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Compounds", "item": "Gyprock Easy-Flow 15kg bucket", "unit": "bucket", "quantity": 10, "costType": "Materials", "costCode": "510 Compounds", "needsConfirmation": false, "confidence": 0.9 }
+      ]
+    },
+    "insulation": {
+      "scopeItems": [
+        { "costGroupPath": "Insulation Price; Insulation", "item": "Bradford Gold Wall Batts R2.5", "unit": "pk", "quantity": 50, "costType": "Materials", "costCode": "1300 Insulation", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Insulation Price; Insulation", "item": "Bradford Gold Ceiling Batts R5.0", "unit": "pk", "quantity": 25, "costType": "Materials", "costCode": "1300 Insulation", "needsConfirmation": false, "confidence": 0.9 }
+      ]
+    }
   },
-  "rooms": [
-    {
-      "name": "Room name (e.g., Master Bedroom, Living, Kitchen)",
-      "dimensions": "5.2m x 4.0m",
-      "floorArea": 20.8,
-      "ceilingType": "flat | raked | bulkhead | cathedral | stepped",
-      "ceilingHeight": "2700mm or range for raked",
-      "ceilingDetails": "Any special ceiling notes (pitch, features)",
-      "wallType": "standard | wet area | fire-rated",
-      "wallFinish": "Standard plasterboard 10mm",
-      "insulationWall": "R2.5 batts or null if not specified",
-      "insulationCeiling": "R5.0 batts or null if not specified",
-      "specialFeatures": ["wet area", "external ceiling", "fire-rated", "acoustic"]
-    }
-  ],
-  "ceilingSchedule": [
-    {
-      "code": "Schedule code if shown (e.g., C1, C2)",
-      "description": "Ceiling type description",
-      "height": "2700",
-      "finish": "Plasterboard with paint finish",
-      "areas": ["List of rooms with this ceiling type"]
-    }
-  ],
-  "insulationSchedule": {
-    "walls": [
-      { "location": "External walls", "rValue": "R2.5", "type": "Glasswool batts" }
-    ],
-    "ceilings": [
-      { "location": "All ceilings", "rValue": "R5.0", "type": "Glasswool batts" }
-    ]
-  },
-  "materials": [
-    {
-      "category": "Plastering | Ceilings | Cornices | Insulation | Framing",
-      "itemType": "Specific item type",
-      "description": "Where this material is needed",
-      "estimatedArea": 50.5,
-      "confidence": 0.85
-    }
-  ],
-  "takeoffItems": [
-    {
-      "category": "walls | ceilings | cornices | insulation | doors_windows | other",
-      "itemType": "wall_internal | wall_external | wall_wet_area | wall_fire_rated | wall_acoustic | ceiling_flat | ceiling_raked | ceiling_bulkhead | ceiling_external | cornice_cove_55 | cornice_cove_75 | cornice_cove_90 | cornice_square | internal_corner | external_corner | shadowline | insulation_wall | insulation_ceiling | door_frames | window_reveals | control_joint | access_panel",
-      "name": "Descriptive name for quote (e.g., 'Internal Wall Plasterboard - Living Areas')",
-      "location": "Where this applies (e.g., 'Ground Floor Living, Kitchen, Dining')",
-      "quantity": 125.5,
-      "unit": "sqm | lm | each",
-      "heightMm": 2700,
-      "notes": "Any relevant details (board type, thickness, R-value, special requirements)",
-      "confidence": 0.85
-    }
-  ],
-  "specialAreas": {
-    "wetAreas": ["List of wet areas identified"],
-    "externalCeilings": ["Alfresco, verandah, etc."],
-    "fireRated": ["Areas requiring fire rating"],
-    "acoustic": ["Areas requiring acoustic treatment"]
-  },
-  "notes": "Any additional relevant observations, warnings, or unclear items that need manual verification"
-}`
+  "specialAreas": { "wetAreas": [], "externalCeilings": [], "fireRated": [], "acoustic": [] },
+  "notes": "Additional observations"
+}
+
+ACCEPTANCE CRITERIA (MANDATORY):
+1. Generate MINIMUM 20 scope items total across tradePacks
+2. PLASTER LABOUR: At least 4 items (Hanging, Trowelling, Travel, Cornice hours)
+3. PLASTER MATERIALS: At least 12 items (boards, beads, compounds, fixings, consumables)
+4. INSULATION: At least 2 items (wall batts, ceiling batts)
+5. DELIVERY: At least 1 item
+6. EVERY item MUST have costGroupPath, costCode, costType, item, unit, quantity
+7. Use SPECIFIC product names (Gyprock, Bradford, Trim-Tex)
+8. NEVER output room-by-room scope format`
         },
         {
           role: "user",
@@ -930,10 +932,36 @@ Calculate quantities based on room dimensions shown. Use standard ceiling height
       updateData.aiMaterialList = result.materials;
     }
 
-    // Store takeoffItems if present (new enhanced format with quantities)
-    if (result.takeoffItems && Array.isArray(result.takeoffItems)) {
+    // Store tradePacks and convert to takeoffItems for backward compatibility
+    let takeoffItems: any[] = [];
+    if (result.tradePacks) {
+      // Convert tradePacks scopeItems to takeoffItems format
+      for (const [tradeName, tradePack] of Object.entries(result.tradePacks as Record<string, any>)) {
+        const scopeItems = tradePack.scopeItems || [];
+        for (const item of scopeItems) {
+          takeoffItems.push({
+            category: tradeName,
+            itemType: item.costGroupPath?.split(';')[1]?.trim() || 'other',
+            name: item.item || item.description,
+            location: 'All Areas',
+            quantity: item.quantity || 0,
+            unit: item.unit || 'ea',
+            notes: `${item.costGroupPath} | ${item.costCode}`,
+            confidence: item.confidence || 0.9,
+            costGroupPath: item.costGroupPath,
+            costCode: item.costCode,
+            costType: item.costType
+          });
+        }
+      }
+      updateData.aiTakeoffItems = takeoffItems;
+    } else if (result.takeoffItems && Array.isArray(result.takeoffItems)) {
+      // Legacy format support
       updateData.aiTakeoffItems = result.takeoffItems;
+      takeoffItems = result.takeoffItems;
     }
+
+    console.log(`[AI Analysis] Generated ${takeoffItems.length} takeoff items from tradePacks`);
 
     await storage.updateTakeoff(takeoff.id, updateData);
 
@@ -948,7 +976,8 @@ Calculate quantities based on room dimensions shown. Use standard ceiling height
         scaleUnit: result.scaleDetected?.unit,
         confidence: result.scaleDetected?.confidence,
         materials: result.materials,
-        takeoffItems: result.takeoffItems,
+        takeoffItems: takeoffItems,
+        tradePacks: result.tradePacks,
         rooms: result.rooms,
         ceilingSchedule: result.ceilingSchedule,
         insulationSchedule: result.insulationSchedule,

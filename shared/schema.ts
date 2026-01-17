@@ -1585,13 +1585,25 @@ export const takeoffAiJobs = pgTable("takeoff_ai_jobs", {
       content: string;
     }>;
     
-    // Enhanced AI analysis output
+    // Enhanced AI analysis output (supports both legacy and new cost-group format)
     takeoffItems?: Array<{
-      area: string;
-      measurementType: string;
-      value: number;
-      unit: string;
+      // Legacy fields
+      area?: string;
+      measurementType?: string;
+      value?: number;
+      // New cost-group fields
+      category?: string;
+      itemType?: string;
+      name?: string;
+      location?: string;
+      quantity?: number;
+      unit?: string;
       notes?: string;
+      confidence?: number;
+      costGroupPath?: string;
+      costCode?: string;
+      costType?: string;
+      heightMm?: number;
     }>;
     rooms?: Array<{
       name: string;
@@ -1603,6 +1615,20 @@ export const takeoffAiJobs = pgTable("takeoff_ai_jobs", {
     insulationSchedule?: unknown;
     specialAreas?: unknown;
     notes?: string[];
+    tradePacks?: Record<string, {
+      scopeItems?: Array<{
+        costGroupPath?: string;
+        costCode?: string;
+        costType?: string;
+        item?: string;
+        description?: string;
+        unit?: string;
+        quantity?: number;
+        needsConfirmation?: boolean;
+        confidence?: number;
+      }>;
+      flags?: string[];
+    }>;
   }>(),
   
   // Error handling
