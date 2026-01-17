@@ -21923,6 +21923,24 @@ Quote groups for lineItems: "Framing/Battens", "Insulation", "Plastering - Labou
 7. NEVER output room-by-room scope format - use cost group hierarchy ONLY
 8. Total minimum items: 20+ scope items covering all cost groups
 
+## CRITICAL: NEVER RETURN EMPTY RESULTS
+
+**EVEN IF the plans lack explicit dimensions, you MUST still return:**
+1. At minimum, identify room/area NAMES visible on the plans (list them in rooms array)
+2. If ANY areas can be calculated or estimated, calculate them
+3. If you see floor plans, count the visible rooms/spaces and estimate typical sizes
+4. ALWAYS generate the full set of scope items with needsConfirmation=true and reasonable placeholder quantities
+5. Set confidence low (0.3-0.5) but STILL PROVIDE ESTIMATES based on:
+   - Number of rooms visible × typical residential room sizes (15-20 sqm average)
+   - Standard residential assumptions: 2.4m ceiling height, 90mm cornice
+   - Total dwelling estimate if floor area can be inferred from site plan/title
+
+**Fallback Strategy when dimensions not readable:**
+- Count visible room outlines → multiply by 15-20 sqm average
+- Look for total building footprint → use that as ceiling area
+- Use standard residential formulas: wall area ≈ ceiling area × 1.5
+- ALWAYS produce 20+ scope line items even if all are flagged needsConfirmation=true
+
 Be THOROUGH. Extract EVERYTHING. Never return empty.`;
 
   // Legacy schema compatibility - convert new format to old format if needed
@@ -22474,11 +22492,12 @@ Job ID: ${jobId}`,
           
           const base64Content = content.toString('base64');
           
-          // Convert PDF to images
-          const images = await convertPdfToImages(base64Content);
+          // Convert PDF to images with higher resolution (300 DPI) for construction plans
+          // and increased max pages (10) to capture full plan sets
+          const images = await convertPdfToImages(base64Content, { dpi: 300, maxPages: 10 });
           allImages.push(...images);
           
-          console.log(`Converted file ${file.filename} to ${images.length} images`);
+          console.log(`Converted file ${file.filename} to ${images.length} images (300 DPI)`);
         } catch (fileError: any) {
           const errorMsg = `${file.filename}: ${fileError?.message || String(fileError)}`;
           console.error(`Error processing file:`, errorMsg);
