@@ -39,7 +39,8 @@ import {
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { getEffectiveHourlyRate } from "@/lib/utils";
-import type { BusinessCostingSettings, OverheadItem, InsertOverheadItem, Employee, EmployeeAllowance } from "@shared/schema";
+import type { BusinessCostingSettings, OverheadItem, InsertOverheadItem, Employee, EmployeeAllowance, LaborRate } from "@shared/schema";
+import { Checkbox } from "@/components/ui/checkbox";
 
 const formatCurrency = (amount: number) => {
   return new Intl.NumberFormat("en-AU", {
@@ -62,6 +63,18 @@ const overheadFormSchema = z.object({
 });
 
 type OverheadFormData = z.infer<typeof overheadFormSchema>;
+
+const laborRateFormSchema = z.object({
+  laborType: z.string().min(1, "Labor type is required"),
+  description: z.string().optional(),
+  hourlyRate: z.coerce.number().min(0, "Rate must be positive"),
+  costGroupPath: z.string().optional(),
+  costCode: z.string().optional(),
+  isDefault: z.boolean().default(false),
+  isActive: z.boolean().default(true),
+});
+
+type LaborRateFormData = z.infer<typeof laborRateFormSchema>;
 
 function getCategoryIcon(category: string) {
   switch (category) {
@@ -111,6 +124,9 @@ export default function CostingPage() {
   const [isOverheadDialogOpen, setIsOverheadDialogOpen] = useState(false);
   const [editingOverhead, setEditingOverhead] = useState<OverheadItem | null>(null);
   const [deletingOverhead, setDeletingOverhead] = useState<OverheadItem | null>(null);
+  const [isLaborRateDialogOpen, setIsLaborRateDialogOpen] = useState(false);
+  const [editingLaborRate, setEditingLaborRate] = useState<LaborRate | null>(null);
+  const [deletingLaborRate, setDeletingLaborRate] = useState<LaborRate | null>(null);
   const [activeTab, setActiveTab] = useState("calculator");
 
   const { data: settings, isLoading: settingsLoading } = useQuery<BusinessCostingSettings>({
@@ -129,6 +145,10 @@ export default function CostingPage() {
     queryKey: ["/api/employee-allowances"],
   });
 
+  const { data: laborRates, isLoading: laborRatesLoading } = useQuery<LaborRate[]>({
+    queryKey: ["/api/labor-rates"],
+  });
+
   const overheadForm = useForm<OverheadFormData>({
     resolver: zodResolver(overheadFormSchema),
     defaultValues: {
@@ -137,6 +157,19 @@ export default function CostingPage() {
       amount: 0,
       frequency: "monthly",
       notes: "",
+    },
+  });
+
+  const laborRateForm = useForm<LaborRateFormData>({
+    resolver: zodResolver(laborRateFormSchema),
+    defaultValues: {
+      laborType: "",
+      description: "",
+      hourlyRate: 0,
+      costGroupPath: "",
+      costCode: "",
+      isDefault: false,
+      isActive: true,
     },
   });
 
@@ -244,6 +277,103 @@ export default function CostingPage() {
 
   const handleSettingChange = (field: keyof BusinessCostingSettings, value: number) => {
     updateSettingsMutation.mutate({ [field]: value });
+  };
+
+  const createLaborRateMutation = useMutation({
+    mutationFn: async (data: LaborRateFormData) => {
+      const response = await apiRequest("POST", "/api/labor-rates", data);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/labor-rates"] });
+      setIsLaborRateDialogOpen(false);
+      laborRateForm.reset();
+      toast({ title: "Labor rate added", description: "New labor rate has been created." });
+    },
+    onError: (error) => {
+      toast({ title: "Error", description: error.message || "Failed to create labor rate.", variant: "destructive" });
+    },
+  });
+
+  const updateLaborRateMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: number; data: LaborRateFormData }) => {
+      const response = await apiRequest("PATCH", `/api/labor-rates/${id}`, data);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/labor-rates"] });
+      setIsLaborRateDialogOpen(false);
+      setEditingLaborRate(null);
+      laborRateForm.reset();
+      toast({ title: "Labor rate updated", description: "Labor rate has been updated." });
+    },
+    onError: (error) => {
+      toast({ title: "Error", description: error.message || "Failed to update labor rate.", variant: "destructive" });
+    },
+  });
+
+  const deleteLaborRateMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/labor-rates/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/labor-rates"] });
+      setDeletingLaborRate(null);
+      toast({ title: "Labor rate deleted", description: "Labor rate has been removed." });
+    },
+    onError: (error) => {
+      toast({ title: "Error", description: error.message || "Failed to delete labor rate.", variant: "destructive" });
+    },
+  });
+
+  const handleOpenLaborRateDialog = (rate?: LaborRate) => {
+    if (rate) {
+      setEditingLaborRate(rate);
+      laborRateForm.reset({
+        laborType: rate.laborType,
+        description: rate.description || "",
+        hourlyRate: rate.hourlyRate,
+        costGroupPath: rate.costGroupPath || "",
+        costCode: rate.costCode || "",
+        isDefault: rate.isDefault,
+        isActive: rate.isActive,
+      });
+    } else {
+      setEditingLaborRate(null);
+      laborRateForm.reset({
+        laborType: "",
+        description: "",
+        hourlyRate: 0,
+        costGroupPath: "",
+        costCode: "",
+        isDefault: false,
+        isActive: true,
+      });
+    }
+    setIsLaborRateDialogOpen(true);
+  };
+
+  const handleSubmitLaborRate = (data: LaborRateFormData) => {
+    if (editingLaborRate) {
+      updateLaborRateMutation.mutate({ id: editingLaborRate.id, data });
+    } else {
+      createLaborRateMutation.mutate(data);
+    }
+  };
+
+  const handleToggleLaborRateActive = (rate: LaborRate, isActive: boolean) => {
+    updateLaborRateMutation.mutate({
+      id: rate.id,
+      data: {
+        laborType: rate.laborType,
+        description: rate.description || "",
+        hourlyRate: rate.hourlyRate,
+        costGroupPath: rate.costGroupPath || "",
+        costCode: rate.costCode || "",
+        isDefault: rate.isDefault,
+        isActive,
+      },
+    });
   };
 
   // Calculate on-cost percentage based on employment type
@@ -485,7 +615,7 @@ export default function CostingPage() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList className="grid w-full grid-cols-5">
           <TabsTrigger value="calculator" data-testid="tab-calculator">
             <Calculator className="h-4 w-4 mr-2" />
             Calculator
@@ -501,6 +631,10 @@ export default function CostingPage() {
           <TabsTrigger value="settings" data-testid="tab-settings">
             <Settings className="h-4 w-4 mr-2" />
             Settings
+          </TabsTrigger>
+          <TabsTrigger value="labor-rates" data-testid="tab-labor-rates">
+            <Clock className="h-4 w-4 mr-2" />
+            Labor Rates
           </TabsTrigger>
         </TabsList>
 
@@ -1215,6 +1349,110 @@ export default function CostingPage() {
             </CardContent>
           </Card>
         </TabsContent>
+
+        <TabsContent value="labor-rates" className="space-y-4">
+          <Card className="premium-card dark:glass-card">
+            <CardHeader className="border-b">
+              <div className="flex flex-col sm:flex-row gap-4 sm:items-center justify-between">
+                <div>
+                  <CardTitle>Labor Rates</CardTitle>
+                  <CardDescription>Manage hourly charge-out rates for different labor types</CardDescription>
+                </div>
+                <Button onClick={() => handleOpenLaborRateDialog()} className="btn-primary-glow" data-testid="button-add-labor-rate">
+                  <Plus className="h-4 w-4 mr-2" />
+                  Add Labor Rate
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="p-0">
+              {laborRatesLoading ? (
+                <div className="p-6 space-y-4">
+                  {[1, 2, 3].map((i) => <Skeleton key={i} className="h-16 w-full" />)}
+                </div>
+              ) : !laborRates || laborRates.length === 0 ? (
+                <div className="p-12 text-center" data-testid="empty-labor-rates">
+                  <Clock className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+                  <h3 className="text-lg font-semibold mb-2">No labor rates yet</h3>
+                  <p className="text-sm text-muted-foreground mb-4">Add labor rates to define hourly charge-out rates for different work types.</p>
+                  <Button onClick={() => handleOpenLaborRateDialog()} className="btn-primary-glow" data-testid="button-create-first-labor-rate">
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add First Labor Rate
+                  </Button>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Labor Type</TableHead>
+                        <TableHead className="hidden sm:table-cell">Description</TableHead>
+                        <TableHead className="text-right">Hourly Rate</TableHead>
+                        <TableHead className="hidden md:table-cell">Cost Group Path</TableHead>
+                        <TableHead className="hidden lg:table-cell">Cost Code</TableHead>
+                        <TableHead className="text-center">Default</TableHead>
+                        <TableHead className="text-center">Active</TableHead>
+                        <TableHead className="w-24 text-right">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {laborRates.map((rate) => (
+                        <TableRow key={rate.id} data-testid={`row-labor-rate-${rate.id}`}>
+                          <TableCell>
+                            <span className="font-medium" data-testid={`text-labor-type-${rate.id}`}>{rate.laborType}</span>
+                          </TableCell>
+                          <TableCell className="hidden sm:table-cell text-muted-foreground" data-testid={`text-description-${rate.id}`}>
+                            {rate.description || "—"}
+                          </TableCell>
+                          <TableCell className="text-right font-medium" data-testid={`text-hourly-rate-${rate.id}`}>
+                            {formatCurrency(rate.hourlyRate)}
+                          </TableCell>
+                          <TableCell className="hidden md:table-cell text-muted-foreground text-sm" data-testid={`text-cost-group-path-${rate.id}`}>
+                            {rate.costGroupPath || "—"}
+                          </TableCell>
+                          <TableCell className="hidden lg:table-cell text-muted-foreground" data-testid={`text-cost-code-${rate.id}`}>
+                            {rate.costCode || "—"}
+                          </TableCell>
+                          <TableCell className="text-center">
+                            {rate.isDefault && (
+                              <Badge variant="secondary" data-testid={`badge-default-${rate.id}`}>Default</Badge>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-center">
+                            <Switch
+                              checked={rate.isActive}
+                              onCheckedChange={(checked) => handleToggleLaborRateActive(rate, checked)}
+                              data-testid={`switch-active-${rate.id}`}
+                            />
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => handleOpenLaborRateDialog(rate)}
+                                data-testid={`button-edit-labor-rate-${rate.id}`}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => setDeletingLaborRate(rate)}
+                                data-testid={`button-delete-labor-rate-${rate.id}`}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
       </Tabs>
 
       <Dialog open={isOverheadDialogOpen} onOpenChange={setIsOverheadDialogOpen}>
@@ -1360,6 +1598,169 @@ export default function CostingPage() {
               data-testid="button-confirm-delete"
             >
               {deleteOverheadMutation.isPending ? "Deleting..." : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <Dialog open={isLaborRateDialogOpen} onOpenChange={setIsLaborRateDialogOpen} data-testid="dialog-labor-rate">
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{editingLaborRate ? "Edit Labor Rate" : "Add Labor Rate"}</DialogTitle>
+            <DialogDescription>
+              {editingLaborRate ? "Update the labor rate details." : "Add a new hourly charge-out rate."}
+            </DialogDescription>
+          </DialogHeader>
+          <Form {...laborRateForm}>
+            <form onSubmit={laborRateForm.handleSubmit(handleSubmitLaborRate)} className="space-y-4">
+              <FormField
+                control={laborRateForm.control}
+                name="laborType"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Labor Type</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g., Plastering - Hanging" {...field} data-testid="input-labor-type" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={laborRateForm.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Description (optional)</FormLabel>
+                    <FormControl>
+                      <Input placeholder="Additional details..." {...field} data-testid="input-description" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={laborRateForm.control}
+                name="hourlyRate"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Hourly Rate ($)</FormLabel>
+                    <FormControl>
+                      <Input 
+                        type="number" 
+                        placeholder="0.00" 
+                        step="0.01"
+                        min="0"
+                        {...field} 
+                        data-testid="input-hourly-rate" 
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <div className="grid grid-cols-2 gap-4">
+                <FormField
+                  control={laborRateForm.control}
+                  name="costGroupPath"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Cost Group Path (optional)</FormLabel>
+                      <FormControl>
+                        <Input placeholder="e.g., Labour; Hangers" {...field} data-testid="input-cost-group-path" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={laborRateForm.control}
+                  name="costCode"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Cost Code (optional)</FormLabel>
+                      <FormControl>
+                        <Input placeholder="e.g., 550" {...field} data-testid="input-cost-code" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              <div className="flex items-center gap-6">
+                <FormField
+                  control={laborRateForm.control}
+                  name="isDefault"
+                  render={({ field }) => (
+                    <FormItem className="flex flex-row items-center gap-2 space-y-0">
+                      <FormControl>
+                        <Checkbox
+                          checked={field.value}
+                          onCheckedChange={field.onChange}
+                          data-testid="checkbox-is-default"
+                        />
+                      </FormControl>
+                      <FormLabel className="font-normal">Default rate</FormLabel>
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={laborRateForm.control}
+                  name="isActive"
+                  render={({ field }) => (
+                    <FormItem className="flex flex-row items-center gap-2 space-y-0">
+                      <FormControl>
+                        <Checkbox
+                          checked={field.value}
+                          onCheckedChange={field.onChange}
+                          data-testid="checkbox-is-active"
+                        />
+                      </FormControl>
+                      <FormLabel className="font-normal">Active</FormLabel>
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setIsLaborRateDialogOpen(false)}>
+                  Cancel
+                </Button>
+                <Button 
+                  type="submit" 
+                  disabled={createLaborRateMutation.isPending || updateLaborRateMutation.isPending}
+                  data-testid="button-save-labor-rate"
+                >
+                  {(createLaborRateMutation.isPending || updateLaborRateMutation.isPending) ? "Saving..." : "Save"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={!!deletingLaborRate} onOpenChange={() => setDeletingLaborRate(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Labor Rate</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete "{deletingLaborRate?.laborType}"? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => deletingLaborRate && deleteLaborRateMutation.mutate(deletingLaborRate.id)}
+              className="bg-destructive text-destructive-foreground"
+              data-testid="button-confirm-delete-labor-rate"
+            >
+              {deleteLaborRateMutation.isPending ? "Deleting..." : "Delete"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
