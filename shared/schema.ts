@@ -3196,6 +3196,14 @@ export const materialsCatalog = pgTable("materials_catalog", {
   specifications: text("specifications"),
   notes: text("notes"),
   
+  // Matching helpers - used to match AI-generated items to catalog
+  aliases: text("aliases").array(), // Alternative names for matching
+  costGroupPath: text("cost_group_path"), // e.g., "Plaster Price; Materials; Plasterboard"
+  
+  // Supplier info
+  supplier: text("supplier"),
+  supplierCode: text("supplier_code"),
+  
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -5164,3 +5172,43 @@ export const SCOPE_TYPES = [
 ] as const;
 
 export type ScopeType = typeof SCOPE_TYPES[number]["value"];
+
+// ============================================================================
+// PRICING SYSTEM - Labor Rates
+// ============================================================================
+
+// Labor Rates - Hourly charge-out rates for different labor types
+export const laborRates = pgTable("labor_rates", {
+  id: serial("id").primaryKey(),
+  
+  // Rate identification
+  laborType: text("labor_type").notNull(), // e.g., "Plastering - Hanging", "Plastering - Trowelling", "Insulation - Installation"
+  description: text("description"),
+  
+  // Rate (using real instead of numeric for consistency)
+  hourlyRate: real("hourly_rate").notNull(),
+  
+  // Matching helpers
+  costGroupPath: text("cost_group_path"), // e.g., "Plaster Price; Labour; Hangers"
+  costCode: text("cost_code"), // e.g., "550"
+  
+  // Default flag - used when no specific match found
+  isDefault: boolean("is_default").default(false).notNull(),
+  
+  // Status
+  isActive: boolean("is_active").default(true).notNull(),
+  
+  // Audit
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedBy: text("updated_by"),
+});
+
+export const insertLaborRateSchema = createInsertSchema(laborRates).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type LaborRate = typeof laborRates.$inferSelect;
+export type InsertLaborRate = z.infer<typeof insertLaborRateSchema>;
