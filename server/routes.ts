@@ -11791,6 +11791,136 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
     }
   });
 
+  app.get("/api/costing/charge-out-rate", async (req, res) => {
+    try {
+      const [settings, employees, overheads, employeeAllowancesList] = await Promise.all([
+        storage.getBusinessCostingSettings(),
+        storage.getEmployees(),
+        storage.getOverheadItems(),
+        storage.getAllEmployeeAllowances(),
+      ]);
+
+      const activeFieldWorkers = employees.filter(
+        (e) => e.status === "active" && e.role === "field_worker"
+      );
+      const numFieldWorkers = activeFieldWorkers.length > 0 
+        ? activeFieldWorkers.length 
+        : (settings.numFieldWorkers || 1);
+
+      const universalOnCostsPct =
+        (settings.superannuationPct || 0) +
+        (settings.workersCompPct || 0) +
+        (settings.payrollTaxPct || 0) +
+        (settings.otherOnCostsPct || 0);
+
+      const leaveEntitlementsPct =
+        (settings.leaveLoadingPct || 0) +
+        (settings.sickLeavePct || 0) +
+        (settings.publicHolidaysPct || 0);
+
+      const fullTimeOnCostsPct = universalOnCostsPct + leaveEntitlementsPct;
+
+      const getEmployeeOnCostPct = (employmentType: string | null | undefined) => {
+        if (employmentType === "full_time") {
+          return universalOnCostsPct + leaveEntitlementsPct;
+        }
+        if (employmentType === "part_time") {
+          if (settings.partTimeAccruesLeave !== false) {
+            return universalOnCostsPct + leaveEntitlementsPct;
+          }
+          return universalOnCostsPct;
+        }
+        return universalOnCostsPct;
+      };
+
+      const getEffectiveHourlyRate = (hourlyRate: number, employmentType: string | null | undefined, leaveLoadingRate?: number | null) => {
+        if (employmentType === "casual") {
+          const loading = leaveLoadingRate ?? 25;
+          return hourlyRate * (1 + loading / 100);
+        }
+        return hourlyRate;
+      };
+
+      const workersForCalc = activeFieldWorkers.length > 0 ? activeFieldWorkers : employees.filter(e => e.status === "active");
+      const weightedOnCostsPct = workersForCalc.length > 0
+        ? workersForCalc.reduce((sum, e) => sum + getEmployeeOnCostPct(e.employmentType), 0) / workersForCalc.length
+        : fullTimeOnCostsPct;
+
+      const avgHourlyRate = activeFieldWorkers.length > 0
+        ? activeFieldWorkers.reduce((sum, e) => sum + getEffectiveHourlyRate(e.hourlyRate || 0, e.employmentType, e.leaveLoadingRate), 0) / activeFieldWorkers.length
+        : (workersForCalc.length > 0
+          ? workersForCalc.reduce((sum, e) => sum + getEffectiveHourlyRate(e.hourlyRate || 0, e.employmentType, e.leaveLoadingRate), 0) / workersForCalc.length
+          : 45);
+
+      const fieldWorkerIds = new Set(activeFieldWorkers.map(e => e.id));
+      const fieldWorkerAllowances = employeeAllowancesList.filter(a => 
+        fieldWorkerIds.has(a.employeeId) && a.isActive
+      );
+      
+      const allowancesByEmployee: Record<number, number> = {};
+      for (const allowance of fieldWorkerAllowances) {
+        const employeeId = allowance.employeeId;
+        if (!allowancesByEmployee[employeeId]) {
+          allowancesByEmployee[employeeId] = 0;
+        }
+        if (allowance.rateType === 'hourly') {
+          allowancesByEmployee[employeeId] += allowance.rate;
+        } else if (allowance.rateType === 'daily') {
+          allowancesByEmployee[employeeId] += allowance.rate / 8;
+        } else if (allowance.rateType === 'weekly') {
+          allowancesByEmployee[employeeId] += allowance.rate / 38;
+        }
+      }
+      
+      const totalHourlyAllowances = Object.values(allowancesByEmployee).reduce((sum, v) => sum + v, 0);
+      const avgHourlyAllowances = numFieldWorkers > 0 ? totalHourlyAllowances / numFieldWorkers : 0;
+
+      const baseEmployeeCostPerHour = avgHourlyRate * (1 + weightedOnCostsPct / 100);
+      const employeeCostPerHour = baseEmployeeCostPerHour + avgHourlyAllowances;
+
+      const billableHoursPerYear =
+        (settings.weeksPerYear || 48) *
+        (settings.hoursPerWeek || 38) *
+        ((settings.utilizationPct || 75) / 100);
+
+      const totalBillableHours = billableHoursPerYear * numFieldWorkers;
+
+      const totalAnnualOverheads = overheads.reduce(
+        (sum, o) => sum + (o.annualAmount || 0),
+        0
+      );
+
+      const overheadCostPerHour =
+        totalBillableHours > 0 ? totalAnnualOverheads / totalBillableHours : 0;
+
+      const totalCostPerHour = employeeCostPerHour + overheadCostPerHour;
+
+      const targetMarginPct = settings.targetProfitMarginPct || 20;
+      const targetMargin = targetMarginPct / 100;
+      const chargeOutRate = totalCostPerHour / (1 - targetMargin);
+
+      const grossProfitPerHour = chargeOutRate - totalCostPerHour;
+
+      res.json({
+        chargeOutRate: Math.round(chargeOutRate * 100) / 100,
+        employeeCostPerHour: Math.round(employeeCostPerHour * 100) / 100,
+        overheadCostPerHour: Math.round(overheadCostPerHour * 100) / 100,
+        totalCostPerHour: Math.round(totalCostPerHour * 100) / 100,
+        targetMarginPct,
+        grossProfitPerHour: Math.round(grossProfitPerHour * 100) / 100,
+        avgHourlyRate: Math.round(avgHourlyRate * 100) / 100,
+        onCostsPct: Math.round(weightedOnCostsPct * 100) / 100,
+        avgHourlyAllowances: Math.round(avgHourlyAllowances * 100) / 100,
+        numFieldWorkers,
+        totalBillableHours: Math.round(totalBillableHours * 100) / 100,
+        totalAnnualOverheads: Math.round(totalAnnualOverheads * 100) / 100,
+      });
+    } catch (error) {
+      console.error("Error calculating charge-out rate:", error);
+      res.status(500).json({ error: "Failed to calculate charge-out rate" });
+    }
+  });
+
   // ============================================
   // ALLOWANCE TYPES API ROUTES
   // ============================================
