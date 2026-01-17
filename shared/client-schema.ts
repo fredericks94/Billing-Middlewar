@@ -45,14 +45,14 @@ export const roomAnalysisSchema = z.object({
   features: z.array(z.string()).optional(),
 });
 
-// Scope line item schema
+// Scope line item schema - accepts strings from AI and coerces to numbers
 export const scopeLineItemSchema = z.object({
   category: z.string(),
   description: z.string(),
-  quantity: z.number().nullable(),
+  quantity: z.coerce.number().nullable(),
   unit: z.string(),
-  ratePerUnit: z.number().nullable().optional(),
-  estimatedCost: z.number().nullable(),
+  ratePerUnit: z.coerce.number().nullable().optional(),
+  estimatedCost: z.coerce.number().nullable(),
   confidence: z.number().optional(),
   notes: z.string().optional(),
 });

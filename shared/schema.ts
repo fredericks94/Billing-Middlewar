@@ -4560,13 +4560,13 @@ export const QUOTE_GROUPS = [
 
 export const scopeLineItemSchema = z.object({
   description: z.string(),
-  quantity: z.number(),
+  quantity: z.coerce.number(),
   unit: z.string(), // sqm, lm, ea, hrs
   category: z.string(), // materials, labour, equipment
   subcategory: z.string().optional(), // plasterboard, cornice, insulation, hanging, trowelling
   quoteGroup: z.string().optional(), // Framing/Battens, Insulation, Plastering - Labour Hanging, etc.
-  unitRate: z.number().optional(),
-  totalCost: z.number().optional(),
+  unitRate: z.coerce.number().optional(),
+  totalCost: z.coerce.number().optional(),
   room: z.string().optional(), // which room this applies to
 });
 
