@@ -60,6 +60,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   ChevronsUpDown,
+  PlusCircle,
 } from "lucide-react";
 import type { TakeoffMeasurement, InsertTakeoffMeasurement } from "@shared/client-schema";
 import { TAKEOFF_ITEM_TYPES, TAKEOFF_CATEGORIES } from "@shared/client-schema";
@@ -222,6 +223,17 @@ export default function TakeoffPdfViewer({
   
   const [panelCollapsed, setPanelCollapsed] = useState(false);
   const [pageDropdownOpen, setPageDropdownOpen] = useState(false);
+  
+  const [addMeasurementDialogOpen, setAddMeasurementDialogOpen] = useState(false);
+  const [manualMeasurementName, setManualMeasurementName] = useState("");
+  const [manualMeasurementType, setManualMeasurementType] = useState<"length" | "area" | "wall_area" | "count">("length");
+  const [manualMeasurementValue, setManualMeasurementValue] = useState("");
+  const [manualMeasurementRoom, setManualMeasurementRoom] = useState("");
+  const [manualMeasurementLevel, setManualMeasurementLevel] = useState("");
+  const [manualMeasurementWallHeight, setManualMeasurementWallHeight] = useState("2400");
+  
+  const [editMeasurementValue, setEditMeasurementValue] = useState("");
+  const [editMeasurementWallHeight, setEditMeasurementWallHeight] = useState("");
 
   const currentPageMeasurements = useMemo(() => {
     return measurements.filter((m) => m.pageId === currentPage);
@@ -238,6 +250,8 @@ export default function TakeoffPdfViewer({
       setEditRoom(selectedMeasurement.room || "");
       setEditItemType(selectedMeasurement.itemType || "");
       setEditNotes(selectedMeasurement.notes || "");
+      setEditMeasurementValue(String(selectedMeasurement.value || ""));
+      setEditMeasurementWallHeight(String(selectedMeasurement.heightMm || ""));
     }
   }, [selectedMeasurement]);
 
@@ -625,6 +639,99 @@ export default function TakeoffPdfViewer({
     });
   }, [selectedMeasurementId, editName, editLevel, editRoom, editItemType, editNotes, onMeasurementUpdate]);
 
+  const handleValueUpdate = useCallback(async () => {
+    if (!selectedMeasurementId || !editMeasurementValue) return;
+    
+    const newValue = parseFloat(editMeasurementValue);
+    if (isNaN(newValue) || newValue < 0) return;
+    
+    await onMeasurementUpdate(selectedMeasurementId, {
+      value: newValue,
+    });
+  }, [selectedMeasurementId, editMeasurementValue, onMeasurementUpdate]);
+
+  const handleWallHeightUpdate = useCallback(async () => {
+    if (!selectedMeasurementId || !editMeasurementWallHeight) return;
+    
+    const newHeight = parseFloat(editMeasurementWallHeight);
+    if (isNaN(newHeight) || newHeight <= 0) return;
+    
+    const measurement = measurements.find(m => m.id === selectedMeasurementId);
+    if (!measurement || measurement.measurementType !== "wall_area") return;
+
+    const lengthMm = measurement.lengthMm || 0;
+    const areaSqm = (lengthMm * newHeight) / 1000000;
+
+    await onMeasurementUpdate(selectedMeasurementId, {
+      heightMm: newHeight,
+      value: areaSqm,
+    });
+  }, [selectedMeasurementId, editMeasurementWallHeight, measurements, onMeasurementUpdate]);
+
+  const handleManualMeasurementCreate = useCallback(async () => {
+    if (!manualMeasurementName || !manualMeasurementValue) return;
+    
+    const value = parseFloat(manualMeasurementValue);
+    if (isNaN(value) || value < 0) return;
+
+    let unit = "lm";
+    let category = "other";
+    let heightMm: number | undefined;
+    let lengthMm: number | undefined;
+
+    if (manualMeasurementType === "length") {
+      unit = "lm";
+      lengthMm = value;
+    } else if (manualMeasurementType === "area") {
+      unit = "sqm";
+      category = "ceilings";
+    } else if (manualMeasurementType === "wall_area") {
+      unit = "sqm";
+      category = "walls";
+      heightMm = parseFloat(manualMeasurementWallHeight);
+      if (isNaN(heightMm) || heightMm <= 0) heightMm = 2400;
+    } else if (manualMeasurementType === "count") {
+      unit = "each";
+    }
+
+    const newMeasurement: InsertTakeoffMeasurement = {
+      takeoffId,
+      pageId: currentPage,
+      name: manualMeasurementName,
+      measurementType: manualMeasurementType,
+      category,
+      value,
+      unit,
+      heightMm,
+      lengthMm,
+      mmPerPx: mmPerPx || undefined,
+      color: TOOL_CONFIG[manualMeasurementType]?.color || "#6B7280",
+      room: manualMeasurementRoom || null,
+      level: manualMeasurementLevel || null,
+    };
+    
+    await onMeasurementCreate(newMeasurement);
+    
+    setAddMeasurementDialogOpen(false);
+    setManualMeasurementName("");
+    setManualMeasurementType("length");
+    setManualMeasurementValue("");
+    setManualMeasurementRoom("");
+    setManualMeasurementLevel("");
+    setManualMeasurementWallHeight("2400");
+  }, [
+    manualMeasurementName,
+    manualMeasurementType,
+    manualMeasurementValue,
+    manualMeasurementRoom,
+    manualMeasurementLevel,
+    manualMeasurementWallHeight,
+    takeoffId,
+    currentPage,
+    mmPerPx,
+    onMeasurementCreate,
+  ]);
+
   const handleDeleteMeasurement = useCallback(async () => {
     if (!selectedMeasurementId) return;
     await onMeasurementDelete(selectedMeasurementId);
@@ -881,6 +988,22 @@ export default function TakeoffPdfViewer({
               Cancel
             </Button>
           )}
+          
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                data-testid="button-add-measurement"
+                size="sm"
+                variant="outline"
+                onClick={() => setAddMeasurementDialogOpen(true)}
+                className="gap-1"
+              >
+                <PlusCircle className="h-4 w-4" />
+                Add Measurement
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Add a manual measurement entry</TooltipContent>
+          </Tooltip>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
@@ -1186,17 +1309,40 @@ export default function TakeoffPdfViewer({
 
                 <Separator />
 
-                <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">Calculated Value</Label>
-                  <div className="text-lg font-bold text-primary">
-                    {formatMeasurement(selectedMeasurement.value, selectedMeasurement.unit)}
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    Type: {selectedMeasurement.measurementType}
-                  </div>
-                  {selectedMeasurement.heightMm && (
+                <div className="space-y-2">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Value ({selectedMeasurement.unit === "sqm" ? "m²" : selectedMeasurement.unit === "lm" ? "mm" : "each"})</Label>
+                    <Input
+                      data-testid="input-measurement-value"
+                      type="number"
+                      step="0.01"
+                      value={editMeasurementValue}
+                      onChange={(e) => setEditMeasurementValue(e.target.value)}
+                      onBlur={handleValueUpdate}
+                      className="h-8 text-sm"
+                    />
                     <div className="text-xs text-muted-foreground">
-                      Wall height: {selectedMeasurement.heightMm}mm
+                      Type: {selectedMeasurement.measurementType}
+                    </div>
+                  </div>
+                  
+                  {selectedMeasurement.measurementType === "wall_area" && (
+                    <div className="space-y-1">
+                      <Label className="text-xs">Wall Height (mm)</Label>
+                      <Input
+                        data-testid="input-edit-wall-height"
+                        type="number"
+                        value={editMeasurementWallHeight}
+                        onChange={(e) => setEditMeasurementWallHeight(e.target.value)}
+                        onBlur={handleWallHeightUpdate}
+                        placeholder="2400"
+                        className="h-8 text-sm"
+                      />
+                      {selectedMeasurement.lengthMm && (
+                        <div className="text-xs text-muted-foreground">
+                          Wall length: {(selectedMeasurement.lengthMm / 1000).toFixed(2)}m
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1406,6 +1552,138 @@ export default function TakeoffPdfViewer({
               disabled={!selectedPresetScale || !selectedPaperSize}
             >
               Apply Scale
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={addMeasurementDialogOpen} onOpenChange={setAddMeasurementDialogOpen}>
+        <DialogContent data-testid="dialog-add-measurement">
+          <DialogHeader>
+            <DialogTitle>Add Manual Measurement</DialogTitle>
+            <DialogDescription>
+              Enter measurement details manually. This will be added to the current page.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Name</Label>
+              <Input
+                data-testid="input-manual-name"
+                value={manualMeasurementName}
+                onChange={(e) => setManualMeasurementName(e.target.value)}
+                placeholder="e.g., Bedroom 1 Ceiling"
+                autoFocus
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label>Type</Label>
+              <Select
+                value={manualMeasurementType}
+                onValueChange={(value: "length" | "area" | "wall_area" | "count") => setManualMeasurementType(value)}
+              >
+                <SelectTrigger data-testid="select-manual-type">
+                  <SelectValue placeholder="Select type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="length">Length (lm)</SelectItem>
+                  <SelectItem value="area">Area (m²)</SelectItem>
+                  <SelectItem value="wall_area">Wall Area (m²)</SelectItem>
+                  <SelectItem value="count">Count (each)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            
+            <div className="space-y-2">
+              <Label>
+                Value ({manualMeasurementType === "length" ? "linear mm" : manualMeasurementType === "count" ? "items" : "m²"})
+              </Label>
+              <Input
+                data-testid="input-manual-value"
+                type="number"
+                step="0.01"
+                value={manualMeasurementValue}
+                onChange={(e) => setManualMeasurementValue(e.target.value)}
+                placeholder={manualMeasurementType === "count" ? "e.g., 5" : "e.g., 10.5"}
+              />
+              <p className="text-xs text-muted-foreground">
+                {manualMeasurementType === "length" && "Enter length in millimeters (e.g., 5000 = 5m)"}
+                {manualMeasurementType === "area" && "Enter area in square meters (e.g., 12.5 m²)"}
+                {manualMeasurementType === "wall_area" && "Enter wall area in square meters (e.g., 8.5 m²)"}
+                {manualMeasurementType === "count" && "Enter the number of items"}
+              </p>
+            </div>
+            
+            {manualMeasurementType === "wall_area" && (
+              <div className="space-y-2">
+                <Label>Wall Height (mm)</Label>
+                <Input
+                  data-testid="input-manual-wall-height"
+                  type="number"
+                  value={manualMeasurementWallHeight}
+                  onChange={(e) => setManualMeasurementWallHeight(e.target.value)}
+                  placeholder="e.g., 2400"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Standard heights: 2400mm, 2700mm, 3000mm
+                </p>
+              </div>
+            )}
+            
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <Label>Room (optional)</Label>
+                <Input
+                  data-testid="input-manual-room"
+                  value={manualMeasurementRoom}
+                  onChange={(e) => setManualMeasurementRoom(e.target.value)}
+                  placeholder="e.g., Kitchen"
+                />
+              </div>
+              
+              <div className="space-y-2">
+                <Label>Level (optional)</Label>
+                <Select
+                  value={manualMeasurementLevel}
+                  onValueChange={setManualMeasurementLevel}
+                >
+                  <SelectTrigger data-testid="select-manual-level">
+                    <SelectValue placeholder="Select level" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {LEVEL_OPTIONS.map((level) => (
+                      <SelectItem key={level} value={level}>
+                        {level}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              data-testid="button-cancel-add-measurement"
+              variant="outline"
+              onClick={() => {
+                setAddMeasurementDialogOpen(false);
+                setManualMeasurementName("");
+                setManualMeasurementType("length");
+                setManualMeasurementValue("");
+                setManualMeasurementRoom("");
+                setManualMeasurementLevel("");
+                setManualMeasurementWallHeight("2400");
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              data-testid="button-save-measurement"
+              onClick={handleManualMeasurementCreate}
+              disabled={!manualMeasurementName || !manualMeasurementValue || parseFloat(manualMeasurementValue) < 0}
+            >
+              Save Measurement
             </Button>
           </DialogFooter>
         </DialogContent>
