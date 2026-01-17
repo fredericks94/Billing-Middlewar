@@ -30,6 +30,19 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Command,
+  CommandInput,
+  CommandList,
+  CommandEmpty,
+  CommandGroup,
+  CommandItem,
+} from "@/components/ui/command";
+import {
   MousePointer2,
   Ruler,
   Move,
@@ -44,6 +57,9 @@ import {
   RotateCcw,
   Hash,
   Maximize2,
+  PanelRightClose,
+  PanelRightOpen,
+  ChevronsUpDown,
 } from "lucide-react";
 import type { TakeoffMeasurement, InsertTakeoffMeasurement } from "@shared/client-schema";
 import { TAKEOFF_ITEM_TYPES, TAKEOFF_CATEGORIES } from "@shared/client-schema";
@@ -203,6 +219,9 @@ export default function TakeoffPdfViewer({
   const [editRoom, setEditRoom] = useState("");
   const [editItemType, setEditItemType] = useState("");
   const [editNotes, setEditNotes] = useState("");
+  
+  const [panelCollapsed, setPanelCollapsed] = useState(false);
+  const [pageDropdownOpen, setPageDropdownOpen] = useState(false);
 
   const currentPageMeasurements = useMemo(() => {
     return measurements.filter((m) => m.pageId === currentPage);
@@ -649,7 +668,7 @@ export default function TakeoffPdfViewer({
 
     const isSelected = measurement.id === selectedMeasurementId;
     const color = measurement.color || getCategoryColor(measurement.category || "other");
-    const strokeWidth = isSelected ? 3 : 2;
+    const strokeWidth = isSelected ? 2 : 1;
     const opacity = isSelected ? 1 : 0.8;
 
     if (coords.type === "point") {
@@ -701,7 +720,7 @@ export default function TakeoffPdfViewer({
               radius={4}
               fill={color}
               stroke={isSelected ? "#FFFFFF" : undefined}
-              strokeWidth={isSelected ? 2 : 0}
+              strokeWidth={isSelected ? 1 : 0}
             />
           ))}
           <Text
@@ -743,7 +762,7 @@ export default function TakeoffPdfViewer({
               radius={4}
               fill={color}
               stroke={isSelected ? "#FFFFFF" : undefined}
-              strokeWidth={isSelected ? 2 : 0}
+              strokeWidth={isSelected ? 1 : 0}
             />
           ))}
           <Text
@@ -773,7 +792,7 @@ export default function TakeoffPdfViewer({
         <Line
           points={flatPoints}
           stroke={color}
-          strokeWidth={2}
+          strokeWidth={1}
           dash={[5, 5]}
           closed={activeTool === "area"}
           fill={activeTool === "area" ? `${color}20` : undefined}
@@ -800,7 +819,7 @@ export default function TakeoffPdfViewer({
             calibrationLine.endY,
           ]}
           stroke="#F59E0B"
-          strokeWidth={2}
+          strokeWidth={1}
           dash={[10, 5]}
         />
         <Circle x={calibrationLine.startX} y={calibrationLine.startY} radius={6} fill="#F59E0B" />
@@ -878,7 +897,7 @@ export default function TakeoffPdfViewer({
             </Button>
             {mmPerPx && (
               <Badge variant="secondary" className="text-xs">
-                {selectedPresetScale ? `${selectedPaperSize}` : `${(1 / mmPerPx).toFixed(2)} px/mm`}
+                {selectedPresetScale ? `${selectedPaperSize}` : `${mmPerPx.toFixed(3)} mm/px`}
               </Badge>
             )}
           </div>
@@ -940,9 +959,42 @@ export default function TakeoffPdfViewer({
             >
               <ChevronLeft className="h-4 w-4" />
             </Button>
-            <span className="text-sm w-20 text-center">
-              Page {currentPage} / {pageCount}
-            </span>
+            <Popover open={pageDropdownOpen} onOpenChange={setPageDropdownOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  data-testid="button-page-dropdown"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 w-24 justify-between text-xs"
+                >
+                  {currentPage} / {pageCount}
+                  <ChevronsUpDown className="ml-1 h-3 w-3 shrink-0 opacity-50" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-48 p-0" align="center">
+                <Command>
+                  <CommandInput placeholder="Go to page..." data-testid="input-page-search" />
+                  <CommandList>
+                    <CommandEmpty>No page found.</CommandEmpty>
+                    <CommandGroup>
+                      {Array.from({ length: pageCount }, (_, i) => i + 1).map((page) => (
+                        <CommandItem
+                          key={page}
+                          value={`Page ${page}`}
+                          onSelect={() => {
+                            setCurrentPage(page);
+                            setPageDropdownOpen(false);
+                          }}
+                          data-testid={`page-option-${page}`}
+                        >
+                          Page {page}
+                        </CommandItem>
+                      ))}
+                    </CommandGroup>
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
             <Button
               data-testid="button-next-page"
               size="icon"
@@ -1034,21 +1086,35 @@ export default function TakeoffPdfViewer({
         </div>
 
         {selectedMeasurement && (
-          <Card className="w-72 border-l rounded-none flex flex-col">
-            <CardHeader className="p-3 pb-2">
-              <div className="flex items-center justify-between gap-2">
-                <CardTitle className="text-sm font-semibold">Properties</CardTitle>
+          <Card className={`${panelCollapsed ? 'w-10' : 'w-72'} border-l rounded-none flex flex-col transition-all duration-200`}>
+            <CardHeader className="p-2 pb-2">
+              <div className="flex items-center justify-between gap-1">
                 <Button
-                  data-testid="button-delete-measurement"
+                  data-testid="button-toggle-panel"
                   size="icon"
                   variant="ghost"
-                  onClick={handleDeleteMeasurement}
-                  className="h-7 w-7 text-destructive"
+                  onClick={() => setPanelCollapsed(!panelCollapsed)}
+                  className="h-7 w-7"
                 >
-                  <Trash2 className="h-4 w-4" />
+                  {panelCollapsed ? <PanelRightOpen className="h-4 w-4" /> : <PanelRightClose className="h-4 w-4" />}
                 </Button>
+                {!panelCollapsed && (
+                  <>
+                    <CardTitle className="text-sm font-semibold flex-1">Properties</CardTitle>
+                    <Button
+                      data-testid="button-delete-measurement"
+                      size="icon"
+                      variant="ghost"
+                      onClick={handleDeleteMeasurement}
+                      className="h-7 w-7 text-destructive"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </>
+                )}
               </div>
             </CardHeader>
+            {!panelCollapsed && (
             <ScrollArea className="flex-1">
               <CardContent className="p-3 pt-0 space-y-3">
                 <div className="space-y-1">
@@ -1150,6 +1216,7 @@ export default function TakeoffPdfViewer({
                 </div>
               </CardContent>
             </ScrollArea>
+            )}
           </Card>
         )}
       </div>
