@@ -4571,13 +4571,33 @@ export const QUOTE_GROUPS = [
 
 export const scopeLineItemSchema = z.object({
   description: z.string(),
-  quantity: z.coerce.number(),
+  quantity: z.preprocess(
+    (val) => {
+      const num = Number(val);
+      return isNaN(num) ? 0 : num;
+    },
+    z.number()
+  ),
   unit: z.string(), // sqm, lm, ea, hrs
   category: z.string(), // materials, labour, equipment
   subcategory: z.string().optional(), // plasterboard, cornice, insulation, hanging, trowelling
   quoteGroup: z.string().optional(), // Framing/Battens, Insulation, Plastering - Labour Hanging, etc.
-  unitRate: z.coerce.number().optional(),
-  totalCost: z.coerce.number().optional(),
+  unitRate: z.preprocess(
+    (val) => {
+      if (val === undefined || val === null) return undefined;
+      const num = Number(val);
+      return isNaN(num) ? undefined : num;
+    },
+    z.number().optional()
+  ),
+  totalCost: z.preprocess(
+    (val) => {
+      if (val === undefined || val === null) return undefined;
+      const num = Number(val);
+      return isNaN(num) ? undefined : num;
+    },
+    z.number().optional()
+  ),
   room: z.string().optional(), // which room this applies to
 });
 
@@ -4585,7 +4605,13 @@ export const scopeLineItemSchema = z.object({
 export const takeoffMeasurementItemSchema = z.object({
   area: z.string(), // room or zone name
   measurementType: z.string(), // wall_area, ceiling_area, linear_metres, count
-  value: z.number(),
+  value: z.preprocess(
+    (val) => {
+      const num = Number(val);
+      return isNaN(num) ? 0 : num;
+    },
+    z.number()
+  ),
   unit: z.string(),
   notes: z.string().optional(),
 });
