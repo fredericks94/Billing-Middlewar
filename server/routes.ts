@@ -6,7 +6,7 @@ import { users, employees, contacts, portalUsers, jobMembers, estimates, estimat
 import crypto from "crypto";
 import { eq, and, sql, desc, isNull } from "drizzle-orm";
 import OpenAI from "openai";
-import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertBuilderSchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, updateCompanyBrandingSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffLineSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, insertActivityEventSchema, jobScopeAnalysis, scopeAnalysisResultSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffLine, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation, type ScopeAnalysisResult, type ImportItem } from "@shared/schema";
+import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertBuilderSchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, updateCompanyBrandingSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffLineSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, insertActivityEventSchema, insertLaborRateSchema, jobScopeAnalysis, scopeAnalysisResultSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffLine, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation, type ScopeAnalysisResult, type ImportItem } from "@shared/schema";
 import { z } from "zod";
 import { insertCatalogItemSchema, insertQuoteTakeoffParamSchema, insertQuoteParamValueSchema, insertQuoteScopeSectionSchema, catalogItems, quoteTakeoffParams, quoteParamValues, quoteScopeSections } from "@shared/schema";
 import { evaluateFormula } from "@shared/formula";
@@ -15366,6 +15366,112 @@ Generate the scope text only, without any additional commentary.`;
     } catch (error) {
       console.error("Error bulk updating prices:", error);
       res.status(500).json({ error: "Failed to bulk update prices" });
+    }
+  });
+
+  // ============================================
+  // LABOR RATES
+  // ============================================
+
+  app.get("/api/labor-rates", async (req, res) => {
+    try {
+      const isActive = req.query.active === "true" ? true : 
+                       req.query.active === "false" ? false : undefined;
+      const rates = await storage.getLaborRates({ isActive });
+      res.json(rates);
+    } catch (error) {
+      console.error("Error fetching labor rates:", error);
+      res.status(500).json({ error: "Failed to fetch labor rates" });
+    }
+  });
+
+  app.get("/api/labor-rates/default", async (req, res) => {
+    try {
+      const rate = await storage.getDefaultLaborRate();
+      res.json(rate || null);
+    } catch (error) {
+      console.error("Error fetching default labor rate:", error);
+      res.status(500).json({ error: "Failed to fetch default labor rate" });
+    }
+  });
+
+  app.get("/api/labor-rates/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid rate ID" });
+      }
+      const rate = await storage.getLaborRateById(id);
+      if (!rate) {
+        return res.status(404).json({ error: "Labor rate not found" });
+      }
+      res.json(rate);
+    } catch (error) {
+      console.error("Error fetching labor rate:", error);
+      res.status(500).json({ error: "Failed to fetch labor rate" });
+    }
+  });
+
+  app.post("/api/labor-rates", async (req, res) => {
+    try {
+      const validated = insertLaborRateSchema.parse(req.body);
+      const rate = await storage.createLaborRate(validated);
+      res.status(201).json(rate);
+    } catch (error) {
+      console.error("Error creating labor rate:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid labor rate data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create labor rate" });
+    }
+  });
+
+  app.patch("/api/labor-rates/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid rate ID" });
+      }
+      const rate = await storage.updateLaborRate(id, req.body);
+      if (!rate) {
+        return res.status(404).json({ error: "Labor rate not found" });
+      }
+      res.json(rate);
+    } catch (error) {
+      console.error("Error updating labor rate:", error);
+      res.status(500).json({ error: "Failed to update labor rate" });
+    }
+  });
+
+  app.delete("/api/labor-rates/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid rate ID" });
+      }
+      await storage.deleteLaborRate(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting labor rate:", error);
+      res.status(500).json({ error: "Failed to delete labor rate" });
+    }
+  });
+
+  app.post("/api/labor-rates/import", async (req, res) => {
+    try {
+      const { items } = req.body;
+      if (!Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ error: "Items array is required" });
+      }
+      const validatedItems = items.map((item: any) => insertLaborRateSchema.parse(item));
+      const imported = await storage.importLaborRates(validatedItems);
+      res.status(201).json({ imported: imported.length, items: imported });
+    } catch (error) {
+      console.error("Error importing labor rates:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid labor rate data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to import labor rates" });
     }
   });
 

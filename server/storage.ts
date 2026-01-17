@@ -267,6 +267,9 @@ import {
   schedulingSuggestions,
   type SchedulingSuggestion,
   type InsertSchedulingSuggestion,
+  laborRates,
+  type LaborRate,
+  type InsertLaborRate,
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -6942,6 +6945,70 @@ export class DatabaseStorage implements IStorage {
       .from(schedulingSuggestions)
       .where(eq(schedulingSuggestions.status, "pending"));
     return result?.count || 0;
+  }
+
+  // ============================================
+  // LABOR RATES
+  // ============================================
+
+  async getLaborRates(options?: { isActive?: boolean }): Promise<LaborRate[]> {
+    if (options?.isActive !== undefined) {
+      return db.select().from(laborRates)
+        .where(eq(laborRates.isActive, options.isActive))
+        .orderBy(laborRates.laborType);
+    }
+    return db.select().from(laborRates).orderBy(laborRates.laborType);
+  }
+
+  async getLaborRateById(id: number): Promise<LaborRate | undefined> {
+    const [result] = await db.select().from(laborRates).where(eq(laborRates.id, id));
+    return result;
+  }
+
+  async getDefaultLaborRate(): Promise<LaborRate | undefined> {
+    const [result] = await db.select().from(laborRates)
+      .where(and(eq(laborRates.isDefault, true), eq(laborRates.isActive, true)));
+    return result;
+  }
+
+  async getLaborRateByCostGroupPath(costGroupPath: string): Promise<LaborRate | undefined> {
+    const [result] = await db.select().from(laborRates)
+      .where(and(
+        eq(laborRates.costGroupPath, costGroupPath),
+        eq(laborRates.isActive, true)
+      ));
+    return result;
+  }
+
+  async createLaborRate(data: InsertLaborRate): Promise<LaborRate> {
+    // If this is being set as default, unset any existing defaults
+    if (data.isDefault) {
+      await db.update(laborRates).set({ isDefault: false }).where(eq(laborRates.isDefault, true));
+    }
+    const [result] = await db.insert(laborRates).values(data).returning();
+    return result;
+  }
+
+  async updateLaborRate(id: number, data: Partial<InsertLaborRate>): Promise<LaborRate | undefined> {
+    // If setting this as default, unset any existing defaults
+    if (data.isDefault) {
+      await db.update(laborRates).set({ isDefault: false }).where(eq(laborRates.isDefault, true));
+    }
+    const [result] = await db.update(laborRates)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(laborRates.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteLaborRate(id: number): Promise<void> {
+    await db.delete(laborRates).where(eq(laborRates.id, id));
+  }
+
+  async importLaborRates(items: InsertLaborRate[]): Promise<LaborRate[]> {
+    if (items.length === 0) return [];
+    const results = await db.insert(laborRates).values(items).returning();
+    return results;
   }
 }
 
