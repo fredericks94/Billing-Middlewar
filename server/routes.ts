@@ -15563,6 +15563,82 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
+  app.post("/api/materials/bulk-edit", async (req, res) => {
+    try {
+      const { ids, markupPct, unitCostChange, costChangeType } = req.body;
+      
+      // Validate ids array
+      if (!Array.isArray(ids) || ids.length === 0) {
+        return res.status(400).json({ error: "ids array is required" });
+      }
+      
+      // Validate and sanitize numeric inputs
+      const validMarkupPct = typeof markupPct === "number" && !isNaN(markupPct) ? markupPct : undefined;
+      const validCostChange = typeof unitCostChange === "number" && !isNaN(unitCostChange) ? unitCostChange : undefined;
+      const validCostType = costChangeType === "percent" || costChangeType === "fixed" ? costChangeType : "percent";
+      
+      if (validMarkupPct === undefined && validCostChange === undefined) {
+        return res.status(400).json({ error: "At least one of markupPct or unitCostChange is required" });
+      }
+      
+      let affectedCount = 0;
+      
+      for (const id of ids) {
+        const material = await storage.getMaterialById(id);
+        if (!material) continue;
+        
+        const updates: Record<string, any> = {};
+        
+        if (validMarkupPct !== undefined) {
+          updates.priceMarkupPct = validMarkupPct;
+        }
+        
+        if (validCostChange !== undefined && material.unitCost !== null) {
+          if (validCostType === "percent") {
+            updates.unitCost = material.unitCost * (1 + validCostChange / 100);
+          } else {
+            updates.unitCost = Math.max(0, material.unitCost + validCostChange);
+          }
+        }
+        
+        if (Object.keys(updates).length > 0) {
+          await storage.updateMaterial(id, updates);
+          affectedCount++;
+        }
+      }
+      
+      res.json({ success: true, itemsAffected: affectedCount });
+    } catch (error) {
+      console.error("Error bulk editing materials:", error);
+      res.status(500).json({ error: "Failed to bulk edit materials" });
+    }
+  });
+
+  app.post("/api/materials/bulk-delete", async (req, res) => {
+    try {
+      const { ids } = req.body;
+      
+      if (!Array.isArray(ids) || ids.length === 0) {
+        return res.status(400).json({ error: "ids array is required" });
+      }
+      
+      let deleted = 0;
+      for (const id of ids) {
+        try {
+          await storage.deleteMaterial(id);
+          deleted++;
+        } catch {
+          // Material may not exist, continue
+        }
+      }
+      
+      res.json({ success: true, deleted });
+    } catch (error) {
+      console.error("Error bulk deleting materials:", error);
+      res.status(500).json({ error: "Failed to bulk delete materials" });
+    }
+  });
+
   // ============================================
   // LABOR RATES
   // ============================================
