@@ -21551,19 +21551,24 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
 
   // Legacy schema compatibility - convert new format to old format if needed
   function convertToLegacyFormat(analysis: any): any {
+    console.log(`[convertToLegacyFormat] Input has lineItems: ${analysis.lineItems?.length || 0}, tradePacks: ${analysis.tradePacks ? Object.keys(analysis.tradePacks).join(',') : 'none'}`);
+    
     // If already in legacy format with lineItems but no tradePacks, return as-is
     if (analysis.lineItems && analysis.lineItems.length > 0 && !analysis.tradePacks) {
+      console.log(`[convertToLegacyFormat] Already in legacy format, returning as-is`);
       return analysis;
     }
     
     // If has both legacy lineItems and new tradePacks, keep the new data attached but return legacy
     if (analysis.lineItems && analysis.lineItems.length > 0 && analysis.tradePacks) {
+      console.log(`[convertToLegacyFormat] Has both formats, returning with both`);
       return analysis; // Already has both formats from AI
     }
     
     // Convert from new format (only tradePacks, no lineItems)
     const legacyLineItems: any[] = [];
     const tradePacks = analysis.tradePacks || {};
+    console.log(`[convertToLegacyFormat] Converting tradePacks:`, Object.keys(tradePacks));
     
     // Map trade packs to legacy line items with quote groups
     const tradeToQuoteGroup: Record<string, string[]> = {
@@ -21635,8 +21640,10 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
     // Handle new flat scopeItems structure (costGroupPath-based)
     for (const [tradeName, tradePack] of Object.entries(analysis.tradePacks || {})) {
       const pack = tradePack as any;
+      console.log(`[convertToLegacyFormat] Processing trade ${tradeName}: scopeItems=${pack.scopeItems?.length || 0}, totals=${pack.totals?.length || 0}, roomScopes=${pack.roomScopes?.length || 0}`);
       // New structure: flat scopeItems array with costGroupPath
       if (pack.scopeItems && Array.isArray(pack.scopeItems) && pack.scopeItems.length > 0) {
+        console.log(`[convertToLegacyFormat] Converting ${pack.scopeItems.length} scopeItems from ${tradeName}`);
         for (const scopeItem of pack.scopeItems) {
           // Map costType to category
           let category = "materials";
@@ -21719,6 +21726,8 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
     const totalArea = analysis.totalAreaSqm || legacyRooms.reduce((sum: number, r: any) => sum + (r.areaSqm || 0), 0);
     const totalCeilingArea = analysis.totalCeilingAreaSqm || totalArea;
     const totalWallArea = analysis.totalWallAreaSqm || totalArea * 1.5;
+    
+    console.log(`[convertToLegacyFormat] Final output: ${legacyRooms.length} rooms, ${legacyLineItems.length} lineItems`);
     
     return {
       ...analysis,
