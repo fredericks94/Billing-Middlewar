@@ -305,3 +305,22 @@ export function emitDashboardRefresh() {
     data: { refreshedAt: new Date().toISOString() }
   });
 }
+
+export function emitScopeAnalysisProgress(jobId: string, progress: { 
+  stage: "starting" | "converting_pdf" | "analyzing" | "parsing" | "saving" | "complete" | "failed";
+  percent: number;
+  message: string;
+  details?: string;
+}) {
+  realtimeService.broadcast({
+    type: "scopeAnalysisProgress",
+    channel: `job:${jobId}`,
+    data: { jobId, ...progress }
+  });
+  // Also broadcast to global channel for any listeners
+  realtimeService.broadcast({
+    type: "scopeAnalysisProgress",
+    channel: "global",
+    data: { jobId, ...progress }
+  });
+}

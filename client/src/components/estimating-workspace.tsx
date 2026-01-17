@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
+import { useRealtimeEvent } from "@/hooks/use-realtime";
 import {
   Table,
   TableBody,
@@ -237,7 +238,34 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   const [jobMargin, setJobMargin] = useState<number>(job.targetMarginPct ?? 20);
   const [jobMarginInitialized, setJobMarginInitialized] = useState(job.targetMarginPct != null);
   
+  // Progress tracking for scope analysis
+  const [analysisProgress, setAnalysisProgress] = useState<{
+    stage: string;
+    percent: number;
+    message: string;
+    details?: string;
+  } | null>(null);
+  
   const takeoffsRef = useRef<HTMLDivElement>(null);
+
+  // Listen for scope analysis progress events via WebSocket
+  const handleProgressEvent = useCallback((event: any) => {
+    if (event.data?.jobId === jobId) {
+      setAnalysisProgress({
+        stage: event.data.stage,
+        percent: event.data.percent,
+        message: event.data.message,
+        details: event.data.details,
+      });
+      
+      // Clear progress after complete/failed
+      if (event.data.stage === "complete" || event.data.stage === "failed") {
+        setTimeout(() => setAnalysisProgress(null), 3000);
+      }
+    }
+  }, [jobId]);
+
+  useRealtimeEvent("scopeAnalysisProgress", handleProgressEvent);
 
   const { data: jobFiles, isLoading: filesLoading } = useQuery<Array<{ id: number; filename: string; mimeType: string; category: string; filePath: string }>>({
     queryKey: ["/api/jobs", jobId, "files"],
@@ -1257,6 +1285,40 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                           </div>
                         )}
 
+                        {/* Progress indicator during re-analysis */}
+                        {(analyzeMutation.isPending || analysisProgress) && (
+                          <div className="mb-4" data-testid="reanalysis-progress">
+                            <div className="glass-panel p-4 rounded-lg">
+                              <div className="flex items-center gap-3 mb-3">
+                                {analysisProgress?.stage === "complete" ? (
+                                  <CheckCircle className="h-5 w-5 text-green-400" />
+                                ) : analysisProgress?.stage === "failed" ? (
+                                  <AlertCircle className="h-5 w-5 text-red-400" />
+                                ) : (
+                                  <Loader2 className="h-5 w-5 animate-spin text-purple-400" />
+                                )}
+                                <div className="text-left flex-1">
+                                  <p className="font-medium text-sm">
+                                    {analysisProgress?.message || "Starting analysis..."}
+                                  </p>
+                                  {analysisProgress?.details && (
+                                    <p className="text-xs text-muted-foreground mt-0.5">
+                                      {analysisProgress.details}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                              <Progress 
+                                value={analysisProgress?.percent || 5} 
+                                className="h-2"
+                              />
+                              <p className="text-xs text-muted-foreground mt-2 text-center">
+                                {analysisProgress?.percent || 5}% complete
+                              </p>
+                            </div>
+                          </div>
+                        )}
+
                         <div className="flex items-center justify-between gap-4 pt-2">
                           <Button
                             variant="outline"
@@ -1297,6 +1359,41 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                         <p className="text-sm text-muted-foreground max-w-md mx-auto mb-4">
                           AI will extract rooms, measurements, and generate a detailed scope of work from your plans.
                         </p>
+                        
+                        {/* Progress indicator during analysis */}
+                        {(analyzeMutation.isPending || analysisProgress) && (
+                          <div className="mb-6 max-w-md mx-auto" data-testid="analysis-progress">
+                            <div className="glass-panel p-4 rounded-lg">
+                              <div className="flex items-center gap-3 mb-3">
+                                {analysisProgress?.stage === "complete" ? (
+                                  <CheckCircle className="h-5 w-5 text-green-400" />
+                                ) : analysisProgress?.stage === "failed" ? (
+                                  <AlertCircle className="h-5 w-5 text-red-400" />
+                                ) : (
+                                  <Loader2 className="h-5 w-5 animate-spin text-purple-400" />
+                                )}
+                                <div className="text-left flex-1">
+                                  <p className="font-medium text-sm">
+                                    {analysisProgress?.message || "Starting analysis..."}
+                                  </p>
+                                  {analysisProgress?.details && (
+                                    <p className="text-xs text-muted-foreground mt-0.5">
+                                      {analysisProgress.details}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                              <Progress 
+                                value={analysisProgress?.percent || 5} 
+                                className="h-2"
+                              />
+                              <p className="text-xs text-muted-foreground mt-2 text-center">
+                                {analysisProgress?.percent || 5}% complete
+                              </p>
+                            </div>
+                          </div>
+                        )}
+                        
                         <Button
                           className="neon-glow"
                           onClick={() => analyzeMutation.mutate()}
@@ -1306,7 +1403,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                           {analyzeMutation.isPending ? (
                             <>
                               <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                              Starting Analysis...
+                              Analyzing...
                             </>
                           ) : (
                             <>

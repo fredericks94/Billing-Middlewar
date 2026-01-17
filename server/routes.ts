@@ -29,7 +29,7 @@ import { generatePurchaseOrderPDF, generateInvoicePDF, generateQuotePDF, generat
 import { objectStorageClient, ObjectStorageService } from './replit_integrations/object_storage/objectStorage';
 import bcrypt from 'bcryptjs';
 import * as aiImportService from './aiImportService';
-import { realtimeService, emitTimeEntryUpdate, emitJobUpdate, emitInvoiceUpdate, emitVendorBillUpdate, emitBudgetUpdate, emitDashboardRefresh } from './websocket';
+import { realtimeService, emitTimeEntryUpdate, emitJobUpdate, emitInvoiceUpdate, emitVendorBillUpdate, emitBudgetUpdate, emitDashboardRefresh, emitScopeAnalysisProgress } from './websocket';
 import { getSessionStore } from './replit_integrations/auth/replitAuth';
 
 async function applyVendorAlias(aiResult: AIResult): Promise<{
@@ -22426,6 +22426,14 @@ Job ID: ${jobId}`,
 
       console.log(`Found ${files.length} PDF files for job ${jobId}`);
 
+      // Emit starting progress
+      emitScopeAnalysisProgress(jobId, {
+        stage: "starting",
+        percent: 5,
+        message: "Starting scope analysis...",
+        details: `Found ${files.length} PDF file(s) to analyze`
+      });
+
       // Create initial analysis record
       const [analysisRecord] = await db.insert(jobScopeAnalysis).values({
         jobId,
@@ -22438,9 +22446,26 @@ Job ID: ${jobId}`,
       const objectStorageService = new ObjectStorageService();
       const fileErrors: string[] = [];
       
-      for (const file of files) {
+      // Emit PDF conversion progress
+      emitScopeAnalysisProgress(jobId, {
+        stage: "converting_pdf",
+        percent: 10,
+        message: "Converting PDF pages to images...",
+        details: `Processing ${files.length} file(s)`
+      });
+      
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
         try {
           console.log(`Processing file ${file.filename} with storageKey: ${file.storageKey}`);
+          
+          // Update progress for each file
+          emitScopeAnalysisProgress(jobId, {
+            stage: "converting_pdf",
+            percent: 10 + Math.round((i / files.length) * 20),
+            message: `Converting PDF ${i + 1} of ${files.length}...`,
+            details: file.filename
+          });
           
           // Get file content from object storage
           const objectFile = await objectStorageService.getObjectEntityFile(file.storageKey);
@@ -22532,6 +22557,14 @@ Generate MORE line items and GREATER detail for these prioritized scope types.`;
         ? "Include preliminary cost range estimates where possible based on typical Australian rates."
         : "Do NOT include cost estimates.";
 
+      // Emit AI analysis progress
+      emitScopeAnalysisProgress(jobId, {
+        stage: "analyzing",
+        percent: 35,
+        message: "AI is analyzing your plans...",
+        details: `Sending ${imagesToAnalyze.length} page(s) to AI (this may take 1-3 minutes)`
+      });
+
       // Call GPT-4o vision for comprehensive scope analysis
       let response;
       try {
@@ -22575,7 +22608,22 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
           response_format: { type: "json_object" },
         });
         console.log(`[Scope Analysis] OpenAI responded successfully`);
+        
+        // Emit parsing progress
+        emitScopeAnalysisProgress(jobId, {
+          stage: "parsing",
+          percent: 75,
+          message: "Processing AI response...",
+          details: "Extracting rooms, measurements, and scope items"
+        });
       } catch (aiError: any) {
+        // Emit failure progress
+        emitScopeAnalysisProgress(jobId, {
+          stage: "failed",
+          percent: 0,
+          message: "AI analysis failed",
+          details: aiError?.message || "Unknown error"
+        });
         console.error("[Scope Analysis] OpenAI API error:", aiError?.message || aiError);
         console.error("[Scope Analysis] OpenAI error details:", JSON.stringify(aiError, null, 2));
         
@@ -22718,6 +22766,14 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
         });
       }
 
+      // Emit saving progress
+      emitScopeAnalysisProgress(jobId, {
+        stage: "saving",
+        percent: 90,
+        message: "Saving results...",
+        details: `Found ${analysisResult.rooms.length} rooms and ${analysisResult.lineItems.length} scope items`
+      });
+
       // Update analysis record with results
       await db.update(jobScopeAnalysis)
         .set({
@@ -22738,6 +22794,14 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
         .where(eq(jobScopeAnalysis.id, analysisRecord.id));
 
       console.log(`Scope analysis saved for job ${jobId}: ${analysisResult.rooms.length} rooms, ${analysisResult.lineItems.length} line items`);
+
+      // Emit complete progress
+      emitScopeAnalysisProgress(jobId, {
+        stage: "complete",
+        percent: 100,
+        message: "Analysis complete!",
+        details: `Found ${analysisResult.rooms.length} rooms and ${analysisResult.lineItems.length} scope items`
+      });
 
       res.json({
         success: true,
