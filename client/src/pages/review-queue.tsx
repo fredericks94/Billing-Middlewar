@@ -115,8 +115,11 @@ export default function ReviewQueue() {
     onSuccess: (data) => {
       invalidateAllEmailQueries();
       const syncDetails: string[] = [];
+      const syncErrors: string[] = [];
+      
       if (data.jobtreadResult?.success) syncDetails.push("CrewIQ");
       if (data.xeroResult?.success) syncDetails.push("Xero");
+      if (data.xeroResult?.error) syncErrors.push(`Xero: ${data.xeroResult.error}`);
       
       // Show success animation
       setSuccessMessage(syncDetails.length > 0 
@@ -124,11 +127,19 @@ export default function ReviewQueue() {
         : "Approved");
       setShowSuccessAnimation(true);
       
+      // Determine the description
+      let description = "";
+      if (syncDetails.length > 0) {
+        description = `Synced to ${syncDetails.join(" and ")}.`;
+      } else if (syncErrors.length > 0) {
+        description = `Bill approved. ${syncErrors.join(". ")}`;
+      } else {
+        description = "Bill approved successfully.";
+      }
+      
       toast({
         title: "Bill Approved",
-        description: syncDetails.length > 0 
-          ? `Synced to ${syncDetails.join(" and ")}.`
-          : "Bill approved. No integrations connected.",
+        description,
       });
     },
     onError: () => {

@@ -2501,37 +2501,44 @@ export async function registerRoutes(
         });
       }
 
-      let xeroResult: { success: boolean; invoiceId?: string; error?: string } = { success: false };
+      let xeroResult: { success: boolean; invoiceId?: string; error?: string; notConnected?: boolean } = { success: false };
 
       // Sync to Xero if connected
       try {
-        const xeroAuth = await xero.getValidAccessToken();
+        // First check connection status for better error messages
+        const xeroStatus = await xero.getConnectionStatus();
         
-        if (xeroAuth) {
-          const invoiceNumber = email.invoiceNumber || `INV-${id}`;
+        if (!xeroStatus.connected) {
+          xeroResult = { success: false, notConnected: true, error: xeroStatus.error || "Xero not connected" };
+        } else {
+          const xeroAuth = await xero.getValidAccessToken();
           
-          // Check for duplicate before syncing
-          const alreadyExists = await xero.checkBillExists(invoiceNumber);
-          if (alreadyExists) {
-            xeroResult = { success: false, error: `Bill ${invoiceNumber} already exists in Xero` };
-          } else {
-            // Build Xero bill payload from email
-            const xeroBillPayload: xero.XeroBillPayload = {
-              vendorName: email.vendorName || "Unknown Vendor",
-              invoiceNumber,
-              invoiceDate: email.invoiceDate || new Date().toISOString().split("T")[0],
-              dueDate: email.dueDate || undefined,
-              total: email.total || 0,
-              lineItems: (email.lineItems as Array<{ description: string; amount: number; category?: string; accountCode?: string }> || []).map(item => ({
-                description: item.description,
-                amount: parseFloat(String(item.amount)),
-                accountCode: item.accountCode || undefined,
-              })),
-              currency: email.currency || "AUD",
-            };
+          if (xeroAuth) {
+            const invoiceNumber = email.invoiceNumber || `INV-${id}`;
             
-            const xeroInvoiceId = await xero.createBill(xeroBillPayload);
-            xeroResult = { success: true, invoiceId: xeroInvoiceId };
+            // Check for duplicate before syncing
+            const alreadyExists = await xero.checkBillExists(invoiceNumber);
+            if (alreadyExists) {
+              xeroResult = { success: false, error: `Bill ${invoiceNumber} already exists in Xero` };
+            } else {
+              // Build Xero bill payload from email
+              const xeroBillPayload: xero.XeroBillPayload = {
+                vendorName: email.vendorName || "Unknown Vendor",
+                invoiceNumber,
+                invoiceDate: email.invoiceDate || new Date().toISOString().split("T")[0],
+                dueDate: email.dueDate || undefined,
+                total: email.total || 0,
+                lineItems: (email.lineItems as Array<{ description: string; amount: number; category?: string; accountCode?: string }> || []).map(item => ({
+                  description: item.description,
+                  amount: parseFloat(String(item.amount)),
+                  accountCode: item.accountCode || undefined,
+                })),
+                currency: email.currency || "AUD",
+              };
+              
+              const xeroInvoiceId = await xero.createBill(xeroBillPayload);
+              xeroResult = { success: true, invoiceId: xeroInvoiceId };
+            }
           }
         }
       } catch (xeroError) {
