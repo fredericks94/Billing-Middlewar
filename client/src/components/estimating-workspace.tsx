@@ -102,6 +102,7 @@ interface EditableLineItem extends ScopeLineItemAnalysis {
 
 interface ChargeOutRateResponse {
   chargeOutRate: number;
+  baseCostPerHour: number;
   employeeCostPerHour: number;
   overheadCostPerHour: number;
   totalCostPerHour: number;
@@ -233,6 +234,8 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   const [isUploading, setIsUploading] = useState(false);
   const [showRefreshConfirmation, setShowRefreshConfirmation] = useState(false);
   const [scopeSelections, setScopeSelections] = useState<string[]>(job.scopeSelections || []);
+  const [jobMargin, setJobMargin] = useState<number>(job.targetMarginPct ?? 20);
+  const [jobMarginInitialized, setJobMarginInitialized] = useState(job.targetMarginPct != null);
   
   const takeoffsRef = useRef<HTMLDivElement>(null);
 
@@ -304,6 +307,19 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     queryKey: ["/api/costing/charge-out-rate"],
   });
 
+  // Initialize jobMargin from global settings if job doesn't have a saved margin
+  useEffect(() => {
+    if (!jobMarginInitialized && costingData?.targetMarginPct) {
+      setJobMargin(costingData.targetMarginPct);
+      setJobMarginInitialized(true);
+    }
+  }, [costingData?.targetMarginPct, jobMarginInitialized]);
+
+  // Calculate effective charge-out rate for auto-apply pricing
+  const effectiveChargeOutRate = costingData?.baseCostPerHour 
+    ? costingData.baseCostPerHour / (1 - jobMargin / 100)
+    : costingData?.chargeOutRate || 0;
+
   useEffect(() => {
     if (analysis?.lineItems && !isInitialized) {
       const initialItems = analysis.lineItems.map((item, idx) => ({
@@ -312,9 +328,9 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
       }));
       
       // Auto-apply pricing if catalog data or charge-out rate is available
-      if (materialCatalog.length > 0 || costingData?.chargeOutRate) {
+      if (materialCatalog.length > 0 || effectiveChargeOutRate > 0) {
         const pricedItems = initialItems.map((item) => 
-          applyPricingToLineItem(item, materialCatalog, costingData?.chargeOutRate)
+          applyPricingToLineItem(item, materialCatalog, effectiveChargeOutRate)
         );
         setEditableLineItems(pricedItems);
       } else {
@@ -322,15 +338,15 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
       }
       setIsInitialized(true);
     }
-  }, [analysis, isInitialized]);
+  }, [analysis, isInitialized, effectiveChargeOutRate]);
 
   // Auto-apply pricing when materialCatalog or costingData become available
   useEffect(() => {
-    if ((materialCatalog.length > 0 || costingData?.chargeOutRate) && editableLineItems.length > 0 && isInitialized) {
+    if ((materialCatalog.length > 0 || effectiveChargeOutRate > 0) && editableLineItems.length > 0 && isInitialized) {
       const updatedItems = editableLineItems.map((item) => {
         // Only apply pricing to items that have not been manually priced or don't have a pricing source
         if (!item.pricingSource || item.pricingSource === 'none') {
-          return applyPricingToLineItem(item, materialCatalog, costingData?.chargeOutRate);
+          return applyPricingToLineItem(item, materialCatalog, effectiveChargeOutRate);
         }
         return item;
       });
@@ -345,7 +361,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
         setEditableLineItems(updatedItems);
       }
     }
-  }, [materialCatalog, costingData, isInitialized, editableLineItems.length]);
+  }, [materialCatalog, effectiveChargeOutRate, isInitialized, editableLineItems.length]);
 
   useEffect(() => {
     if (planFiles.length > 0 && !analysis) {
@@ -604,6 +620,57 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     },
   });
 
+  const jobMarginMutation = useMutation({
+    mutationFn: async (marginPct: number) => {
+      const response = await apiRequest("PATCH", `/api/jobtread/jobs/${jobId}`, {
+        targetMarginPct: marginPct,
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
+    },
+    onError: (error) => {
+      toast({
+        title: "Failed to save margin",
+        description: error.message || "Could not update job margin",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Calculate job-specific charge-out rate using baseCostPerHour and jobMargin
+  const jobChargeOutRate = costingData?.baseCostPerHour 
+    ? costingData.baseCostPerHour / (1 - jobMargin / 100)
+    : costingData?.chargeOutRate || 0;
+
+  const handleJobMarginChange = (newMargin: number) => {
+    setJobMargin(newMargin);
+    jobMarginMutation.mutate(newMargin);
+    
+    // Re-apply pricing to labor items with new margin
+    if (editableLineItems.length > 0) {
+      const newChargeOutRate = costingData?.baseCostPerHour 
+        ? costingData.baseCostPerHour / (1 - newMargin / 100)
+        : 0;
+      
+      const updatedItems = editableLineItems.map((item) => {
+        const category = (item.category || '').toLowerCase();
+        const costType = (item.costType || '').toLowerCase();
+        const isLabor = category === 'labour' || category === 'labor' || costType === 'labor';
+        
+        if (isLabor && item.pricingSource === 'costing-calculator') {
+          return {
+            ...item,
+            ratePerUnit: newChargeOutRate,
+          };
+        }
+        return item;
+      });
+      setEditableLineItems(updatedItems);
+    }
+  };
+
   const handleScopeSelectionChange = (scopeId: string, checked: boolean) => {
     const newSelections = checked
       ? [...scopeSelections, scopeId]
@@ -707,7 +774,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     let unmatched = 0;
 
     const updatedItems = editableLineItems.map((item) => {
-      const pricedItem = applyPricingToLineItem(item, materialCatalog, costingData?.chargeOutRate);
+      const pricedItem = applyPricingToLineItem(item, materialCatalog, jobChargeOutRate);
       if (pricedItem.pricingSource === 'catalog') {
         catalogMatches++;
       } else if (pricedItem.pricingSource === 'costing-calculator') {
@@ -722,7 +789,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
 
     toast({
       title: "Pricing applied",
-      description: `${catalogMatches} items matched from catalog, ${chargeOutRateMatches} items matched charge-out rate, ${unmatched} items unmatched`,
+      description: `${catalogMatches} items matched from catalog, ${chargeOutRateMatches} items matched charge-out rate (${jobMargin}% margin), ${unmatched} items unmatched`,
     });
   };
 
@@ -1580,7 +1647,23 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                             Editable Line Items
                           </p>
                           <div className="flex items-center gap-2">
-                            {(materialCatalog.length > 0 || costingData?.chargeOutRate) && (
+                            <div className="flex items-center gap-1.5">
+                              <Label htmlFor="job-margin" className="text-xs text-muted-foreground whitespace-nowrap">
+                                Job Margin %
+                              </Label>
+                              <Input
+                                id="job-margin"
+                                type="number"
+                                value={jobMargin}
+                                onChange={(e) => handleJobMarginChange(parseFloat(e.target.value) || 0)}
+                                className="h-8 w-16 text-sm text-right"
+                                min={0}
+                                max={100}
+                                step={1}
+                                data-testid="input-job-margin"
+                              />
+                            </div>
+                            {(materialCatalog.length > 0 || effectiveChargeOutRate > 0) && (
                               <Button
                                 size="sm"
                                 variant="outline"

@@ -225,6 +225,7 @@ export interface JobtreadJob {
   approvedOrders: number | null;
   openInvoices: number | null;
   paidInvoices: number | null;
+  targetMarginPct: number | null;
   customStatus: string | null;
   customJobType: string | null;
   customFields: Record<string, string> | null;

@@ -11902,6 +11902,7 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
 
       res.json({
         chargeOutRate: Math.round(chargeOutRate * 100) / 100,
+        baseCostPerHour: Math.round(totalCostPerHour * 100) / 100,
         employeeCostPerHour: Math.round(employeeCostPerHour * 100) / 100,
         overheadCostPerHour: Math.round(overheadCostPerHour * 100) / 100,
         totalCostPerHour: Math.round(totalCostPerHour * 100) / 100,

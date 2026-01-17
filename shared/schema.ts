@@ -429,6 +429,9 @@ export const jobtreadJobs = pgTable("jobtread_jobs", {
   openInvoices: real("open_invoices"),
   paidInvoices: real("paid_invoices"),
   
+  // Profit margin for this job's quotes
+  targetMarginPct: real("target_margin_pct"),
+  
   // Custom fields from JobTread
   customStatus: text("custom_status"), // Custom Field: Status
   customJobType: text("custom_job_type"), // Custom Field: Job Type
