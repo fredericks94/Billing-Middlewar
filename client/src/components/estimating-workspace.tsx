@@ -378,18 +378,39 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
       const response = await apiRequest("POST", `/api/jobs/${jobId}/scope-analysis`);
       return response.json();
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "scope-analysis"] });
       setIsInitialized(false);
-      toast({
-        title: "Analysis started",
-        description: "AI is analyzing your construction plans. This may take a minute.",
-      });
+      
+      // Check if the analysis returned any results
+      const lineItemCount = data?.analysis?.lineItems?.length || 0;
+      const roomCount = data?.analysis?.rooms?.length || 0;
+      
+      if (lineItemCount > 0 || roomCount > 0) {
+        toast({
+          title: "Analysis complete",
+          description: `Found ${roomCount} rooms and ${lineItemCount} scope items from your plans.`,
+        });
+      } else {
+        toast({
+          title: "Analysis complete",
+          description: "Analysis finished but no scope items were extracted. The plans may not contain readable measurements.",
+          variant: "destructive",
+        });
+      }
     },
-    onError: (error) => {
+    onError: (error: any) => {
+      // Parse error response for more helpful messages
+      let errorMessage = error.message || "Could not analyze plans";
+      let hint = "";
+      
+      try {
+        if (error.hint) hint = error.hint;
+      } catch {}
+      
       toast({
         title: "Analysis failed",
-        description: error.message || "Could not start plan analysis",
+        description: hint || errorMessage,
         variant: "destructive",
       });
     },
