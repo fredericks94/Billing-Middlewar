@@ -396,11 +396,20 @@ CRITICAL - LINE ITEM EXTRACTION:
 - The PDF TEXT section contains data from ALL pages - use it to find ALL line items
 - Look for tables, itemized lists, product codes, descriptions with prices
 - Each distinct product/service with its own price = separate line item
-- Include quantity x unit price calculations where visible
 - Common plastering items: plasterboard sheets, cornice, compounds, fasteners, angles, beads, screws, battens, channels, clips
 - For Gyprock/CSR orders: look for product codes (e.g., "P35", "129", "140") and descriptions
 - If the text shows items on multiple pages, extract ALL items from the text
 - A $500+ order typically has 5-20+ line items - extract ALL of them
+
+CRITICAL - QUANTITY AND UNIT PRICE EXTRACTION:
+- ALWAYS extract the quantity for each line item - this is ESSENTIAL for accurate catalog pricing
+- Look for patterns like "2 x", "3x", "Qty: 5", "2 bags", "10 sheets", or columns labeled "Qty", "Quantity", "Units"
+- If a line shows "2 x Base Coat 20kg Bag @ $34.50 = $69.00", extract: quantity=2, unitPrice=34.50, amount=69.00
+- If a line shows "$69.00" total for "2 x Base Coat", calculate: quantity=2, unitPrice=34.50 (69.00/2), amount=69.00
+- If quantity is not explicitly shown, default to quantity=1
+- The "unitPrice" is the price for ONE single item
+- The "amount" is always the total for that line (quantity x unitPrice)
+- This is critical: the catalog pricing system uses unitPrice to match against the materials database
 
 VENDOR IDENTIFICATION:
 - Look for company name in letterhead, ABN, or "From" section
@@ -472,7 +481,9 @@ Return JSON with this exact structure:
   "lineItems": [
     {
       "description": string,
-      "amount": number,
+      "quantity": number (default 1, e.g., 2 for "2 x Base Coat"),
+      "unitPrice": number (price per single unit, calculated as amount/quantity),
+      "amount": number (total line amount),
       "category": "Labor" | "Materials" | "Equipment" | "Subcontractors" | "Transport" | "Other"
     }
   ],
@@ -1183,7 +1194,10 @@ async function runAIExtraction(payload: { from: string; subject: string; date: s
     
     try {
       const parsed = JSON.parse(rawOutput);
-      return aiResultSchema.parse(parsed);
+      const validated = aiResultSchema.parse(parsed);
+      // Normalize line item quantities and calculate unit prices
+      validated.lineItems = normalizeLineItemQuantities(validated.lineItems);
+      return validated;
     } catch (parseError) {
       await storage.createAuditLog({
         eventType: "ai_validation_error",
@@ -1200,6 +1214,49 @@ async function runAIExtraction(payload: { from: string; subject: string; date: s
     });
     return createFallbackResult(payload);
   }
+}
+
+// Post-process line items to ensure quantity and unitPrice are correctly calculated
+function normalizeLineItemQuantities(lineItems: Array<{ description: string; quantity?: number; unitPrice?: number; amount: number; category?: string; accountCode?: string }>): Array<{ description: string; quantity: number; unitPrice: number; amount: number; category?: string; accountCode?: string }> {
+  return lineItems.map(item => {
+    let quantity = item.quantity ?? 1;
+    let unitPrice = item.unitPrice;
+    const amount = item.amount;
+    
+    // Try to extract quantity from description if not provided or is 1
+    if (quantity === 1 && !item.unitPrice) {
+      // Pattern: "2 x Base Coat" or "3x Compound" at start
+      const qtyMatch = item.description.match(/^(\d+(?:\.\d+)?)\s*[xX×]\s*/);
+      if (qtyMatch) {
+        quantity = parseFloat(qtyMatch[1]);
+      }
+      // Pattern: "Qty: 5" or "Quantity: 10" anywhere
+      const qtyLabelMatch = item.description.match(/(?:qty|quantity)[:\s]*(\d+(?:\.\d+)?)/i);
+      if (qtyLabelMatch) {
+        quantity = parseFloat(qtyLabelMatch[1]);
+      }
+      // Pattern: ends with number indicating quantity (e.g., "Base Coat 20kg Bag 2")
+      const endQtyMatch = item.description.match(/\s+(\d+)\s*$/);
+      if (endQtyMatch && parseInt(endQtyMatch[1]) <= 100) { // Reasonable quantity limit
+        quantity = parseInt(endQtyMatch[1]);
+      }
+    }
+    
+    // Calculate unitPrice if not provided
+    if (!unitPrice && quantity > 0) {
+      unitPrice = amount / quantity;
+    }
+    
+    // Round unitPrice to 2 decimal places
+    unitPrice = Math.round((unitPrice ?? amount) * 100) / 100;
+    
+    return {
+      ...item,
+      quantity,
+      unitPrice,
+      amount,
+    };
+  });
 }
 
 function applyBusinessRules(ai: AIResult): string[] {

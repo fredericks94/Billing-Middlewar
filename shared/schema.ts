@@ -69,7 +69,9 @@ export const invoiceSchema = z.object({
 // Line item schema
 export const lineItemSchema = z.object({
   description: z.string(),
-  amount: z.number(),
+  quantity: z.number().optional().default(1), // Quantity of items (e.g., "2" for "2 x base coats")
+  unitPrice: z.number().optional(), // Price per single unit (total / quantity)
+  amount: z.number(), // Total line amount (quantity * unitPrice or the total shown)
   category: z.string().optional(),
   accountCode: z.string().optional(),
 });
