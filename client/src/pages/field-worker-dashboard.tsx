@@ -644,7 +644,7 @@ export default function FieldWorkerDashboard() {
                             className="block"
                           >
                             <div 
-                              className="p-2 rounded-md bg-muted/50 space-y-1 hover-elevate cursor-pointer transition-colors"
+                              className="p-2 rounded-md bg-muted/50 space-y-1 cursor-pointer transition-colors hover:bg-muted"
                               data-testid={`card-job-${job.id}`}
                             >
                               <div className="flex items-start justify-between gap-1">
