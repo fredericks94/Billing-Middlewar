@@ -22097,6 +22097,206 @@ Quote groups for lineItems: "Framing/Battens", "Insulation", "Plastering - Labou
 
 Be THOROUGH. Extract EVERYTHING. Never return empty.`;
 
+  // Build room-level scope breakdowns from projectModel.rooms data
+  // This post-processes AI output to add room-level measurements for UI display
+  function buildRoomScopesFromRooms(analysis: any): any {
+    const rooms = analysis.projectModel?.rooms || analysis.rooms || [];
+    
+    if (!rooms.length) {
+      console.log(`[buildRoomScopes] No rooms found, skipping room scope generation`);
+      return analysis;
+    }
+    
+    console.log(`[buildRoomScopes] Processing ${rooms.length} rooms for room-level breakdown`);
+    
+    // Default ceiling height if not specified
+    const DEFAULT_HEIGHT = 2.4; // meters
+    
+    // Calculate room-level measurements
+    const roomScopes: Array<{
+      room: string;
+      level: string;
+      scopeItems: Array<{ item: string; unit: string; quantity: number; confidence: number; needsConfirmation: boolean }>;
+    }> = [];
+    
+    // Building-level totals for tradePacks.totals
+    let totalCeilingArea = 0;
+    let totalWallArea = 0;
+    let totalCorniceLength = 0;
+    
+    for (const room of rooms) {
+      const roomName = room.name || "Unknown Room";
+      const level = room.level || "Ground";
+      const areaSqm = room.areaSqm || room.area || 0;
+      
+      // Get dimensions from measurements object or top-level
+      const measurements = room.measurements || {};
+      const length = measurements.length || room.length || 0;
+      const width = measurements.width || room.width || 0;
+      const height = measurements.height || room.ceilingHeight || room.height || DEFAULT_HEIGHT;
+      
+      // Calculate perimeter: use length + width if available, otherwise estimate from area
+      let perimeter = 0;
+      if (length > 0 && width > 0) {
+        perimeter = 2 * (length + width);
+      } else if (areaSqm > 0) {
+        // Estimate perimeter assuming square room: perimeter = 4 * sqrt(area)
+        perimeter = 4 * Math.sqrt(areaSqm);
+      }
+      
+      // Calculate ceiling area (use areaSqm directly)
+      const ceilingArea = areaSqm;
+      
+      // Calculate wall area: perimeter × height
+      const wallArea = perimeter * height;
+      
+      // Cornice length = perimeter
+      const corniceLength = perimeter;
+      
+      // Determine confidence based on available data
+      const hasExactDimensions = length > 0 && width > 0;
+      const hasAnyMeasurements = ceilingArea > 0 || wallArea > 0;
+      const confidence = hasExactDimensions ? 0.9 : (areaSqm > 0 ? 0.7 : 0.3);
+      const needsConfirmation = !hasExactDimensions;
+      
+      // Create scope items for this room
+      const scopeItems: Array<{ item: string; unit: string; quantity: number; confidence: number; needsConfirmation: boolean }> = [];
+      
+      if (hasAnyMeasurements) {
+        // Room has measurements - add them
+        if (ceilingArea > 0) {
+          scopeItems.push({
+            item: "Ceiling Area",
+            unit: "sqm",
+            quantity: Math.round(ceilingArea * 100) / 100,
+            confidence,
+            needsConfirmation
+          });
+          totalCeilingArea += ceilingArea;
+        }
+        
+        if (wallArea > 0) {
+          scopeItems.push({
+            item: "Wall Area",
+            unit: "sqm",
+            quantity: Math.round(wallArea * 100) / 100,
+            confidence,
+            needsConfirmation
+          });
+          totalWallArea += wallArea;
+        }
+        
+        if (corniceLength > 0) {
+          scopeItems.push({
+            item: "Cornice Length",
+            unit: "lm",
+            quantity: Math.round(corniceLength * 100) / 100,
+            confidence,
+            needsConfirmation
+          });
+          totalCorniceLength += corniceLength;
+        }
+        
+        // Add perimeter as a separate measurement for reference
+        if (perimeter > 0) {
+          scopeItems.push({
+            item: "Room Perimeter",
+            unit: "lm",
+            quantity: Math.round(perimeter * 100) / 100,
+            confidence,
+            needsConfirmation
+          });
+        }
+      } else {
+        // Room has name only - add placeholder with estimated values
+        // Use average residential room size (15 sqm) as placeholder
+        const placeholderArea = 15;
+        const placeholderPerimeter = 4 * Math.sqrt(placeholderArea); // ~15.5 lm
+        const placeholderWallArea = placeholderPerimeter * DEFAULT_HEIGHT; // ~37.2 sqm
+        
+        scopeItems.push({
+          item: "Ceiling Area",
+          unit: "sqm",
+          quantity: placeholderArea,
+          confidence: 0.3,
+          needsConfirmation: true
+        });
+        scopeItems.push({
+          item: "Wall Area",
+          unit: "sqm",
+          quantity: Math.round(placeholderWallArea * 100) / 100,
+          confidence: 0.3,
+          needsConfirmation: true
+        });
+        scopeItems.push({
+          item: "Cornice Length",
+          unit: "lm",
+          quantity: Math.round(placeholderPerimeter * 100) / 100,
+          confidence: 0.3,
+          needsConfirmation: true
+        });
+        
+        // Still add to totals (they'll be flagged as unconfirmed)
+        totalCeilingArea += placeholderArea;
+        totalWallArea += placeholderWallArea;
+        totalCorniceLength += placeholderPerimeter;
+      }
+      
+      // Always add the room to roomScopes (even if only placeholders)
+      roomScopes.push({
+        room: roomName,
+        level,
+        scopeItems
+      });
+    }
+    
+    console.log(`[buildRoomScopes] Generated ${roomScopes.length} room scopes, totals: ceiling=${totalCeilingArea.toFixed(1)}sqm, wall=${totalWallArea.toFixed(1)}sqm, cornice=${totalCorniceLength.toFixed(1)}lm`);
+    
+    // Attach roomScopes to tradePacks if they exist
+    if (!analysis.tradePacks) {
+      analysis.tradePacks = {};
+    }
+    
+    // Add to plaster trade pack
+    if (!analysis.tradePacks.plaster) {
+      analysis.tradePacks.plaster = { scopeItems: [], flags: [] };
+    }
+    analysis.tradePacks.plaster.roomScopes = roomScopes;
+    
+    // Add building-level totals if not present or incomplete
+    if (!analysis.tradePacks.plaster.totals || analysis.tradePacks.plaster.totals.length < 3) {
+      analysis.tradePacks.plaster.totals = [
+        { item: "Total Ceiling Area", unit: "sqm", quantity: Math.round(totalCeilingArea * 100) / 100 },
+        { item: "Total Wall Area", unit: "sqm", quantity: Math.round(totalWallArea * 100) / 100 },
+        { item: "Total Cornice Length", unit: "lm", quantity: Math.round(totalCorniceLength * 100) / 100 }
+      ];
+    }
+    
+    // Add to insulation trade pack (ceiling and wall areas only)
+    // Always create insulation trade pack if it doesn't exist
+    if (!analysis.tradePacks.insulation) {
+      analysis.tradePacks.insulation = { scopeItems: [], flags: [] };
+    }
+    
+    const insulationRoomScopes = roomScopes.map(rs => ({
+      room: rs.room,
+      level: rs.level,
+      scopeItems: rs.scopeItems.filter(si => si.item === "Ceiling Area" || si.item === "Wall Area")
+    })).filter(rs => rs.scopeItems.length > 0);
+    
+    analysis.tradePacks.insulation.roomScopes = insulationRoomScopes;
+    
+    // Add totals for insulation if not present
+    if (!analysis.tradePacks.insulation.totals || analysis.tradePacks.insulation.totals.length === 0) {
+      analysis.tradePacks.insulation.totals = [
+        { item: "Total Ceiling Area (for batts)", unit: "sqm", quantity: Math.round(totalCeilingArea * 100) / 100 },
+        { item: "Total Wall Area (for batts)", unit: "sqm", quantity: Math.round(totalWallArea * 100) / 100 }
+      ];
+    }
+    
+    return analysis;
+  }
+
   // Legacy schema compatibility - convert new format to old format if needed
   function convertToLegacyFormat(analysis: any): any {
     console.log(`[convertToLegacyFormat] Input has lineItems: ${analysis.lineItems?.length || 0}, tradePacks: ${analysis.tradePacks ? Object.keys(analysis.tradePacks).join(',') : 'none'}`);
@@ -22483,6 +22683,9 @@ Job ID: ${jobId}`,
         // Store extended data (projectModel, tradePacks) for new frontend features
         (analysisResult as any).projectModel = rawParsed.projectModel;
         (analysisResult as any).tradePacks = rawParsed.tradePacks;
+        
+        // Build room-level scope breakdowns for takeoff display
+        buildRoomScopesFromRooms(analysisResult);
         
         console.log(`[Plan Analysis] Parsed successfully: ${analysisResult.rooms.length} rooms, ${analysisResult.lineItems.length} line items`);
       } catch (parseError: any) {
@@ -23222,6 +23425,9 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
         (analysisResult as any).projectModel = rawParsed.projectModel;
         (analysisResult as any).tradePacks = rawParsed.tradePacks;
         
+        // Build room-level scope breakdowns for takeoff display
+        buildRoomScopesFromRooms(analysisResult);
+        
         console.log(`[Scope Analysis] Parsed successfully: ${analysisResult.rooms.length} rooms, ${analysisResult.lineItems.length} line items`);
       } catch (parseError: any) {
         console.error("[Scope Analysis] Failed to parse AI response:", parseError?.message || parseError);
@@ -23360,10 +23566,27 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
       // Return the most recent completed analysis, or the most recent of any status
       const completedAnalysis = analyses.find(a => a.status === 'completed');
       const primaryAnalysis = completedAnalysis || analyses[0];
+      
+      // Enrich completed analyses with roomScopes (regenerated from rooms data)
+      const enrichedPrimary = { ...primaryAnalysis };
+      if (enrichedPrimary.rooms && enrichedPrimary.rooms.length > 0) {
+        // Build tradePacks with roomScopes from stored rooms
+        buildRoomScopesFromRooms(enrichedPrimary);
+      }
+      
+      // Also enrich history items
+      const enrichedHistory = analyses.map(a => {
+        if (a.rooms && a.rooms.length > 0) {
+          const enriched = { ...a };
+          buildRoomScopesFromRooms(enriched);
+          return enriched;
+        }
+        return a;
+      });
 
       res.json({
-        current: primaryAnalysis,
-        history: analyses,
+        current: enrichedPrimary,
+        history: enrichedHistory,
       });
 
     } catch (error) {
