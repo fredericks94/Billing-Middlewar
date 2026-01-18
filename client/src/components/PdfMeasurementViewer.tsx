@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect, useCallback } from "react";
+import { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import { Stage, Layer, Line, Rect, Circle, Text, Group } from "react-konva";
 import { Button } from "@/components/ui/button";
@@ -237,6 +237,11 @@ export function PdfMeasurementViewer({
   const [scaleDialogOpen, setScaleDialogOpen] = useState(false);
   const [selectedPresetScale, setSelectedPresetScale] = useState<string>("");
   const [selectedPaperSize, setSelectedPaperSize] = useState<string>("A3");
+  
+  // Memoize filtered measurements to prevent unnecessary re-renders
+  const pageMeasurements = useMemo(() => {
+    return measurements.filter(m => m.pageId === currentPageId);
+  }, [measurements, currentPageId]);
 
   const loadPdf = useCallback(async () => {
     if (!pdfUrl) return;
@@ -389,14 +394,44 @@ export function PdfMeasurementViewer({
     }
   }, [pdfDoc, renderPage]);
 
-  // Handle wheel zoom - zoom in/out with mouse wheel
+  // Handle wheel zoom - zoom in/out with mouse wheel, centered on cursor position
   const handleWheel = useCallback((e: WheelEvent) => {
     e.preventDefault();
     
-    // Zoom in/out based on wheel direction
+    const container = containerRef.current;
+    if (!container) return;
+    
+    // Get the scroll container (the element with overflow-auto)
+    const scrollContainer = container.querySelector('.overflow-auto') as HTMLElement;
+    if (!scrollContainer) return;
+    
+    // Get mouse position relative to the scroll container
+    const rect = scrollContainer.getBoundingClientRect();
+    const mouseX = e.clientX - rect.left;
+    const mouseY = e.clientY - rect.top;
+    
+    // Calculate the position in the document before zoom
+    // Account for current scroll position and zoom
+    const docXBefore = (scrollContainer.scrollLeft + mouseX) / zoom;
+    const docYBefore = (scrollContainer.scrollTop + mouseY) / zoom;
+    
+    // Calculate new zoom level
     const delta = e.deltaY > 0 ? -ZOOM_STEP : ZOOM_STEP;
-    setZoom((prev) => Math.min(Math.max(prev + delta, MIN_ZOOM), MAX_ZOOM));
-  }, []);
+    const newZoom = Math.min(Math.max(zoom + delta, MIN_ZOOM), MAX_ZOOM);
+    
+    // Calculate new scroll position to keep mouse position over same document point
+    const newScrollLeft = docXBefore * newZoom - mouseX;
+    const newScrollTop = docYBefore * newZoom - mouseY;
+    
+    // Apply zoom
+    setZoom(newZoom);
+    
+    // Apply new scroll position after React re-renders
+    requestAnimationFrame(() => {
+      scrollContainer.scrollLeft = Math.max(0, newScrollLeft);
+      scrollContainer.scrollTop = Math.max(0, newScrollTop);
+    });
+  }, [zoom]);
   
   // Prevent default browser middle-click scroll behavior and handle mouse up outside stage
   useEffect(() => {
@@ -841,6 +876,18 @@ export function PdfMeasurementViewer({
     }
   };
 
+  // Format saved measurement for display on canvas overlay
+  const formatSavedMeasurement = (measurement: TakeoffMeasurement): string => {
+    if (measurement.name) return measurement.name;
+    // Use the stored value and unit from the database
+    // Fallback to formatMeasurement if value/unit not properly set
+    if (typeof measurement.value !== 'number' || measurement.value === 0 || !measurement.unit) {
+      // If no calibrated value available, show "(not calibrated)"
+      return "(not calibrated)";
+    }
+    return `${measurement.value.toFixed(2)} ${measurement.unit}`;
+  };
+
   const renderMeasurement = (measurement: TakeoffMeasurement) => {
     const isSelected = selectedMeasurementId === measurement.id;
     const coords = measurement.coordinates as { type: string; points: Point[] } | null;
@@ -870,12 +917,7 @@ export function PdfMeasurementViewer({
             <Text
               x={(coords.points[0].x + coords.points[1].x) / 2 + 5}
               y={(coords.points[0].y + coords.points[1].y) / 2 - 10}
-              text={measurement.name || formatMeasurement(
-                calculateDistance(coords.points[0], coords.points[1]),
-                pixelsPerUnit,
-                scaleUnit,
-                "length"
-              )}
+              text={formatSavedMeasurement(measurement)}
               fontSize={12}
               fill={color}
               fontStyle="bold"
@@ -918,7 +960,7 @@ export function PdfMeasurementViewer({
             <Text
               x={rectX + rectW / 2 - 20}
               y={rectY + rectH / 2 - 6}
-              text={measurement.name || formatMeasurement(rectW * rectH, pixelsPerUnit, scaleUnit, "area")}
+              text={formatSavedMeasurement(measurement)}
               fontSize={12}
               fill={color}
               fontStyle="bold"
@@ -960,12 +1002,7 @@ export function PdfMeasurementViewer({
             <Text
               x={centroid.x - 20}
               y={centroid.y - 6}
-              text={measurement.name || formatMeasurement(
-                calculatePolygonArea(coords.points),
-                pixelsPerUnit,
-                scaleUnit,
-                "area"
-              )}
+              text={formatSavedMeasurement(measurement)}
               fontSize={12}
               fill={color}
               fontStyle="bold"
@@ -1003,12 +1040,7 @@ export function PdfMeasurementViewer({
             <Text
               x={perimeterCentroid.x - 30}
               y={perimeterCentroid.y - 6}
-              text={measurement.name || formatMeasurement(
-                calculatePolygonPerimeter(coords.points),
-                pixelsPerUnit,
-                scaleUnit,
-                "length"
-              )}
+              text={formatSavedMeasurement(measurement)}
               fontSize={12}
               fill={color}
               fontStyle="bold"
@@ -1591,7 +1623,7 @@ export function PdfMeasurementViewer({
                   scaleX={BASE_RENDER_SCALE}
                   scaleY={BASE_RENDER_SCALE}
                 >
-                  {measurements.filter(m => m.pageId === currentPageId).map(renderMeasurement)}
+                  {pageMeasurements.map(renderMeasurement)}
                   {renderDrawingPreview()}
                 </Group>
               </Layer>

@@ -6,12 +6,13 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { 
   Plus, Ruler, FileText, Upload, Trash2, ChevronRight, ChevronDown,
-  MoreVertical, Eye, Brain, Loader2,
+  MoreVertical, Eye, Brain, Loader2, PanelLeftClose, PanelLeft, ArrowUpDown,
   MousePointer, Square, Hash, Pentagon, DollarSign, BoxSelect, Link2, Check, FolderOpen, Sparkles
 } from "lucide-react";
 import type { JobtreadJob, TakeoffMeasurement } from "@shared/client-schema";
@@ -134,6 +135,9 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
   
   // Wall height state for area calculations
   const [wallHeight, setWallHeight] = useState<number>(2400);
+  
+  // Left sidebar visibility state
+  const [leftPanelVisible, setLeftPanelVisible] = useState(true);
   
   // Link to Quote dialog state
   const [linkToQuoteOpen, setLinkToQuoteOpen] = useState(false);
@@ -770,15 +774,28 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
         </span>
       </div>
       <ResizablePanelGroup direction="horizontal" className="flex-1">
-        {/* Left Panel - Takeoff List */}
-        <ResizablePanel defaultSize={18} minSize={15} maxSize={25}>
-          <div className="h-full flex flex-col border-r bg-muted/30">
-            <div className="flex-shrink-0 p-3 border-b flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold uppercase tracking-wide text-primary">Takeoffs</h3>
-              <Button size="sm" variant="ghost" onClick={() => setDrawerOpen(true)} data-testid="button-new-takeoff">
-                <Plus className="h-4 w-4" />
-              </Button>
-            </div>
+        {/* Left Panel - Takeoff List (Collapsible) */}
+        {leftPanelVisible && (
+          <>
+          <ResizablePanel defaultSize={18} minSize={15} maxSize={25}>
+            <div className="h-full flex flex-col border-r bg-muted/30">
+              <div className="flex-shrink-0 p-3 border-b flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold uppercase tracking-wide text-primary">Takeoffs</h3>
+                <div className="flex items-center gap-1">
+                  <Button size="sm" variant="ghost" onClick={() => setDrawerOpen(true)} data-testid="button-new-takeoff">
+                    <Plus className="h-4 w-4" />
+                  </Button>
+                  <Button 
+                    size="sm" 
+                    variant="ghost" 
+                    onClick={() => setLeftPanelVisible(false)} 
+                    title="Hide panel"
+                    data-testid="button-hide-takeoffs-panel"
+                  >
+                    <PanelLeftClose className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
             
             <ScrollArea className="flex-1">
               <div className="p-2 space-y-1">
@@ -870,17 +887,31 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
                 )}
               </div>
             </ScrollArea>
-          </div>
-        </ResizablePanel>
-
-        <ResizableHandle withHandle />
+            </div>
+          </ResizablePanel>
+          <ResizableHandle withHandle />
+          </>
+        )}
 
         {/* Center Panel - PDF Viewer */}
-        <ResizablePanel defaultSize={55} minSize={40}>
+        <ResizablePanel defaultSize={leftPanelVisible ? 55 : 73} minSize={40}>
           <div className="h-full flex flex-col bg-background">
             {/* Toolbar */}
             <div className="flex-shrink-0 p-2 border-b flex items-center justify-between gap-2 bg-muted/30">
               <div className="flex items-center gap-2">
+                {/* Toggle left panel button */}
+                {!leftPanelVisible && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setLeftPanelVisible(true)}
+                    title="Show takeoffs panel"
+                    data-testid="button-show-takeoffs-panel"
+                  >
+                    <PanelLeft className="h-4 w-4" />
+                  </Button>
+                )}
+                
                 <div className="flex items-center gap-1">
                   {[
                     { tool: "select" as ToolMode, icon: MousePointer, label: "Select" },
@@ -931,6 +962,28 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
                       ))}
                     </SelectContent>
                   </Select>
+                )}
+                
+                {/* Wall Height Input */}
+                {selectedTakeoff?.planFilePath && (selectedCategory === "walls" || currentTool === "line") && (
+                  <div className="flex items-center gap-1.5 ml-2">
+                    <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground" />
+                    <Label htmlFor="wall-height" className="text-xs text-muted-foreground whitespace-nowrap">
+                      Wall Height:
+                    </Label>
+                    <Input
+                      id="wall-height"
+                      type="number"
+                      value={wallHeight}
+                      onChange={(e) => setWallHeight(Number(e.target.value) || 2400)}
+                      className="w-20 text-xs"
+                      min={100}
+                      max={10000}
+                      step={100}
+                      data-testid="input-wall-height"
+                    />
+                    <span className="text-xs text-muted-foreground" data-testid="text-wall-height-unit">mm</span>
+                  </div>
                 )}
               </div>
               
