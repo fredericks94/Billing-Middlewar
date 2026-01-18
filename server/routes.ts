@@ -22492,12 +22492,12 @@ Job ID: ${jobId}`,
           
           const base64Content = content.toString('base64');
           
-          // Convert PDF to images - use 200 DPI for balance of quality and performance
-          // 300 DPI creates very large images that can cause timeouts with OpenAI
-          const images = await convertPdfToImages(base64Content, { dpi: 200, maxPages: 10 });
+          // Convert PDF to images - use 150 DPI for 50-page support
+          // Lower DPI allows more pages while still being readable for construction plans
+          const images = await convertPdfToImages(base64Content, { dpi: 150, maxPages: 50 });
           allImages.push(...images);
           
-          console.log(`Converted file ${file.filename} to ${images.length} images (200 DPI)`);
+          console.log(`Converted file ${file.filename} to ${images.length} images (150 DPI)`);
         } catch (fileError: any) {
           const errorMsg = `${file.filename}: ${fileError?.message || String(fileError)}`;
           console.error(`Error processing file:`, errorMsg);
@@ -22521,25 +22521,13 @@ Job ID: ${jobId}`,
         });
       }
 
-      // Limit to first 6 images to stay within context limits and reduce timeouts
-      // 8 high-res images can cause OpenAI timeouts; 6 is more reliable
-      const imagesToAnalyze = allImages.slice(0, 6);
+      // BATCH PROCESSING for large PDFs (up to 50 pages)
+      // Process pages in batches of 5 to stay within OpenAI limits
+      const BATCH_SIZE = 5;
+      const totalPages = allImages.length;
+      const numBatches = Math.ceil(totalPages / BATCH_SIZE);
       
-      console.log(`Analyzing ${imagesToAnalyze.length} images from ${files.length} PDF files`);
-
-      // Build message content with images
-      // Use "auto" detail for large page counts to stay within token limits
-      // Use "high" only for small page counts (1-3 pages)
-      const detailSetting: "high" | "low" | "auto" = imagesToAnalyze.length <= 3 ? "high" : "auto";
-      console.log(`[Scope Analysis] Using detail: ${detailSetting} for ${imagesToAnalyze.length} images`);
-      
-      const imageContent: Array<{ type: "image_url"; image_url: { url: string; detail: "high" | "low" | "auto" } }> = imagesToAnalyze.map(img => ({
-        type: "image_url" as const,
-        image_url: {
-          url: `data:${img.mimeType};base64,${img.base64}`,
-          detail: detailSetting,
-        },
-      }));
+      console.log(`[Scope Analysis] Processing ${totalPages} pages in ${numBatches} batches of ${BATCH_SIZE}`);
 
       // Build scope focus context for the AI
       const scopeTypeDescriptions: Record<string, string> = {
@@ -22582,37 +22570,70 @@ Generate MORE line items and GREATER detail for these prioritized scope types.`;
         ? "Include preliminary cost range estimates where possible based on typical Australian rates."
         : "Do NOT include cost estimates.";
 
-      // Emit AI analysis progress
-      emitScopeAnalysisProgress(jobId, {
-        stage: "analyzing",
-        percent: 35,
-        message: "AI is analyzing your plans...",
-        details: `Sending ${imagesToAnalyze.length} page(s) to AI (this may take 1-3 minutes)`
-      });
+      // Store batch results for merging - keep both raw and converted for full data preservation
+      const batchResults: any[] = [];
+      const rawBatchResults: any[] = []; // Preserve original AI responses with projectModel
+      const batchStatuses: Array<{ batch: number; pages: string; success: boolean; error?: string; itemCount: number }> = [];
+      let totalRooms: any[] = [];
+      let totalLineItems: any[] = [];
+      let totalFacts: any[] = [];
+      let allTradePacks: any = {};
+      let allNotes: string[] = [];
+      let allPages: any[] = [];
+      let allHeights: any[] = [];
+      let allWindows: any[] = [];
+      let allDoors: any[] = [];
+      let overallConfidence = 0;
+      let projectInfo: any = {};
 
-      // Call GPT-4o vision for comprehensive scope analysis
-      let response;
-      try {
-        console.log(`[Scope Analysis] Calling OpenAI with ${imagesToAnalyze.length} images...`);
-        response = await openai.chat.completions.create({
-          model: "gpt-4o",
-          messages: [
-            {
-              role: "system",
-              content: PLAN_ANALYSIS_PROMPT,
-            },
-            {
-              role: "user",
-              content: [
-                {
-                  type: "text",
-                  text: `VISUALLY EXAMINE these construction plan pages carefully. Extract EVERY room, dimension, and measurement visible.
+      // Process each batch
+      for (let batchIndex = 0; batchIndex < numBatches; batchIndex++) {
+        const startIdx = batchIndex * BATCH_SIZE;
+        const endIdx = Math.min(startIdx + BATCH_SIZE, totalPages);
+        const batchImages = allImages.slice(startIdx, endIdx);
+        const pageRange = `${startIdx + 1}-${endIdx}`;
+        
+        // Emit progress for this batch
+        const progressPercent = 30 + Math.round((batchIndex / numBatches) * 50);
+        emitScopeAnalysisProgress(jobId, {
+          stage: "analyzing",
+          percent: progressPercent,
+          message: `Analyzing batch ${batchIndex + 1} of ${numBatches}...`,
+          details: `Processing pages ${pageRange} of ${totalPages}`
+        });
+
+        console.log(`[Scope Analysis] Batch ${batchIndex + 1}/${numBatches}: Pages ${pageRange}`);
+
+        // Build image content for this batch
+        const imageContent: Array<{ type: "image_url"; image_url: { url: string; detail: "high" | "low" | "auto" } }> = batchImages.map(img => ({
+          type: "image_url" as const,
+          image_url: {
+            url: `data:${img.mimeType};base64,${img.base64}`,
+            detail: "auto" as const,
+          },
+        }));
+
+        try {
+          const response = await openai.chat.completions.create({
+            model: "gpt-4o",
+            messages: [
+              {
+                role: "system",
+                content: PLAN_ANALYSIS_PROMPT,
+              },
+              {
+                role: "user",
+                content: [
+                  {
+                    type: "text",
+                    text: `VISUALLY EXAMINE these construction plan pages (pages ${pageRange} of ${totalPages} total). Extract EVERY room, dimension, and measurement visible.
 ${scopeFocusText}
 
 **ANALYSIS SETTINGS:**
 - Detail Level: ${detailLevelText}
 - Room Breakdown: ${roomBreakdownText}
 - Cost Estimates: ${costEstimatesText}
+- This is batch ${batchIndex + 1} of ${numBatches} - extract all data from these specific pages
 
 **REQUIRED OUTPUT:**
 1. List ALL rooms with their dimensions (length x width) and calculate areas
@@ -22622,74 +22643,214 @@ ${scopeFocusText}
 5. Generate comprehensive line items for: Framing/Battens, Insulation, Plastering (hanging), Plastering (trowelling), Plastering (materials), and Cornices
 6. Write a detailed scope of works text covering plastering and insulation requirements
 
-Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
-                },
-                ...imageContent,
-              ],
-            },
-          ],
-          max_tokens: 8192,
-          temperature: 0.1,
-          response_format: { type: "json_object" },
-        });
-        console.log(`[Scope Analysis] OpenAI responded successfully`);
-        
-        // Emit parsing progress
-        emitScopeAnalysisProgress(jobId, {
-          stage: "parsing",
-          percent: 75,
-          message: "Processing AI response...",
-          details: "Extracting rooms, measurements, and scope items"
-        });
-      } catch (aiError: any) {
-        // Emit failure progress
+Be THOROUGH - examine every detail visible in these pages. Job ID: ${jobId}`,
+                  },
+                  ...imageContent,
+                ],
+              },
+            ],
+            max_tokens: 8192,
+            temperature: 0.1,
+            response_format: { type: "json_object" },
+          });
+
+          const aiContent = response.choices[0]?.message?.content || "";
+          console.log(`[Scope Analysis] Batch ${batchIndex + 1} response: ${aiContent.length} chars`);
+
+          try {
+            const batchParsed = JSON.parse(aiContent.trim());
+            const batchConverted = convertToLegacyFormat(batchParsed);
+            batchResults.push(batchConverted);
+            rawBatchResults.push(batchParsed); // Keep raw for projectModel preservation
+
+            // Merge rooms (deduplicate by name + level + area to handle same room names on different floors)
+            // Include areaSqm in key to avoid merging same-named rooms with different sizes
+            if (batchConverted.rooms) {
+              for (const room of batchConverted.rooms) {
+                const roomKey = `${room.name || ''}_${room.level || ''}_${Math.round(room.areaSqm || 0)}`;
+                const existingRoom = totalRooms.find(r => 
+                  `${r.name || ''}_${r.level || ''}_${Math.round(r.areaSqm || 0)}` === roomKey
+                );
+                if (!existingRoom) {
+                  totalRooms.push({ ...room, sourceBatch: batchIndex + 1, sourcePages: pageRange });
+                }
+              }
+            }
+            
+            // Track batch success
+            batchStatuses.push({
+              batch: batchIndex + 1,
+              pages: pageRange,
+              success: true,
+              itemCount: (batchConverted.lineItems?.length || 0) + (batchConverted.rooms?.length || 0)
+            });
+
+            // Merge line items (aggregate quantities for same items with same unit and costGroupPath)
+            if (batchConverted.lineItems) {
+              for (const item of batchConverted.lineItems) {
+                const existing = totalLineItems.find(li => 
+                  li.description === item.description && 
+                  li.costGroupPath === item.costGroupPath &&
+                  li.unit === item.unit // Must have same unit to aggregate
+                );
+                if (existing) {
+                  // Add quantities for matching items
+                  existing.quantity = (existing.quantity || 0) + (item.quantity || 0);
+                } else {
+                  totalLineItems.push({ ...item });
+                }
+              }
+            }
+
+            // Merge projectModel data
+            if (batchParsed.projectModel) {
+              // Facts
+              if (batchParsed.projectModel.facts) {
+                totalFacts.push(...batchParsed.projectModel.facts);
+              }
+              // Pages - add batch context
+              if (batchParsed.projectModel.pages) {
+                for (const page of batchParsed.projectModel.pages) {
+                  allPages.push({ ...page, batchIndex: batchIndex + 1 });
+                }
+              }
+              // Heights
+              if (batchParsed.projectModel.heights) {
+                allHeights.push(...batchParsed.projectModel.heights);
+              }
+              // Openings
+              if (batchParsed.projectModel.openings?.windows) {
+                allWindows.push(...batchParsed.projectModel.openings.windows);
+              }
+              if (batchParsed.projectModel.openings?.doors) {
+                allDoors.push(...batchParsed.projectModel.openings.doors);
+              }
+              // Project info (take first non-empty)
+              if (batchParsed.projectModel.projectInfo && Object.keys(projectInfo).length === 0) {
+                projectInfo = batchParsed.projectModel.projectInfo;
+              }
+            }
+
+            // Merge trade packs (aggregate quantities for same items with same unit)
+            if (batchParsed.tradePacks) {
+              for (const [tradeName, tradePack] of Object.entries(batchParsed.tradePacks as Record<string, any>)) {
+                if (!allTradePacks[tradeName]) {
+                  allTradePacks[tradeName] = { scopeItems: [], flags: [] };
+                }
+                if (tradePack?.scopeItems) {
+                  for (const item of tradePack.scopeItems) {
+                    const existing = allTradePacks[tradeName].scopeItems.find((si: any) => 
+                      si.item === item.item && 
+                      si.costGroupPath === item.costGroupPath &&
+                      si.unit === item.unit // Must have same unit to aggregate
+                    );
+                    if (existing) {
+                      existing.quantity = (existing.quantity || 0) + (item.quantity || 0);
+                    } else {
+                      allTradePacks[tradeName].scopeItems.push({ ...item });
+                    }
+                  }
+                }
+                if (tradePack?.flags) {
+                  allTradePacks[tradeName].flags.push(...tradePack.flags);
+                }
+              }
+            }
+
+            // Collect notes
+            if (batchConverted.notes) {
+              allNotes.push(...batchConverted.notes);
+            }
+
+            overallConfidence += batchConverted.confidence || 0.5;
+
+            console.log(`[Scope Analysis] Batch ${batchIndex + 1} merged: ${batchConverted.rooms?.length || 0} rooms, ${batchConverted.lineItems?.length || 0} line items`);
+          } catch (parseError: any) {
+            console.error(`[Scope Analysis] Batch ${batchIndex + 1} parse error:`, parseError?.message);
+            batchStatuses.push({
+              batch: batchIndex + 1,
+              pages: pageRange,
+              success: false,
+              error: `Parse error: ${parseError?.message?.substring(0, 100) || 'Unknown'}`,
+              itemCount: 0
+            });
+            // Continue with other batches
+          }
+        } catch (aiError: any) {
+          console.error(`[Scope Analysis] Batch ${batchIndex + 1} AI error:`, aiError?.message);
+          batchStatuses.push({
+            batch: batchIndex + 1,
+            pages: pageRange,
+            success: false,
+            error: `AI error: ${aiError?.message?.substring(0, 100) || 'Unknown'}`,
+            itemCount: 0
+          });
+          // Continue with other batches rather than failing completely
+        }
+      }
+
+      // Check if we got any results
+      if (batchResults.length === 0) {
         emitScopeAnalysisProgress(jobId, {
           stage: "failed",
           percent: 0,
           message: "AI analysis failed",
-          details: aiError?.message || "Unknown error"
+          details: "Could not extract data from any pages"
         });
-        console.error("[Scope Analysis] OpenAI API error:", aiError?.message || aiError);
-        console.error("[Scope Analysis] OpenAI error details:", JSON.stringify(aiError, null, 2));
         
-        // Update analysis record to failed
         await db.update(jobScopeAnalysis)
-          .set({ 
-            status: "failed", 
-            errorMessage: `AI service error: ${aiError?.message || 'Unknown error'}` 
-          })
+          .set({ status: "failed", errorMessage: "AI analysis failed for all batches" })
           .where(eq(jobScopeAnalysis.id, analysisRecord.id));
-        
-        // Provide helpful error messages based on error type
-        const errorCode = aiError?.code || aiError?.error?.code || "";
-        const errorType = aiError?.type || aiError?.error?.type || "";
-        
-        if (errorCode === "context_length_exceeded" || aiError?.message?.includes("context")) {
-          return res.status(400).json({
-            error: "The PDF files are too large for AI analysis",
-            hint: "Try uploading fewer pages or a smaller PDF file (max 8 pages recommended)"
-          });
-        }
-        if (errorCode === "rate_limit_exceeded" || errorType === "rate_limit_error") {
-          return res.status(429).json({
-            error: "AI service is temporarily busy. Please try again in a few moments.",
-            hint: "Wait a minute and click Retry"
-          });
-        }
-        if (errorCode === "invalid_api_key" || aiError?.message?.includes("API key")) {
-          return res.status(500).json({
-            error: "AI service configuration error",
-            hint: "Please contact support - the AI service is not configured correctly"
-          });
-        }
         
         return res.status(500).json({
           error: "AI analysis failed",
-          hint: `The AI service returned an error: ${aiError?.message?.substring(0, 100) || 'Unknown error'}. Please try again.`
+          hint: "The AI could not extract data from any pages. Please try again or upload different documents."
         });
       }
 
-      const aiContent = response.choices[0]?.message?.content || "";
+      // Emit parsing progress
+      emitScopeAnalysisProgress(jobId, {
+        stage: "parsing",
+        percent: 85,
+        message: "Merging results from all pages...",
+        details: `Combining data from ${batchResults.length} batches`
+      });
+
+      console.log(`[Scope Analysis] Merged totals: ${totalRooms.length} rooms, ${totalLineItems.length} line items from ${batchResults.length} batches`);
+
+      // Build merged result - use properly collected data from all batches
+      const mergedResult = {
+        documentType: batchResults[0]?.documentType || "floor_plan",
+        rooms: totalRooms,
+        lineItems: totalLineItems,
+        takeoffMeasurements: batchResults.flatMap(b => b.takeoffMeasurements || []),
+        scopeText: batchResults.map(b => b.scopeText || "").filter(Boolean).join("\n\n"),
+        totalAreaSqm: totalRooms.reduce((sum, r) => sum + (r.areaSqm || 0), 0),
+        totalWallAreaSqm: batchResults.reduce((sum, b) => sum + (b.totalWallAreaSqm || 0), 0),
+        totalCeilingAreaSqm: batchResults.reduce((sum, b) => sum + (b.totalCeilingAreaSqm || 0), 0),
+        estimatedHours: batchResults.reduce((sum, b) => sum + (b.estimatedHours || 0), 0),
+        suggestedBudgetItems: batchResults.flatMap(b => b.suggestedBudgetItems || []),
+        confidence: batchResults.length > 0 ? overallConfidence / batchResults.length : 0.5,
+        notes: [...new Set(allNotes)],
+        projectModel: {
+          pages: allPages, // Use properly collected pages with batch context
+          rooms: totalRooms,
+          facts: totalFacts,
+          heights: allHeights, // Use properly collected heights
+          openings: {
+            windows: allWindows, // Use properly collected windows
+            doors: allDoors,     // Use properly collected doors
+          },
+          projectInfo: projectInfo, // Use first non-empty project info found
+        },
+        tradePacks: allTradePacks,
+        batchesProcessed: batchResults.length,
+        totalPagesAnalyzed: totalPages,
+        batchStatuses: batchStatuses,
+      };
+
+      // Now use mergedResult for final processing
+      const aiContent = JSON.stringify(mergedResult);
       
       console.log(`[Scope Analysis] AI response length: ${aiContent.length} chars`);
       console.log(`[Scope Analysis] Raw response preview (500 chars):`, aiContent.substring(0, 500));
@@ -22834,7 +22995,8 @@ Be THOROUGH - examine every detail visible in these plans. Job ID: ${jobId}`,
         analysisId: analysisRecord.id,
         analysis: analysisResult,
         filesAnalyzed: files.length,
-        pagesAnalyzed: imagesToAnalyze.length,
+        pagesAnalyzed: totalPages,
+        batchesProcessed: batchResults.length,
       });
 
     } catch (error) {
