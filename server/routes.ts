@@ -22492,12 +22492,12 @@ Job ID: ${jobId}`,
           
           const base64Content = content.toString('base64');
           
-          // Convert PDF to images with higher resolution (300 DPI) for construction plans
-          // and increased max pages (10) to capture full plan sets
-          const images = await convertPdfToImages(base64Content, { dpi: 300, maxPages: 10 });
+          // Convert PDF to images - use 200 DPI for balance of quality and performance
+          // 300 DPI creates very large images that can cause timeouts with OpenAI
+          const images = await convertPdfToImages(base64Content, { dpi: 200, maxPages: 10 });
           allImages.push(...images);
           
-          console.log(`Converted file ${file.filename} to ${images.length} images (300 DPI)`);
+          console.log(`Converted file ${file.filename} to ${images.length} images (200 DPI)`);
         } catch (fileError: any) {
           const errorMsg = `${file.filename}: ${fileError?.message || String(fileError)}`;
           console.error(`Error processing file:`, errorMsg);
@@ -22521,8 +22521,9 @@ Job ID: ${jobId}`,
         });
       }
 
-      // Limit to first 8 images to stay within context limits
-      const imagesToAnalyze = allImages.slice(0, 8);
+      // Limit to first 6 images to stay within context limits and reduce timeouts
+      // 8 high-res images can cause OpenAI timeouts; 6 is more reliable
+      const imagesToAnalyze = allImages.slice(0, 6);
       
       console.log(`Analyzing ${imagesToAnalyze.length} images from ${files.length} PDF files`);
 
