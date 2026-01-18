@@ -20238,7 +20238,7 @@ Accounts Payable
   });
 
   // CSV Upload for Catalog Items
-  app.post("/api/catalog-items/upload-csv", upload.single('file'), async (req, res) => {
+  app.post("/api/catalog-items/upload-csv", csvUpload.single('file'), async (req, res) => {
     try {
       if (!req.file) {
         return res.status(400).json({ error: "No file uploaded" });
@@ -20383,7 +20383,7 @@ Accounts Payable
   });
 
   // CSV Upload for Quote Takeoff Parameters
-  app.post("/api/quote-takeoff-params/upload-csv", upload.single('file'), async (req, res) => {
+  app.post("/api/quote-takeoff-params/upload-csv", csvUpload.single('file'), async (req, res) => {
     try {
       if (!req.file) {
         return res.status(400).json({ error: "No file uploaded" });
