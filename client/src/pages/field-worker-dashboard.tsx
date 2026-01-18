@@ -638,63 +638,68 @@ export default function FieldWorkerDashboard() {
                         </p>
                       ) : (
                         day.jobOrders.map((job) => (
-                          <div 
+                          <Link 
                             key={job.id} 
-                            className="p-2 rounded-md bg-muted/50 space-y-1"
-                            data-testid={`card-job-${job.id}`}
+                            href={`/jobs/${job.jobId}`}
+                            className="block"
                           >
-                            <div className="flex items-start justify-between gap-1">
-                              <p className={cn(
-                                "text-sm font-medium leading-tight",
-                                getPriorityColor(job.priority)
-                              )}>
-                                {job.jobName || job.title}
-                              </p>
-                              <Badge variant={getStatusVariant(job.status)}>
-                                {job.status.replace('_', ' ')}
-                              </Badge>
-                            </div>
-                            
-                            {(job.scheduledStartTime || job.scheduledEndTime) && (
-                              <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                                <Clock className="h-3 w-3" />
-                                <span>
-                                  {job.scheduledStartTime || '?'} - {job.scheduledEndTime || '?'}
-                                </span>
+                            <div 
+                              className="p-2 rounded-md bg-muted/50 space-y-1 hover-elevate cursor-pointer transition-colors"
+                              data-testid={`card-job-${job.id}`}
+                            >
+                              <div className="flex items-start justify-between gap-1">
+                                <p className={cn(
+                                  "text-sm font-medium leading-tight",
+                                  getPriorityColor(job.priority)
+                                )}>
+                                  {job.jobName || job.title}
+                                </p>
+                                <Badge variant={getStatusVariant(job.status)}>
+                                  {job.status.replace('_', ' ')}
+                                </Badge>
                               </div>
-                            )}
-                            
-                            {job.siteAddress && (
-                              <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                                <MapPin className="h-3 w-3" />
-                                <span className="truncate">{job.siteAddress}</span>
-                              </div>
-                            )}
-                            
-                            {job.coworkers.length > 0 && (
-                              <div 
-                                className="flex items-center gap-1 text-xs text-muted-foreground pt-1"
-                                data-testid={`text-coworkers-${job.id}`}
-                              >
-                                <Users className="h-3 w-3" />
-                                <div className="flex items-center gap-1">
-                                  <span>With:</span>
-                                  <div className="flex -space-x-1">
-                                    {job.coworkers.slice(0, 3).map((coworker) => (
-                                      <Avatar key={coworker.id} className="h-4 w-4 border border-background">
-                                        <AvatarFallback className="text-[8px]">
-                                          {coworker.name.split(' ').map(n => n[0]).join('').slice(0, 2)}
-                                        </AvatarFallback>
-                                      </Avatar>
-                                    ))}
-                                  </div>
-                                  <span className="truncate">
-                                    {job.coworkers.map(c => c.name.split(' ')[0]).join(', ')}
+                              
+                              {(job.scheduledStartTime || job.scheduledEndTime) && (
+                                <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                                  <Clock className="h-3 w-3" />
+                                  <span>
+                                    {job.scheduledStartTime || '?'} - {job.scheduledEndTime || '?'}
                                   </span>
                                 </div>
-                              </div>
-                            )}
-                          </div>
+                              )}
+                              
+                              {job.siteAddress && (
+                                <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                                  <MapPin className="h-3 w-3" />
+                                  <span className="truncate">{job.siteAddress}</span>
+                                </div>
+                              )}
+                              
+                              {job.coworkers.length > 0 && (
+                                <div 
+                                  className="flex items-center gap-1 text-xs text-muted-foreground pt-1"
+                                  data-testid={`text-coworkers-${job.id}`}
+                                >
+                                  <Users className="h-3 w-3" />
+                                  <div className="flex items-center gap-1">
+                                    <span>With:</span>
+                                    <div className="flex -space-x-1">
+                                      {job.coworkers.slice(0, 3).map((coworker) => (
+                                        <Avatar key={coworker.id} className="h-4 w-4 border border-background">
+                                          <AvatarFallback className="text-[8px]">
+                                            {coworker.name.split(' ').map(n => n[0]).join('').slice(0, 2)}
+                                          </AvatarFallback>
+                                        </Avatar>
+                                      ))}
+                                    </div>
+                                    <span className="truncate">
+                                      {job.coworkers.map(c => c.name.split(' ')[0]).join(', ')}
+                                    </span>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          </Link>
                         ))
                       )}
                     </CardContent>
