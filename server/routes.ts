@@ -22131,9 +22131,22 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
       
       // Get dimensions from measurements object or top-level
       const measurements = room.measurements || {};
-      const length = measurements.length || room.length || 0;
-      const width = measurements.width || room.width || 0;
-      const height = measurements.height || room.ceilingHeight || room.height || DEFAULT_HEIGHT;
+      let length = measurements.length || room.length || 0;
+      let width = measurements.width || room.width || 0;
+      let height = measurements.height || room.ceilingHeight || room.height || DEFAULT_HEIGHT;
+      
+      // CRITICAL: Unit normalization - convert mm to meters if values appear to be in mm
+      // If length/width > 100, they're likely in mm (e.g., 4000mm for a 4m room)
+      // A room dimension > 100 meters is unrealistic for residential construction
+      if (length > 100) {
+        length = length / 1000; // Convert mm to m
+      }
+      if (width > 100) {
+        width = width / 1000; // Convert mm to m
+      }
+      if (height > 10) {
+        height = height / 1000; // Convert mm to m (ceiling heights shouldn't exceed 10m)
+      }
       
       // Calculate perimeter: use length + width if available, otherwise estimate from area
       let perimeter = 0;
@@ -23221,17 +23234,23 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
               itemCount: (batchConverted.lineItems?.length || 0) + (batchConverted.rooms?.length || 0)
             });
 
-            // Merge line items (aggregate quantities for same items with same unit and costGroupPath)
+            // Merge line items (use highest confidence instead of summing to prevent inflation)
+            // The AI may output whole-building quantities in each batch, so summing would double-count
             if (batchConverted.lineItems) {
               for (const item of batchConverted.lineItems) {
                 const existing = totalLineItems.find(li => 
                   li.description === item.description && 
                   li.costGroupPath === item.costGroupPath &&
-                  li.unit === item.unit // Must have same unit to aggregate
+                  li.unit === item.unit // Must have same unit to match
                 );
                 if (existing) {
-                  // Add quantities for matching items
-                  existing.quantity = (existing.quantity || 0) + (item.quantity || 0);
+                  // Keep higher confidence value instead of summing
+                  const existingConf = existing.confidence || 0.5;
+                  const newConf = item.confidence || 0.5;
+                  if (newConf > existingConf) {
+                    existing.quantity = item.quantity;
+                    existing.confidence = item.confidence;
+                  }
                 } else {
                   totalLineItems.push({ ...item });
                 }
@@ -23267,7 +23286,9 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
               }
             }
 
-            // Merge trade packs (aggregate quantities for same items with same unit)
+            // Merge trade packs (use highest confidence instead of summing to prevent inflation)
+            // When the same item appears in multiple batches (e.g., AI sees schedules on multiple pages),
+            // summing would cause 2x/3x inflation. Instead, keep the highest confidence value.
             if (batchParsed.tradePacks) {
               for (const [tradeName, tradePack] of Object.entries(batchParsed.tradePacks as Record<string, any>)) {
                 if (!allTradePacks[tradeName]) {
@@ -23278,17 +23299,33 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
                     const existing = allTradePacks[tradeName].scopeItems.find((si: any) => 
                       si.item === item.item && 
                       si.costGroupPath === item.costGroupPath &&
-                      si.unit === item.unit // Must have same unit to aggregate
+                      si.unit === item.unit // Must have same unit to match
                     );
                     if (existing) {
-                      existing.quantity = (existing.quantity || 0) + (item.quantity || 0);
+                      // Use confidence-based selection: keep the higher confidence value
+                      // This prevents double-counting when same items appear across batches
+                      const existingConf = existing.confidence || 0.5;
+                      const newConf = item.confidence || 0.5;
+                      if (newConf > existingConf) {
+                        // Replace with higher confidence item
+                        existing.quantity = item.quantity;
+                        existing.confidence = item.confidence;
+                        existing.quantityFormula = item.quantityFormula;
+                        existing.needsConfirmation = item.needsConfirmation;
+                      }
+                      // If same confidence, keep existing (first one wins)
                     } else {
                       allTradePacks[tradeName].scopeItems.push({ ...item });
                     }
                   }
                 }
                 if (tradePack?.flags) {
-                  allTradePacks[tradeName].flags.push(...tradePack.flags);
+                  // Deduplicate flags
+                  for (const flag of tradePack.flags) {
+                    if (!allTradePacks[tradeName].flags.includes(flag)) {
+                      allTradePacks[tradeName].flags.push(flag);
+                    }
+                  }
                 }
               }
             }
@@ -23355,16 +23392,30 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
       console.log(`[Scope Analysis] Merged totals: ${totalRooms.length} rooms, ${totalLineItems.length} line items from ${batchResults.length} batches`);
 
       // Build merged result - use properly collected data from all batches
+      // IMPORTANT: Calculate totals from merged rooms to prevent double-counting across batches
+      // When multiple batches analyze the same building (e.g., different pages show same rooms),
+      // summing batch totals would inflate the results
+      const derivedTotalArea = totalRooms.reduce((sum, r) => sum + (r.areaSqm || 0), 0);
+      
+      // Wall area = ceiling area × 1.5 (industry standard for typical residential)
+      // This is more reliable than summing batch totals which may be duplicated
+      const derivedWallArea = derivedTotalArea * 1.5;
+      const derivedCeilingArea = derivedTotalArea;
+      
+      // For labor hours, take the maximum from any batch (not sum) since each batch
+      // may estimate total project hours
+      const maxEstimatedHours = Math.max(...batchResults.map(b => b.estimatedHours || 0), 0);
+      
       const mergedResult = {
         documentType: batchResults[0]?.documentType || "floor_plan",
         rooms: totalRooms,
         lineItems: totalLineItems,
         takeoffMeasurements: batchResults.flatMap(b => b.takeoffMeasurements || []),
         scopeText: batchResults.map(b => b.scopeText || "").filter(Boolean).join("\n\n"),
-        totalAreaSqm: totalRooms.reduce((sum, r) => sum + (r.areaSqm || 0), 0),
-        totalWallAreaSqm: batchResults.reduce((sum, b) => sum + (b.totalWallAreaSqm || 0), 0),
-        totalCeilingAreaSqm: batchResults.reduce((sum, b) => sum + (b.totalCeilingAreaSqm || 0), 0),
-        estimatedHours: batchResults.reduce((sum, b) => sum + (b.estimatedHours || 0), 0),
+        totalAreaSqm: derivedTotalArea,
+        totalWallAreaSqm: derivedWallArea,
+        totalCeilingAreaSqm: derivedCeilingArea,
+        estimatedHours: maxEstimatedHours,
         suggestedBudgetItems: batchResults.flatMap(b => b.suggestedBudgetItems || []),
         confidence: batchResults.length > 0 ? overallConfidence / batchResults.length : 0.5,
         notes: [...new Set(allNotes)],
