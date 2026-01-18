@@ -143,6 +143,134 @@ function isValidRoomName(name: string): boolean {
   );
 }
 
+// Room name normalization - converts variants to canonical names for proper deduplication
+// e.g., "Bed 2" -> "Bedroom 2", "L'dry" -> "Laundry", "Ens" -> "Ensuite"
+const ROOM_NAME_SYNONYMS: Record<string, string> = {
+  "bed": "Bedroom",
+  "br": "Bedroom", 
+  "master": "Master Bedroom",
+  "master bed": "Master Bedroom",
+  "master bedroom": "Master Bedroom",
+  "living": "Living",
+  "living room": "Living",
+  "lounge": "Living",
+  "lounge room": "Living",
+  "family": "Family",
+  "family room": "Family",
+  "rumpus": "Rumpus",
+  "rumpus room": "Rumpus",
+  "dining": "Dining",
+  "dining room": "Dining",
+  "meals": "Dining",
+  "kitchen": "Kitchen",
+  "kitch": "Kitchen",
+  "ktchn": "Kitchen",
+  "bath": "Bathroom",
+  "bathroom": "Bathroom",
+  "ensuite": "Ensuite",
+  "ens": "Ensuite",
+  "en-suite": "Ensuite",
+  "wc": "WC",
+  "toilet": "WC",
+  "powder": "Powder Room",
+  "powder room": "Powder Room",
+  "laundry": "Laundry",
+  "l'dry": "Laundry",
+  "ldry": "Laundry",
+  "utility": "Laundry",
+  "garage": "Garage",
+  "carport": "Carport",
+  "study": "Study",
+  "office": "Study",
+  "home office": "Study",
+  "entry": "Entry",
+  "foyer": "Entry",
+  "hall": "Hallway",
+  "hallway": "Hallway",
+  "corridor": "Hallway",
+  "passage": "Hallway",
+  "alfresco": "Alfresco",
+  "patio": "Patio",
+  "verandah": "Verandah",
+  "veranda": "Verandah",
+  "porch": "Porch",
+  "deck": "Deck",
+  "store": "Storage",
+  "storage": "Storage",
+  "pantry": "Pantry",
+  "wir": "Walk-in Robe",
+  "walk-in robe": "Walk-in Robe",
+  "robe": "Robe",
+  "wardrobe": "Wardrobe",
+  "closet": "Wardrobe",
+  "nook": "Nook",
+  "retreat": "Retreat",
+  "sitting": "Sitting",
+  "theatre": "Theatre",
+  "media": "Media Room",
+  "cinema": "Theatre",
+  "games": "Games Room",
+};
+
+function normalizeRoomName(name: string): string {
+  if (!name) return "";
+  const trimmed = name.trim();
+  const lower = trimmed.toLowerCase();
+  
+  // Extract number suffix if present (e.g., "Bed 2" -> base="bed", num="2")
+  const numMatch = lower.match(/^(.+?)\s*(\d+)$/);
+  let baseName = lower;
+  let number = "";
+  
+  if (numMatch) {
+    baseName = numMatch[1].trim();
+    number = numMatch[2];
+  }
+  
+  // Look up canonical name using EXACT match only (no partial matching to avoid mis-merges)
+  const canonical = ROOM_NAME_SYNONYMS[baseName];
+  
+  if (canonical) {
+    return number ? `${canonical} ${number}` : canonical;
+  }
+  
+  // If no exact match, return title case version of original
+  return trimmed.split(/\s+/).map(w => 
+    w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
+  ).join(' ');
+}
+
+// Normalize level/floor names for consistent matching
+function normalizeLevel(level: string | undefined): string {
+  if (!level) return "ground";
+  const lower = level.toLowerCase().trim();
+  
+  const levelSynonyms: Record<string, string> = {
+    "ground": "ground",
+    "ground floor": "ground",
+    "ground level": "ground",
+    "gf": "ground",
+    "g": "ground",
+    "first": "first",
+    "first floor": "first",
+    "level 1": "first",
+    "l1": "first",
+    "1": "first",
+    "second": "second",
+    "second floor": "second",
+    "level 2": "second",
+    "l2": "second",
+    "2": "second",
+    "upper": "upper",
+    "upper floor": "upper",
+    "upstairs": "upper",
+    "basement": "basement",
+    "lower": "basement",
+  };
+  
+  return levelSynonyms[lower] || lower;
+}
+
 function parseDimensionsFromText(text: string): ParsedDimension[] {
   const results: ParsedDimension[] = [];
   const lines = text.split('\n');
@@ -22547,13 +22675,136 @@ Job ID: ${jobId}`,
         });
       }
 
+      // PRE-CLASSIFICATION STEP: Identify page types (proposed, existing, demolition)
+      // This filters out non-proposed pages BEFORE the main analysis to prevent duplicates
+      emitScopeAnalysisProgress(jobId, {
+        stage: "classifying",
+        percent: 25,
+        message: "Classifying page types...",
+        details: `Identifying proposed vs existing drawings across ${allImages.length} pages`
+      });
+      
+      console.log(`[Scope Analysis] Starting page type classification for ${allImages.length} pages`);
+      
+      // Classify pages in batches of 10 (lightweight classification)
+      const pageClassifications: Array<{ pageNumber: number; planType: string; title: string }> = [];
+      const CLASSIFY_BATCH_SIZE = 10;
+      const classifyBatches = Math.ceil(allImages.length / CLASSIFY_BATCH_SIZE);
+      
+      for (let classifyBatch = 0; classifyBatch < classifyBatches; classifyBatch++) {
+        const startIdx = classifyBatch * CLASSIFY_BATCH_SIZE;
+        const endIdx = Math.min(startIdx + CLASSIFY_BATCH_SIZE, allImages.length);
+        const batchImages = allImages.slice(startIdx, endIdx);
+        
+        try {
+          const classifyImageContent = batchImages.map(img => ({
+            type: "image_url" as const,
+            image_url: {
+              url: `data:${img.mimeType};base64,${img.base64}`,
+              detail: "low" as const, // Low detail is sufficient for title block reading
+            },
+          }));
+          
+          const classifyResponse = await openai.chat.completions.create({
+            model: "gpt-4o-mini", // Use mini model for faster, cheaper classification
+            messages: [
+              {
+                role: "system",
+                content: `You classify construction drawing pages by type. Look at the TITLE BLOCK (usually bottom right or top) for clues.
+
+Return JSON array: [{"pageNumber": 1, "planType": "proposed|existing|demolition|other", "title": "Page title"}]
+
+CLASSIFICATION RULES:
+- "proposed" = New work, design drawings, construction plans (keywords: PROPOSED, NEW, DESIGN, CONSTRUCTION)
+- "existing" = Current state, as-built, surveys (keywords: EXISTING, AS BUILT, SURVEY, CURRENT)
+- "demolition" = Work to be removed (keywords: DEMOLITION, DEMO, TO BE REMOVED, REMOVE)
+- "other" = Cover sheets, schedules, elevations, sections, notes pages, legends
+
+Be STRICT: If you see "EXISTING" or "DEMOLITION" anywhere in the title, classify accordingly.
+Only classify as "proposed" if it clearly shows NEW WORK with room dimensions for construction.`
+              },
+              {
+                role: "user",
+                content: [
+                  { type: "text", text: `Classify these ${batchImages.length} pages (pages ${startIdx + 1}-${endIdx}). Look at title blocks for plan type.` },
+                  ...classifyImageContent,
+                ],
+              },
+            ],
+            max_tokens: 1000,
+            temperature: 0,
+            response_format: { type: "json_object" },
+          });
+          
+          const classifyContent = classifyResponse.choices[0]?.message?.content || "{}";
+          const parsed = JSON.parse(classifyContent);
+          const pages = parsed.pages || parsed.classifications || parsed;
+          
+          if (Array.isArray(pages)) {
+            for (let i = 0; i < pages.length; i++) {
+              const page = pages[i];
+              pageClassifications.push({
+                pageNumber: startIdx + (page.pageNumber || i + 1),
+                planType: page.planType || 'unknown',
+                title: page.title || `Page ${startIdx + i + 1}`
+              });
+            }
+          }
+          
+          console.log(`[Scope Analysis] Classified pages ${startIdx + 1}-${endIdx}: ${pages?.length || 0} results`);
+        } catch (classifyError: any) {
+          console.error(`[Scope Analysis] Classification error for pages ${startIdx + 1}-${endIdx}:`, classifyError?.message);
+          // If classification fails, mark pages as unknown (will be processed)
+          for (let i = startIdx; i < endIdx; i++) {
+            pageClassifications.push({ pageNumber: i + 1, planType: 'unknown', title: `Page ${i + 1}` });
+          }
+        }
+      }
+      
+      // Filter to only proposed and unknown pages, preserving original page numbers
+      const proposedPageInfos = pageClassifications
+        .filter(p => p.planType === 'proposed' || p.planType === 'unknown')
+        .map((p, idx) => ({ 
+          ...p, 
+          originalPageNumber: p.pageNumber, 
+          imageIndex: p.pageNumber - 1 // 0-based index for allImages array
+        }));
+      
+      const skippedPages = pageClassifications.filter(p => p.planType === 'existing' || p.planType === 'demolition');
+      
+      console.log(`[Scope Analysis] Page classification complete: ${proposedPageInfos.length} proposed/unknown, ${skippedPages.length} skipped (existing/demolition)`);
+      
+      if (skippedPages.length > 0) {
+        console.log(`[Scope Analysis] Skipped pages: ${skippedPages.map(p => `${p.pageNumber} (${p.planType})`).join(', ')}`);
+      }
+      
+      // Create array of proposed images with their original page numbers preserved
+      let proposedImages: Array<{ image: typeof allImages[0]; originalPageNumber: number; planType: string; title: string }> = 
+        proposedPageInfos.map(p => ({
+          image: allImages[p.imageIndex],
+          originalPageNumber: p.originalPageNumber,
+          planType: p.planType,
+          title: p.title
+        })).filter(p => p.image !== undefined);
+      
+      if (proposedImages.length === 0) {
+        // If no proposed pages found, fall back to all pages but warn
+        console.log(`[Scope Analysis] WARNING: No proposed pages identified, falling back to all pages`);
+        proposedImages = allImages.map((img, idx) => ({
+          image: img,
+          originalPageNumber: idx + 1,
+          planType: 'unknown',
+          title: `Page ${idx + 1}`
+        }));
+      }
+      
       // BATCH PROCESSING for large PDFs (up to 50 pages)
       // Process pages in batches of 5 to stay within OpenAI limits
       const BATCH_SIZE = 5;
-      const totalPages = allImages.length;
+      const totalPages = proposedImages.length;
       const numBatches = Math.ceil(totalPages / BATCH_SIZE);
       
-      console.log(`[Scope Analysis] Processing ${totalPages} pages in ${numBatches} batches of ${BATCH_SIZE}`);
+      console.log(`[Scope Analysis] Processing ${totalPages} PROPOSED pages in ${numBatches} batches of ${BATCH_SIZE} (skipped ${skippedPages.length} existing/demolition pages)`);
 
       // Build scope focus context for the AI
       const scopeTypeDescriptions: Record<string, string> = {
@@ -22612,12 +22863,16 @@ Generate MORE line items and GREATER detail for these prioritized scope types.`;
       let overallConfidence = 0;
       let projectInfo: any = {};
 
-      // Process each batch
+      // Process each batch (using proposedImages which excludes existing/demolition pages)
       for (let batchIndex = 0; batchIndex < numBatches; batchIndex++) {
         const startIdx = batchIndex * BATCH_SIZE;
         const endIdx = Math.min(startIdx + BATCH_SIZE, totalPages);
-        const batchImages = allImages.slice(startIdx, endIdx);
-        const pageRange = `${startIdx + 1}-${endIdx}`;
+        const batchProposedImages = proposedImages.slice(startIdx, endIdx);
+        // Use original page numbers for reporting (e.g., "pages 1, 3, 5" instead of "pages 1-3")
+        const originalPageNums = batchProposedImages.map(p => p.originalPageNumber);
+        const pageRange = originalPageNums.length <= 3 
+          ? originalPageNums.join(', ')
+          : `${originalPageNums[0]}-${originalPageNums[originalPageNums.length - 1]}`;
         
         // Emit progress for this batch
         const progressPercent = 30 + Math.round((batchIndex / numBatches) * 50);
@@ -22630,11 +22885,11 @@ Generate MORE line items and GREATER detail for these prioritized scope types.`;
 
         console.log(`[Scope Analysis] Batch ${batchIndex + 1}/${numBatches}: Pages ${pageRange}`);
 
-        // Build image content for this batch
-        const imageContent: Array<{ type: "image_url"; image_url: { url: string; detail: "high" | "low" | "auto" } }> = batchImages.map(img => ({
+        // Build image content for this batch (access the nested .image property)
+        const imageContent: Array<{ type: "image_url"; image_url: { url: string; detail: "high" | "low" | "auto" } }> = batchProposedImages.map(p => ({
           type: "image_url" as const,
           image_url: {
-            url: `data:${img.mimeType};base64,${img.base64}`,
+            url: `data:${p.image.mimeType};base64,${p.image.base64}`,
             detail: "auto" as const,
           },
         }));
@@ -22701,16 +22956,56 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
             batchResults.push(batchConverted);
             rawBatchResults.push(batchParsed); // Keep raw for projectModel preservation
 
-            // Merge rooms (deduplicate by name + level + area to handle same room names on different floors)
-            // Include areaSqm in key to avoid merging same-named rooms with different sizes
+            // Merge rooms using normalized names for proper deduplication
+            // e.g., "Bed 2" and "Bedroom 2" will match as the same room
             if (batchConverted.rooms) {
               for (const room of batchConverted.rooms) {
-                const roomKey = `${room.name || ''}_${room.level || ''}_${Math.round(room.areaSqm || 0)}`;
-                const existingRoom = totalRooms.find(r => 
-                  `${r.name || ''}_${r.level || ''}_${Math.round(r.areaSqm || 0)}` === roomKey
-                );
+                // Normalize room name and level for consistent matching
+                const normalizedName = normalizeRoomName(room.name || '');
+                const normalizedLevel = normalizeLevel(room.level);
+                const roomArea = room.areaSqm || 0;
+                
+                // Find existing room with same normalized name + level
+                // Also check if areas are within 20% tolerance (to handle minor measurement differences)
+                const existingRoom = totalRooms.find(r => {
+                  const rNormalized = normalizeRoomName(r.name || '');
+                  const rLevel = normalizeLevel(r.level);
+                  const rArea = r.areaSqm || 0;
+                  
+                  // Must match normalized name and level
+                  if (rNormalized !== normalizedName || rLevel !== normalizedLevel) {
+                    return false;
+                  }
+                  
+                  // If areas are within 20% tolerance, consider them the same room
+                  if (rArea > 0 && roomArea > 0) {
+                    const areaDiff = Math.abs(rArea - roomArea) / Math.max(rArea, roomArea);
+                    return areaDiff < 0.2; // 20% tolerance
+                  }
+                  
+                  return true; // No area to compare, match by name+level only
+                });
+                
                 if (!existingRoom) {
-                  totalRooms.push({ ...room, sourceBatch: batchIndex + 1, sourcePages: pageRange });
+                  // Add room with normalized name for display consistency
+                  totalRooms.push({ 
+                    ...room, 
+                    name: normalizedName, // Use normalized name
+                    level: normalizedLevel, // Use normalized level
+                    originalName: room.name, // Keep original for reference
+                    sourceBatch: batchIndex + 1, 
+                    sourcePages: pageRange 
+                  });
+                } else {
+                  // Room already exists - keep the one with larger area (likely the proposed version)
+                  if ((room.areaSqm || 0) > (existingRoom.areaSqm || 0)) {
+                    existingRoom.areaSqm = room.areaSqm;
+                    existingRoom.lengthM = room.lengthM;
+                    existingRoom.widthM = room.widthM;
+                    existingRoom.ceilingHeightM = room.ceilingHeightM;
+                    existingRoom.sourceBatch = batchIndex + 1;
+                    existingRoom.sourcePages = pageRange;
+                  }
                 }
               }
             }

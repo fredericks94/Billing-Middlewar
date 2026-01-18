@@ -307,7 +307,7 @@ export function emitDashboardRefresh() {
 }
 
 export function emitScopeAnalysisProgress(jobId: string, progress: { 
-  stage: "starting" | "converting_pdf" | "analyzing" | "parsing" | "saving" | "complete" | "failed";
+  stage: "starting" | "converting_pdf" | "classifying" | "analyzing" | "parsing" | "saving" | "complete" | "failed";
   percent: number;
   message: string;
   details?: string;
