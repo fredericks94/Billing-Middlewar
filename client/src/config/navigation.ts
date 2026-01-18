@@ -17,6 +17,7 @@ import {
   Building2,
   Briefcase,
   MessageSquare,
+  Wallet,
 } from "lucide-react";
 
 export type AppRole = "field_worker" | "project_manager" | "admin" | "director";
@@ -43,6 +44,7 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "Schedule", url: "/schedule", icon: Calendar, mobilePrimary: true, mobileMore: true },
   { title: "Time", url: "/time-clock", icon: Clock, mobilePrimary: true },
   { title: "Timesheets", url: "/timesheets", icon: ClipboardList, roles: ["project_manager", "admin", "director"], mobilePrimary: true },
+  { title: "Payroll", url: "/payroll", icon: Wallet, roles: ["admin", "director"], mobileMore: true },
   { title: "Financial", url: "/financial", icon: DollarSign, roles: ["project_manager", "admin", "director"], mobilePrimary: true },
   
   { title: "Vendors", url: "/vendors", icon: Truck, roles: ["project_manager", "admin", "director"], mobileMore: true },

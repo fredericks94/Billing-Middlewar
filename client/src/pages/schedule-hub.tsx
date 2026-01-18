@@ -1,12 +1,9 @@
 import { useState, useEffect, lazy, Suspense, ComponentType } from "react";
 import { useLocation } from "wouter";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, Calendar, Briefcase, Users, Clock, ClipboardList, DollarSign } from "lucide-react";
+import { Loader2, Calendar, Briefcase, Users } from "lucide-react";
 
 const SchedulePage = lazy(() => import("@/pages/schedule"));
-const TimeClockPage = lazy(() => import("@/pages/time-clock"));
-const TimesheetsPage = lazy(() => import("@/pages/timesheets"));
-const PayrollPage = lazy(() => import("@/pages/payroll"));
 
 function TabLoadingFallback() {
   return (
@@ -16,24 +13,18 @@ function TabLoadingFallback() {
   );
 }
 
-type ScheduleTab = "company" | "jobs" | "crew" | "time-clock" | "timesheets" | "payroll";
+type ScheduleTab = "company" | "jobs" | "crew";
 
 const tabConfig: { id: ScheduleTab; label: string; icon: ComponentType<{ className?: string }> }[] = [
   { id: "company", label: "Company", icon: Calendar },
   { id: "jobs", label: "Jobs", icon: Briefcase },
   { id: "crew", label: "Crew", icon: Users },
-  { id: "time-clock", label: "Time Clock", icon: Clock },
-  { id: "timesheets", label: "Timesheets", icon: ClipboardList },
-  { id: "payroll", label: "Payroll", icon: DollarSign },
 ];
 
 function getTabFromPath(pathname: string): ScheduleTab {
   if (pathname.includes("/schedule/company")) return "company";
   if (pathname.includes("/schedule/job/") || pathname.includes("/schedule/jobs")) return "jobs";
   if (pathname.includes("/schedule/crew")) return "crew";
-  if (pathname.includes("/schedule/time-clock")) return "time-clock";
-  if (pathname.includes("/schedule/timesheets")) return "timesheets";
-  if (pathname.includes("/schedule/payroll")) return "payroll";
   return "company";
 }
 
@@ -89,9 +80,6 @@ export default function ScheduleHub() {
           {activeTab === "company" && <ScheduleContent view="company" />}
           {activeTab === "jobs" && <ScheduleContent view="jobs" />}
           {activeTab === "crew" && <ScheduleContent view="crew" />}
-          {activeTab === "time-clock" && <TimeClockPage />}
-          {activeTab === "timesheets" && <TimesheetsPage />}
-          {activeTab === "payroll" && <PayrollPage />}
         </Suspense>
       </div>
     </div>
