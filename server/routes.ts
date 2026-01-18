@@ -21924,17 +21924,29 @@ Output ALL items using semicolon-delimited cost group paths:
 - "({Total board m2}*9)/1000" - for screw packs
 - "{Total board m2}/75" - for tape rolls
 - "{Ceilings}/200" - for back blocking cement
-- "(3*8)*3" - for hanging hours (crew x hours x days)
-- "(2*8)*5" - for trowelling hours
 
-## LABOUR HOURS ESTIMATION
-Based on total board sqm, estimate labour hours:
-- Hanging: ~12 sqm/hour for standard residential
-- Trowelling: ~8 sqm/hour for L4 finish
-- Cornice: ~20 lm/hour for standard cove
-- Battens: ~25 lm/hour
+## LABOUR HOURS ESTIMATION - CALCULATE FROM ACTUAL MEASURED AREA
+**CRITICAL: Calculate hours FROM the total board sqm you extracted, NOT from generic formulas**
 
-Always include Travel hours (typically 10-15% of work hours)
+Productivity rates (per WORKER):
+- Hanging: 12 sqm/hour (1 worker hangs ~12 sqm per hour)
+- Trowelling: 8 sqm/hour (1 worker finishes ~8 sqm per hour, L4)
+- Cornice: 20 lm/hour
+- Battens: 25 lm/hour
+
+**FORMULA: Hours = Total Board SQM ÷ Productivity Rate**
+
+Example for 250 sqm total board:
+- Hanging hours = 250 ÷ 12 = 21 hours
+- Trowelling hours = 250 ÷ 8 = 31 hours
+- Travel = 10% of total = 5 hours
+
+**SANITY CHECK: Typical residential projects:**
+- 3-4 bedroom house: 200-350 sqm board, 20-40 hrs hanging, 30-50 hrs trowelling
+- Large 2-storey: 400-600 sqm board, 40-60 hrs hanging, 60-80 hrs trowelling
+- If your numbers exceed these ranges, VERIFY your measurements
+
+DO NOT use hardcoded formulas like "(3*8)*3" - calculate from actual measured areas
 
 ## AUSTRALIAN STANDARDS REFERENCE (Use ONLY to validate specs found in plans)
 When you find specifications in plans, validate against these Australian standards:
@@ -22004,22 +22016,22 @@ These are for reference only - never apply unless explicitly stated in the drawi
   "tradePacks": {
     "plaster": {
       "scopeItems": [
-        { "costGroupPath": "Plaster Price; Labour; Hangers", "item": "Hanging 10mm", "unit": "hrs", "quantity": 72, "quantityFormula": "(3*8)*3", "costType": "Labor", "costCode": "550 Labour – Hanging", "needsConfirmation": false, "confidence": 0.9 },
-        { "costGroupPath": "Plaster Price; Labour; Hangers", "item": "Travel", "unit": "hrs", "quantity": 9, "costType": "Labor", "costCode": "551 Labour – Stopping", "needsConfirmation": false, "confidence": 0.9 },
-        { "costGroupPath": "Plaster Price; Labour; Trowelling", "item": "Trowelling", "unit": "hrs", "quantity": 80, "quantityFormula": "(2*8)*5", "costType": "Labor", "costCode": "551 Labour – Stopping", "needsConfirmation": false, "confidence": 0.9 },
-        { "costGroupPath": "Plaster Price; Labour; Trowelling", "item": "Sydney cornice", "unit": "hrs", "quantity": 60, "costType": "Labor", "costCode": "551 Labour – Stopping", "needsConfirmation": false, "confidence": 0.85 },
-        { "costGroupPath": "Plaster Price; Labour; Trowelling", "item": "Travel", "unit": "hrs", "quantity": 10, "costType": "Labor", "costCode": "551 Labour – Stopping", "needsConfirmation": false, "confidence": 0.9 },
-        { "costGroupPath": "Plaster Price; Labour; Ceiling framing", "item": "Battens", "unit": "hrs", "quantity": 8, "costType": "Labor", "costCode": "554 Labour – Battens Install", "needsConfirmation": false, "confidence": 0.85 },
-        { "costGroupPath": "Plaster Price; Delivery; Deliverys M2", "item": "Delivery - Zone B", "description": "40-80km", "unit": "sqm", "quantity": 860.76, "quantityFormula": "{Ceilings}+{Walls}+{Walls Wet Area}", "costType": "Materials", "costCode": "570 Delivery & Freight", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Labour; Hangers", "item": "Hanging 10mm", "unit": "hrs", "quantity": 25, "quantityFormula": "300/12", "costType": "Labor", "costCode": "550 Labour – Hanging", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Labour; Hangers", "item": "Travel", "unit": "hrs", "quantity": 3, "quantityFormula": "25*0.1", "costType": "Labor", "costCode": "551 Labour – Stopping", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Labour; Trowelling", "item": "Trowelling", "unit": "hrs", "quantity": 38, "quantityFormula": "300/8", "costType": "Labor", "costCode": "551 Labour – Stopping", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Labour; Trowelling", "item": "Cornice install", "unit": "hrs", "quantity": 6, "quantityFormula": "120/20", "costType": "Labor", "costCode": "551 Labour – Stopping", "needsConfirmation": false, "confidence": 0.85 },
+        { "costGroupPath": "Plaster Price; Labour; Trowelling", "item": "Travel", "unit": "hrs", "quantity": 4, "quantityFormula": "38*0.1", "costType": "Labor", "costCode": "551 Labour – Stopping", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Labour; Ceiling framing", "item": "Battens", "unit": "hrs", "quantity": 4, "quantityFormula": "100/25", "costType": "Labor", "costCode": "554 Labour – Battens Install", "needsConfirmation": false, "confidence": 0.85 },
+        { "costGroupPath": "Plaster Price; Delivery; Deliverys M2", "item": "Delivery - Zone B", "description": "40-80km", "unit": "sqm", "quantity": 320, "quantityFormula": "{Ceilings}+{Walls}+{Walls Wet Area}", "costType": "Materials", "costCode": "570 Delivery & Freight", "needsConfirmation": false, "confidence": 0.9 },
         { "costGroupPath": "Plaster Price; Materials; Beads", "item": "External Angle mini 30mm 90d 0.30bmt 3600 P01", "description": "Metal beads", "unit": "ea", "quantity": 2, "quantityFormula": "{External angle height 3.6}", "costType": "Materials", "costCode": "530 Angles & Reveals", "needsConfirmation": false, "confidence": 0.9 },
         { "costGroupPath": "Plaster Price; Materials; Beads", "item": "External Angle mini 30mm 90d 0.30bmt 2700 P01", "description": "Metal beads", "unit": "ea", "quantity": 18, "quantityFormula": "{External angle height 2.7}", "costType": "Materials", "costCode": "530 Angles & Reveals", "needsConfirmation": false, "confidence": 0.9 },
         { "costGroupPath": "Plaster Price; Materials; Beads", "item": "Plaster Internal Angle 28mm x 28mm 0.30bmt 2400mm P18", "description": "Metal beads", "unit": "ea", "quantity": 8, "quantityFormula": "{P18s}", "costType": "Materials", "costCode": "530 Angles & Reveals", "needsConfirmation": false, "confidence": 0.9 },
         { "costGroupPath": "Plaster Price; Materials; Beads", "item": "Trim-Tex Tearaway L Bead 10mm x 3m 72-9004", "description": "Plastic beads", "unit": "ea", "quantity": 13.19, "quantityFormula": "({Tearaway 3.0})+({Tearaway LM}/3)", "costType": "Materials", "costCode": "530 Angles & Reveals", "needsConfirmation": false, "confidence": 0.9 },
         { "costGroupPath": "Plaster Price; Materials; Beads", "item": "Access Panel Metal Set Bead 600mm Budget lock Trademark AP18", "unit": "ea", "quantity": 1, "costType": "Materials", "costCode": "600 Framing", "needsConfirmation": false, "confidence": 0.85 },
-        { "costGroupPath": "Plaster Price; Materials; Plaster", "item": "Gyprock Opera Cornice 90mm 4800mm", "description": "Cornice Range", "unit": "ea", "quantity": 48.96, "quantityFormula": "235/4.8", "costType": "Materials", "costCode": "500 Plastering", "needsConfirmation": false, "confidence": 0.9 },
-        { "costGroupPath": "Plaster Price; Materials; Plaster", "item": "Gyprock Plus Plasterboard 10mm RE", "description": "10mm RE", "unit": "sqm", "quantity": 788.08, "quantityFormula": "{Ceilings}+{Walls}", "costType": "Materials", "costCode": "520 Plasterboard Materials", "needsConfirmation": false, "confidence": 0.9 },
-        { "costGroupPath": "Plaster Price; Materials; Plaster", "item": "Gyprock Aquachek Plasterboard 10mm RE", "description": "10mm Aqua", "unit": "sqm", "quantity": 47.05, "quantityFormula": "{Ceilings: wr}", "costType": "Materials", "costCode": "520 Plasterboard Materials", "needsConfirmation": false, "confidence": 0.9 },
-        { "costGroupPath": "Plaster Price; Materials; Plaster; Wet areas", "item": "Gyprock Aquachek Plasterboard 10mm RE", "description": "10mm Aqua", "unit": "sqm", "quantity": 72.68, "quantityFormula": "IF({Wet area choice}=\"10mm WR\",{Walls Wet Area},{Walls Standard Area})", "costType": "Materials", "costCode": "520 Plasterboard Materials", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Plaster", "item": "Gyprock Opera Cornice 90mm 4800mm", "description": "Cornice Range", "unit": "ea", "quantity": 25, "quantityFormula": "120/4.8", "costType": "Materials", "costCode": "500 Plastering", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Plaster", "item": "Gyprock Plus Plasterboard 10mm RE", "description": "10mm RE", "unit": "sqm", "quantity": 280, "quantityFormula": "{Ceilings}+{Walls}", "costType": "Materials", "costCode": "520 Plasterboard Materials", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Plaster", "item": "Gyprock Aquachek Plasterboard 10mm RE", "description": "10mm Aqua", "unit": "sqm", "quantity": 20, "quantityFormula": "{Ceilings: wr}", "costType": "Materials", "costCode": "520 Plasterboard Materials", "needsConfirmation": false, "confidence": 0.9 },
+        { "costGroupPath": "Plaster Price; Materials; Plaster; Wet areas", "item": "Gyprock Aquachek Plasterboard 10mm RE", "description": "10mm Aqua", "unit": "sqm", "quantity": 35, "quantityFormula": "IF({Wet area choice}=\"10mm WR\",{Walls Wet Area},{Walls Standard Area})", "costType": "Materials", "costCode": "520 Plasterboard Materials", "needsConfirmation": false, "confidence": 0.9 },
         { "costGroupPath": "Plaster Price; Materials; Ceiling framing", "item": "Batten Ceiling 16mm x 36mm 0.42bmt 6000mm 301", "description": "Ceiling framing", "unit": "lm", "quantity": 107.84, "quantityFormula": "{Battens}", "costType": "Materials", "costCode": "540 Battens & Fixings", "needsConfirmation": false, "confidence": 0.9 },
         { "costGroupPath": "Plaster Price; Materials; Fixings", "item": "Screws Collated 30mm Dual Thread Needle Point 1000pk Trademark", "description": "Fixing", "unit": "pk", "quantity": 7.75, "quantityFormula": "({Total board m2}*9)/1000", "costType": "Materials", "costCode": "540 Battens & Fixings", "needsConfirmation": false, "confidence": 0.9 },
         { "costGroupPath": "Plaster Price; Materials; Fixings", "item": "Screws Collated 40mm Coarse Needle Point 1000pk Gyprock", "description": "Fixing", "unit": "pk", "quantity": 1.66, "quantityFormula": "({Ceilings}*7)/1000", "costType": "Materials", "costCode": "540 Battens & Fixings", "needsConfirmation": false, "confidence": 0.9 },
@@ -23478,6 +23490,48 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
         
         // Build room-level scope breakdowns for takeoff display
         buildRoomScopesFromRooms(analysisResult);
+        
+        // Post-processing validation: Normalize unrealistic quantities based on measured area
+        // This catches cases where AI outputs unrealistic values despite prompt guidance
+        // Use analysisResult totals (which come from mergedResult)
+        const validationCeilingArea = analysisResult.totalCeilingAreaSqm || converted.totalAreaSqm || 100;
+        const validationWallArea = analysisResult.totalWallAreaSqm || validationCeilingArea * 1.5;
+        const totalBoardArea = validationCeilingArea + validationWallArea;
+        
+        // Access tradePacks from analysisResult (where we stored it)
+        const tradePacks = (analysisResult as any).tradePacks;
+        if (totalBoardArea > 0 && tradePacks?.plaster?.scopeItems) {
+          const expectedMaxHangingHours = Math.ceil(totalBoardArea / 8); // Worst case: 8 sqm/hr
+          const expectedMaxTrowellingHours = Math.ceil(totalBoardArea / 5); // Worst case: 5 sqm/hr
+          
+          console.log(`[Scope Analysis] Validation - totalBoard: ${totalBoardArea.toFixed(0)} sqm, maxHanging: ${expectedMaxHangingHours} hrs, maxTrowel: ${expectedMaxTrowellingHours} hrs`);
+          
+          for (const item of tradePacks.plaster.scopeItems) {
+            // Validate and cap labor hours if they exceed reasonable maximums
+            if (item.unit === 'hrs') {
+              const itemLower = (item.item || '').toLowerCase();
+              if (itemLower.includes('hang') && item.quantity > expectedMaxHangingHours) {
+                console.log(`[Scope Analysis] Capping hanging hours from ${item.quantity} to ${expectedMaxHangingHours}`);
+                item.quantity = expectedMaxHangingHours;
+                item.needsConfirmation = true;
+              }
+              if (itemLower.includes('trowel') && item.quantity > expectedMaxTrowellingHours) {
+                console.log(`[Scope Analysis] Capping trowelling hours from ${item.quantity} to ${expectedMaxTrowellingHours}`);
+                item.quantity = expectedMaxTrowellingHours;
+                item.needsConfirmation = true;
+              }
+            }
+            // Validate material quantities - plasterboard shouldn't exceed total board area significantly
+            if (item.unit === 'sqm' && (item.item || '').toLowerCase().includes('plaster')) {
+              const maxBoardQty = totalBoardArea * 1.2; // Allow 20% buffer for waste
+              if (item.quantity > maxBoardQty && maxBoardQty > 0) {
+                console.log(`[Scope Analysis] Capping board area from ${item.quantity} to ${maxBoardQty.toFixed(0)} sqm`);
+                item.quantity = Math.round(maxBoardQty);
+                item.needsConfirmation = true;
+              }
+            }
+          }
+        }
         
         console.log(`[Scope Analysis] Parsed successfully: ${analysisResult.rooms.length} rooms, ${analysisResult.lineItems.length} line items`);
       } catch (parseError: any) {
