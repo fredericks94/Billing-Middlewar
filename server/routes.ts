@@ -21552,6 +21552,31 @@ From plan-set PDF pages, produce:
 1. **Project Model** - All facts, rooms, specs, schedules extracted (trade-agnostic)
 2. **Trade Packs** - Cost-group-organized scope items for all trades (plaster, insulation, cornices, framing)
 
+## CRITICAL: PROPOSED PLANS ONLY
+
+**IMPORTANT**: Construction plan sets contain multiple drawing types. You MUST:
+
+1. **ONLY extract measurements from PROPOSED/NEW WORK drawings:**
+   - Look for titles containing: "PROPOSED", "NEW", "DESIGN", "CONSTRUCTION"
+   - These show what WILL BE built
+
+2. **IGNORE these drawing types completely - DO NOT extract measurements from them:**
+   - "EXISTING" or "AS BUILT" plans (show current/old state)
+   - "DEMOLITION" or "DEMO" plans (show what's being removed)
+   - "SITE ANALYSIS" or survey drawings
+   - Cover sheets, title blocks, notes pages
+
+3. **How to identify PROPOSED vs EXISTING:**
+   - PROPOSED drawings typically have cleaner linework, dimension annotations, room labels
+   - EXISTING drawings often show "EXISTING TO BE DEMOLISHED", hatched/shaded areas to remove
+   - DEMOLITION drawings show crossed-out walls, "REMOVE" notes, "DEM" annotations
+   - If a room appears on BOTH existing and proposed, only use the PROPOSED measurements
+
+4. **If you cannot determine the drawing type:**
+   - Look at the title block (top or bottom of page) for drawing titles
+   - Check for "PROP", "NEW", "EXIST", "DEMO" in the drawing title
+   - When truly uncertain, note "planType: 'unknown'" and include measurements with needsConfirmation=true
+
 ## CRITICAL RULES
 
 1. **USE COST GROUP HIERARCHY** - Organize items by: Trade > Category > Sub-category (NOT by room)
@@ -21560,6 +21585,7 @@ From plan-set PDF pages, produce:
 4. **SPECIFIC PRODUCT NAMES** - Use actual product names like "Gyprock Plus Plasterboard 10mm RE"
 5. **QUANTITIES** - Use explicit dimensions when found. If not found, estimate but set needsConfirmation=true
 6. **SPEC UNCERTAINTY** - When specs not stated, include item but note "[TBC]" in name
+7. **NO DUPLICATES FROM DIFFERENT PLAN TYPES** - A room should only appear ONCE, from the PROPOSED drawing
 
 ## COST CODE REFERENCE:
 - 500 Plastering (general plaster work, cornice, sanding)
@@ -22626,7 +22652,17 @@ Generate MORE line items and GREATER detail for these prioritized scope types.`;
                 content: [
                   {
                     type: "text",
-                    text: `VISUALLY EXAMINE these construction plan pages (pages ${pageRange} of ${totalPages} total). Extract EVERY room, dimension, and measurement visible.
+                    text: `VISUALLY EXAMINE these construction plan pages (pages ${pageRange} of ${totalPages} total).
+
+**CRITICAL: IDENTIFY PLAN TYPE FIRST**
+Before extracting any measurements, determine the drawing type:
+- Look at the title block for "PROPOSED", "EXISTING", "DEMOLITION", etc.
+- ONLY extract measurements from PROPOSED/NEW WORK drawings
+- SKIP any EXISTING or DEMOLITION plans - report them as "skipped" in notes
+
+For each page, include in projectModel.pages:
+- pageNumber, planType ("proposed", "existing", "demolition", "unknown"), title
+
 ${scopeFocusText}
 
 **ANALYSIS SETTINGS:**
@@ -22635,7 +22671,7 @@ ${scopeFocusText}
 - Cost Estimates: ${costEstimatesText}
 - This is batch ${batchIndex + 1} of ${numBatches} - extract all data from these specific pages
 
-**REQUIRED OUTPUT:**
+**REQUIRED OUTPUT (FROM PROPOSED PLANS ONLY):**
 1. List ALL rooms with their dimensions (length x width) and calculate areas
 2. Identify ALL ceiling types (flat, raked, external soffits, bulkheads)
 3. Extract ALL insulation R-values if visible (ceiling R-value, wall R-value)
@@ -22643,7 +22679,9 @@ ${scopeFocusText}
 5. Generate comprehensive line items for: Framing/Battens, Insulation, Plastering (hanging), Plastering (trowelling), Plastering (materials), and Cornices
 6. Write a detailed scope of works text covering plastering and insulation requirements
 
-Be THOROUGH - examine every detail visible in these pages. Job ID: ${jobId}`,
+If ALL pages in this batch are EXISTING/DEMOLITION plans, return empty rooms and lineItems arrays with a note explaining why.
+
+Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
                   },
                   ...imageContent,
                 ],

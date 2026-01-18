@@ -28,6 +28,12 @@ Preferred communication style: Simple, everyday language.
   - `costType`: Enum values (Labor, Materials, Delivery)
   - AI outputs only leaf items; rollup group rows are generated via post-processing
   - Uses specific product names (e.g., "Gyprock Plus Plasterboard 10mm RE", "Bradford Gold Wall Batts R2.5")
+- **Plan Type Detection**: AI now identifies drawing types (PROPOSED vs EXISTING/DEMOLITION):
+  - Only extracts measurements from PROPOSED/NEW WORK drawings
+  - Skips EXISTING, DEMOLITION, AS-BUILT, and survey drawings
+  - Reports page types in `projectModel.pages[].planType` field
+  - Prevents double-counting rooms that appear on multiple plan types
+- **50-Page Batch Processing**: Supports up to 50 pages per PDF with batch processing (5 pages per batch, 150 DPI), includes per-batch success/failure tracking
 - **Automated Email Sync**: Processes unread emails from an "invoices" folder every 30 minutes, using AI for data extraction with a high confidence threshold for auto-approval.
 - **AI-Powered Data Import**: A universal import wizard allowing drag-and-drop CSV/spreadsheet uploads, AI-driven column mapping, data preview with validation, and smart matching to prevent duplicates across various entity types (Jobs, Customers, Vendors, Employees, Timesheets).
 - **Invoice Processing**: AI-powered data extraction, human review queue, audit logging, approval/rejection workflows, duplicate detection, and split invoice functionality.
