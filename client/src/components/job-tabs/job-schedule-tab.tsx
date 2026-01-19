@@ -310,57 +310,64 @@ export default function JobScheduleTab({ jobId, job }: JobScheduleTabProps) {
               </p>
             )}
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="space-y-2">
             {tasks.map((task) => {
               const { left, width } = getBarPosition(task);
+              const durationDays = task.duration || calculateDaysBetween(task.startDate, task.endDate);
               return (
                 <div
                   key={task.id}
-                  className="relative group"
+                  className="group"
                   data-testid={`schedule-task-${task.id}`}
                 >
-                  <div className="flex items-center justify-between mb-1">
-                    <div className="flex items-center gap-2 flex-1 min-w-0">
-                      <span className="font-medium text-sm truncate" data-testid={`schedule-task-name-${task.id}`}>
-                        {task.name}
-                      </span>
-                      {task.status && (
-                        <Badge 
-                          variant={getStatusBadgeVariant(task.status)} 
-                          className="text-xs"
-                          data-testid={`schedule-task-status-${task.id}`}
+                  {/* Phase row with name, timeline bar, and progress */}
+                  <div className="flex items-center gap-4">
+                    {/* Phase name column - fixed width */}
+                    <div className="w-32 shrink-0">
+                      <div className="flex flex-col">
+                        <span className="font-medium text-sm truncate" data-testid={`schedule-task-name-${task.id}`}>
+                          {task.name}
+                        </span>
+                        {task.status && (
+                          <Badge 
+                            variant={getStatusBadgeVariant(task.status)} 
+                            className="text-[10px] w-fit mt-1"
+                            data-testid={`schedule-task-status-${task.id}`}
+                          >
+                            {formatStatusDisplay(task.status)}
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                    
+                    {/* Dates column - fixed width */}
+                    <div className="w-32 shrink-0 text-xs text-muted-foreground">
+                      <div>{task.startDate ? formatDate(task.startDate) : "-"}</div>
+                      <div>{task.endDate ? formatDate(task.endDate) : "-"}</div>
+                    </div>
+                    
+                    {/* Timeline bar column - flexible */}
+                    <div className="flex-1 min-w-0">
+                      <div className="relative h-8 bg-muted/30 rounded overflow-hidden">
+                        <div
+                          className={`absolute top-1 bottom-1 rounded ${getProgressColor(task.progress)} transition-all flex items-center justify-center`}
+                          style={{
+                            left: `${left}%`,
+                            width: `${Math.max(width, 8)}%`,
+                          }}
+                          data-testid={`schedule-task-bar-${task.id}`}
                         >
-                          {formatStatusDisplay(task.status)}
-                        </Badge>
-                      )}
+                          <span className="text-[10px] text-white font-medium px-1 truncate">
+                            {durationDays}d
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-3 text-xs text-muted-foreground shrink-0">
-                      <span className="flex items-center gap-1" data-testid={`schedule-task-dates-${task.id}`}>
-                        <Clock className="h-3 w-3" />
-                        {task.duration || calculateDaysBetween(task.startDate, task.endDate)} days
-                      </span>
-                      <span data-testid={`schedule-task-progress-${task.id}`}>
-                        {task.progress}%
-                      </span>
-                    </div>
-                  </div>
-                  <div className="relative h-6 bg-muted/50 rounded-md overflow-hidden">
-                    <div
-                      className={`absolute top-0 h-full rounded-md ${getProgressColor(task.progress)} transition-all`}
-                      style={{
-                        left: `${left}%`,
-                        width: `${width}%`,
-                      }}
-                      data-testid={`schedule-task-bar-${task.id}`}
-                    >
-                      <div
-                        className="h-full bg-black/20 rounded-l-md"
-                        style={{ width: `${task.progress}%` }}
-                      />
-                    </div>
-                    <div className="absolute inset-0 flex items-center justify-between px-2 text-[10px] text-muted-foreground">
-                      <span>{task.startDate ? formatDate(task.startDate) : ""}</span>
-                      <span>{task.endDate ? formatDate(task.endDate) : ""}</span>
+                    
+                    {/* Progress column - fixed width */}
+                    <div className="w-24 shrink-0 flex items-center gap-2">
+                      <Progress value={task.progress} className="h-2 flex-1" />
+                      <span className="text-xs text-muted-foreground w-8 text-right">{task.progress}%</span>
                     </div>
                   </div>
                 </div>
