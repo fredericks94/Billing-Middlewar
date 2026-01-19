@@ -1101,6 +1101,22 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
               </PopoverContent>
             </Popover>
 
+            {currentTool === "perimeter" && (
+              <div className="flex items-center gap-2 ml-2 px-2 py-1 bg-muted/50 rounded-md border">
+                <Label className="text-xs text-muted-foreground whitespace-nowrap">Wall Height:</Label>
+                <Input
+                  type="number"
+                  step="100"
+                  min="0"
+                  value={ceilingHeight ? parseFloat(ceilingHeight) * 1000 : 2400}
+                  onChange={(e) => setCeilingHeight(String(parseFloat(e.target.value) / 1000))}
+                  className="h-7 w-20 text-xs"
+                  data-testid="input-wall-height-toolbar"
+                />
+                <span className="text-xs text-muted-foreground">mm</span>
+              </div>
+            )}
+
             <div className="ml-4 px-3 py-1 bg-muted rounded-md text-xs text-muted-foreground">
               <span className="font-medium capitalize">{currentTool}</span>
               <span className="ml-2 opacity-70">
@@ -1109,7 +1125,7 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
                 {currentTool === "line" && "Click and drag to measure length"}
                 {currentTool === "rectangle" && "Click and drag for area"}
                 {currentTool === "polygon" && "Click to add points, double-click to close"}
-                {currentTool === "perimeter" && `Trace room perimeter → ${perimeterMode === "linear" ? "lm" : "wall m²"}`}
+                {currentTool === "perimeter" && `Click to add points, double-click to finish`}
                 {currentTool === "count" && "Click to add count points"}
               </span>
             </div>
