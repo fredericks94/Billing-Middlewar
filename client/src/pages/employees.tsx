@@ -558,10 +558,25 @@ export default function EmployeesPage() {
                             </div>
                           </TableCell>
                           <TableCell>
-                            <div className="flex items-center gap-1 kpi-value text-lg" data-testid={`text-employee-rate-${employee.id}`}>
-                              <DollarSign className="h-4 w-4 text-muted-foreground" />
-                              {employee.hourlyRate.toFixed(2)}
-                              <span className="text-xs text-muted-foreground font-normal">/hr</span>
+                            <div className="flex flex-col" data-testid={`text-employee-rate-${employee.id}`}>
+                              {employee.employmentType === "casual" && employee.leaveLoadingRate ? (
+                                <>
+                                  <div className="flex items-center gap-1 kpi-value text-lg">
+                                    <DollarSign className="h-4 w-4 text-muted-foreground" />
+                                    {(employee.hourlyRate * (1 + (employee.leaveLoadingRate / 100))).toFixed(2)}
+                                    <span className="text-xs text-muted-foreground font-normal">/hr</span>
+                                  </div>
+                                  <div className="text-xs text-muted-foreground">
+                                    ${employee.hourlyRate.toFixed(2)} + {employee.leaveLoadingRate}% loading
+                                  </div>
+                                </>
+                              ) : (
+                                <div className="flex items-center gap-1 kpi-value text-lg">
+                                  <DollarSign className="h-4 w-4 text-muted-foreground" />
+                                  {employee.hourlyRate.toFixed(2)}
+                                  <span className="text-xs text-muted-foreground font-normal">/hr</span>
+                                </div>
+                              )}
                             </div>
                           </TableCell>
                           <TableCell>

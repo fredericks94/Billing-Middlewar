@@ -163,7 +163,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
       if (!res.ok) throw new Error("Failed to fetch labor actuals");
       return res.json();
     },
-    enabled: activeTab === "actuals",
+    enabled: !!numericJobId,
   });
 
   // Mutation to sync labor costs to budget
@@ -443,19 +443,24 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
   
   const summary = useMemo(() => {
     const totalPlanned = items.reduce((sum, i) => sum + (i.plannedCost || 0), 0);
-    const totalActual = items.reduce((sum, i) => sum + (i.actualCost || 0), 0);
+    const budgetItemActual = items.reduce((sum, i) => sum + (i.actualCost || 0), 0);
+    const laborCostFromTimesheets = laborActuals?.totalCost || 0;
+    const totalActual = budgetItemActual + laborCostFromTimesheets;
     const totalRevenue = items.reduce((sum, i) => sum + (i.plannedRevenue || 0), 0);
     const variance = totalPlanned - totalActual;
     const marginPercent = totalRevenue > 0 ? ((totalRevenue - totalPlanned) / totalRevenue) * 100 : 0;
     
-    const byCategory = CATEGORIES.map(cat => ({
-      category: cat.label,
-      planned: items.filter(i => i.category === cat.value).reduce((sum, i) => sum + (i.plannedCost || 0), 0),
-      actual: items.filter(i => i.category === cat.value).reduce((sum, i) => sum + (i.actualCost || 0), 0),
-    }));
+    const byCategory = CATEGORIES.map(cat => {
+      const planned = items.filter(i => i.category === cat.value).reduce((sum, i) => sum + (i.plannedCost || 0), 0);
+      let actual = items.filter(i => i.category === cat.value).reduce((sum, i) => sum + (i.actualCost || 0), 0);
+      if (cat.value === "labor") {
+        actual += laborCostFromTimesheets;
+      }
+      return { category: cat.label, planned, actual };
+    });
 
-    return { totalPlanned, totalActual, totalRevenue, variance, marginPercent, byCategory };
-  }, [items]);
+    return { totalPlanned, totalActual, totalRevenue, variance, marginPercent, byCategory, laborCostFromTimesheets };
+  }, [items, laborActuals]);
 
   const isLocked = budget?.status === "locked";
 

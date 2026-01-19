@@ -59,6 +59,7 @@ const XeroFinancialsPage = lazy(() => import("@/pages/xero-financials"));
 const FinancialComparisonPage = lazy(() => import("@/pages/financial-comparison"));
 const EmployeesPage = lazy(() => import("@/pages/employees"));
 const EmployeeDetailPage = lazy(() => import("@/pages/employee-detail"));
+const CustomerDetailPage = lazy(() => import("@/pages/customer-detail"));
 const TimeClockPage = lazy(() => import("@/pages/time-clock"));
 const TimesheetsPage = lazy(() => import("@/pages/timesheets"));
 const QuotesPage = lazy(() => import("@/pages/quotes"));
@@ -426,6 +427,7 @@ function Router() {
       <Route path="/financial-comparison" component={FinancialComparisonPage} />
       <Route path="/employees/:id" component={EmployeeDetailPage} />
       <Route path="/employees" component={EmployeesPage} />
+      <Route path="/customers/:id" component={CustomerDetailPage} />
       <Route path="/my-profile" component={MyProfilePage} />
       <Route path="/time-clock" component={TimeClockPage} />
       <Route path="/timesheets" component={TimesheetsPage} />

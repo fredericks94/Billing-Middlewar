@@ -1883,10 +1883,47 @@ export async function registerRoutes(
 
       const file = req.file;
       const base64Content = file.buffer.toString('base64');
+      
+      // Extract pre-selected job and vendor from form data - validate IDs server-side
+      let preSelectedJobId: string | null = req.body?.preSelectedJobId || null;
+      let preSelectedJobName: string | null = null;
+      let preSelectedVendorId: string | null = req.body?.preSelectedVendorId || null;
+      let preSelectedVendorName: string | null = null;
+      
+      // Validate preSelectedJobId against database and derive name server-side
+      if (preSelectedJobId) {
+        const [job] = await db.select({ name: jobtreadJobs.name })
+          .from(jobtreadJobs)
+          .where(eq(jobtreadJobs.jobtreadId, preSelectedJobId));
+        if (job) {
+          preSelectedJobName = job.name;
+        } else {
+          console.warn(`Pre-selected job ID ${preSelectedJobId} not found, ignoring`);
+          preSelectedJobId = null;
+        }
+      }
+      
+      // Validate preSelectedVendorId against database and derive name server-side
+      if (preSelectedVendorId) {
+        const [vendor] = await db.select({ name: jobtreadVendors.name })
+          .from(jobtreadVendors)
+          .where(eq(jobtreadVendors.jobtreadId, preSelectedVendorId));
+        if (vendor) {
+          preSelectedVendorName = vendor.name;
+        } else {
+          console.warn(`Pre-selected vendor ID ${preSelectedVendorId} not found, ignoring`);
+          preSelectedVendorId = null;
+        }
+      }
 
       await storage.createAuditLog({
         eventType: "manual_upload_started",
-        payload: { fileName: file.originalname, size: file.size },
+        payload: { 
+          fileName: file.originalname, 
+          size: file.size,
+          preSelectedJobId,
+          preSelectedVendorId,
+        },
       });
 
       // Save to object storage
@@ -1976,6 +2013,14 @@ export async function registerRoutes(
         console.error("Error looking up employee for upload:", employeeLookupError);
       }
 
+      // Determine final job/vendor values - pre-selected overrides AI extraction
+      const finalJobId = preSelectedJobId || aiResult.job.jobId;
+      const finalJobName = preSelectedJobName || aiResult.job.jobName;
+      const finalJobMatchReason = preSelectedJobId ? "Pre-assigned during upload" : aiResult.job.matchReason;
+      const finalJobConfidence = preSelectedJobId ? 1.0 : aiResult.job.confidence;
+      const finalVendorName = preSelectedVendorName || aiResult.vendor.name;
+      const finalVendorId = preSelectedVendorId || aiResult.vendor.id || null;
+
       // Create processed email record
       const processedEmail = await storage.createProcessedEmail({
         fromEmail: 'manual-upload@dpsplastering.com.au',
@@ -1984,13 +2029,14 @@ export async function registerRoutes(
         body: 'This invoice was manually uploaded.',
         attachmentsText: attachmentText,
         documentType: aiResult.documentType,
-        vendorName: aiResult.vendor.name,
+        vendorName: finalVendorName,
         vendorEmail: aiResult.vendor.email,
-        vendorConfidence: aiResult.vendor.confidence,
-        jobId: aiResult.job.jobId,
-        jobName: aiResult.job.jobName,
-        jobMatchReason: aiResult.job.matchReason,
-        jobConfidence: aiResult.job.confidence,
+        vendorConfidence: preSelectedVendorId ? 1.0 : aiResult.vendor.confidence,
+        jobId: finalJobId,
+        jobName: finalJobName,
+        jobMatchReason: finalJobMatchReason,
+        jobConfidence: finalJobConfidence,
+        jobtreadVendorId: finalVendorId,
         extractedJobAddress: aiResult.extractedReferences?.deliveryAddress || null,
         extractedReferences: aiResult.extractedReferences || null,
         invoiceNumber: aiResult.invoice.invoiceNumber,
@@ -2029,8 +2075,8 @@ export async function registerRoutes(
             amount: aiResult.invoice.total || 0,
             receiptPath: attachmentPath,
             receiptDate: new Date(),
-            jobId: aiResult.job.jobId,
-            jobName: aiResult.job.jobName,
+            jobId: finalJobId,
+            jobName: finalJobName,
             invoiceId: processedEmail.id,
             status: "pending",
           });
@@ -2062,11 +2108,23 @@ export async function registerRoutes(
       res.json({
         success: true,
         emailId: processedEmail.id,
-        vendorName: aiResult.vendor.name,
+        vendorName: finalVendorName,
+        vendorId: finalVendorId,
         invoiceNumber: aiResult.invoice.invoiceNumber,
+        invoiceDate: aiResult.invoice.invoiceDate,
+        dueDate: aiResult.invoice.dueDate,
         total: aiResult.invoice.total,
+        subtotal: aiResult.invoice.subtotal,
+        gst: aiResult.invoice.gst,
+        jobId: finalJobId,
+        jobName: finalJobName,
+        jobMatchReason: finalJobMatchReason,
+        jobConfidence: finalJobConfidence,
         confidence: aiResult.overallConfidence,
+        lineItems: aiResult.lineItems,
+        riskFlags: flags.length > 0 ? flags : aiResult.riskFlags,
         flags,
+        preAssigned: !!(preSelectedJobId || preSelectedVendorId),
       });
     } catch (error) {
       console.error("Error processing manual upload:", error);
@@ -17503,9 +17561,11 @@ Generate the scope text only, without any additional commentary.`;
       
       for (const entry of jobEntries) {
         const employee = allEmployees.find(e => e.id === entry.employeeId);
-        const hourlyRate = employee?.hourlyRate || 0;
+        const baseRate = employee?.hourlyRate || 0;
+        const loadingRate = employee?.employmentType === 'casual' && employee?.leaveLoadingRate ? employee.leaveLoadingRate : 0;
+        const effectiveRate = baseRate * (1 + loadingRate / 100);
         const hours = entry.totalHours || 0;
-        const cost = hours * hourlyRate;
+        const cost = hours * effectiveRate;
         
         totalHours += hours;
         totalCost += cost;
@@ -17554,9 +17614,11 @@ Generate the scope text only, without any additional commentary.`;
       
       for (const entry of jobEntries) {
         const employee = allEmployees.find(e => e.id === entry.employeeId);
-        const hourlyRate = employee?.hourlyRate || 0;
+        const baseRate = employee?.hourlyRate || 0;
+        const loadingRate = employee?.employmentType === 'casual' && employee?.leaveLoadingRate ? employee.leaveLoadingRate : 0;
+        const effectiveRate = baseRate * (1 + loadingRate / 100);
         const hours = entry.totalHours || 0;
-        const cost = hours * hourlyRate;
+        const cost = hours * effectiveRate;
         
         totalLaborCost += cost;
         totalHours += hours;
@@ -18433,6 +18495,52 @@ Generate the scope text only, without any additional commentary.`;
     } catch (error) {
       console.error("Error fetching job files:", error);
       res.status(500).json({ error: "Failed to fetch job files" });
+    }
+  });
+
+  // GET /api/jobs/:jobId/bills - Get approved bills (processedEmails) linked to this job
+  app.get("/api/jobs/:jobId/bills", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      
+      // Get approved processedEmails where jobId matches
+      const bills = await db.select({
+        id: processedEmails.id,
+        vendorName: processedEmails.vendorName,
+        invoiceNumber: processedEmails.invoiceNumber,
+        invoiceDate: processedEmails.invoiceDate,
+        total: processedEmails.total,
+        attachmentPath: processedEmails.attachmentPath,
+        attachmentName: processedEmails.attachmentName,
+        createdAt: processedEmails.createdAt,
+      })
+      .from(processedEmails)
+      .where(
+        and(
+          eq(processedEmails.jobId, jobId),
+          eq(processedEmails.status, 'approved')
+        )
+      )
+      .orderBy(desc(processedEmails.createdAt));
+      
+      // Generate signed URLs for attachments
+      const billsWithUrls = await Promise.all(bills.map(async (bill) => {
+        try {
+          if (bill.attachmentPath) {
+            const signedUrl = await getAttachmentDownloadUrl(bill.attachmentPath, 3600);
+            return { ...bill, attachmentUrl: signedUrl };
+          }
+          return { ...bill, attachmentUrl: null };
+        } catch (err) {
+          console.error(`Error generating signed URL for bill ${bill.id}:`, err);
+          return { ...bill, attachmentUrl: null };
+        }
+      }));
+      
+      res.json(billsWithUrls);
+    } catch (error) {
+      console.error("Error fetching job bills:", error);
+      res.status(500).json({ error: "Failed to fetch job bills" });
     }
   });
 
