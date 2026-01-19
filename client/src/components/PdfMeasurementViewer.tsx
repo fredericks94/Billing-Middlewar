@@ -908,8 +908,6 @@ export function PdfMeasurementViewer({
               strokeWidth={strokeWidth}
               lineCap="round"
             />
-            <Circle x={coords.points[0].x} y={coords.points[0].y} radius={3} fill={color} />
-            <Circle x={coords.points[1].x} y={coords.points[1].y} radius={3} fill={color} />
             <Text
               x={(coords.points[0].x + coords.points[1].x) / 2 + 5}
               y={(coords.points[0].y + coords.points[1].y) / 2 - 10}
@@ -918,12 +916,6 @@ export function PdfMeasurementViewer({
               fill={color}
               fontStyle="bold"
             />
-            {isSelected && (
-              <>
-                <Circle x={coords.points[0].x} y={coords.points[0].y} radius={4} fill={COLORS.selected} />
-                <Circle x={coords.points[1].x} y={coords.points[1].y} radius={4} fill={COLORS.selected} />
-              </>
-            )}
           </Group>
         );
       
@@ -952,14 +944,6 @@ export function PdfMeasurementViewer({
               fill={color}
               fontStyle="bold"
             />
-            {isSelected && (
-              <>
-                <Circle x={rectX} y={rectY} radius={4} fill={COLORS.selected} />
-                <Circle x={rectX + rectW} y={rectY} radius={4} fill={COLORS.selected} />
-                <Circle x={rectX} y={rectY + rectH} radius={4} fill={COLORS.selected} />
-                <Circle x={rectX + rectW} y={rectY + rectH} radius={4} fill={COLORS.selected} />
-              </>
-            )}
           </Group>
         );
       
@@ -979,9 +963,6 @@ export function PdfMeasurementViewer({
               strokeWidth={strokeWidth}
               fill={`${color}15`}
             />
-            {coords.points.map((p, i) => (
-              <Circle key={i} x={p.x} y={p.y} radius={3} fill={color} />
-            ))}
             <Text
               x={centroid.x - 20}
               y={centroid.y - 6}
@@ -990,9 +971,6 @@ export function PdfMeasurementViewer({
               fill={color}
               fontStyle="bold"
             />
-            {isSelected && coords.points.map((p, i) => (
-              <Circle key={`sel-${i}`} x={p.x} y={p.y} radius={4} fill={COLORS.selected} />
-            ))}
           </Group>
         );
       
@@ -1013,9 +991,6 @@ export function PdfMeasurementViewer({
               dash={[6, 3]}
               fill="transparent"
             />
-            {coords.points.map((p, i) => (
-              <Circle key={i} x={p.x} y={p.y} radius={3} fill={color} />
-            ))}
             <Text
               x={perimeterCentroid.x - 30}
               y={perimeterCentroid.y - 6}
@@ -1024,9 +999,6 @@ export function PdfMeasurementViewer({
               fill={color}
               fontStyle="bold"
             />
-            {isSelected && coords.points.map((p, i) => (
-              <Circle key={`sel-${i}`} x={p.x} y={p.y} radius={4} fill={COLORS.selected} />
-            ))}
           </Group>
         );
       
