@@ -25,12 +25,14 @@ import { SwmsSigningDialog } from "@/components/swms-signing-dialog";
 import { OfflineBanner } from "@/components/offline-indicator";
 import type { TimeEntry, TravelSegment, Employee } from "@shared/schema";
 
-// Job type for API response from /api/jobtread/jobs - uses 'id' not 'jobtreadId'
+// Job type for API response from /api/jobtread/cached-jobs
 interface JobApiResponse {
-  id: string;
+  id: number; // Database serial ID
+  jobtreadId: string; // External job ID - use this for selection/lookup
   name: string;
   number?: string;
   address?: string;
+  locationAddress?: string;
   status?: string;
   customerName?: string;
   customerEmail?: string;
@@ -370,7 +372,7 @@ export default function TimeClockPage() {
     if (!jobs) return [];
     
     return jobs
-      .filter((job) => job.id)
+      .filter((job) => job.jobtreadId)
       .map((job) => {
         let distanceKm: number | null = null;
         
@@ -403,12 +405,12 @@ export default function TimeClockPage() {
 
   // Get selected job details for display
   const selectedJob = useMemo(() => {
-    return jobsWithDistance.find((j) => String(j.id) === selectedJobId);
+    return jobsWithDistance.find((j) => j.jobtreadId === selectedJobId);
   }, [jobsWithDistance, selectedJobId]);
 
   const clockInMutation = useMutation({
     mutationFn: async ({ position, geofence }: { position: GPSPosition | null; geofence: GeofenceStatus }) => {
-      const selectedJob = jobs?.find((j) => String(j.id) === selectedJobId);
+      const selectedJob = jobs?.find((j) => j.jobtreadId === selectedJobId);
       
       if (!navigator.onLine) {
         const offlineEntry: Omit<OfflineTimeEntry, 'id' | 'createdAt' | 'updatedAt'> = {
@@ -623,7 +625,7 @@ export default function TimeClockPage() {
       const { position, targetJob } = params;
       const body: Record<string, unknown> = {
         employeeId,
-        jobId: String(targetJob?.id || selectedJobId),
+        jobId: targetJob?.jobtreadId || selectedJobId,
         jobName: targetJob?.name || "",
       };
       
@@ -901,7 +903,7 @@ export default function TimeClockPage() {
     } catch {
     }
 
-    const selectedJob = jobs?.find((j) => String(j.id) === selectedJobId);
+    const selectedJob = jobs?.find((j) => j.jobtreadId === selectedJobId);
     const geofence = checkGeofence(position, selectedJob);
 
     if (geofence.geofenceConfigured && geofence.isWithinGeofence === false) {
@@ -959,7 +961,7 @@ export default function TimeClockPage() {
     } catch {
     }
 
-    const selectedJob = jobs?.find((j) => j.id === activeEntry.jobId);
+    const selectedJob = jobs?.find((j) => j.jobtreadId === activeEntry.jobId);
     const geofence = checkGeofence(position, selectedJob);
     
     setClockOutDialog({ open: true, position, geofence });
@@ -1016,7 +1018,7 @@ export default function TimeClockPage() {
       position = await gps.getPosition();
     } catch {
     }
-    const targetJob = jobs?.find((j) => String(j.id) === selectedJobId) || null;
+    const targetJob = jobs?.find((j) => j.jobtreadId === selectedJobId) || null;
     startTravelMutation.mutate({ position, targetJob });
   };
 
@@ -1463,14 +1465,14 @@ export default function TimeClockPage() {
                           <ScrollArea className="max-h-[300px]">
                             {jobsWithDistance.map((job) => (
                               <CommandItem
-                                key={job.id}
+                                key={job.jobtreadId}
                                 value={`${job.number || ''} ${job.name} ${job.customerName || ''} ${job.address || ''}`}
                                 onSelect={() => {
-                                  setSelectedJobId(String(job.id));
+                                  setSelectedJobId(job.jobtreadId);
                                   setJobPickerOpen(false);
                                 }}
                                 className="flex items-start justify-between gap-2 py-3 cursor-pointer"
-                                data-testid={`job-option-${job.id}`}
+                                data-testid={`job-option-${job.jobtreadId}`}
                               >
                                 <div className="flex items-start gap-2 min-w-0 flex-1">
                                   <Wrench className="h-4 w-4 text-primary mt-0.5 shrink-0" />
@@ -1740,7 +1742,7 @@ export default function TimeClockPage() {
               onClick={() => {
                 if (clientNotifyDialog.job) {
                   sendClientNotificationMutation.mutate({
-                    jobId: clientNotifyDialog.job.id,
+                    jobId: clientNotifyDialog.job.jobtreadId,
                     customerEmail: clientNotifyDialog.job.customerEmail,
                     customerPhone: clientNotifyDialog.job.customerPhone,
                     customerName: clientNotifyDialog.job.customerName,
@@ -1995,8 +1997,8 @@ export default function TimeClockPage() {
           }
         }}
         jobId={selectedJobId}
-        jobName={jobs?.find((j) => String(j.id) === selectedJobId)?.name || ""}
-        jobAddress={jobs?.find((j) => String(j.id) === selectedJobId)?.address || undefined}
+        jobName={jobs?.find((j) => j.jobtreadId === selectedJobId)?.name || ""}
+        jobAddress={jobs?.find((j) => j.jobtreadId === selectedJobId)?.address || undefined}
         employeeId={employeeId || 0}
         employeeName={currentEmployee ? `${currentEmployee.firstName} ${currentEmployee.lastName}` : "Employee"}
         gpsLatitude={swmsDialog.position?.lat}
