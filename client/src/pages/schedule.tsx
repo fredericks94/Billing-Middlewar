@@ -160,6 +160,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
     vendorName: "",
     endDate: "" // End date for multi-day assignments
   });
+  const [selectedCustomer, setSelectedCustomer] = useState<string>(""); // Customer filter for job selection
   const [isUnscheduledPanelOpen, setIsUnscheduledPanelOpen] = useState(true);
   const [selectedJobFilter, setSelectedJobFilter] = useState<string>("__all__");
   
@@ -236,6 +237,25 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
   const jobs = useMemo(() => {
     return allJobs.filter(job => !job.status || !CLOSED_STATUSES.includes(job.status));
   }, [allJobs]);
+
+  // Get unique customers from jobs, sorted alphabetically
+  const uniqueCustomers = useMemo(() => {
+    const customerSet = new Set<string>();
+    jobs.forEach(job => {
+      if (job.customerName) {
+        customerSet.add(job.customerName);
+      }
+    });
+    return Array.from(customerSet).sort((a, b) => a.localeCompare(b));
+  }, [jobs]);
+
+  // Filter jobs by selected customer
+  const filteredJobsByCustomer = useMemo(() => {
+    if (!selectedCustomer) {
+      return jobs;
+    }
+    return jobs.filter(job => job.customerName === selectedCustomer);
+  }, [jobs, selectedCustomer]);
 
   const { data: assignments = [], isLoading: loadingAssignments } = useQuery<ScheduleAssignment[]>({
     queryKey: ["/api/schedule-assignments", startDate, endDate],
@@ -323,6 +343,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
       queryClient.invalidateQueries({ queryKey: ["/api/job-tasks"] });
       setIsAddDialogOpen(false);
       setNewAssignment({ jobId: "", taskType: "", jobTaskId: "", assigneeType: "employee", vendorId: "", vendorName: "", endDate: "" });
+      setSelectedCustomer("");
       toast({ title: "Assignment created successfully" });
     },
     onError: (error: Error) => {
@@ -632,6 +653,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
     setSelectedEmployees([employeeId]);
     setSelectedDate(format(date, "yyyy-MM-dd"));
     setNewAssignment({ jobId: "", taskType: "", jobTaskId: "", assigneeType: "employee", vendorId: "", vendorName: "", endDate: "" });
+    setSelectedCustomer("");
     setIsAddDialogOpen(true);
   };
 
@@ -639,6 +661,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
     setSelectedEmployees([]);
     setSelectedDate(format(weekDays[0], "yyyy-MM-dd"));
     setNewAssignment({ jobId: "", taskType: "", jobTaskId: "", assigneeType: "employee", vendorId: "", vendorName: "", endDate: "" });
+    setSelectedCustomer("");
     setIsAddDialogOpen(true);
   };
 
@@ -693,6 +716,7 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
       queryClient.invalidateQueries({ queryKey: ["/api/job-tasks"] });
       setIsAddDialogOpen(false);
       setNewAssignment({ jobId: "", taskType: "", jobTaskId: "", assigneeType: "employee", vendorId: "", vendorName: "", endDate: "" });
+      setSelectedCustomer("");
       toast({ title: `Created ${selectedEmployees.length} assignment${selectedEmployees.length > 1 ? 's' : ''}` });
     }
   };
@@ -2145,6 +2169,31 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
               </div>
             </div>
 
+            {/* Customer selection (optional filter) */}
+            <div className="space-y-2">
+              <Label className="text-xs text-muted-foreground uppercase tracking-wide">Customer</Label>
+              <Select
+                value={selectedCustomer}
+                onValueChange={(value) => {
+                  setSelectedCustomer(value === "__all__" ? "" : value);
+                  setNewAssignment(prev => ({ ...prev, jobId: "", jobTaskId: "" }));
+                }}
+              >
+                <SelectTrigger data-testid="select-customer">
+                  <SelectValue placeholder="All customers" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">All customers</SelectItem>
+                  {uniqueCustomers.map((customer) => (
+                    <SelectItem key={customer} value={customer}>
+                      {customer}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Job selection (filtered by customer) */}
             <div className="space-y-2">
               <Label className="text-xs text-muted-foreground uppercase tracking-wide">Job</Label>
               <Select
@@ -2155,12 +2204,13 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
                   <SelectValue placeholder="Select a job" />
                 </SelectTrigger>
                 <SelectContent>
-                  {jobs.map((job) => {
+                  {filteredJobsByCustomer.map((job) => {
                     const displayText = (job as any).locationAddress || job.address || job.name || "Unknown Job";
                     const numberSuffix = job.number ? ` (#${job.number})` : "";
+                    const customerPrefix = !selectedCustomer && job.customerName ? `${job.customerName} - ` : "";
                     return (
                       <SelectItem key={job.jobtreadId} value={job.jobtreadId}>
-                        {displayText}{numberSuffix}
+                        {customerPrefix}{displayText}{numberSuffix}
                       </SelectItem>
                     );
                   })}
