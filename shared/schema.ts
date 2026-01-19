@@ -3846,6 +3846,8 @@ export const budgets = pgTable("budgets", {
   lockedBy: text("locked_by"),
   totalPlannedCost: real("total_planned_cost").default(0),
   totalPlannedRevenue: real("total_planned_revenue").default(0),
+  billsActualCost: real("bills_actual_cost").default(0), // Total of approved bills for this job
+  laborActualCost: real("labor_actual_cost").default(0), // Total labor cost from timesheets
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });

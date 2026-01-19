@@ -2954,6 +2954,15 @@ export async function registerRoutes(
         payload: { emailId: id, vendorName: email.vendorName, reason, userId },
       });
 
+      // Recalculate budget actuals if bill had a job assigned (to remove its cost)
+      if (emailBefore.jobId) {
+        try {
+          await recalculateBudgetActuals(emailBefore.jobId);
+        } catch (budgetError) {
+          console.error("Error recalculating budget actuals after rejection:", budgetError);
+        }
+      }
+
       res.json(email);
     } catch (error) {
       console.error("Error rejecting email:", error);
@@ -3163,7 +3172,7 @@ export async function registerRoutes(
     }
   });
 
-  // Helper function to recalculate budget actuals from allocations
+  // Helper function to recalculate budget actuals from allocations and bills
   async function recalculateBudgetActuals(jobId: string) {
     try {
       // Get the budget for this job
@@ -3173,12 +3182,26 @@ export async function registerRoutes(
         return;
       }
 
+      // Calculate total bills cost for this job from approved bills
+      const billsTotalResult = await db.select({
+        totalBills: sql<number>`COALESCE(SUM(${processedEmails.total}), 0)`
+      })
+      .from(processedEmails)
+      .where(
+        and(
+          eq(processedEmails.jobId, jobId),
+          eq(processedEmails.status, 'approved')
+        )
+      );
+      const billsActualCost = Number(billsTotalResult[0]?.totalBills) || 0;
+
+      // Update the budget's billsActualCost
+      await db.update(budgets)
+        .set({ billsActualCost, updatedAt: new Date() })
+        .where(eq(budgets.id, budget.id));
+
       // Get all budget items for this job
       const items = await db.select().from(budgetItems).where(eq(budgetItems.budgetId, budget.id));
-      if (items.length === 0) {
-        console.log(`No budget items found for job ${jobId}, skipping actual recalculation`);
-        return;
-      }
       
       // For each budget item, calculate actual cost from approved bill allocations
       for (const item of items) {
@@ -3203,7 +3226,7 @@ export async function registerRoutes(
           .where(eq(budgetItems.id, item.id));
       }
 
-      console.log(`Recalculated budget actuals for job ${jobId}`);
+      console.log(`Recalculated budget actuals for job ${jobId}: billsActualCost=${billsActualCost}`);
     } catch (error) {
       console.error("Error recalculating budget actuals:", error);
     }
