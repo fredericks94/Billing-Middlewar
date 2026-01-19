@@ -1081,8 +1081,6 @@ export function PdfMeasurementViewer({
             fill={COLORS.calibration}
             fontStyle="bold"
           />
-          <Circle x={drawingState.startPoint.x} y={drawingState.startPoint.y} radius={3} fill={COLORS.calibration} />
-          <Circle x={drawingState.currentPoint.x} y={drawingState.currentPoint.y} radius={3} fill={COLORS.calibration} />
         </Group>
       );
     }
@@ -1102,8 +1100,6 @@ export function PdfMeasurementViewer({
             strokeWidth={1}
             lineCap="round"
           />
-          <Circle x={drawingState.startPoint.x} y={drawingState.startPoint.y} radius={3} fill={COLORS.line} />
-          <Circle x={drawingState.currentPoint.x} y={drawingState.currentPoint.y} radius={3} fill={COLORS.line} />
           <Text
             x={(drawingState.startPoint.x + drawingState.currentPoint.x) / 2 + 5}
             y={(drawingState.startPoint.y + drawingState.currentPoint.y) / 2 - 15}
@@ -1133,8 +1129,6 @@ export function PdfMeasurementViewer({
             strokeWidth={1}
             fill={`${COLORS.rectangle}15`}
           />
-          <Circle x={drawingState.startPoint.x} y={drawingState.startPoint.y} radius={3} fill={COLORS.rectangle} />
-          <Circle x={drawingState.currentPoint.x} y={drawingState.currentPoint.y} radius={3} fill={COLORS.rectangle} />
           <Text
             x={rectX + rectW / 2 - 30}
             y={rectY + rectH / 2 - 6}
@@ -1168,15 +1162,6 @@ export function PdfMeasurementViewer({
             closed={points.length >= 3}
             fill={points.length >= 3 ? `${COLORS.polygon}15` : "transparent"}
           />
-          {points.map((p, i) => (
-            <Circle
-              key={i}
-              x={p.x}
-              y={p.y}
-              radius={i === 0 ? 4 : 3}
-              fill={COLORS.polygon}
-            />
-          ))}
           {centroid && area > 0 && (
             <Text
               x={centroid.x - 30}
@@ -1213,15 +1198,6 @@ export function PdfMeasurementViewer({
             closed={points.length >= 3}
             fill="transparent"
           />
-          {points.map((p, i) => (
-            <Circle
-              key={i}
-              x={p.x}
-              y={p.y}
-              radius={i === 0 ? 4 : 3}
-              fill={COLORS.perimeter}
-            />
-          ))}
           {centroid && (
             <Text
               x={centroid.x - 30}
