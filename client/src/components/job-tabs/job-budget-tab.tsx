@@ -166,6 +166,27 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     enabled: !!numericJobId,
   });
 
+  // Query approved bills for this job
+  interface ApprovedBill {
+    id: number;
+    vendorName: string | null;
+    invoiceNumber: string | null;
+    invoiceDate: string | null;
+    total: number | null;
+    allocatedAmount: number;
+    unallocatedAmount: number;
+  }
+
+  const { data: approvedBills = [] } = useQuery<ApprovedBill[]>({
+    queryKey: ["/api/jobs", jobId, "bills"],
+    queryFn: async () => {
+      const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/bills`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!jobId,
+  });
+
   // Mutation to sync labor costs to budget
   const syncLaborMutation = useMutation({
     mutationFn: async () => {
@@ -445,7 +466,14 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     const totalPlanned = items.reduce((sum, i) => sum + (i.plannedCost || 0), 0);
     const budgetItemActual = items.reduce((sum, i) => sum + (i.actualCost || 0), 0);
     const laborCostFromTimesheets = laborActuals?.totalCost || 0;
-    const totalActual = budgetItemActual + laborCostFromTimesheets;
+    
+    // Calculate bill costs from approved vendor invoices
+    const totalBillsCost = approvedBills.reduce((sum, bill) => sum + (bill.total || 0), 0);
+    const allocatedBillsCost = approvedBills.reduce((sum, bill) => sum + (bill.allocatedAmount || 0), 0);
+    const unallocatedBillsCost = approvedBills.reduce((sum, bill) => sum + (bill.unallocatedAmount || 0), 0);
+    
+    // Total actual = budget item actuals (includes allocated bills) + labor from timesheets + unallocated bills
+    const totalActual = budgetItemActual + laborCostFromTimesheets + unallocatedBillsCost;
     const totalRevenue = items.reduce((sum, i) => sum + (i.plannedRevenue || 0), 0);
     const variance = totalPlanned - totalActual;
     const marginPercent = totalRevenue > 0 ? ((totalRevenue - totalPlanned) / totalRevenue) * 100 : 0;
@@ -459,8 +487,20 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
       return { category: cat.label, planned, actual };
     });
 
-    return { totalPlanned, totalActual, totalRevenue, variance, marginPercent, byCategory, laborCostFromTimesheets };
-  }, [items, laborActuals]);
+    return { 
+      totalPlanned, 
+      totalActual, 
+      totalRevenue, 
+      variance, 
+      marginPercent, 
+      byCategory, 
+      laborCostFromTimesheets,
+      totalBillsCost,
+      allocatedBillsCost,
+      unallocatedBillsCost,
+      billsCount: approvedBills.length,
+    };
+  }, [items, laborActuals, approvedBills]);
 
   const isLocked = budget?.status === "locked";
 
@@ -1014,13 +1054,102 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
 
                   <Card className="premium-card">
                     <CardHeader>
+                      <CardTitle className="text-sm font-medium">Vendor Bills (Approved Invoices)</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      {approvedBills.length > 0 ? (
+                        <div className="space-y-4">
+                          <div className="grid grid-cols-3 gap-4">
+                            <div className="p-3 rounded-lg bg-purple-500/10 dark:bg-purple-500/20">
+                              <div className="flex items-center gap-2">
+                                <DollarSign className="h-4 w-4 text-purple-600 dark:text-purple-400" />
+                                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Total Bills</p>
+                              </div>
+                              <p className="text-xl font-bold text-purple-600 dark:text-purple-400 mt-1">
+                                {formatCurrency(summary.totalBillsCost)}
+                              </p>
+                            </div>
+                            <div className="p-3 rounded-lg bg-green-500/10 dark:bg-green-500/20">
+                              <div className="flex items-center gap-2">
+                                <CheckCircle2 className="h-4 w-4 text-green-600 dark:text-green-400" />
+                                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Allocated</p>
+                              </div>
+                              <p className="text-xl font-bold text-green-600 dark:text-green-400 mt-1">
+                                {formatCurrency(summary.allocatedBillsCost)}
+                              </p>
+                            </div>
+                            <div className="p-3 rounded-lg bg-orange-500/10 dark:bg-orange-500/20">
+                              <div className="flex items-center gap-2">
+                                <AlertTriangle className="h-4 w-4 text-orange-600 dark:text-orange-400" />
+                                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Unallocated</p>
+                              </div>
+                              <p className="text-xl font-bold text-orange-600 dark:text-orange-400 mt-1">
+                                {formatCurrency(summary.unallocatedBillsCost)}
+                              </p>
+                            </div>
+                          </div>
+                          
+                          <div className="rounded-md border">
+                            <Table>
+                              <TableHeader>
+                                <TableRow>
+                                  <TableHead>Vendor</TableHead>
+                                  <TableHead>Invoice #</TableHead>
+                                  <TableHead>Date</TableHead>
+                                  <TableHead className="text-right">Total</TableHead>
+                                  <TableHead className="text-right">Allocated</TableHead>
+                                  <TableHead className="text-right">Unallocated</TableHead>
+                                </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                {approvedBills.map((bill) => (
+                                  <TableRow key={bill.id}>
+                                    <TableCell>{bill.vendorName || "Unknown"}</TableCell>
+                                    <TableCell>{bill.invoiceNumber || "-"}</TableCell>
+                                    <TableCell>
+                                      {bill.invoiceDate ? new Date(bill.invoiceDate).toLocaleDateString() : "-"}
+                                    </TableCell>
+                                    <TableCell className="text-right">{formatCurrency(bill.total)}</TableCell>
+                                    <TableCell className="text-right text-green-600 dark:text-green-400">
+                                      {formatCurrency(bill.allocatedAmount)}
+                                    </TableCell>
+                                    <TableCell className="text-right">
+                                      {bill.unallocatedAmount > 0 ? (
+                                        <span className="text-orange-600 dark:text-orange-400">
+                                          {formatCurrency(bill.unallocatedAmount)}
+                                        </span>
+                                      ) : (
+                                        <span className="text-muted-foreground">-</span>
+                                      )}
+                                    </TableCell>
+                                  </TableRow>
+                                ))}
+                              </TableBody>
+                            </Table>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-center py-6 text-muted-foreground">
+                          <DollarSign className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                          <p>No approved vendor bills for this job yet</p>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+
+                  <Card className="premium-card">
+                    <CardHeader>
                       <CardTitle className="text-sm font-medium">Budget Summary</CardTitle>
                     </CardHeader>
                     <CardContent>
                       <div className="grid grid-cols-2 gap-4">
                         <div>
-                          <p className="text-sm text-muted-foreground">Total Actual Cost (Budget)</p>
+                          <p className="text-sm text-muted-foreground">Total Actual Cost</p>
                           <p className="text-2xl font-bold">{formatCurrency(summary.totalActual)}</p>
+                          <p className="text-xs text-muted-foreground mt-1">
+                            Labor: {formatCurrency(summary.laborCostFromTimesheets)} | 
+                            Bills: {formatCurrency(summary.totalBillsCost)}
+                          </p>
                         </div>
                         <div>
                           <p className="text-sm text-muted-foreground">Budget Remaining</p>

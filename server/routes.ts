@@ -18523,21 +18523,41 @@ Generate the scope text only, without any additional commentary.`;
       )
       .orderBy(desc(processedEmails.createdAt));
       
-      // Generate signed URLs for attachments
-      const billsWithUrls = await Promise.all(bills.map(async (bill) => {
+      // Get allocation totals for each bill
+      const billsWithAllocations = await Promise.all(bills.map(async (bill) => {
         try {
+          const allocationResult = await db.select({
+            totalAllocated: sql<number>`COALESCE(SUM(${processedEmailAllocations.amount}), 0)`
+          })
+          .from(processedEmailAllocations)
+          .where(eq(processedEmailAllocations.processedEmailId, bill.id));
+          
+          const allocatedAmount = Number(allocationResult[0]?.totalAllocated) || 0;
+          const unallocatedAmount = (bill.total || 0) - allocatedAmount;
+          
+          let attachmentUrl = null;
           if (bill.attachmentPath) {
-            const signedUrl = await getAttachmentDownloadUrl(bill.attachmentPath, 3600);
-            return { ...bill, attachmentUrl: signedUrl };
+            attachmentUrl = await getAttachmentDownloadUrl(bill.attachmentPath, 3600);
           }
-          return { ...bill, attachmentUrl: null };
+          
+          return { 
+            ...bill, 
+            attachmentUrl,
+            allocatedAmount,
+            unallocatedAmount,
+          };
         } catch (err) {
-          console.error(`Error generating signed URL for bill ${bill.id}:`, err);
-          return { ...bill, attachmentUrl: null };
+          console.error(`Error processing bill ${bill.id}:`, err);
+          return { 
+            ...bill, 
+            attachmentUrl: null,
+            allocatedAmount: 0,
+            unallocatedAmount: bill.total || 0,
+          };
         }
       }));
       
-      res.json(billsWithUrls);
+      res.json(billsWithAllocations);
     } catch (error) {
       console.error("Error fetching job bills:", error);
       res.status(500).json({ error: "Failed to fetch job bills" });
