@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarPicker } from "@/components/ui/calendar";
 import { useToast } from "@/hooks/use-toast";
@@ -31,6 +32,9 @@ interface PayrollSummaryRow {
   employeeId: number;
   employeeName: string;
   hourlyRate: number;
+  baseHourlyRate: number;
+  employmentType: string | null;
+  casualLoading: number;
   grossHours: number;
   smokoMinutes: number;
   netHours: number;
@@ -630,9 +634,25 @@ export default function PayrollPage() {
                       const rowTotal = calculateRowTotal(row);
                       return (
                         <TableRow key={row.employeeId} data-testid={`row-employee-${row.employeeId}`}>
-                          <TableCell className="font-medium">{row.employeeName}</TableCell>
+                          <TableCell className="font-medium">
+                            <div className="flex items-center gap-2">
+                              {row.employeeName}
+                              {row.employmentType === 'casual' && (
+                                <Badge variant="outline" className="text-xs">Casual</Badge>
+                              )}
+                            </div>
+                          </TableCell>
                           <TableCell className="text-muted-foreground text-sm">
-                            {row.hourlyRate ? formatCurrency(row.hourlyRate) + "/hr" : "-"}
+                            {row.hourlyRate ? (
+                              <div>
+                                <div>{formatCurrency(row.hourlyRate)}/hr</div>
+                                {row.casualLoading > 0 && (
+                                  <div className="text-xs text-green-600 dark:text-green-400">
+                                    +{row.casualLoading}% loading
+                                  </div>
+                                )}
+                              </div>
+                            ) : "-"}
                           </TableCell>
                           <TableCell>{formatHours(row.regularHours || 0)}</TableCell>
                           <TableCell className="text-green-600 dark:text-green-400">

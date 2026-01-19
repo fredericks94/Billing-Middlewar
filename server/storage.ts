@@ -824,6 +824,9 @@ export interface IStorage {
     employeeId: number; 
     employeeName: string; 
     hourlyRate: number;
+    baseHourlyRate: number; // Base rate before casual loading
+    employmentType: string | null; // casual, full_time, part_time
+    casualLoading: number; // Casual loading percentage applied (0 for non-casuals)
     grossHours: number;
     smokoMinutes: number;
     netHours: number;
@@ -5792,6 +5795,9 @@ export class DatabaseStorage implements IStorage {
     employeeId: number; 
     employeeName: string; 
     hourlyRate: number;
+    baseHourlyRate: number;
+    employmentType: string | null;
+    casualLoading: number;
     grossHours: number;
     smokoMinutes: number;
     netHours: number;
@@ -5819,6 +5825,9 @@ export class DatabaseStorage implements IStorage {
       employeeId: number; 
       employeeName: string; 
       hourlyRate: number;
+      baseHourlyRate: number;
+      employmentType: string | null;
+      casualLoading: number;
       grossHours: number;
       smokoMinutes: number;
       netHours: number;
@@ -5902,7 +5911,16 @@ export class DatabaseStorage implements IStorage {
       const reimbursementsTotal = employeeReimbursements.reduce((sum, r) => sum + (r.amount || 0), 0);
       
       // Get employee hourly rate and calculate pay
-      const hourlyRate = employee.hourlyRate || 0;
+      // Apply casual loading for casual employees
+      const baseHourlyRate = employee.hourlyRate || 0;
+      const employmentType = employee.employmentType || null;
+      const casualLoading = (employmentType === 'casual' && employee.leaveLoadingRate && employee.leaveLoadingRate > 0) 
+        ? employee.leaveLoadingRate 
+        : 0;
+      const hourlyRate = casualLoading > 0 
+        ? baseHourlyRate * (1 + casualLoading / 100) 
+        : baseHourlyRate;
+      
       const OVERTIME_MULTIPLIER = 1.5;
       const regularPay = regularHours * hourlyRate;
       const overtimePay = overtimeHours * hourlyRate * OVERTIME_MULTIPLIER;
@@ -5912,6 +5930,9 @@ export class DatabaseStorage implements IStorage {
         employeeId: employee.id,
         employeeName: `${employee.firstName} ${employee.lastName}`,
         hourlyRate,
+        baseHourlyRate,
+        employmentType,
+        casualLoading,
         grossHours,
         smokoMinutes: totalSmokoMinutes,
         netHours,
