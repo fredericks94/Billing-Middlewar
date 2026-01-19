@@ -5,6 +5,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useViewAsRole } from "@/contexts/view-as-role-context";
 import { 
   Loader2, 
   ArrowLeft, 
@@ -138,6 +139,7 @@ interface JobShellProps {
 export default function JobShell({ jobId }: JobShellProps) {
   const [location, setLocation] = useLocation();
   const [activeTab, setActiveTab] = useState<JobTab>(() => getTabFromPath(location));
+  const { viewAsRole } = useViewAsRole();
 
   const { data: job, isLoading: jobLoading } = useQuery<JobtreadJob>({
     queryKey: ["/api/jobtread/jobs", jobId],
@@ -149,53 +151,18 @@ export default function JobShell({ jobId }: JobShellProps) {
     staleTime: 60000, // 1 minute
   });
 
-  const { data: roleData, isLoading: roleLoading } = useQuery<{ role: string }>({
-    queryKey: ["/api/dashboard/role"],
-    queryFn: async () => {
-      const res = await fetch("/api/dashboard/role", { credentials: "include" });
-      if (!res.ok) {
-        const error = new Error("Role fetch failed") as any;
-        error.status = res.status;
-        throw error;
-      }
-      return res.json();
-    },
-    staleTime: 300000, // 5 minutes
-    retry: (failureCount, error: any) => {
-      // Retry on 401 (auth not ready) up to 10 times
-      if (error?.status === 401) return failureCount < 10;
-      return failureCount < 3;
-    },
-    retryDelay: (attemptIndex) => Math.min(500 * (attemptIndex + 1), 3000),
-  });
-
   const filteredTabConfig = useMemo(() => {
-    // While role is loading, show all tabs to prevent flash of restricted view
-    if (roleLoading || !roleData?.role) {
-      console.log('[JobShell] Role loading or no data, showing all tabs:', { roleLoading, roleData });
-      return tabConfig;
-    }
-    const userRole = roleData.role;
-    console.log('[JobShell] Role determined:', userRole, 'showing', userRole === 'field_worker' ? 6 : 'all', 'tabs');
-    if (userRole === "field_worker") {
+    console.log('[JobShell] viewAsRole:', viewAsRole, 'showing', viewAsRole === 'field_worker' ? 6 : 'all', 'tabs');
+    if (viewAsRole === "field_worker") {
       return tabConfig.filter((tab) => FIELD_WORKER_ALLOWED_TABS.includes(tab.id));
     }
     return tabConfig;
-  }, [roleData?.role, roleLoading]);
+  }, [viewAsRole]);
 
   useEffect(() => {
     const newTab = getTabFromPath(location);
     
-    // Don't redirect while role is loading - wait for auth to complete
-    if (roleLoading || !roleData?.role) {
-      if (newTab !== activeTab) {
-        setActiveTab(newTab);
-      }
-      return;
-    }
-    
-    const userRole = roleData.role;
-    if (userRole === "field_worker" && !FIELD_WORKER_ALLOWED_TABS.includes(newTab)) {
+    if (viewAsRole === "field_worker" && !FIELD_WORKER_ALLOWED_TABS.includes(newTab)) {
       const defaultTab = FIELD_WORKER_ALLOWED_TABS[0];
       setActiveTab(defaultTab);
       setLocation(`/jobs/${jobId}/${defaultTab}`);
@@ -205,7 +172,7 @@ export default function JobShell({ jobId }: JobShellProps) {
     if (newTab !== activeTab) {
       setActiveTab(newTab);
     }
-  }, [location, activeTab, roleData?.role, roleLoading, jobId, setLocation]);
+  }, [location, activeTab, viewAsRole, jobId, setLocation]);
 
   const handleTabChange = (value: string) => {
     const tab = value as JobTab;
