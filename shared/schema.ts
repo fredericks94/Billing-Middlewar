@@ -264,6 +264,29 @@ export type LineItem = z.infer<typeof lineItemSchema>;
 export type AIResult = z.infer<typeof aiResultSchema>;
 export type EmailIngestPayload = z.infer<typeof emailIngestSchema>;
 
+// Bill-to-Budget Allocations - Links processedEmails line items to budget items
+export const processedEmailAllocations = pgTable("processed_email_allocations", {
+  id: serial("id").primaryKey(),
+  processedEmailId: integer("processed_email_id").notNull().references(() => processedEmails.id, { onDelete: 'cascade' }),
+  lineItemIndex: integer("line_item_index").notNull(), // Index of the line item in processedEmails.lineItems array
+  budgetItemId: integer("budget_item_id"), // References budgetItems.id
+  changeOrderItemId: integer("change_order_item_id"), // References changeOrderItems.id (alternative to budgetItemId)
+  allocationType: text("allocation_type").notNull().default("budget"), // budget, change_order
+  amount: real("amount").notNull().default(0), // Amount allocated to this budget item
+  description: text("description"), // Optional description override
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertProcessedEmailAllocationSchema = createInsertSchema(processedEmailAllocations).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type ProcessedEmailAllocation = typeof processedEmailAllocations.$inferSelect;
+export type InsertProcessedEmailAllocation = z.infer<typeof insertProcessedEmailAllocationSchema>;
+
 // Xero integration tokens
 export const xeroTokens = pgTable("xero_tokens", {
   id: serial("id").primaryKey(),

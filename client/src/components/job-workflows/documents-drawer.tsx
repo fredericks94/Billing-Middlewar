@@ -43,6 +43,7 @@ const CATEGORIES = [
   { value: "plans", label: "Plans", icon: FileText },
   { value: "photos", label: "Photos", icon: Camera },
   { value: "documents", label: "Documents", icon: ClipboardList },
+  { value: "bills", label: "Bills", icon: FileText },
   { value: "compliance", label: "Compliance", icon: Shield },
 ];
 

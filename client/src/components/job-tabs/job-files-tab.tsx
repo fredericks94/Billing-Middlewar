@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, FolderOpen, Image, FileText, Upload } from "lucide-react";
+import { Plus, FolderOpen, Image, FileText, Upload, Receipt } from "lucide-react";
 import type { JobtreadJob } from "@shared/schema";
 import { DocumentsDrawer } from "@/components/job-workflows/documents-drawer";
 
@@ -37,6 +37,10 @@ export default function JobFilesTab({ jobId, job }: JobFilesTabProps) {
           <TabsTrigger value="plans" data-testid="tab-files-plans" className="hover-glow data-[state=active]:neon-glow-sm">
             <FileText className="h-4 w-4 mr-2" />
             Plans
+          </TabsTrigger>
+          <TabsTrigger value="bills" data-testid="tab-files-bills" className="hover-glow data-[state=active]:neon-glow-sm">
+            <Receipt className="h-4 w-4 mr-2" />
+            Bills
           </TabsTrigger>
         </TabsList>
 
@@ -81,6 +85,20 @@ export default function JobFilesTab({ jobId, job }: JobFilesTabProps) {
               <h3 className="text-lg font-medium mb-2">No Plans</h3>
               <p className="text-sm text-muted-foreground text-center max-w-md">
                 Upload plans to create takeoffs.
+              </p>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="bills" className="mt-4">
+          <Card className="premium-card">
+            <CardContent className="flex flex-col items-center justify-center py-12">
+              <div className="p-4 bg-primary/10 dark:bg-primary/20 rounded-full mb-4">
+                <Receipt className="h-12 w-12 text-primary" />
+              </div>
+              <h3 className="text-lg font-medium mb-2">No Bills</h3>
+              <p className="text-sm text-muted-foreground text-center max-w-md">
+                Approved vendor bills will appear here automatically.
               </p>
             </CardContent>
           </Card>

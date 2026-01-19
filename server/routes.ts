@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users, employees, employeeTransactions, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries, passwordResetTokens, xeroProfitLossSnapshots, businessSettings, insertBusinessSettingsSchema, favoriteJobs } from "@shared/schema";
+import { users, employees, employeeTransactions, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries, passwordResetTokens, xeroProfitLossSnapshots, businessSettings, insertBusinessSettingsSchema, favoriteJobs, processedEmailAllocations, processedEmails } from "@shared/schema";
 import crypto from "crypto";
 import { eq, and, sql, desc, isNull } from "drizzle-orm";
 import OpenAI from "openai";
@@ -2766,6 +2766,44 @@ export async function registerRoutes(
         colorHint: "success",
       });
 
+      // Create a job file entry if the bill has a job assigned and an attachment
+      if (email.jobId && email.attachmentPath) {
+        try {
+          // Check if a job file for this bill already exists
+          const existingJobFile = await db.select().from(jobFiles).where(
+            and(
+              eq(jobFiles.jobId, email.jobId),
+              eq(jobFiles.storageKey, email.attachmentPath)
+            )
+          );
+          
+          if (existingJobFile.length === 0) {
+            const filename = email.attachmentName || `Bill-${email.invoiceNumber || id}.pdf`;
+            await db.insert(jobFiles).values({
+              jobId: email.jobId,
+              category: 'bills',
+              storageKey: email.attachmentPath,
+              filename: filename,
+              mimeType: email.attachmentContentType || 'application/pdf',
+              visibility: 'internal',
+            });
+            console.log(`Created job file entry for bill ${id} in job ${email.jobId}`);
+          }
+        } catch (jobFileError) {
+          console.error("Error creating job file for approved bill:", jobFileError);
+          // Don't fail the approval if job file creation fails
+        }
+      }
+
+      // Recalculate budget actuals if bill has allocations
+      if (email.jobId) {
+        try {
+          await recalculateBudgetActuals(email.jobId);
+        } catch (budgetError) {
+          console.error("Error recalculating budget actuals:", budgetError);
+        }
+      }
+
       if (xeroResult.success) {
         await storage.createAuditLog({
           eventType: "sync_xero",
@@ -2973,6 +3011,145 @@ export async function registerRoutes(
       res.status(500).json({ error: "Failed to fetch approval history" });
     }
   });
+
+  // ----- BILL TO BUDGET ALLOCATIONS -----
+
+  // Zod schema for allocation validation
+  const allocationItemSchema = z.object({
+    lineItemIndex: z.number().int().min(0),
+    budgetItemId: z.number().int().positive().optional().nullable(),
+    changeOrderItemId: z.number().int().positive().optional().nullable(),
+    amount: z.number().min(0),
+    description: z.string().optional().nullable(),
+  }).refine(data => data.budgetItemId || data.changeOrderItemId, {
+    message: "Either budgetItemId or changeOrderItemId must be provided"
+  });
+
+  const allocationsSchema = z.object({
+    allocations: z.array(allocationItemSchema)
+  });
+
+  // Get allocations for a bill
+  app.get("/api/emails/:id/allocations", async (req, res) => {
+    try {
+      const emailId = parseInt(req.params.id);
+      if (isNaN(emailId)) {
+        return res.status(400).json({ error: "Invalid email ID" });
+      }
+      const allocations = await db.select().from(processedEmailAllocations)
+        .where(eq(processedEmailAllocations.processedEmailId, emailId));
+      res.json(allocations);
+    } catch (error) {
+      console.error("Error fetching bill allocations:", error);
+      res.status(500).json({ error: "Failed to fetch allocations" });
+    }
+  });
+
+  // Create or update allocations for a bill
+  app.post("/api/emails/:id/allocations", async (req, res) => {
+    try {
+      const emailId = parseInt(req.params.id);
+      if (isNaN(emailId)) {
+        return res.status(400).json({ error: "Invalid email ID" });
+      }
+
+      // Validate request body with Zod
+      const parseResult = allocationsSchema.safeParse(req.body);
+      if (!parseResult.success) {
+        return res.status(400).json({ 
+          error: "Invalid allocations data", 
+          details: parseResult.error.issues 
+        });
+      }
+      const { allocations } = parseResult.data;
+
+      const email = await storage.getProcessedEmailById(emailId);
+      if (!email) {
+        return res.status(404).json({ error: "Bill not found" });
+      }
+
+      // Delete existing allocations
+      await db.delete(processedEmailAllocations)
+        .where(eq(processedEmailAllocations.processedEmailId, emailId));
+
+      // Insert new allocations
+      const created = [];
+      for (const alloc of allocations) {
+        const allocationType = alloc.changeOrderItemId ? 'change_order' : 'budget';
+        const [newAlloc] = await db.insert(processedEmailAllocations).values({
+          processedEmailId: emailId,
+          lineItemIndex: alloc.lineItemIndex,
+          budgetItemId: alloc.budgetItemId || null,
+          changeOrderItemId: alloc.changeOrderItemId || null,
+          allocationType,
+          amount: alloc.amount,
+          description: alloc.description || null,
+        }).returning();
+        created.push(newAlloc);
+      }
+
+      // If bill is approved, update budget actuals
+      if (email.status === 'approved' && email.jobId) {
+        await recalculateBudgetActuals(email.jobId);
+      }
+
+      await storage.createAuditLog({
+        eventType: "bill_allocations_updated",
+        payload: { emailId, allocationCount: created.length },
+      });
+
+      res.json(created);
+    } catch (error) {
+      console.error("Error saving bill allocations:", error);
+      res.status(500).json({ error: "Failed to save allocations" });
+    }
+  });
+
+  // Helper function to recalculate budget actuals from allocations
+  async function recalculateBudgetActuals(jobId: string) {
+    try {
+      // Get the budget for this job
+      const [budget] = await db.select().from(budgets).where(eq(budgets.jobId, jobId));
+      if (!budget) {
+        console.log(`No budget found for job ${jobId}, skipping actual recalculation`);
+        return;
+      }
+
+      // Get all budget items for this job
+      const items = await db.select().from(budgetItems).where(eq(budgetItems.budgetId, budget.id));
+      if (items.length === 0) {
+        console.log(`No budget items found for job ${jobId}, skipping actual recalculation`);
+        return;
+      }
+      
+      // For each budget item, calculate actual cost from approved bill allocations
+      for (const item of items) {
+        // Sum all allocations pointing to this budget item from approved bills
+        const result = await db.select({
+          totalAmount: sql<number>`COALESCE(SUM(${processedEmailAllocations.amount}), 0)`
+        })
+        .from(processedEmailAllocations)
+        .innerJoin(processedEmails, eq(processedEmailAllocations.processedEmailId, processedEmails.id))
+        .where(
+          and(
+            eq(processedEmailAllocations.budgetItemId, item.id),
+            eq(processedEmails.status, 'approved')
+          )
+        );
+
+        const actualCost = Number(result[0]?.totalAmount) || 0;
+        
+        // Update the budget item's actual cost
+        await db.update(budgetItems)
+          .set({ actualCost })
+          .where(eq(budgetItems.id, item.id));
+      }
+
+      console.log(`Recalculated budget actuals for job ${jobId}`);
+    } catch (error) {
+      console.error("Error recalculating budget actuals:", error);
+    }
+  }
   
   // Check if approval is required for an amount
   app.get("/api/approval/check", async (req, res) => {
