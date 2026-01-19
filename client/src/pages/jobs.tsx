@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
-import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
@@ -259,7 +259,7 @@ const KanbanColumn = memo(function KanbanColumn({
 }: KanbanColumnProps) {
   return (
     <div 
-      className={`flex-shrink-0 w-72 flex flex-col rounded-lg border bg-muted/30 shadow-premium transition-all duration-200 max-h-[calc(100vh-220px)] ${isDragOver ? 'ring-2 ring-primary bg-primary/5' : ''}`}
+      className={`flex-shrink-0 w-72 h-full flex flex-col rounded-lg border bg-muted/30 shadow-premium transition-all duration-200 ${isDragOver ? 'ring-2 ring-primary bg-primary/5' : ''}`}
       onDragOver={onDragOver}
       onDrop={(e) => onDrop(e, status.key)}
       data-testid={`kanban-column-${status.key.replace(/\s+/g, '-').toLowerCase()}`}
@@ -734,9 +734,9 @@ export default function JobsPage() {
   const hasFilters = searchQuery || showFavoritesOnly || hideClosedJobs;
 
   return (
-    <div className="min-h-full bg-background">
+    <div className="h-full flex flex-col bg-background overflow-hidden">
       {/* Clean header */}
-      <div className="border-b bg-card/50 backdrop-blur-sm sticky top-0 z-10">
+      <div className="border-b bg-card/50 backdrop-blur-sm flex-shrink-0">
         <div className="flex items-center justify-between px-6 py-4">
           <div className="flex items-center gap-6">
             <h1 className="text-xl font-semibold" data-testid="text-page-title">Jobs</h1>
@@ -837,8 +837,8 @@ export default function JobsPage() {
         </div>
       </div>
 
-      <div className="p-6">
-        <div>
+      <div className="flex-1 overflow-hidden p-6">
+        <div className="h-full">
           {isLoading ? (
             <div className="p-4 space-y-3">
               {[1, 2, 3, 4, 5].map((i) => (
@@ -866,34 +866,32 @@ export default function JobsPage() {
               )}
             </div>
           ) : viewMode === "board" ? (
-            <div className="overflow-hidden">
-              <ScrollArea className="w-full pb-4">
-                <div 
-                  className="flex gap-4 p-4 min-w-max"
-                  onDragLeave={handleDragLeave}
-                >
-                  {CONSTRUCTION_STATUSES.map((status) => (
-                    <div
-                      key={status.key}
-                      onDragEnter={() => handleDragEnter(status.key)}
-                    >
-                      <KanbanColumn
-                        status={status}
-                        jobs={jobsByStatus[status.key] || []}
-                        favoriteJobIds={favoriteJobIds}
-                        onToggleFavorite={toggleFavorite}
-                        isTogglingFavorite={isTogglingFavorite}
-                        onNavigate={handleNavigate}
-                        onDragStart={handleDragStart}
-                        onDragOver={handleDragOver}
-                        onDrop={handleDrop}
-                        isDragOver={dragOverColumn === status.key}
-                      />
-                    </div>
-                  ))}
-                </div>
-                <ScrollBar orientation="horizontal" className="h-3" />
-              </ScrollArea>
+            <div className="h-full overflow-x-auto overflow-y-hidden">
+              <div 
+                className="flex gap-4 h-full min-w-max"
+                onDragLeave={handleDragLeave}
+              >
+                {CONSTRUCTION_STATUSES.map((status) => (
+                  <div
+                    key={status.key}
+                    onDragEnter={() => handleDragEnter(status.key)}
+                    className="h-full"
+                  >
+                    <KanbanColumn
+                      status={status}
+                      jobs={jobsByStatus[status.key] || []}
+                      favoriteJobIds={favoriteJobIds}
+                      onToggleFavorite={toggleFavorite}
+                      isTogglingFavorite={isTogglingFavorite}
+                      onNavigate={handleNavigate}
+                      onDragStart={handleDragStart}
+                      onDragOver={handleDragOver}
+                      onDrop={handleDrop}
+                      isDragOver={dragOverColumn === status.key}
+                    />
+                  </div>
+                ))}
+              </div>
             </div>
           ) : (
             <div className="overflow-x-auto">
