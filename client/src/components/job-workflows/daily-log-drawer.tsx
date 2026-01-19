@@ -75,6 +75,16 @@ interface Employee {
   status: string;
 }
 
+function formatRoleName(role: string): string {
+  const roleLabels: Record<string, string> = {
+    field_worker: "Field Worker",
+    project_manager: "Project Manager",
+    admin: "Admin",
+    director: "Director",
+  };
+  return roleLabels[role] || role.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+}
+
 export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress, existingLogId, timeEntryId }: DailyLogDrawerProps) {
   const { toast } = useToast();
   const today = new Date().toISOString().split("T")[0];
@@ -738,7 +748,7 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
                   <SelectContent>
                     {internalEmployees.map((emp) => (
                       <SelectItem key={emp.id} value={String(emp.id)}>
-                        {emp.firstName} {emp.lastName} ({emp.role})
+                        {emp.firstName} {emp.lastName} ({formatRoleName(emp.role)})
                       </SelectItem>
                     ))}
                   </SelectContent>
