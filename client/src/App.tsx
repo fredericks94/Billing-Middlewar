@@ -102,6 +102,7 @@ import { InstallAppButton } from "@/components/install-app-button";
 import { PageTransition } from "@/components/page-transition";
 import { OfflineIndicator } from "@/components/offline-indicator";
 import { RealtimeProvider } from "@/contexts/realtime-context";
+import { VersionChecker } from "@/components/version-checker";
 
 const routeTitles: Record<string, string> = {
   "/": "Home",
@@ -755,6 +756,7 @@ function App() {
             </ViewAsRoleProvider>
           </FocusModeProvider>
           <Toaster />
+          <VersionChecker />
         </TooltipProvider>
       </ThemeProvider>
     </QueryClientProvider>

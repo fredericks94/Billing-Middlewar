@@ -1508,10 +1508,19 @@ const requireFinancialAccess = (req: any, res: any, next: any) => {
   next();
 };
 
+// Store app version (updated on each server restart)
+const APP_VERSION = Date.now().toString();
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  
+  // Version endpoint for client version checking
+  app.get("/api/version", (req, res) => {
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate");
+    res.json({ version: APP_VERSION });
+  });
   
   // Setup authentication (MUST be before other routes)
   await setupAuth(app);

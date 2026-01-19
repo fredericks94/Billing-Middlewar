@@ -1394,23 +1394,22 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
                         </div>
                       </div>
                       
-                      {selectedMeasurementId === measurement.id && (measurement.measurementType === "length" || measurement.measurementType === "perimeter") && (
+                      {selectedMeasurementId === measurement.id && (
                         <div 
-                          className="px-3 pb-3 pt-2 border-t border-primary/20"
+                          className="px-3 pb-3 pt-2 border-t border-primary/20 space-y-3"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <div className="flex items-center gap-2">
-                            <Label className="text-xs text-muted-foreground whitespace-nowrap">Wall Height:</Label>
+                          <div className="space-y-1">
+                            <Label className="text-xs text-muted-foreground">Name</Label>
                             <Input
-                              type="number"
-                              placeholder="2400"
-                              defaultValue={measurement.heightMm || ""}
+                              type="text"
+                              defaultValue={measurement.name}
                               onBlur={(e) => {
-                                const newHeight = e.target.value ? parseInt(e.target.value) : null;
-                                if (newHeight !== measurement.heightMm) {
+                                const newName = e.target.value.trim();
+                                if (newName && newName !== measurement.name) {
                                   updateMeasurementMutation.mutate({
                                     id: measurement.id,
-                                    data: { heightMm: newHeight }
+                                    data: { name: newName }
                                   });
                                 }
                               }}
@@ -1419,16 +1418,46 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
                                   (e.target as HTMLInputElement).blur();
                                 }
                               }}
-                              className="h-7 w-20 text-xs"
-                              data-testid={`input-wall-height-${measurement.id}`}
+                              className="h-8 text-sm"
+                              data-testid={`input-measurement-name-${measurement.id}`}
                             />
-                            <span className="text-xs text-muted-foreground">mm</span>
-                            {measurement.heightMm && measurement.heightMm > 0 && (
-                              <Badge variant="secondary" className="text-xs ml-auto">
-                                Wall: {formatNumber(measurement.value * (measurement.heightMm / 1000))} sqm
-                              </Badge>
-                            )}
                           </div>
+                          {(measurement.measurementType === "length" || measurement.measurementType === "perimeter") && (
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-2">
+                                <Label className="text-xs text-muted-foreground">Height</Label>
+                                <Input
+                                  type="number"
+                                  step="0.1"
+                                  placeholder="2.4"
+                                  defaultValue={measurement.heightMm ? (measurement.heightMm / 1000).toFixed(2) : ""}
+                                  onBlur={(e) => {
+                                    const newHeightM = e.target.value ? parseFloat(e.target.value) : null;
+                                    const newHeightMm = newHeightM ? Math.round(newHeightM * 1000) : null;
+                                    if (newHeightMm !== measurement.heightMm) {
+                                      updateMeasurementMutation.mutate({
+                                        id: measurement.id,
+                                        data: { heightMm: newHeightMm }
+                                      });
+                                    }
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                      (e.target as HTMLInputElement).blur();
+                                    }
+                                  }}
+                                  className="h-8 w-20 text-sm"
+                                  data-testid={`input-wall-height-${measurement.id}`}
+                                />
+                                <span className="text-xs text-muted-foreground">m</span>
+                              </div>
+                              {measurement.heightMm && measurement.heightMm > 0 && (
+                                <p className="text-xs text-muted-foreground">
+                                  Wall Area: {formatNumber(measurement.value * (measurement.heightMm / 1000))} m²
+                                </p>
+                              )}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
