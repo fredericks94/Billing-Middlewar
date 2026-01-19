@@ -51,8 +51,8 @@ export default function NotificationsPage() {
       notifications.push({
         id: "dailylogs-draft",
         type: "dailylog",
-        title: `${drafts.length} Daily Log${drafts.length > 1 ? "s" : ""} in Draft`,
-        description: "Complete and submit your daily logs",
+        title: `${drafts.length} Job Log${drafts.length > 1 ? "s" : ""} in Draft`,
+        description: "Complete and submit your job logs",
         timestamp: new Date(),
         status: "info",
         icon: ClipboardCheck,

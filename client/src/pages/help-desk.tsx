@@ -47,7 +47,7 @@ const helpTopics = [
 ];
 
 const recentUpdates = [
-  { title: "AI Daily Log Review", date: "Jan 8, 2026", type: "New Feature" },
+  { title: "AI Job Log Review", date: "Jan 8, 2026", type: "New Feature" },
   { title: "Mobile Quick Actions", date: "Jan 7, 2026", type: "Improvement" },
   { title: "Bulk Import Tool", date: "Jan 5, 2026", type: "New Feature" },
 ];

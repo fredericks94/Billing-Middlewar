@@ -128,7 +128,7 @@ function PhotoGallery({ photos }: { photos: DailyLogPhoto[] }) {
                 <div key={photo.id} className="relative group aspect-square rounded-md overflow-hidden border bg-muted">
                   <img 
                     src={photo.photoPath} 
-                    alt={photo.caption || "Daily log photo"} 
+                    alt={photo.caption || "Job log photo"} 
                     className="w-full h-full object-cover"
                   />
                   {photo.caption && (
@@ -743,7 +743,7 @@ export default function DailyLogsPage() {
         </DialogContent>
       </Dialog>
       
-      {/* Daily Log Drawer with full form */}
+      {/* Job Log Drawer with full form */}
       {selectedJobForLog && (
         <DailyLogDrawer
           open={logDrawerOpen}

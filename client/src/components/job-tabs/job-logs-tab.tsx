@@ -110,7 +110,7 @@ export default function JobLogsTab({ jobId, job }: JobLogsTabProps) {
             </div>
             <h3 className="text-lg font-medium mb-2" data-testid="logs-empty-title">No Job Logs Yet</h3>
             <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
-              Daily logs help track work performed, materials used, and issues encountered on this job.
+              Job logs help track work performed, materials used, and issues encountered on this job.
             </p>
             <Button className="neon-glow" data-testid="button-create-first-log" onClick={() => setDrawerOpen(true)}>
               <Plus className="h-4 w-4 mr-2" />

@@ -1096,7 +1096,7 @@ export function DailyLogDrawer({ open, onOpenChange, jobId, jobName, jobAddress,
                         {photoUrls[photo.id] ? (
                           <img
                             src={photoUrls[photo.id]}
-                            alt={photo.caption || "Daily log photo"}
+                            alt={photo.caption || "Job log photo"}
                             className="w-full h-full object-cover"
                           />
                         ) : (
