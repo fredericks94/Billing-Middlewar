@@ -1357,7 +1357,7 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
                   measurements.map((measurement) => (
                     <div
                       key={measurement.id}
-                      className={`p-3 rounded-md border cursor-pointer transition-all ${
+                      className={`rounded-md border cursor-pointer transition-all ${
                         selectedMeasurementId === measurement.id
                           ? "border-primary bg-primary/5"
                           : "hover:bg-muted/50"
@@ -1365,32 +1365,72 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
                       onClick={() => handleMeasurementSelect(measurement.id)}
                       data-testid={`measurement-item-${measurement.id}`}
                     >
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <p className="font-medium text-sm truncate">{measurement.name}</p>
-                        <div className="flex items-center gap-1">
-                          <Button variant="ghost" size="icon" className="h-6 w-6" onClick={(e) => { e.stopPropagation(); handleOpenMeasurementDialog(measurement); }}>
-                            <Pencil className="h-3 w-3" />
-                          </Button>
-                          <Button variant="ghost" size="icon" className="h-6 w-6" onClick={(e) => { e.stopPropagation(); setDeletingMeasurement(measurement); }}>
-                            <Trash2 className="h-3 w-3" />
-                          </Button>
+                      <div className="p-3">
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <p className="font-medium text-sm truncate">{measurement.name}</p>
+                          <div className="flex items-center gap-1">
+                            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={(e) => { e.stopPropagation(); handleOpenMeasurementDialog(measurement); }}>
+                              <Pencil className="h-3 w-3" />
+                            </Button>
+                            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={(e) => { e.stopPropagation(); setDeletingMeasurement(measurement); }}>
+                              <Trash2 className="h-3 w-3" />
+                            </Button>
+                          </div>
                         </div>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1">
-                          <Badge variant={getMeasurementTypeBadgeVariant(measurement.measurementType)} className="text-xs">
-                            {getMeasurementTypeLabel(measurement.measurementType)}
-                          </Badge>
-                          {measurement.heightMm && measurement.heightMm > 0 && (
-                            <Badge variant="outline" className="text-xs">
-                              H: {(measurement.heightMm / 1000).toFixed(1)}m
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1">
+                            <Badge variant={getMeasurementTypeBadgeVariant(measurement.measurementType)} className="text-xs">
+                              {getMeasurementTypeLabel(measurement.measurementType)}
                             </Badge>
-                          )}
+                            {measurement.heightMm && measurement.heightMm > 0 && (
+                              <Badge variant="outline" className="text-xs">
+                                H: {(measurement.heightMm / 1000).toFixed(1)}m
+                              </Badge>
+                            )}
+                          </div>
+                          <span className="text-sm font-medium">
+                            {formatNumber(measurement.value)} {measurement.unit}
+                          </span>
                         </div>
-                        <span className="text-sm font-medium">
-                          {formatNumber(measurement.value)} {measurement.unit}
-                        </span>
                       </div>
+                      
+                      {selectedMeasurementId === measurement.id && measurement.measurementType === "length" && (
+                        <div 
+                          className="px-3 pb-3 pt-2 border-t border-primary/20"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="flex items-center gap-2">
+                            <Label className="text-xs text-muted-foreground whitespace-nowrap">Wall Height:</Label>
+                            <Input
+                              type="number"
+                              placeholder="2400"
+                              defaultValue={measurement.heightMm || ""}
+                              onBlur={(e) => {
+                                const newHeight = e.target.value ? parseInt(e.target.value) : null;
+                                if (newHeight !== measurement.heightMm) {
+                                  updateMeasurementMutation.mutate({
+                                    id: measurement.id,
+                                    data: { heightMm: newHeight }
+                                  });
+                                }
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  (e.target as HTMLInputElement).blur();
+                                }
+                              }}
+                              className="h-7 w-20 text-xs"
+                              data-testid={`input-wall-height-${measurement.id}`}
+                            />
+                            <span className="text-xs text-muted-foreground">mm</span>
+                            {measurement.heightMm && measurement.heightMm > 0 && (
+                              <Badge variant="secondary" className="text-xs ml-auto">
+                                Wall: {formatNumber(measurement.value * (measurement.heightMm / 1000))} sqm
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ))
                 )}
