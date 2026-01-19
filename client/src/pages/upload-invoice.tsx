@@ -15,7 +15,8 @@ import { Upload, FileText, CheckCircle, AlertCircle, Loader2, ArrowRight, X, Che
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import type { JobtreadJob, JobtreadVendor } from "@shared/schema";
+import type { JobtreadJob, JobtreadVendorCached } from "@shared/schema";
+import { RecordExpenseDialog } from "@/components/record-expense-dialog";
 
 type UploadStatus = "idle" | "uploading" | "processing" | "success" | "error";
 
@@ -74,13 +75,14 @@ export default function UploadInvoicePage() {
   const [successJobSearchQuery, setSuccessJobSearchQuery] = useState("");
   const [currentJobId, setCurrentJobId] = useState<string | null>(null);
   const [currentJobName, setCurrentJobName] = useState<string | null>(null);
+  const [recordExpenseOpen, setRecordExpenseOpen] = useState(false);
 
   const { data: jobs = [], isLoading: isLoadingJobs } = useQuery<JobtreadJob[]>({
     queryKey: ["/api/jobtread/jobs"],
     enabled: jobPickerOpen || successJobPickerOpen,
   });
 
-  const { data: vendors = [], isLoading: isLoadingVendors } = useQuery<JobtreadVendor[]>({
+  const { data: vendors = [], isLoading: isLoadingVendors } = useQuery<JobtreadVendorCached[]>({
     queryKey: ["/api/jobtread/cached-vendors"],
     enabled: vendorPickerOpen,
   });
@@ -365,13 +367,23 @@ export default function UploadInvoicePage() {
 
   return (
     <div className="container max-w-4xl mx-auto px-6 py-8 space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight" data-testid="heading-upload-invoice">
-          Receipts
-        </h1>
-        <p className="text-muted-foreground">
-          Manually upload invoices that weren't received via email. The invoice will be processed by AI and added to the review queue.
-        </p>
+      <div className="flex items-start justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight" data-testid="heading-upload-invoice">
+            Receipts
+          </h1>
+          <p className="text-muted-foreground">
+            Manually upload invoices that weren't received via email. The invoice will be processed by AI and added to the review queue.
+          </p>
+        </div>
+        <Button 
+          onClick={() => setRecordExpenseOpen(true)}
+          className="shrink-0"
+          data-testid="button-record-expense"
+        >
+          <Plus className="h-4 w-4 mr-2" />
+          Record Expense
+        </Button>
       </div>
 
       {status !== "success" && (
@@ -975,6 +987,11 @@ export default function UploadInvoicePage() {
           </CardContent>
         </Card>
       )}
+
+      <RecordExpenseDialog
+        open={recordExpenseOpen}
+        onOpenChange={setRecordExpenseOpen}
+      />
     </div>
   );
 }

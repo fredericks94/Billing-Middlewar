@@ -2135,6 +2135,160 @@ export async function registerRoutes(
       res.status(500).json({ error: "Failed to process uploaded invoice" });
     }
   });
+
+  // Manual expense recording endpoint (for multi-job invoices)
+  app.post("/api/expenses/manual", requireFinancialAccess, upload.single('file'), async (req, res) => {
+    try {
+      const { 
+        jobId, 
+        jobName, 
+        vendorId, 
+        vendorName, 
+        description, 
+        billNumber, 
+        dateOption, 
+        template, 
+        status: requestedStatus,
+        lineItems: lineItemsJson,
+        subtotal,
+        gst,
+        total,
+      } = req.body;
+
+      if (!jobId || !vendorId) {
+        return res.status(400).json({ error: "Job and Vendor are required" });
+      }
+
+      // Parse line items
+      let lineItems: Array<{
+        id: string;
+        description: string;
+        amount: number;
+        tax: number;
+        gst: number;
+        total: number;
+        jobId?: string;
+        jobName?: string;
+      }> = [];
+      
+      try {
+        lineItems = JSON.parse(lineItemsJson || '[]');
+      } catch (e) {
+        console.error("Error parsing line items:", e);
+      }
+
+      // Calculate date based on option
+      let invoiceDate = new Date().toISOString();
+      if (dateOption === 'yesterday') {
+        const d = new Date();
+        d.setDate(d.getDate() - 1);
+        invoiceDate = d.toISOString();
+      } else if (dateOption === 'last-week') {
+        const d = new Date();
+        d.setDate(d.getDate() - 7);
+        invoiceDate = d.toISOString();
+      }
+
+      // Save attachment if provided
+      let attachmentPath: string | null = null;
+      let attachmentName: string | null = null;
+      let attachmentContentType: string | null = null;
+
+      if (req.file) {
+        const file = req.file;
+        const base64Content = file.buffer.toString('base64');
+        
+        try {
+          const result = await saveEmailAttachment({
+            name: file.originalname,
+            contentType: file.mimetype || 'application/pdf',
+            contentBytes: base64Content,
+          });
+          attachmentPath = result.objectPath;
+          attachmentName = result.fileName;
+          attachmentContentType = result.contentType;
+        } catch (attachmentError) {
+          console.error("Error saving manual expense attachment:", attachmentError);
+        }
+      }
+
+      // Determine status
+      const finalStatus = requestedStatus === 'paid' ? 'approved' : 
+                         requestedStatus === 'approved' ? 'approved' : 'draft';
+
+      // Create the processed email record with line items that include job assignments
+      const processedEmail = await storage.createProcessedEmail({
+        fromEmail: 'manual-entry@crewiq.app',
+        subject: `Manual Expense: ${description || vendorName}`,
+        receivedAt: new Date(),
+        vendorName: vendorName || 'Unknown Vendor',
+        vendorId: vendorId,
+        invoiceNumber: billNumber || `EXP-${Date.now()}`,
+        invoiceDate: invoiceDate,
+        total: parseFloat(total) || 0,
+        subtotal: parseFloat(subtotal) || 0,
+        gst: parseFloat(gst) || 0,
+        jobId: jobId,
+        jobName: jobName,
+        confidence: 100, // Manual entry = high confidence
+        status: finalStatus,
+        isDraft: finalStatus === 'draft',
+        lineItems: lineItems.map(item => ({
+          description: item.description,
+          amount: item.amount || item.total,
+          quantity: 1,
+          unitPrice: item.amount || item.total,
+          jobId: item.jobId || jobId, // Store job assignment per line item
+          jobName: item.jobName || jobName,
+        })),
+        attachmentPath,
+        attachmentName,
+        attachmentContentType,
+        isManualUpload: true,
+      });
+
+      // Collect all unique jobs from line items for budget recalculation
+      const jobsToRecalculate = new Set<string>();
+      if (jobId) jobsToRecalculate.add(jobId);
+      
+      for (const item of lineItems) {
+        if (item.jobId) {
+          jobsToRecalculate.add(item.jobId);
+        }
+      }
+
+      // Recalculate budget actuals for all affected jobs if approved
+      if (finalStatus === 'approved') {
+        for (const affectedJobId of jobsToRecalculate) {
+          try {
+            await recalculateBudgetActuals(affectedJobId);
+          } catch (budgetError) {
+            console.error(`Error recalculating budget actuals for job ${affectedJobId}:`, budgetError);
+          }
+        }
+      }
+
+      await storage.createAuditLog({
+        eventType: "manual_expense_created",
+        payload: { 
+          emailId: processedEmail.id,
+          vendorName,
+          total: parseFloat(total) || 0,
+          status: finalStatus,
+          lineItemCount: lineItems.length,
+        },
+      });
+
+      res.json({
+        success: true,
+        emailId: processedEmail.id,
+        status: finalStatus,
+      });
+    } catch (error) {
+      console.error("Error creating manual expense:", error);
+      res.status(500).json({ error: "Failed to create expense" });
+    }
+  });
   
   // Get dashboard stats
   app.get("/api/stats", requireFinancialAccess, async (req, res) => {
