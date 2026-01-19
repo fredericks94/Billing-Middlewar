@@ -18124,6 +18124,29 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
+  // GET /api/jobs/:jobId/quote - Get or create quote for a job
+  app.get("/api/jobs/:jobId/quote", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      let quote = await storage.getQuoteByJobId(jobId);
+      if (!quote) {
+        const job = await storage.getJobById(jobId);
+        quote = await storage.createQuote({
+          quoteNumber: `Q-${Date.now().toString(36).toUpperCase()}`,
+          customerName: job?.customerName || "Unknown Customer",
+          jobId,
+          jobName: job?.name || "",
+          title: `Quote for ${job?.name || "Job"}`,
+          status: "draft",
+        });
+      }
+      res.json(quote);
+    } catch (error) {
+      console.error("Error getting/creating job quote:", error);
+      res.status(500).json({ error: "Failed to get/create quote" });
+    }
+  });
+
   // ----- JOB FILES CRUD -----
   app.get("/api/jobs/:jobId/files", async (req, res) => {
     try {

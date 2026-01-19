@@ -63,7 +63,9 @@ import {
 import type { JobtreadJob, JobScopeAnalysis, ScopeLineItemAnalysis, TakeoffMeasurementItem, RoomAnalysis, TakeoffLine } from "@shared/client-schema";
 import { TAKEOFF_ITEM_TYPES } from "@shared/client-schema";
 import type { MaterialCatalogItem } from "@shared/schema";
-import { ExternalLink, Zap, CheckCircle2, Link2 } from "lucide-react";
+import { ExternalLink, Zap, CheckCircle2, Link2, Layers } from "lucide-react";
+import { ScopeBuilderWizard } from "@/components/scope-builder-wizard";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 interface EstimatingWorkspaceProps {
   jobId: string;
@@ -234,6 +236,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   const [isInitialized, setIsInitialized] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [showRefreshConfirmation, setShowRefreshConfirmation] = useState(false);
+  const [showScopeBuilder, setShowScopeBuilder] = useState(false);
   const [scopeSelections, setScopeSelections] = useState<string[]>(job.scopeSelections || []);
   const [jobMargin, setJobMargin] = useState<number>(job.targetMarginPct ?? 20);
   const [jobMarginInitialized, setJobMarginInitialized] = useState(job.targetMarginPct != null);
@@ -333,6 +336,12 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   // Fetch charge-out rate from Costing Calculator for labor pricing
   const { data: costingData } = useQuery<ChargeOutRateResponse>({
     queryKey: ["/api/costing/charge-out-rate"],
+  });
+
+  // Query to fetch/create job quote (only when scope builder is open)
+  const { data: jobQuote, isLoading: isLoadingQuote } = useQuery<{ id: number; quoteNumber: string }>({
+    queryKey: ["/api/jobs", jobId, "quote"],
+    enabled: showScopeBuilder,
   });
 
   // Initialize jobMargin from global settings if job doesn't have a saved margin
@@ -841,6 +850,27 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
       description: `${catalogMatches} items matched from catalog, ${chargeOutRateMatches} items matched charge-out rate (${jobMargin}% margin), ${unmatched} items unmatched`,
     });
   };
+
+  const handleScopeBuilderComplete = useCallback((scopeText: string, lineItems: Array<{ category: string; description: string }>) => {
+    const newItems: EditableLineItem[] = lineItems.map((item, index) => ({
+      id: `scope-${Date.now()}-${index}`,
+      description: item.description,
+      category: item.category,
+      quantity: 1,
+      unit: "each",
+      ratePerUnit: 0,
+      estimatedCost: 0,
+      pricingSource: 'none' as const,
+    }));
+    
+    setEditableLineItems(prev => [...prev, ...newItems]);
+    setShowScopeBuilder(false);
+    
+    toast({
+      title: "Scope Items Added",
+      description: `Added ${newItems.length} items from Scope Builder`,
+    });
+  }, [toast]);
 
   const toggleStep = (step: WorkspaceStep) => {
     setExpandedSteps((prev) => {
@@ -1740,6 +1770,15 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                 <Plus className="h-4 w-4 mr-1" />
                                 Add Manually
                               </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setShowScopeBuilder(true)}
+                                data-testid="button-use-scope-builder-empty"
+                              >
+                                <Layers className="h-4 w-4 mr-1" />
+                                Use Scope Builder
+                              </Button>
                             </div>
                           </>
                         ) : (
@@ -1808,6 +1847,15 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                             <Button size="sm" variant="outline" onClick={handleAddLineItem}>
                               <Plus className="h-4 w-4 mr-1" />
                               Add Item
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setShowScopeBuilder(true)}
+                              data-testid="button-use-scope-builder"
+                            >
+                              <Layers className="h-4 w-4 mr-1" />
+                              Use Scope Builder
                             </Button>
                           </div>
                         </div>
@@ -2124,6 +2172,30 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog open={showScopeBuilder} onOpenChange={setShowScopeBuilder}>
+        <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Build Scope from Templates</DialogTitle>
+          </DialogHeader>
+          {isLoadingQuote && (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            </div>
+          )}
+          {jobQuote && !isLoadingQuote && (
+            <ScopeBuilderWizard
+              quoteId={jobQuote.id}
+              quoteContext={{
+                jobName: job.name,
+                address: job.address ?? undefined,
+                customerName: job.customerName ?? undefined,
+              }}
+              onComplete={handleScopeBuilderComplete}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
