@@ -6,6 +6,15 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Table,
   TableBody,
@@ -202,6 +211,8 @@ export default function VendorsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [showImportWizard, setShowImportWizard] = useState(false);
+  const [showAddDialog, setShowAddDialog] = useState(false);
+  const [newVendor, setNewVendor] = useState({ name: "", email: "", phone: "", vendorType: "supplier", abn: "", address: "" });
   const [, setLocation] = useLocation();
   const { toast } = useToast();
 
@@ -217,6 +228,19 @@ export default function VendorsPage() {
     },
     onError: () => {
       toast({ title: "Failed to sync vendors", variant: "destructive" });
+    },
+  });
+
+  const createVendorMutation = useMutation({
+    mutationFn: (data: typeof newVendor) => apiRequest("POST", "/api/jobtread/cached-vendors", data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobtread/cached-vendors"] });
+      toast({ title: "Vendor created successfully" });
+      setShowAddDialog(false);
+      setNewVendor({ name: "", email: "", phone: "", vendorType: "supplier", abn: "", address: "" });
+    },
+    onError: () => {
+      toast({ title: "Failed to create vendor", variant: "destructive" });
     },
   });
 
@@ -333,6 +357,7 @@ export default function VendorsPage() {
           </Button>
           <Button
             className="neon-glow"
+            onClick={() => setShowAddDialog(true)}
             data-testid="button-add-vendor"
           >
             <Plus className="h-4 w-4 mr-2" />
@@ -409,7 +434,7 @@ export default function VendorsPage() {
                     {searchQuery ? "Try adjusting your search criteria" : "Add your first vendor to get started"}
                   </p>
                   {!searchQuery && (
-                    <Button className="mt-4 neon-glow" data-testid="button-add-first-vendor">
+                    <Button className="mt-4 neon-glow" onClick={() => setShowAddDialog(true)} data-testid="button-add-first-vendor">
                       <Plus className="h-4 w-4 mr-2" />
                       Add Vendor
                     </Button>
@@ -440,6 +465,99 @@ export default function VendorsPage() {
           }}
         />
       )}
+
+      <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle data-testid="text-add-vendor-title">Add New Vendor</DialogTitle>
+            <DialogDescription>
+              Create a new vendor in your system.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="vendor-name">Name *</Label>
+              <Input
+                id="vendor-name"
+                value={newVendor.name}
+                onChange={(e) => setNewVendor({ ...newVendor, name: e.target.value })}
+                placeholder="Vendor name"
+                data-testid="input-vendor-name"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="vendor-email">Email</Label>
+                <Input
+                  id="vendor-email"
+                  type="email"
+                  value={newVendor.email}
+                  onChange={(e) => setNewVendor({ ...newVendor, email: e.target.value })}
+                  placeholder="email@example.com"
+                  data-testid="input-vendor-email"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="vendor-phone">Phone</Label>
+                <Input
+                  id="vendor-phone"
+                  value={newVendor.phone}
+                  onChange={(e) => setNewVendor({ ...newVendor, phone: e.target.value })}
+                  placeholder="Phone number"
+                  data-testid="input-vendor-phone"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="vendor-type">Type</Label>
+                <Select value={newVendor.vendorType} onValueChange={(value) => setNewVendor({ ...newVendor, vendorType: value })}>
+                  <SelectTrigger id="vendor-type" data-testid="select-new-vendor-type">
+                    <SelectValue placeholder="Select type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="supplier">Supplier</SelectItem>
+                    <SelectItem value="sub_contractor">Subby</SelectItem>
+                    <SelectItem value="employee">Employee</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="vendor-abn">ABN</Label>
+                <Input
+                  id="vendor-abn"
+                  value={newVendor.abn}
+                  onChange={(e) => setNewVendor({ ...newVendor, abn: e.target.value })}
+                  placeholder="ABN"
+                  data-testid="input-vendor-abn"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="vendor-address">Address</Label>
+              <Input
+                id="vendor-address"
+                value={newVendor.address}
+                onChange={(e) => setNewVendor({ ...newVendor, address: e.target.value })}
+                placeholder="Address"
+                data-testid="input-vendor-address"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowAddDialog(false)} data-testid="button-cancel-add-vendor">
+              Cancel
+            </Button>
+            <Button
+              onClick={() => createVendorMutation.mutate(newVendor)}
+              disabled={!newVendor.name || createVendorMutation.isPending}
+              data-testid="button-confirm-add-vendor"
+            >
+              {createVendorMutation.isPending ? "Creating..." : "Create Vendor"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

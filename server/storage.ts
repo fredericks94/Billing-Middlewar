@@ -1845,6 +1845,12 @@ export class MemStorage {
           name: vendor.name,
           email: vendor.email ?? existing[0].email,
           phone: vendor.phone ?? existing[0].phone,
+          vendorType: vendor.vendorType ?? existing[0].vendorType,
+          abn: vendor.abn ?? existing[0].abn,
+          address: vendor.address ?? existing[0].address,
+          notes: vendor.notes ?? existing[0].notes,
+          tasksCompleted: vendor.tasksCompleted ?? existing[0].tasksCompleted,
+          tasksTotal: vendor.tasksTotal ?? existing[0].tasksTotal,
           lastFetchedAt: new Date(),
         })
         .where(eq(jobtreadVendors.jobtreadId, vendor.jobtreadId))
@@ -1857,6 +1863,12 @@ export class MemStorage {
       name: vendor.name,
       email: vendor.email ?? null,
       phone: vendor.phone ?? null,
+      vendorType: vendor.vendorType ?? null,
+      abn: vendor.abn ?? null,
+      address: vendor.address ?? null,
+      notes: vendor.notes ?? null,
+      tasksCompleted: vendor.tasksCompleted ?? 0,
+      tasksTotal: vendor.tasksTotal ?? 0,
       lastFetchedAt: new Date(),
     }).returning();
     return result;
@@ -3127,6 +3139,12 @@ export class DatabaseStorage implements IStorage {
           name: vendor.name,
           email: vendor.email ?? existing[0].email,
           phone: vendor.phone ?? existing[0].phone,
+          vendorType: vendor.vendorType ?? existing[0].vendorType,
+          abn: vendor.abn ?? existing[0].abn,
+          address: vendor.address ?? existing[0].address,
+          notes: vendor.notes ?? existing[0].notes,
+          tasksCompleted: vendor.tasksCompleted ?? existing[0].tasksCompleted,
+          tasksTotal: vendor.tasksTotal ?? existing[0].tasksTotal,
           lastFetchedAt: new Date(),
         })
         .where(eq(jobtreadVendors.jobtreadId, vendor.jobtreadId))
@@ -3139,6 +3157,12 @@ export class DatabaseStorage implements IStorage {
       name: vendor.name,
       email: vendor.email ?? null,
       phone: vendor.phone ?? null,
+      vendorType: vendor.vendorType ?? null,
+      abn: vendor.abn ?? null,
+      address: vendor.address ?? null,
+      notes: vendor.notes ?? null,
+      tasksCompleted: vendor.tasksCompleted ?? 0,
+      tasksTotal: vendor.tasksTotal ?? 0,
       lastFetchedAt: new Date(),
     }).returning();
     return result;
