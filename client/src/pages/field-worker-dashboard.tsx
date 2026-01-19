@@ -31,6 +31,7 @@ import {
   DollarSign,
   Hourglass,
   FileText,
+  Wallet,
 } from "lucide-react";
 import { Link } from "wouter";
 import { cn } from "@/lib/utils";
@@ -72,6 +73,7 @@ interface FieldWorkerDashboardData {
     kilometers: number;
     totalEarnings: number;
   };
+  balance: number;
 }
 
 interface WeeklyScheduleItem {
@@ -529,6 +531,48 @@ export default function FieldWorkerDashboard() {
               </CardContent>
             </Card>
           </motion.div>
+
+          {/* Balance Owed Card - Only show if there's a non-zero balance */}
+          {data?.balance && data.balance !== 0 && (
+            <motion.div variants={cardVariant} className="md:col-span-2 lg:col-span-3">
+              <Card className={cn(
+                "border shadow-premium card-premium",
+                data?.balance && data.balance > 0 ? "border-red-200 dark:border-red-800" : "border-green-200 dark:border-green-800"
+              )} data-testid="card-balance">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-medium flex items-center justify-between gap-2">
+                    Account Balance
+                    <div className={cn(
+                      "h-8 w-8 rounded-lg flex items-center justify-center",
+                      data?.balance && data.balance > 0 
+                        ? "bg-gradient-to-br from-red-500 to-orange-600" 
+                        : "bg-gradient-to-br from-green-500 to-emerald-600"
+                    )}>
+                      <Wallet className="h-4 w-4 text-white" />
+                    </div>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="flex items-center justify-center p-4">
+                    <div className="text-center">
+                      <span className={cn(
+                        "text-3xl font-bold",
+                        data?.balance && data.balance > 0 ? "text-red-600 dark:text-red-400" : "text-green-600 dark:text-green-400"
+                      )} data-testid="text-employee-balance">
+                        ${Math.abs(data?.balance || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                      <p className="text-sm text-muted-foreground mt-1">
+                        {data?.balance && data.balance > 0 ? "You owe the company" : "Company owes you"}
+                      </p>
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground text-center">
+                    Contact your manager for details about this balance
+                  </p>
+                </CardContent>
+              </Card>
+            </motion.div>
+          )}
         </motion.div>
       )}
 

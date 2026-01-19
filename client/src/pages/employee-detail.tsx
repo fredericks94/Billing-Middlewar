@@ -49,10 +49,13 @@ import {
   Eye,
   EyeOff,
   Send,
-  Lock
+  Lock,
+  Wallet,
+  ArrowUpRight,
+  ArrowDownRight
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
-import type { Employee, EmployeeAllowance, AllowanceType, EmployeeStrike, JobDefect, TimeEntry, InsertEmployee, InsertEmployeeAllowance, InsertEmployeeStrike } from "@shared/schema";
+import type { Employee, EmployeeAllowance, AllowanceType, EmployeeStrike, JobDefect, TimeEntry, InsertEmployee, InsertEmployeeAllowance, InsertEmployeeStrike, EmployeeTransaction } from "@shared/schema";
 
 const employeeFormSchema = z.object({
   firstName: z.string().min(1, "First name is required"),
@@ -406,6 +409,212 @@ function AccountTab({ employee }: { employee: Employee }) {
   );
 }
 
+function BalanceTab({ employee }: { employee: Employee }) {
+  const { toast } = useToast();
+  const [showAddDialog, setShowAddDialog] = useState(false);
+  const [transactionType, setTransactionType] = useState<"charge" | "payment">("charge");
+  const [amount, setAmount] = useState("");
+  const [description, setDescription] = useState("");
+
+  const { data: transactions = [], isLoading } = useQuery<EmployeeTransaction[]>({
+    queryKey: ["/api/employees", employee.id, "transactions"],
+  });
+
+  const addTransactionMutation = useMutation({
+    mutationFn: async (data: { amount: number; description: string; transactionType: string }) => {
+      const response = await fetch(`/api/employees/${employee.id}/transactions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (!response.ok) throw new Error("Failed to add transaction");
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/employees", employee.id, "transactions"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/employees", employee.id] });
+      toast({ title: "Transaction added successfully" });
+      setShowAddDialog(false);
+      setAmount("");
+      setDescription("");
+    },
+    onError: () => {
+      toast({ title: "Failed to add transaction", variant: "destructive" });
+    },
+  });
+
+  const handleAddTransaction = () => {
+    const numAmount = parseFloat(amount);
+    if (isNaN(numAmount) || numAmount <= 0) {
+      toast({ title: "Please enter a valid amount", variant: "destructive" });
+      return;
+    }
+    if (!description.trim()) {
+      toast({ title: "Please enter a description", variant: "destructive" });
+      return;
+    }
+    const finalAmount = transactionType === "payment" ? -numAmount : numAmount;
+    addTransactionMutation.mutate({
+      amount: finalAmount,
+      description: description.trim(),
+      transactionType,
+    });
+  };
+
+  const balance = employee.balance || 0;
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <Wallet className="h-5 w-5" />
+                Balance Owed
+              </CardTitle>
+              <CardDescription>
+                Track money this employee owes or is owed
+              </CardDescription>
+            </div>
+            <Button onClick={() => setShowAddDialog(true)} data-testid="button-add-transaction">
+              <Plus className="h-4 w-4 mr-2" />
+              Add Transaction
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center justify-center p-6 rounded-lg bg-muted/50">
+            <div className="text-center">
+              <div className="text-sm text-muted-foreground mb-1">Current Balance</div>
+              <div className={`text-4xl font-bold ${balance > 0 ? 'text-red-500' : balance < 0 ? 'text-green-500' : 'text-muted-foreground'}`} data-testid="text-employee-balance">
+                {formatCurrency(Math.abs(balance))}
+              </div>
+              <div className="text-sm text-muted-foreground mt-1">
+                {balance > 0 ? "Employee owes you" : balance < 0 ? "You owe employee" : "No balance"}
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Transaction History</CardTitle>
+          <CardDescription>All charges and payments for this employee</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <div className="space-y-2">
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+            </div>
+          ) : transactions.length > 0 ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Date</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Description</TableHead>
+                  <TableHead className="text-right">Amount</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {transactions.map((transaction) => (
+                  <TableRow key={transaction.id} data-testid={`row-transaction-${transaction.id}`}>
+                    <TableCell className="text-muted-foreground">
+                      {formatDate(transaction.createdAt)}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={transaction.amount > 0 ? "destructive" : "secondary"} className="flex items-center gap-1 w-fit">
+                        {transaction.amount > 0 ? (
+                          <ArrowUpRight className="h-3 w-3" />
+                        ) : (
+                          <ArrowDownRight className="h-3 w-3" />
+                        )}
+                        {transaction.amount > 0 ? "Charge" : "Payment"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>{transaction.description}</TableCell>
+                    <TableCell className={`text-right font-medium ${transaction.amount > 0 ? 'text-red-500' : 'text-green-500'}`}>
+                      {transaction.amount > 0 ? '+' : ''}{formatCurrency(transaction.amount)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : (
+            <div className="text-center py-8 text-muted-foreground">
+              <Wallet className="h-12 w-12 mx-auto mb-4 opacity-50" />
+              <p>No transactions yet</p>
+              <p className="text-sm">Add a transaction to track money owed</p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add Transaction</DialogTitle>
+            <DialogDescription>
+              Add a charge (employee owes you) or payment (employee paid back)
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <label className="text-sm font-medium mb-2 block">Transaction Type</label>
+              <Select value={transactionType} onValueChange={(v) => setTransactionType(v as "charge" | "payment")}>
+                <SelectTrigger data-testid="select-transaction-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="charge">Charge (Employee owes you)</SelectItem>
+                  <SelectItem value="payment">Payment (Employee paid back)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Amount ($)</label>
+              <Input
+                type="number"
+                step="0.01"
+                min="0"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="0.00"
+                data-testid="input-transaction-amount"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">Description</label>
+              <Textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="e.g., Fuel for personal use, Loan repayment..."
+                data-testid="input-transaction-description"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowAddDialog(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleAddTransaction}
+              disabled={addTransactionMutation.isPending}
+              data-testid="button-submit-transaction"
+            >
+              {addTransactionMutation.isPending ? "Adding..." : "Add Transaction"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
 export default function EmployeeDetailPage() {
   const { id } = useParams<{ id: string }>();
   const employeeId = parseInt(id || "0");
@@ -748,6 +957,10 @@ export default function EmployeeDetailPage() {
             <TabsTrigger value="account" data-testid="tab-account">
               <Key className="h-4 w-4 mr-2" />
               Account
+            </TabsTrigger>
+            <TabsTrigger value="balance" data-testid="tab-balance">
+              <Wallet className="h-4 w-4 mr-2" />
+              Balance
             </TabsTrigger>
           </TabsList>
 
@@ -1103,6 +1316,18 @@ export default function EmployeeDetailPage() {
                 exit="exit"
               >
                 <AccountTab employee={employee} />
+              </motion.div>
+            </TabsContent>
+
+            <TabsContent value="balance" className="mt-6">
+              <motion.div
+                key="balance"
+                variants={tabContentVariant}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+              >
+                <BalanceTab employee={employee} />
               </motion.div>
             </TabsContent>
           </AnimatePresence>

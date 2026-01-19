@@ -1104,6 +1104,9 @@ export const employees = pgTable("employees", {
   // Fuel card assignment
   hasFuelCard: boolean("has_fuel_card").default(false),
   
+  // Balance tracking - money employee owes to company
+  balance: real("balance").default(0), // Positive = employee owes, Negative = company owes
+  
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -1116,6 +1119,25 @@ export const insertEmployeeSchema = createInsertSchema(employees).omit({
 
 export type Employee = typeof employees.$inferSelect;
 export type InsertEmployee = z.infer<typeof insertEmployeeSchema>;
+
+// Employee Balance Transactions - track adds/deducts with history
+export const employeeTransactions = pgTable("employee_transactions", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id").notNull().references(() => employees.id),
+  amount: real("amount").notNull(), // Positive = added to balance (employee owes more), Negative = deducted (paid back)
+  description: text("description").notNull(),
+  transactionType: text("transaction_type").notNull().default("charge"), // charge, payment, adjustment
+  createdBy: text("created_by"), // User who created the transaction
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertEmployeeTransactionSchema = createInsertSchema(employeeTransactions).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type EmployeeTransaction = typeof employeeTransactions.$inferSelect;
+export type InsertEmployeeTransaction = z.infer<typeof insertEmployeeTransactionSchema>;
 
 // Time Entries table - clock in/out records with GPS
 export const timeEntries = pgTable("time_entries", {

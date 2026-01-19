@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users, employees, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries, passwordResetTokens, xeroProfitLossSnapshots, businessSettings, insertBusinessSettingsSchema, favoriteJobs } from "@shared/schema";
+import { users, employees, employeeTransactions, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries, passwordResetTokens, xeroProfitLossSnapshots, businessSettings, insertBusinessSettingsSchema, favoriteJobs } from "@shared/schema";
 import crypto from "crypto";
 import { eq, and, sql, desc, isNull } from "drizzle-orm";
 import OpenAI from "openai";
@@ -5973,6 +5973,7 @@ export async function registerRoutes(
             kilometers: 0,
             totalEarnings: 0,
           },
+          balance: 0,
         });
       }
       
@@ -6228,6 +6229,8 @@ Write exactly 2 short, encouraging sentences (max 30 words total) summarizing th
           kilometers: Math.round(totalKilometers * 10) / 10,
           totalEarnings: Math.round(totalEarnings * 100) / 100,
         },
+        // Employee balance (money owed)
+        balance: employee?.balance || 0,
       });
     } catch (error) {
       console.error("Error fetching field worker dashboard:", error);
@@ -12747,6 +12750,69 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
     } catch (error) {
       console.error("Error fetching employee defects:", error);
       res.status(500).json({ error: "Failed to fetch employee defects" });
+    }
+  });
+
+  // ============================================
+  // EMPLOYEE TRANSACTIONS (BALANCE TRACKING) API ROUTES
+  // ============================================
+
+  app.get("/api/employees/:id/transactions", async (req, res) => {
+    try {
+      const employeeId = parseInt(req.params.id);
+      if (isNaN(employeeId)) {
+        return res.status(400).json({ error: "Invalid employee ID" });
+      }
+      const employee = await storage.getEmployee(employeeId);
+      if (!employee) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      const transactions = await db.select()
+        .from(employeeTransactions)
+        .where(eq(employeeTransactions.employeeId, employeeId))
+        .orderBy(desc(employeeTransactions.createdAt));
+      res.json(transactions);
+    } catch (error) {
+      console.error("Error fetching employee transactions:", error);
+      res.status(500).json({ error: "Failed to fetch employee transactions" });
+    }
+  });
+
+  app.post("/api/employees/:id/transactions", async (req, res) => {
+    try {
+      const employeeId = parseInt(req.params.id);
+      if (isNaN(employeeId)) {
+        return res.status(400).json({ error: "Invalid employee ID" });
+      }
+      const employee = await storage.getEmployee(employeeId);
+      if (!employee) {
+        return res.status(404).json({ error: "Employee not found" });
+      }
+      
+      const { amount, description, transactionType } = req.body;
+      if (typeof amount !== 'number' || !description) {
+        return res.status(400).json({ error: "Amount and description are required" });
+      }
+      
+      // Create the transaction
+      const [transaction] = await db.insert(employeeTransactions).values({
+        employeeId,
+        amount,
+        description,
+        transactionType: transactionType || 'charge',
+        createdBy: req.body.createdBy,
+      }).returning();
+      
+      // Update employee balance
+      const newBalance = (employee.balance || 0) + amount;
+      await db.update(employees)
+        .set({ balance: newBalance, updatedAt: new Date() })
+        .where(eq(employees.id, employeeId));
+      
+      res.status(201).json({ transaction, newBalance });
+    } catch (error) {
+      console.error("Error creating employee transaction:", error);
+      res.status(500).json({ error: "Failed to create transaction" });
     }
   });
 
