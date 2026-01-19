@@ -64,6 +64,9 @@ interface Vendor {
 
 const TASK_TYPES = ["Battens", "Hanging", "Trowelling", "Cornices", "Insulation", "General"];
 
+// Statuses considered "closed" - jobs with these statuses should not appear in schedule
+const CLOSED_STATUSES = ["Complete", "Declined", "Did Not Win"];
+
 const TASK_COLORS: Record<string, { bg: string; border: string; text: string; dot: string }> = {
   "Battens": { 
     bg: "bg-blue-500/15 dark:bg-blue-500/20", 
@@ -225,9 +228,14 @@ export default function Schedule({ initialView = "company" }: ScheduleProps) {
     queryKey: ["/api/vendors"],
   });
 
-  const { data: jobs = [] } = useQuery<JobtreadJob[]>({
+  const { data: allJobs = [] } = useQuery<JobtreadJob[]>({
     queryKey: ["/api/jobtread/cached-jobs"],
   });
+
+  // Filter out closed jobs from schedule view
+  const jobs = useMemo(() => {
+    return allJobs.filter(job => !job.status || !CLOSED_STATUSES.includes(job.status));
+  }, [allJobs]);
 
   const { data: assignments = [], isLoading: loadingAssignments } = useQuery<ScheduleAssignment[]>({
     queryKey: ["/api/schedule-assignments", startDate, endDate],
