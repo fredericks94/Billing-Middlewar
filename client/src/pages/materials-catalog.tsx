@@ -410,8 +410,14 @@ export default function MaterialsCatalogPage() {
         else if (header === "category") item.category = values[index];
         else if (header === "unit") item.unit = values[index];
         else if (header === "supplier") item.supplier = values[index];
+        else if (header === "costcode" || header === "cost_code" || header === "cost code") {
+          item.costCode = values[index];
+        }
         else if (header === "unitcost" || header === "unit_cost" || header === "cost") {
           item.unitCost = parseFloat(values[index]) || 0;
+        }
+        else if (header === "markup" || header === "markuppct" || header === "markup_pct" || header === "markup%") {
+          item.priceMarkupPct = parseFloat(values[index]) || 0;
         }
       });
       return item;
@@ -490,7 +496,7 @@ export default function MaterialsCatalogPage() {
               <DialogHeader>
                 <DialogTitle>Import Materials from CSV</DialogTitle>
                 <DialogDescription>
-                  Paste CSV data with columns: name, description, category, unit, unitCost, supplier
+                  Paste CSV data with columns: name, costCode, unit, unitCost, markup, supplier
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-4 py-4">
@@ -499,7 +505,7 @@ export default function MaterialsCatalogPage() {
                   <textarea
                     id="csv-data"
                     className="w-full h-48 p-3 text-sm border rounded-md bg-background font-mono"
-                    placeholder="name,description,category,unit,unitCost,supplier&#10;Plasterboard 10mm,Standard 10mm,Plasterboard,Each,12.50,CSR&#10;..."
+                    placeholder="name,costCode,unit,unitCost,markup,supplier&#10;Gyprock Plus 10mm,520 Plasterboard Materials,Each,12.50,20,CSR&#10;..."
                     value={csvData}
                     onChange={(e) => setCsvData(e.target.value)}
                     data-testid="input-csv-data"
