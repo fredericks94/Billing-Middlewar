@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -5,13 +6,16 @@ import { Separator } from "@/components/ui/separator";
 import { ConfidenceBadge } from "./confidence-badge";
 import { RiskFlags } from "./risk-flags";
 import { FieldWithConfidence } from "./field-confidence-indicator";
-import { Check, X, Eye, Building2, Briefcase, FileText, Calendar, DollarSign, Pencil, MessageSquareWarning, Copy, Clock, AlertTriangle, History, CreditCard, RefreshCw, CheckCircle2, CalendarClock, ExternalLink, XCircle, Trash2 } from "lucide-react";
+import { Check, X, Eye, Building2, Briefcase, FileText, Calendar, DollarSign, Pencil, MessageSquareWarning, Copy, Clock, AlertTriangle, History, CreditCard, RefreshCw, CheckCircle2, CalendarClock, ExternalLink, XCircle, Trash2, Plus, Loader2 } from "lucide-react";
 import { differenceInDays } from "date-fns";
 import { SiXero } from "react-icons/si";
-import type { ProcessedEmail, ApprovalAction } from "@shared/schema";
+import type { ProcessedEmail, ApprovalAction, JobtreadJob } from "@shared/schema";
 import { cn } from "@/lib/utils";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { getDueDateInfo } from "@/lib/due-date-utils";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 
@@ -49,6 +53,9 @@ interface InvoiceReviewCardProps {
 }
 
 export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, onFeedback, onSyncPayment, onViewOriginal, isLoading }: InvoiceReviewCardProps) {
+  const [jobPickerOpen, setJobPickerOpen] = useState(false);
+  const [jobSearchQuery, setJobSearchQuery] = useState("");
+
   const { data: approvalHistory } = useQuery<ApprovalAction[]>({
     queryKey: ["/api/emails", email.id, "approval-history"],
     enabled: email.status === "approved" || email.status === "rejected" || email.status === "escalated",
@@ -59,6 +66,23 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
     enabled: !!(email.isDuplicate || email.duplicateOfId),
   });
 
+  const { data: jobs = [], isLoading: isLoadingJobs } = useQuery<JobtreadJob[]>({
+    queryKey: ["/api/jobtread/jobs"],
+    enabled: jobPickerOpen,
+  });
+
+  const assignJobMutation = useMutation({
+    mutationFn: async ({ jobId, jobName }: { jobId: string; jobName: string }) => {
+      const response = await apiRequest("PATCH", `/api/emails/${email.id}`, { jobId, jobName });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/emails"] });
+      setJobPickerOpen(false);
+      setJobSearchQuery("");
+    },
+  });
+
   const dismissDuplicateMutation = useMutation({
     mutationFn: async (id: number) => {
       const response = await apiRequest("POST", `/api/emails/${id}/dismiss-duplicate`);
@@ -67,6 +91,16 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/emails"] });
     },
+  });
+
+  const filteredJobs = jobs.filter(job => {
+    const query = jobSearchQuery.toLowerCase();
+    return (
+      job.name?.toLowerCase().includes(query) ||
+      job.number?.toLowerCase().includes(query) ||
+      job.address?.toLowerCase().includes(query) ||
+      job.customerName?.toLowerCase().includes(query)
+    );
   });
   
   const formatCurrency = (amount: number | null, currency: string = "AUD") => {
@@ -287,9 +321,80 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
         <Separator />
 
         <div className="space-y-2">
-          <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            <Briefcase className="h-3 w-3" />
-            Job Match
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              <Briefcase className="h-3 w-3" />
+              Job Match
+            </div>
+            {email.status !== "approved" && email.status !== "rejected" && (
+              <Popover open={jobPickerOpen} onOpenChange={setJobPickerOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    data-testid="button-quick-assign-job"
+                  >
+                    {email.jobId ? (
+                      <>
+                        <Pencil className="h-3 w-3 mr-1" />
+                        Change
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-3 w-3 mr-1" />
+                        Assign Job
+                      </>
+                    )}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-80 p-0" align="end">
+                  <Command shouldFilter={false}>
+                    <CommandInput 
+                      placeholder="Search jobs by name, number, or address..." 
+                      value={jobSearchQuery}
+                      onValueChange={setJobSearchQuery}
+                      data-testid="input-job-search"
+                    />
+                    <CommandList>
+                      <CommandEmpty>
+                        {isLoadingJobs ? "Loading jobs..." : "No jobs found."}
+                      </CommandEmpty>
+                      <CommandGroup>
+                        <ScrollArea className="h-[200px]">
+                          {filteredJobs.slice(0, 50).map((job) => (
+                            <CommandItem
+                              key={job.jobtreadId}
+                              value={job.jobtreadId}
+                              onSelect={() => {
+                                assignJobMutation.mutate({
+                                  jobId: job.jobtreadId,
+                                  jobName: job.name || job.number || "Unknown Job",
+                                });
+                              }}
+                              className="cursor-pointer"
+                              data-testid={`option-job-${job.jobtreadId}`}
+                            >
+                              <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+                                <span className="font-medium truncate">
+                                  {job.name || job.number || "Unnamed Job"}
+                                </span>
+                                <span className="text-xs text-muted-foreground truncate">
+                                  {job.customerName}
+                                  {job.address ? ` • ${job.address}` : ""}
+                                </span>
+                              </div>
+                              {assignJobMutation.isPending && assignJobMutation.variables?.jobId === job.jobtreadId && (
+                                <Loader2 className="h-4 w-4 animate-spin ml-2" />
+                              )}
+                            </CommandItem>
+                          ))}
+                        </ScrollArea>
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
+            )}
           </div>
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 flex-1">
