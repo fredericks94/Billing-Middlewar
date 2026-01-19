@@ -934,7 +934,7 @@ export interface IStorage {
   deleteMaterialCategory(id: number): Promise<void>;
 
   // Materials Catalog - Items
-  getMaterialsCatalog(options?: { category?: string; search?: string }): Promise<MaterialCatalogItem[]>;
+  getMaterialsCatalog(options?: { category?: string; costCode?: string; search?: string }): Promise<MaterialCatalogItem[]>;
   getMaterialById(id: number): Promise<MaterialCatalogItem | undefined>;
   createMaterial(data: InsertMaterialCatalogItem): Promise<MaterialCatalogItem>;
   updateMaterial(id: number, data: Partial<InsertMaterialCatalogItem>): Promise<MaterialCatalogItem | undefined>;
@@ -6541,11 +6541,15 @@ export class DatabaseStorage implements IStorage {
   // MATERIALS CATALOG - ITEMS
   // ============================================
 
-  async getMaterialsCatalog(options?: { category?: string; search?: string }): Promise<MaterialCatalogItem[]> {
+  async getMaterialsCatalog(options?: { category?: string; costCode?: string; search?: string }): Promise<MaterialCatalogItem[]> {
     const conditions = [];
     
     if (options?.category) {
       conditions.push(eq(materialsCatalog.category, options.category));
+    }
+    
+    if (options?.costCode) {
+      conditions.push(eq(materialsCatalog.costCode, options.costCode));
     }
     
     if (options?.search) {
@@ -6553,7 +6557,8 @@ export class DatabaseStorage implements IStorage {
       conditions.push(
         or(
           like(materialsCatalog.name, searchTerm),
-          like(materialsCatalog.description, searchTerm)
+          like(materialsCatalog.description, searchTerm),
+          like(materialsCatalog.costCode, searchTerm)
         )
       );
     }
@@ -6561,10 +6566,10 @@ export class DatabaseStorage implements IStorage {
     if (conditions.length > 0) {
       return db.select().from(materialsCatalog)
         .where(and(...conditions))
-        .orderBy(materialsCatalog.category, materialsCatalog.name);
+        .orderBy(materialsCatalog.costCode, materialsCatalog.name);
     }
     
-    return db.select().from(materialsCatalog).orderBy(materialsCatalog.category, materialsCatalog.name);
+    return db.select().from(materialsCatalog).orderBy(materialsCatalog.costCode, materialsCatalog.name);
   }
 
   async getMaterialById(id: number): Promise<MaterialCatalogItem | undefined> {

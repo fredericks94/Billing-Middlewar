@@ -24,28 +24,27 @@ import {
 import { Label } from "@/components/ui/label";
 import { 
   Loader2, Search, TrendingUp, Upload, Package, X, Save, Plus, Trash2, 
-  ChevronDown, ChevronRight, Pencil, DollarSign
+  ChevronDown, ChevronRight, Pencil, DollarSign, Settings2
 } from "lucide-react";
 import type { MaterialCatalogItem } from "@shared/schema";
 
 export default function MaterialsCatalogPage() {
   const { toast } = useToast();
   const [searchTerm, setSearchTerm] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<string>("all");
-  const [supplierFilter, setSupplierFilter] = useState<string>("all");
+  const [costCodeFilter, setCostCodeFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [adjustPricesOpen, setAdjustPricesOpen] = useState(false);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [addItemOpen, setAddItemOpen] = useState(false);
   const [editMaterial, setEditMaterial] = useState<MaterialCatalogItem | null>(null);
-  const [adjustCategory, setAdjustCategory] = useState<string>("all");
+  const [adjustCostCode, setAdjustCostCode] = useState<string>("all");
   const [adjustMarkupPct, setAdjustMarkupPct] = useState<string>("0");
   const [adjustReason, setAdjustReason] = useState("");
   const [csvData, setCsvData] = useState("");
   const [editMarkupPct, setEditMarkupPct] = useState<string>("0");
   const [editUnitCost, setEditUnitCost] = useState<string>("0");
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
-  const [expandedSuppliers, setExpandedSuppliers] = useState<Set<string>>(new Set(["all"]));
+  const [expandedCostCodes, setExpandedCostCodes] = useState<Set<string>>(new Set());
   const [bulkEditOpen, setBulkEditOpen] = useState(false);
   const [bulkMarkupPct, setBulkMarkupPct] = useState<string>("");
   const [bulkUnitCostChange, setBulkUnitCostChange] = useState<string>("");
@@ -58,16 +57,16 @@ export default function MaterialsCatalogPage() {
     unit: "Each",
     unitCost: "",
     priceMarkupPct: "",
+    costCode: "",
     supplier: "",
-    supplierCode: "",
   });
 
   const { data: materials = [], isLoading } = useQuery<MaterialCatalogItem[]>({
-    queryKey: ["/api/materials", categoryFilter !== "all" ? categoryFilter : null, searchTerm],
+    queryKey: ["/api/materials", costCodeFilter !== "all" ? costCodeFilter : null, searchTerm],
     queryFn: async () => {
       const params = new URLSearchParams();
-      if (categoryFilter && categoryFilter !== "all") {
-        params.append("category", categoryFilter);
+      if (costCodeFilter && costCodeFilter !== "all") {
+        params.append("costCode", costCodeFilter);
       }
       if (searchTerm) {
         params.append("search", searchTerm);
@@ -78,53 +77,48 @@ export default function MaterialsCatalogPage() {
     },
   });
 
-  const categories = useMemo(() => {
-    const uniqueCategories = new Set(materials.map(m => m.category).filter(Boolean));
-    return Array.from(uniqueCategories).sort();
-  }, [materials]);
-
-  const suppliers = useMemo(() => {
-    const uniqueSuppliers = new Set(materials.map(m => m.supplier || "Uncategorized").filter(Boolean));
-    return Array.from(uniqueSuppliers).sort();
+  const costCodes = useMemo(() => {
+    const uniqueCostCodes = new Set(materials.map(m => m.costCode || "Uncategorized").filter(Boolean));
+    return Array.from(uniqueCostCodes).sort();
   }, [materials]);
 
   const filteredMaterials = useMemo(() => {
     let filtered = materials;
-    if (supplierFilter !== "all") {
-      filtered = filtered.filter(m => (m.supplier || "Uncategorized") === supplierFilter);
+    if (costCodeFilter !== "all") {
+      filtered = filtered.filter(m => (m.costCode || "Uncategorized") === costCodeFilter);
     }
     if (statusFilter !== "all") {
       const isActive = statusFilter === "active";
       filtered = filtered.filter(m => m.isActive === isActive);
     }
     return filtered;
-  }, [materials, supplierFilter, statusFilter]);
+  }, [materials, costCodeFilter, statusFilter]);
 
-  const materialsBySupplier = useMemo(() => {
+  const materialsByCostCode = useMemo(() => {
     const grouped: Record<string, MaterialCatalogItem[]> = {};
     filteredMaterials.forEach(m => {
-      const supplier = m.supplier || "Uncategorized";
-      if (!grouped[supplier]) grouped[supplier] = [];
-      grouped[supplier].push(m);
+      const costCode = m.costCode || "Uncategorized";
+      if (!grouped[costCode]) grouped[costCode] = [];
+      grouped[costCode].push(m);
     });
     return grouped;
   }, [filteredMaterials]);
 
   const affectedItemsCount = useMemo(() => {
-    if (adjustCategory === "all") {
+    if (adjustCostCode === "all") {
       return materials.length;
     }
-    return materials.filter(m => m.category === adjustCategory).length;
-  }, [materials, adjustCategory]);
+    return materials.filter(m => m.costCode === adjustCostCode).length;
+  }, [materials, adjustCostCode]);
 
-  const toggleSupplierExpanded = (supplier: string) => {
-    const newSet = new Set(expandedSuppliers);
-    if (newSet.has(supplier)) {
-      newSet.delete(supplier);
+  const toggleCostCodeExpanded = (costCode: string) => {
+    const newSet = new Set(expandedCostCodes);
+    if (newSet.has(costCode)) {
+      newSet.delete(costCode);
     } else {
-      newSet.add(supplier);
+      newSet.add(costCode);
     }
-    setExpandedSuppliers(newSet);
+    setExpandedCostCodes(newSet);
   };
 
   const toggleSelectAll = () => {
@@ -145,16 +139,16 @@ export default function MaterialsCatalogPage() {
     setSelectedIds(newSet);
   };
 
-  const toggleSelectSupplier = (supplier: string) => {
-    const supplierItems = materialsBySupplier[supplier] || [];
-    const supplierIds = supplierItems.map(m => m.id);
-    const allSelected = supplierIds.every(id => selectedIds.has(id));
+  const toggleSelectCostCode = (costCode: string) => {
+    const costCodeItems = materialsByCostCode[costCode] || [];
+    const costCodeIds = costCodeItems.map(m => m.id);
+    const allSelected = costCodeIds.every(id => selectedIds.has(id));
     
     const newSet = new Set(selectedIds);
     if (allSelected) {
-      supplierIds.forEach(id => newSet.delete(id));
+      costCodeIds.forEach(id => newSet.delete(id));
     } else {
-      supplierIds.forEach(id => newSet.add(id));
+      costCodeIds.forEach(id => newSet.add(id));
     }
     setSelectedIds(newSet);
   };
@@ -280,11 +274,11 @@ export default function MaterialsCatalogPage() {
         name: data.name,
         description: data.description || undefined,
         category: data.category || undefined,
+        costCode: data.costCode || undefined,
         unit: data.unit || "Each",
         unitCost: parseFloat(data.unitCost) || 0,
         priceMarkupPct: parseFloat(data.priceMarkupPct) || 0,
         supplier: data.supplier || undefined,
-        supplierCode: data.supplierCode || undefined,
         isActive: true,
         source: "manual",
       });
@@ -292,8 +286,8 @@ export default function MaterialsCatalogPage() {
     },
     onSuccess: () => {
       toast({
-        title: "Material Added",
-        description: "Successfully added new material.",
+        title: "Item Added",
+        description: "Successfully added new cost item.",
       });
       queryClient.invalidateQueries({ queryKey: ["/api/materials"] });
       setAddItemOpen(false);
@@ -304,8 +298,8 @@ export default function MaterialsCatalogPage() {
         unit: "Each",
         unitCost: "",
         priceMarkupPct: "",
+        costCode: "",
         supplier: "",
-        supplierCode: "",
       });
     },
     onError: (error) => {
@@ -351,7 +345,7 @@ export default function MaterialsCatalogPage() {
       return;
     }
     bulkUpdateMutation.mutate({
-      category: adjustCategory === "all" ? null : adjustCategory,
+      category: adjustCostCode === "all" ? null : adjustCostCode,
       markupPct,
       reason: adjustReason || undefined,
     });
@@ -478,9 +472,9 @@ export default function MaterialsCatalogPage() {
         <div className="flex items-center gap-3">
           <Package className="h-5 w-5 text-muted-foreground" />
           <div>
-            <h1 className="jt-page-title" data-testid="page-title">Material Catalog</h1>
+            <h1 className="jt-page-title" data-testid="page-title">Cost Items Catalog</h1>
             <p className="text-xs text-muted-foreground">
-              {filteredMaterials.length} items
+              {filteredMaterials.length} items grouped by cost code
             </p>
           </div>
         </div>
@@ -555,6 +549,16 @@ export default function MaterialsCatalogPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
+                    <Label htmlFor="new-costcode">Cost Code</Label>
+                    <Input
+                      id="new-costcode"
+                      value={newItem.costCode}
+                      onChange={(e) => setNewItem({ ...newItem, costCode: e.target.value })}
+                      placeholder="e.g., Compounds"
+                      data-testid="input-new-costcode"
+                    />
+                  </div>
+                  <div className="space-y-2">
                     <Label htmlFor="new-supplier">Supplier</Label>
                     <Input
                       id="new-supplier"
@@ -562,16 +566,6 @@ export default function MaterialsCatalogPage() {
                       onChange={(e) => setNewItem({ ...newItem, supplier: e.target.value })}
                       placeholder="e.g., CSR"
                       data-testid="input-new-supplier"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="new-category">Category</Label>
-                    <Input
-                      id="new-category"
-                      value={newItem.category}
-                      onChange={(e) => setNewItem({ ...newItem, category: e.target.value })}
-                      placeholder="e.g., Materials"
-                      data-testid="input-new-category"
                     />
                   </div>
                 </div>
@@ -636,38 +630,27 @@ export default function MaterialsCatalogPage() {
       </div>
 
       <div className="jt-toolbar flex-wrap gap-2">
+        <Select value={costCodeFilter} onValueChange={setCostCodeFilter}>
+          <SelectTrigger className="w-[160px] h-9" data-testid="select-costcode-filter">
+            <SelectValue placeholder="All Cost Items" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Cost Items</SelectItem>
+            {costCodes.map((code) => (
+              <SelectItem key={code} value={code}>{code}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <div className="relative flex-1 min-w-[200px] max-w-sm">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Search by name..."
+            placeholder="Search Cost Items"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="pl-8 h-9"
             data-testid="input-search-materials"
           />
         </div>
-        <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-          <SelectTrigger className="w-[150px] h-9" data-testid="select-category-filter">
-            <SelectValue placeholder="All Categories" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Categories</SelectItem>
-            {categories.map((cat) => (
-              <SelectItem key={cat} value={cat!}>{cat}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select value={supplierFilter} onValueChange={setSupplierFilter}>
-          <SelectTrigger className="w-[150px] h-9" data-testid="select-supplier-filter">
-            <SelectValue placeholder="All Suppliers" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Suppliers</SelectItem>
-            {suppliers.map((sup) => (
-              <SelectItem key={sup} value={sup}>{sup}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
           <SelectTrigger className="w-[120px] h-9" data-testid="select-status-filter">
             <SelectValue placeholder="All Status" />
@@ -710,113 +693,110 @@ export default function MaterialsCatalogPage() {
                     data-testid="checkbox-select-all"
                   />
                 </th>
+                <th>Cost Code: Name</th>
                 <th>Name</th>
-                <th>Category</th>
                 <th>Unit</th>
                 <th className="text-right">Unit Cost</th>
                 <th className="text-right">Unit Price</th>
-                <th className="text-center">Formula</th>
-                <th>Cost Type</th>
-                <th className="text-center">Active</th>
+                <th className="text-right">Markup</th>
+                <th className="text-right">Margin</th>
+                <th className="text-center">Is Taxable</th>
                 <th className="text-center">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {Object.entries(materialsBySupplier).length === 0 ? (
+              {Object.entries(materialsByCostCode).length === 0 ? (
                 <tr>
                   <td colSpan={10}>
                     <div className="jt-empty">
                       <Package className="jt-empty-icon" />
-                      <p className="jt-empty-title">No materials found</p>
+                      <p className="jt-empty-title">No cost items found</p>
                       <p className="jt-empty-description">Import CSV or add items to get started.</p>
                     </div>
                   </td>
                 </tr>
               ) : (
-                Object.entries(materialsBySupplier).sort(([a], [b]) => a.localeCompare(b)).map(([supplier, items]) => (
+                Object.entries(materialsByCostCode).sort(([a], [b]) => a.localeCompare(b)).map(([costCode, items]) => (
                   <>
-                    <tr key={`supplier-${supplier}`} className="bg-muted/30 cursor-pointer" onClick={() => toggleSupplierExpanded(supplier)}>
+                    <tr key={`costcode-${costCode}`} className="bg-muted/30 cursor-pointer hover-elevate" onClick={() => toggleCostCodeExpanded(costCode)}>
                       <td>
                         <Checkbox
                           checked={items.every(m => selectedIds.has(m.id))}
-                          onCheckedChange={() => toggleSelectSupplier(supplier)}
+                          onCheckedChange={() => toggleSelectCostCode(costCode)}
                           onClick={(e) => e.stopPropagation()}
-                          data-testid={`checkbox-supplier-${supplier}`}
+                          data-testid={`checkbox-costcode-${costCode}`}
                         />
                       </td>
-                      <td colSpan={9} className="font-semibold">
+                      <td colSpan={9} className="font-medium">
                         <div className="flex items-center gap-2">
-                          {expandedSuppliers.has(supplier) ? (
-                            <ChevronDown className="h-4 w-4" />
+                          {expandedCostCodes.has(costCode) ? (
+                            <ChevronDown className="h-4 w-4 text-muted-foreground" />
                           ) : (
-                            <ChevronRight className="h-4 w-4" />
+                            <ChevronRight className="h-4 w-4 text-muted-foreground" />
                           )}
-                          {supplier}
-                          <span className="text-xs font-normal text-muted-foreground">({items.length} items)</span>
+                          <span>{costCode}</span>
+                          <span className="text-sm font-normal text-muted-foreground">{items.length}</span>
                         </div>
                       </td>
                     </tr>
-                    {expandedSuppliers.has(supplier) && items.map((material) => (
-                      <tr key={material.id} data-testid={`row-material-${material.id}`}>
-                        <td>
-                          <Checkbox
-                            checked={selectedIds.has(material.id)}
-                            onCheckedChange={() => toggleSelectItem(material.id)}
-                            data-testid={`checkbox-material-${material.id}`}
-                          />
-                        </td>
-                        <td className="font-medium">{material.name}</td>
-                        <td>
-                          {material.category ? (
-                            <span className="jt-badge jt-badge-neutral">
-                              {material.category}
+                    {expandedCostCodes.has(costCode) && items.map((material) => {
+                      const unitCost = material.unitCost || 0;
+                      const markup = material.priceMarkupPct || 0;
+                      const sellPrice = calculateSellPrice(unitCost, markup);
+                      const margin = sellPrice > 0 ? ((sellPrice - unitCost) / sellPrice) * 100 : 0;
+                      
+                      return (
+                        <tr key={material.id} data-testid={`row-material-${material.id}`}>
+                          <td>
+                            <Checkbox
+                              checked={selectedIds.has(material.id)}
+                              onCheckedChange={() => toggleSelectItem(material.id)}
+                              data-testid={`checkbox-material-${material.id}`}
+                            />
+                          </td>
+                          <td className="text-muted-foreground pl-6">{material.costCode || ""}</td>
+                          <td className="font-medium">{material.name}</td>
+                          <td>{material.unit || "-"}</td>
+                          <td className="text-right tabular-nums">{formatCurrency(unitCost)}</td>
+                          <td className="text-right tabular-nums">{formatCurrency(sellPrice)}</td>
+                          <td className="text-right tabular-nums">{markup.toFixed(2)}%</td>
+                          <td className="text-right tabular-nums">{margin.toFixed(2)}%</td>
+                          <td className="text-center">
+                            <span className={`text-xs ${material.isTaxable ? 'text-green-500' : 'text-muted-foreground'}`}>
+                              {material.isTaxable ? 'Yes' : 'No'}
                             </span>
-                          ) : "-"}
-                        </td>
-                        <td>{material.unit || "-"}</td>
-                        <td className="text-right tabular-nums">{formatCurrency(material.unitCost || 0)}</td>
-                        <td className="text-right tabular-nums">{formatCurrency(calculateSellPrice(material.unitCost, material.priceMarkupPct))}</td>
-                        <td className="text-center text-muted-foreground">-</td>
-                        <td>{material.costType || "Materials"}</td>
-                        <td className="text-center">
-                          <button
-                            onClick={() => handleToggleActive(material)}
-                            className={`w-10 h-5 rounded-full relative transition-colors ${material.isActive ? 'bg-primary' : 'bg-muted'}`}
-                            data-testid={`toggle-active-${material.id}`}
-                          >
-                            <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform ${material.isActive ? 'left-5' : 'left-0.5'}`} />
-                          </button>
-                        </td>
-                        <td className="text-center">
-                          <div className="flex items-center justify-center gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => {
-                                setEditMaterial(material);
-                                setEditMarkupPct(String(material.priceMarkupPct || 0));
-                                setEditUnitCost(String(material.unitCost || 0));
-                              }}
-                              data-testid={`button-edit-${material.id}`}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => {
-                                if (confirm("Delete this material?")) {
-                                  deleteMaterialMutation.mutate(material.id);
-                                }
-                              }}
-                              data-testid={`button-delete-${material.id}`}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                          <td className="text-center">
+                            <div className="flex items-center justify-center gap-1">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => {
+                                  setEditMaterial(material);
+                                  setEditMarkupPct(String(material.priceMarkupPct || 0));
+                                  setEditUnitCost(String(material.unitCost || 0));
+                                }}
+                                data-testid={`button-edit-${material.id}`}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => {
+                                  if (confirm("Delete this material?")) {
+                                    deleteMaterialMutation.mutate(material.id);
+                                  }
+                                }}
+                                data-testid={`button-delete-${material.id}`}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </>
                 ))
               )}
@@ -836,17 +816,17 @@ export default function MaterialsCatalogPage() {
           {editMaterial && (
             <div className="space-y-4 py-4">
               <div className="space-y-1">
-                <Label className="text-muted-foreground">Material</Label>
+                <Label className="text-muted-foreground">Name</Label>
                 <p className="font-medium">{editMaterial.name}</p>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <Label className="text-muted-foreground">Supplier</Label>
-                  <p>{editMaterial.supplier || "-"}</p>
+                  <Label className="text-muted-foreground">Cost Code</Label>
+                  <p>{editMaterial.costCode || "-"}</p>
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-muted-foreground">Category</Label>
-                  <p>{editMaterial.category || "-"}</p>
+                  <Label className="text-muted-foreground">Unit</Label>
+                  <p>{editMaterial.unit || "-"}</p>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-4">

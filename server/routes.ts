@@ -15484,9 +15484,10 @@ Generate the scope text only, without any additional commentary.`;
 
   app.get("/api/materials", async (req, res) => {
     try {
-      const { category, search } = req.query;
+      const { category, costCode, search } = req.query;
       const materials = await storage.getMaterialsCatalog({
         category: category as string | undefined,
+        costCode: costCode as string | undefined,
         search: search as string | undefined,
       });
       res.json(materials);
