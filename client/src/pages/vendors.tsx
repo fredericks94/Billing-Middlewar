@@ -47,7 +47,8 @@ import {
   Plus,
   RefreshCw,
   Upload,
-  Filter
+  Filter,
+  Trash2
 } from "lucide-react";
 import type { JobtreadVendorCached } from "@shared/schema";
 import { queryClient, apiRequest } from "@/lib/queryClient";
@@ -76,11 +77,13 @@ function VendorTypeGroup({
   type, 
   vendors, 
   onUpdateType,
+  onDelete,
   index
 }: { 
   type: string; 
   vendors: JobtreadVendorCached[];
   onUpdateType: (vendorId: string, newType: string) => void;
+  onDelete: (vendor: JobtreadVendorCached) => void;
   index: number;
 }) {
   const [isOpen, setIsOpen] = useState(true);
@@ -123,6 +126,7 @@ function VendorTypeGroup({
                   <TableHead className="w-[140px]">Type</TableHead>
                   <TableHead>Contact</TableHead>
                   <TableHead className="text-right w-[120px]">Tasks Completed</TableHead>
+                  <TableHead className="w-[60px]"></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -195,6 +199,20 @@ function VendorTypeGroup({
                           <span className="text-muted-foreground/50">—</span>
                         )}
                       </TableCell>
+                      <TableCell>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDelete(vendor);
+                          }}
+                          data-testid={`button-delete-vendor-${vendor.jobtreadId}`}
+                        >
+                          <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
+                        </Button>
+                      </TableCell>
                     </motion.tr>
                   );
                 })}
@@ -255,6 +273,18 @@ export default function VendorsPage() {
     },
   });
 
+  const deleteVendorMutation = useMutation({
+    mutationFn: (jobtreadId: string) =>
+      apiRequest("DELETE", `/api/jobtread/cached-vendors/${jobtreadId}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobtread/cached-vendors"] });
+      toast({ title: "Vendor deleted successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to delete vendor", variant: "destructive" });
+    },
+  });
+
   const filteredVendors = useMemo(() => {
     let result = vendors;
     
@@ -304,6 +334,12 @@ export default function VendorsPage() {
 
   const handleUpdateType = (vendorId: string, newType: string) => {
     updateTypeMutation.mutate({ vendorId, vendorType: newType });
+  };
+
+  const handleDeleteVendor = (vendor: JobtreadVendorCached) => {
+    if (confirm(`Are you sure you want to delete "${vendor.name}"?`)) {
+      deleteVendorMutation.mutate(vendor.jobtreadId);
+    }
   };
 
   if (isLoading) {
@@ -418,6 +454,7 @@ export default function VendorsPage() {
                       type={type}
                       vendors={typeVendors}
                       onUpdateType={handleUpdateType}
+                      onDelete={handleDeleteVendor}
                       index={index}
                     />
                   )
