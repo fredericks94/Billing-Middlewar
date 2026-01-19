@@ -1101,22 +1101,6 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
               </PopoverContent>
             </Popover>
 
-            {currentTool === "perimeter" && (
-              <div className="flex items-center gap-2 ml-2 px-2 py-1 bg-muted/50 rounded-md border">
-                <Label className="text-xs text-muted-foreground whitespace-nowrap">Wall Height:</Label>
-                <Input
-                  type="number"
-                  step="100"
-                  min="0"
-                  value={ceilingHeight ? parseFloat(ceilingHeight) * 1000 : 2400}
-                  onChange={(e) => setCeilingHeight(String(parseFloat(e.target.value) / 1000))}
-                  className="h-7 w-20 text-xs"
-                  data-testid="input-wall-height-toolbar"
-                />
-                <span className="text-xs text-muted-foreground">mm</span>
-              </div>
-            )}
-
             <div className="ml-4 px-3 py-1 bg-muted rounded-md text-xs text-muted-foreground">
               <span className="font-medium capitalize">{currentTool}</span>
               <span className="ml-2 opacity-70">
@@ -1410,7 +1394,7 @@ export function EmbeddedTakeoffViewer({ takeoffId, jobId, onBack }: EmbeddedTake
                         </div>
                       </div>
                       
-                      {selectedMeasurementId === measurement.id && measurement.measurementType === "length" && (
+                      {selectedMeasurementId === measurement.id && (measurement.measurementType === "length" || measurement.measurementType === "perimeter") && (
                         <div 
                           className="px-3 pb-3 pt-2 border-t border-primary/20"
                           onClick={(e) => e.stopPropagation()}
