@@ -356,6 +356,37 @@ export default function TimeClockPage() {
     queryKey: ["/api/employees"],
   });
 
+  // Get today's schedule assignments for the current employee
+  const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
+  const { data: todaySchedule } = useQuery<{ id: number; jobId: string; taskType?: string }[]>({
+    queryKey: ["/api/schedule-assignments", { employeeId, date: today }],
+    enabled: !!employeeId,
+  });
+
+  // Auto-select scheduled job when jobs and schedule load (only if no job selected yet)
+  const hasAutoSelected = useRef(false);
+  useEffect(() => {
+    if (hasAutoSelected.current) return;
+    if (!jobs || !todaySchedule || todaySchedule.length === 0) return;
+    if (selectedJobId) return; // Don't override if user already selected
+    if (activeEntry) return; // Don't auto-select if already clocked in
+    
+    // Find the first scheduled job that exists in our jobs list
+    const scheduledJob = todaySchedule.find(assignment => 
+      jobs.some(job => job.jobtreadId === assignment.jobId)
+    );
+    
+    if (scheduledJob) {
+      setSelectedJobId(scheduledJob.jobId);
+      // Also pre-select the task type if available
+      if (scheduledJob.taskType) {
+        const taskValue = scheduledJob.taskType.toLowerCase().replace(/\s+/g, '_');
+        setSelectedTask(taskValue);
+      }
+      hasAutoSelected.current = true;
+    }
+  }, [jobs, todaySchedule, selectedJobId, activeEntry]);
+
   // Get user's GPS position on mount for distance calculations (silent background fetch)
   const [isBackgroundGpsFetch, setIsBackgroundGpsFetch] = useState(false);
   useEffect(() => {
