@@ -466,6 +466,7 @@ export default function DailyLogsPage() {
   const [jobFilter, setJobFilter] = useState<string>("__all__");
   const [expandedLogId, setExpandedLogId] = useState<number | null>(null);
   const [jobSelectDialogOpen, setJobSelectDialogOpen] = useState(false);
+  const [jobSearchTerm, setJobSearchTerm] = useState("");
   const [selectedJobForLog, setSelectedJobForLog] = useState<{ id: string; name: string; address?: string } | null>(null);
   const [logDrawerOpen, setLogDrawerOpen] = useState(false);
   
@@ -703,7 +704,10 @@ export default function DailyLogsPage() {
       )}
       
       {/* Job Selection Dialog */}
-      <Dialog open={jobSelectDialogOpen} onOpenChange={setJobSelectDialogOpen}>
+      <Dialog open={jobSelectDialogOpen} onOpenChange={(open) => {
+        setJobSelectDialogOpen(open);
+        if (!open) setJobSearchTerm("");
+      }}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>Select a Job</DialogTitle>
@@ -711,18 +715,47 @@ export default function DailyLogsPage() {
               Choose which job this job log is for.
             </DialogDescription>
           </DialogHeader>
+          <div className="mb-3">
+            <Input
+              placeholder="Search jobs by name or address..."
+              value={jobSearchTerm}
+              onChange={(e) => setJobSearchTerm(e.target.value)}
+              data-testid="input-job-search"
+            />
+          </div>
           <div className="max-h-96 overflow-y-auto space-y-2">
             {isLoadingJobs ? (
               <div className="p-4 text-center text-muted-foreground">Loading jobs...</div>
             ) : !jobs || jobs.length === 0 ? (
               <div className="p-4 text-center text-muted-foreground">No jobs available</div>
-            ) : (
-              jobs.map(job => (
+            ) : (() => {
+              const filteredJobs = jobs.filter(job => {
+                if (!jobSearchTerm.trim()) return true;
+                const search = jobSearchTerm.toLowerCase();
+                return (
+                  (job.name || '').toLowerCase().includes(search) ||
+                  (job.number || '').toLowerCase().includes(search) ||
+                  (job.address || '').toLowerCase().includes(search)
+                );
+              });
+              
+              if (filteredJobs.length === 0) {
+                return (
+                  <div className="p-4 text-center text-muted-foreground">
+                    No jobs found matching "{jobSearchTerm}"
+                  </div>
+                );
+              }
+              
+              return filteredJobs.map(job => (
                 <Button
                   key={job.id}
                   variant="outline"
                   className="w-full justify-start text-left h-auto py-3"
-                  onClick={() => handleJobSelect(job)}
+                  onClick={() => {
+                    handleJobSelect(job);
+                    setJobSearchTerm("");
+                  }}
                   data-testid={`select-job-option-${job.id}`}
                 >
                   <div className="flex flex-col items-start">
@@ -732,11 +765,14 @@ export default function DailyLogsPage() {
                     )}
                   </div>
                 </Button>
-              ))
-            )}
+              ));
+            })()}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setJobSelectDialogOpen(false)}>
+            <Button variant="outline" onClick={() => {
+              setJobSelectDialogOpen(false);
+              setJobSearchTerm("");
+            }}>
               Cancel
             </Button>
           </DialogFooter>
