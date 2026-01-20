@@ -14,6 +14,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Check, ChevronsUpDown } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { 
@@ -320,6 +324,7 @@ export default function JobsPage() {
   const [newJobCustomer, setNewJobCustomer] = useState("");
   const [newJobCustomerId, setNewJobCustomerId] = useState<string>("");
   const [showNewCustomerInput, setShowNewCustomerInput] = useState(false);
+  const [customerPopoverOpen, setCustomerPopoverOpen] = useState(false);
   const [newJobAddress, setNewJobAddress] = useState("");
   const [newJobType, setNewJobType] = useState<string>("");
   const [newJobScopeSelections, setNewJobScopeSelections] = useState<string[]>([]);
@@ -347,6 +352,15 @@ export default function JobsPage() {
   const { data: contacts = [] } = useQuery<Contact[]>({
     queryKey: ["/api/contacts"],
   });
+  
+  // Sort contacts alphabetically by company/name
+  const sortedContacts = useMemo(() => {
+    return [...contacts].sort((a, b) => {
+      const nameA = (a.company || a.name || '').toLowerCase();
+      const nameB = (b.company || b.name || '').toLowerCase();
+      return nameA.localeCompare(nameB);
+    });
+  }, [contacts]);
 
   const { data: businessSettings } = useQuery<BusinessSettings>({
     queryKey: ["/api/business-settings"],
@@ -1103,32 +1117,80 @@ export default function JobsPage() {
                   </Button>
                 </div>
               ) : (
-                <Select value={newJobCustomerId} onValueChange={handleCustomerSelect}>
-                  <SelectTrigger data-testid="select-job-customer">
-                    <SelectValue placeholder="Select a customer" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {contacts.map((contact) => (
-                      <SelectItem key={contact.id} value={String(contact.id)}>
-                        <div className="flex items-center gap-2">
-                          <Building2 className="h-3.5 w-3.5 text-muted-foreground" />
-                          <span>
-                            {contact.company || contact.name}
-                            {contact.company && contact.name && (
-                              <span className="text-muted-foreground ml-1">({contact.name})</span>
-                            )}
+                <Popover open={customerPopoverOpen} onOpenChange={setCustomerPopoverOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline"
+                      role="combobox"
+                      aria-expanded={customerPopoverOpen}
+                      className="w-full justify-between font-normal"
+                      data-testid="select-job-customer"
+                    >
+                      {newJobCustomerId ? (
+                        <div className="flex items-center gap-2 truncate">
+                          <Building2 className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+                          <span className="truncate">
+                            {(() => {
+                              const contact = contacts.find(c => String(c.id) === newJobCustomerId);
+                              if (!contact) return "Select a customer";
+                              return contact.company || contact.name;
+                            })()}
                           </span>
                         </div>
-                      </SelectItem>
-                    ))}
-                    <SelectItem value="__new__" className="font-medium">
-                      <div className="flex items-center gap-2">
-                        <UserPlus className="h-3.5 w-3.5 text-primary" />
-                        <span className="text-primary group-hover:text-primary-foreground group-data-[highlighted]:text-foreground">Add New Customer</span>
-                      </div>
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
+                      ) : (
+                        <span className="text-muted-foreground">Select a customer</span>
+                      )}
+                      <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                    <Command>
+                      <CommandInput placeholder="Search customers..." data-testid="input-search-customer" />
+                      <CommandList>
+                        <CommandEmpty>No customer found.</CommandEmpty>
+                        <CommandGroup>
+                          {sortedContacts.map((contact) => (
+                            <CommandItem
+                              key={contact.id}
+                              value={`${contact.company || ''} ${contact.name || ''}`}
+                              onSelect={() => {
+                                handleCustomerSelect(String(contact.id));
+                                setCustomerPopoverOpen(false);
+                              }}
+                              data-testid={`option-customer-${contact.id}`}
+                            >
+                              <Check
+                                className={cn(
+                                  "mr-2 h-4 w-4",
+                                  newJobCustomerId === String(contact.id) ? "opacity-100" : "opacity-0"
+                                )}
+                              />
+                              <Building2 className="h-3.5 w-3.5 mr-2 text-muted-foreground" />
+                              <span>
+                                {contact.company || contact.name}
+                                {contact.company && contact.name && (
+                                  <span className="text-muted-foreground ml-1">({contact.name})</span>
+                                )}
+                              </span>
+                            </CommandItem>
+                          ))}
+                          <CommandItem
+                            value="add-new-customer"
+                            onSelect={() => {
+                              handleCustomerSelect("__new__");
+                              setCustomerPopoverOpen(false);
+                            }}
+                            className="font-medium"
+                            data-testid="option-add-new-customer"
+                          >
+                            <UserPlus className="h-3.5 w-3.5 mr-2 text-primary" />
+                            <span className="text-primary">Add New Customer</span>
+                          </CommandItem>
+                        </CommandGroup>
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
               )}
             </div>
             <div className="space-y-2">
