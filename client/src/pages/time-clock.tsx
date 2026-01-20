@@ -267,6 +267,7 @@ export default function TimeClockPage() {
   const [breakMinutes, setBreakMinutes] = useState<string>("");
   const [notes, setNotes] = useState<string>("");
   const [jobPickerOpen, setJobPickerOpen] = useState(false);
+  const [jobSearchTerm, setJobSearchTerm] = useState("");
   const [userPosition, setUserPosition] = useState<GPSPosition | null>(null);
   const [geofenceOverride, setGeofenceOverride] = useState<{
     pending: boolean;
@@ -1482,7 +1483,10 @@ export default function TimeClockPage() {
                     )}
                     <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                   </Button>
-                  <Sheet open={jobPickerOpen} onOpenChange={setJobPickerOpen}>
+                  <Sheet open={jobPickerOpen} onOpenChange={(open) => {
+                    setJobPickerOpen(open);
+                    if (!open) setJobSearchTerm("");
+                  }}>
                     <SheetContent side="bottom" className="h-[85vh] p-0">
                       <div className="flex flex-col h-full">
                         <div className="p-4 border-b">
@@ -1492,24 +1496,43 @@ export default function TimeClockPage() {
                           </SheetHeader>
                           <div className="mt-4">
                             <Input
-                              placeholder="Search jobs..."
+                              placeholder="Search jobs by name, builder, or address..."
                               className="w-full"
-                              onChange={(e) => {
-                                const searchTerm = e.target.value.toLowerCase();
-                                // Filter is handled by the map below
-                              }}
+                              value={jobSearchTerm}
+                              onChange={(e) => setJobSearchTerm(e.target.value)}
                               data-testid="input-job-search-mobile"
                             />
                           </div>
                         </div>
                         <ScrollArea className="flex-1">
                           <div className="p-2">
-                            {jobsWithDistance.map((job) => (
+                            {(() => {
+                              const filteredJobs = jobsWithDistance.filter((job) => {
+                                if (!jobSearchTerm.trim()) return true;
+                                const search = jobSearchTerm.toLowerCase();
+                                return (
+                                  (job.name || '').toLowerCase().includes(search) ||
+                                  (job.number || '').toLowerCase().includes(search) ||
+                                  (job.customerName || '').toLowerCase().includes(search) ||
+                                  (job.address || '').toLowerCase().includes(search)
+                                );
+                              });
+                              
+                              if (filteredJobs.length === 0) {
+                                return (
+                                  <div className="text-center py-8 text-muted-foreground">
+                                    No jobs found matching "{jobSearchTerm}"
+                                  </div>
+                                );
+                              }
+                              
+                              return filteredJobs.map((job) => (
                               <div
                                 key={job.jobtreadId}
                                 onClick={() => {
                                   setSelectedJobId(job.jobtreadId);
                                   setJobPickerOpen(false);
+                                  setJobSearchTerm("");
                                 }}
                                 className={cn(
                                   "flex items-start justify-between gap-2 p-4 rounded-lg cursor-pointer hover-elevate mb-2 border",
@@ -1541,7 +1564,8 @@ export default function TimeClockPage() {
                                   </span>
                                 )}
                               </div>
-                            ))}
+                              ));
+                            })()}
                           </div>
                         </ScrollArea>
                       </div>
