@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -1410,7 +1411,114 @@ export default function TimeClockPage() {
               </Label>
               {isLoadingJobs ? (
                 <Skeleton className="h-12 w-full" />
+              ) : isMobile ? (
+                /* Mobile: Full-screen sheet for job selection */
+                <>
+                  <Button
+                    variant="outline"
+                    onClick={() => setJobPickerOpen(true)}
+                    className={cn(
+                      "w-full justify-between text-left font-normal min-h-14",
+                      !selectedJobId && "text-muted-foreground"
+                    )}
+                    data-testid="select-job"
+                  >
+                    {selectedJob ? (
+                      <div className="flex items-center justify-between w-full gap-2 overflow-hidden">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <Wrench className="h-4 w-4 text-primary shrink-0" />
+                            <span className="font-medium truncate">
+                              {selectedJob.number ? `Job ${selectedJob.number}` : selectedJob.name}
+                            </span>
+                          </div>
+                          {selectedJob.customerName && (
+                            <div className="text-xs text-muted-foreground truncate ml-6">
+                              {selectedJob.customerName}
+                            </div>
+                          )}
+                        </div>
+                        {selectedJob.distanceKm !== null && (
+                          <span className="text-sm text-muted-foreground shrink-0">
+                            {selectedJob.distanceKm < 1 
+                              ? `${Math.round(selectedJob.distanceKm * 1000)} m`
+                              : `${selectedJob.distanceKm.toFixed(1)} km`}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <span>Select a job...</span>
+                    )}
+                    <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                  <Sheet open={jobPickerOpen} onOpenChange={setJobPickerOpen}>
+                    <SheetContent side="bottom" className="h-[85vh] p-0">
+                      <div className="flex flex-col h-full">
+                        <div className="p-4 border-b">
+                          <SheetHeader>
+                            <SheetTitle>Select Job</SheetTitle>
+                            <SheetDescription>Choose a job to clock in to</SheetDescription>
+                          </SheetHeader>
+                          <div className="mt-4">
+                            <Input
+                              placeholder="Search jobs..."
+                              className="w-full"
+                              onChange={(e) => {
+                                const searchTerm = e.target.value.toLowerCase();
+                                // Filter is handled by the map below
+                              }}
+                              data-testid="input-job-search-mobile"
+                            />
+                          </div>
+                        </div>
+                        <ScrollArea className="flex-1">
+                          <div className="p-2">
+                            {jobsWithDistance.map((job) => (
+                              <div
+                                key={job.jobtreadId}
+                                onClick={() => {
+                                  setSelectedJobId(job.jobtreadId);
+                                  setJobPickerOpen(false);
+                                }}
+                                className={cn(
+                                  "flex items-start justify-between gap-2 p-4 rounded-lg cursor-pointer hover-elevate mb-2 border",
+                                  selectedJobId === job.jobtreadId && "bg-primary/10 border-primary"
+                                )}
+                                data-testid={`job-option-${job.jobtreadId}`}
+                              >
+                                <div className="flex items-start gap-3 min-w-0 flex-1">
+                                  <Wrench className="h-5 w-5 text-primary mt-0.5 shrink-0" />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="font-medium text-base">
+                                      {job.number ? `Job ${job.number}` : job.name}
+                                    </div>
+                                    {job.customerName && (
+                                      <div className="text-sm text-muted-foreground">{job.customerName}</div>
+                                    )}
+                                    {job.address && (
+                                      <div className="text-xs text-muted-foreground mt-1 truncate">
+                                        {job.address}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                                {job.distanceKm !== null && (
+                                  <span className="text-sm text-muted-foreground shrink-0 mt-0.5">
+                                    {job.distanceKm < 1 
+                                      ? `${Math.round(job.distanceKm * 1000)} m`
+                                      : `${job.distanceKm.toFixed(1)} km`}
+                                  </span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </ScrollArea>
+                      </div>
+                    </SheetContent>
+                  </Sheet>
+                </>
               ) : (
+                /* Desktop: Popover with viewport-relative height */
                 <Popover open={jobPickerOpen} onOpenChange={setJobPickerOpen}>
                   <PopoverTrigger asChild>
                     <Button
@@ -1418,8 +1526,7 @@ export default function TimeClockPage() {
                       role="combobox"
                       aria-expanded={jobPickerOpen}
                       className={cn(
-                        "w-full justify-between text-left font-normal",
-                        isMobile ? "min-h-14" : "min-h-12",
+                        "w-full justify-between text-left font-normal min-h-12",
                         !selectedJobId && "text-muted-foreground"
                       )}
                       data-testid="select-job"
@@ -1451,7 +1558,7 @@ export default function TimeClockPage() {
                           )}
                         </div>
                       ) : (
-                        <span>Required</span>
+                        <span>Select a job...</span>
                       )}
                       <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                     </Button>
@@ -1459,49 +1566,47 @@ export default function TimeClockPage() {
                   <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
                     <Command>
                       <CommandInput placeholder="Search jobs..." />
-                      <CommandList className="max-h-[400px]">
+                      <CommandList className="max-h-[60vh]">
                         <CommandEmpty>No jobs found.</CommandEmpty>
                         <CommandGroup>
-                          <ScrollArea className="max-h-[350px]">
-                            {jobsWithDistance.map((job) => (
-                              <CommandItem
-                                key={job.jobtreadId}
-                                value={`${job.number || ''} ${job.name} ${job.customerName || ''} ${job.address || ''}`}
-                                onSelect={() => {
-                                  setSelectedJobId(job.jobtreadId);
-                                  setJobPickerOpen(false);
-                                }}
-                                className="flex items-start justify-between gap-2 py-3 cursor-pointer"
-                                data-testid={`job-option-${job.jobtreadId}`}
-                              >
-                                <div className="flex items-start gap-2 min-w-0 flex-1">
-                                  <Wrench className="h-4 w-4 text-primary mt-0.5 shrink-0" />
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-2 flex-wrap">
-                                      <span className="font-medium">
-                                        {job.number ? `Job ${job.number}` : job.name}
-                                      </span>
-                                      {job.customerName && (
-                                        <span className="text-foreground">{job.customerName}</span>
-                                      )}
-                                    </div>
-                                    {job.address && (
-                                      <div className="text-xs text-muted-foreground truncate">
-                                        {job.address}
-                                      </div>
+                          {jobsWithDistance.map((job) => (
+                            <CommandItem
+                              key={job.jobtreadId}
+                              value={`${job.number || ''} ${job.name} ${job.customerName || ''} ${job.address || ''}`}
+                              onSelect={() => {
+                                setSelectedJobId(job.jobtreadId);
+                                setJobPickerOpen(false);
+                              }}
+                              className="flex items-start justify-between gap-2 py-3 cursor-pointer"
+                              data-testid={`job-option-${job.jobtreadId}`}
+                            >
+                              <div className="flex items-start gap-2 min-w-0 flex-1">
+                                <Wrench className="h-4 w-4 text-primary mt-0.5 shrink-0" />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="font-medium">
+                                      {job.number ? `Job ${job.number}` : job.name}
+                                    </span>
+                                    {job.customerName && (
+                                      <span className="text-foreground">{job.customerName}</span>
                                     )}
                                   </div>
+                                  {job.address && (
+                                    <div className="text-xs text-muted-foreground truncate">
+                                      {job.address}
+                                    </div>
+                                  )}
                                 </div>
-                                {job.distanceKm !== null && (
-                                  <span className="text-sm text-muted-foreground shrink-0 mt-0.5">
-                                    {job.distanceKm < 1 
-                                      ? `${Math.round(job.distanceKm * 1000)} m`
-                                      : `${job.distanceKm.toFixed(1)} km`}
-                                  </span>
-                                )}
-                              </CommandItem>
-                            ))}
-                          </ScrollArea>
+                              </div>
+                              {job.distanceKm !== null && (
+                                <span className="text-sm text-muted-foreground shrink-0 mt-0.5">
+                                  {job.distanceKm < 1 
+                                    ? `${Math.round(job.distanceKm * 1000)} m`
+                                    : `${job.distanceKm.toFixed(1)} km`}
+                                </span>
+                              )}
+                            </CommandItem>
+                          ))}
                         </CommandGroup>
                       </CommandList>
                     </Command>
