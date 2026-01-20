@@ -21674,11 +21674,25 @@ Accounts Payable
     }
   });
 
+  // Helper function to recalculate quote totals from line items
+  async function recalculateQuoteTotals(quoteId: number) {
+    const lineItems = await storage.getQuoteLineItems(quoteId);
+    const subtotal = lineItems.reduce((sum, item) => sum + (item.amount || 0), 0);
+    const gst = subtotal * 0.1;
+    const total = subtotal + gst;
+    await storage.updateQuote(quoteId, { subtotal, gst, total });
+    return { subtotal, gst, total };
+  }
+
   app.post("/api/quotes/:quoteId/line-items", async (req, res) => {
     try {
       const quoteId = parseInt(req.params.quoteId);
       const parsed = insertQuoteLineItemSchema.parse({ ...req.body, quoteId });
       const item = await storage.createQuoteLineItem(parsed);
+      
+      // Recalculate quote totals after adding line item
+      await recalculateQuoteTotals(quoteId);
+      
       res.status(201).json(item);
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -21696,6 +21710,12 @@ Accounts Payable
       if (!item) {
         return res.status(404).json({ error: "Line item not found" });
       }
+      
+      // Recalculate quote totals after updating line item
+      if (item.quoteId) {
+        await recalculateQuoteTotals(item.quoteId);
+      }
+      
       res.json(item);
     } catch (error) {
       console.error("Error updating quote line item:", error);
@@ -21706,7 +21726,19 @@ Accounts Payable
   app.delete("/api/quote-line-items/:id", async (req, res) => {
     try {
       const id = parseInt(req.params.id);
+      const { quoteLineItems } = await import("@shared/schema");
+      
+      // Get the line item first to get the quoteId
+      const lineItems = await db.select().from(quoteLineItems).where(eq(quoteLineItems.id, id)).limit(1);
+      const lineItem = lineItems[0];
+      
       await storage.deleteQuoteLineItem(id);
+      
+      // Recalculate quote totals after deleting line item
+      if (lineItem?.quoteId) {
+        await recalculateQuoteTotals(lineItem.quoteId);
+      }
+      
       res.json({ success: true });
     } catch (error) {
       console.error("Error deleting quote line item:", error);
