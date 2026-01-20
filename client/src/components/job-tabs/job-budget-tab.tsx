@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -34,9 +34,10 @@ import {
   Search,
   Clock,
   RefreshCw,
-  Users
+  Users,
+  Percent
 } from "lucide-react";
-import type { JobtreadJob, Budget, BudgetItem, TakeoffMeasurement, MaterialCatalogItem } from "@shared/schema";
+import type { JobtreadJob, Budget, BudgetItem, TakeoffMeasurement, MaterialCatalogItem, LaborRate } from "@shared/schema";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
@@ -75,6 +76,16 @@ function formatCurrency(amount: number | null | undefined): string {
   }).format(amount);
 }
 
+function calculateUnitPrice(unitCost: number, marginPercent: number): number {
+  const cappedMargin = Math.min(marginPercent, 99);
+  if (cappedMargin <= 0) return unitCost;
+  return unitCost / (1 - cappedMargin / 100);
+}
+
+function calculateProfit(extendedPrice: number, extendedCost: number): number {
+  return extendedPrice - extendedCost;
+}
+
 export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
   const { toast } = useToast();
   const [showBudgetForm, setShowBudgetForm] = useState(false);
@@ -87,8 +98,8 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
   const [catalogDialogOpen, setCatalogDialogOpen] = useState(false);
   const [catalogSearch, setCatalogSearch] = useState("");
   const [saveToMasterCatalog, setSaveToMasterCatalog] = useState(false);
+  const [budgetMarginInput, setBudgetMarginInput] = useState<string>("30");
 
-  // Use numeric job.id for database queries (budgets, time entries use this ID)
   const numericJobId = String(job.id);
 
   const [itemForm, setItemForm] = useState({
@@ -99,6 +110,8 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     unitCost: 0,
     plannedRevenue: 0,
     notes: "",
+    laborRateId: null as number | null,
+    marginPercent: null as number | null,
   });
 
   const { data: budgets = [], isLoading } = useQuery<Budget[]>({
@@ -111,6 +124,13 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
   });
 
   const budget = budgets[0];
+  const budgetMarginPercent = budget?.marginPercent ?? 30;
+
+  useEffect(() => {
+    if (budget?.marginPercent != null) {
+      setBudgetMarginInput(String(budget.marginPercent));
+    }
+  }, [budget?.marginPercent]);
 
   const { data: budgetWithItems, isLoading: itemsLoading } = useQuery<BudgetWithItems>({
     queryKey: ["/api/budgets", budget?.id],
@@ -120,6 +140,15 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
       return res.json();
     },
     enabled: !!budget?.id,
+  });
+
+  const { data: laborRates = [] } = useQuery<LaborRate[]>({
+    queryKey: ["/api/labor-rates"],
+    queryFn: async () => {
+      const res = await fetch("/api/labor-rates");
+      if (!res.ok) return [];
+      return res.json();
+    },
   });
 
   const { data: measurements = [] } = useQuery<TakeoffMeasurement[]>({
@@ -141,13 +170,11 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     enabled: linkMeasurementOpen,
   });
 
-  // Query materials catalog
   const { data: catalogItems = [] } = useQuery<MaterialCatalogItem[]>({
     queryKey: ["/api/materials"],
     enabled: catalogDialogOpen,
   });
 
-  // Query labor actuals from timesheets
   interface LaborActualsData {
     jobId: string;
     totalHours: number;
@@ -166,7 +193,6 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     enabled: !!numericJobId,
   });
 
-  // Query approved bills for this job
   interface ApprovedBill {
     id: number;
     vendorName: string | null;
@@ -187,7 +213,6 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     enabled: !!jobId,
   });
 
-  // Mutation to sync labor costs to budget
   const syncLaborMutation = useMutation({
     mutationFn: async () => {
       return apiRequest("POST", `/api/jobs/${encodeURIComponent(numericJobId)}/sync-labor-to-budget`);
@@ -202,7 +227,20 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     },
   });
 
-  // Filter catalog items based on search
+  const updateBudgetMarginMutation = useMutation({
+    mutationFn: async (marginPercent: number) => {
+      return apiRequest("PATCH", `/api/budgets/${budget!.id}`, { marginPercent });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs", numericJobId, "budgets"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/budgets", budget?.id] });
+      toast({ title: "Success", description: "Budget margin updated" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to update budget margin", variant: "destructive" });
+    },
+  });
+
   const filteredCatalogItems = useMemo(() => {
     if (!catalogSearch.trim()) return catalogItems;
     const search = catalogSearch.toLowerCase();
@@ -213,9 +251,13 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     );
   }, [catalogItems, catalogSearch]);
 
-  // Mutation to push item to catalog
   const pushToCatalogMutation = useMutation({
     mutationFn: async (item: BudgetItem) => {
+      const effectiveMargin = item.marginPercent ?? budgetMarginPercent;
+      const unitCost = item.unitCost || 0;
+      const sellPrice = calculateUnitPrice(unitCost, effectiveMargin);
+      const markupPct = unitCost > 0 ? ((sellPrice - unitCost) / unitCost) * 100 : effectiveMargin;
+      
       return apiRequest("POST", "/api/materials", {
         name: item.description,
         description: item.notes || null,
@@ -224,9 +266,9 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                   item.category === "equipment" ? "Equipment" :
                   item.category === "subcontractor" ? "Subcontractor" : "Other",
         unit: item.unit || "each",
-        baseCost: item.unitCost || 0,
-        sellPrice: item.unitCost ? item.unitCost * 1.2 : 0,
-        markupPct: 20,
+        baseCost: unitCost,
+        sellPrice: sellPrice,
+        markupPct: Math.round(markupPct * 100) / 100,
       });
     },
     onSuccess: () => {
@@ -240,7 +282,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
 
   const createBudgetMutation = useMutation({
     mutationFn: async () => {
-      return apiRequest("POST", `/api/jobs/${encodeURIComponent(numericJobId)}/budgets`, { status: "draft" });
+      return apiRequest("POST", `/api/jobs/${encodeURIComponent(numericJobId)}/budgets`, { status: "draft", marginPercent: 30 });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/jobs", numericJobId, "budgets"] });
@@ -320,6 +362,21 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     },
   });
 
+  const inlineUpdateMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: number; data: Partial<BudgetItem> }) => {
+      if (budget?.status === "locked") {
+        throw new Error("Cannot modify a locked budget");
+      }
+      return apiRequest("PATCH", `/api/budget-items/${id}`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/budgets", budget?.id] });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to update budget item", variant: "destructive" });
+    },
+  });
+
   const resetItemForm = () => {
     setItemForm({
       description: "",
@@ -329,6 +386,8 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
       unitCost: 0,
       plannedRevenue: 0,
       notes: "",
+      laborRateId: null,
+      marginPercent: null,
     });
   };
 
@@ -348,12 +407,18 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
       unitCost: item.unitCost || 0,
       plannedRevenue: item.plannedRevenue || 0,
       notes: item.notes || "",
+      laborRateId: item.laborRateId || null,
+      marginPercent: item.marginPercent || null,
     });
     setItemDialogOpen(true);
   };
 
   const handleSaveItem = async () => {
+    const effectiveMargin = itemForm.marginPercent ?? budgetMarginPercent;
+    const unitPrice = calculateUnitPrice(itemForm.unitCost, effectiveMargin);
     const plannedCost = itemForm.quantity * itemForm.unitCost;
+    const plannedRevenue = itemForm.quantity * unitPrice;
+    
     const data = {
       description: itemForm.description,
       category: itemForm.category,
@@ -361,12 +426,14 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
       unit: itemForm.unit,
       unitCost: itemForm.unitCost,
       plannedCost,
-      plannedRevenue: itemForm.plannedRevenue,
+      plannedRevenue,
+      unitPrice,
+      marginPercent: itemForm.marginPercent,
+      laborRateId: itemForm.laborRateId,
       notes: itemForm.notes,
       quantitySource: "manual" as const,
     };
 
-    // Also save to catalog if checkbox is checked (only for new items)
     if (saveToMasterCatalog && !editingItem) {
       try {
         await apiRequest("POST", "/api/materials", {
@@ -378,8 +445,8 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                     itemForm.category === "subcontractor" ? "Subcontractor" : "Other",
           unit: itemForm.unit || "each",
           baseCost: itemForm.unitCost || 0,
-          sellPrice: itemForm.unitCost ? itemForm.unitCost * 1.2 : 0,
-          markupPct: 20,
+          sellPrice: unitPrice,
+          markupPct: effectiveMargin,
         });
         toast({ title: "Added to catalog", description: "Item also saved to materials catalog." });
         queryClient.invalidateQueries({ queryKey: ["/api/materials"] });
@@ -396,7 +463,6 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     setSaveToMasterCatalog(false);
   };
 
-  // Add item from catalog to budget
   const handleAddFromCatalog = (catalogItem: MaterialCatalogItem) => {
     if (budget?.status === "locked") {
       toast({ title: "Error", description: "Cannot modify a locked budget", variant: "destructive" });
@@ -411,14 +477,18 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
       "Overhead": "overhead",
     };
     
+    const unitCost = catalogItem.baseCost || 0;
+    const unitPrice = calculateUnitPrice(unitCost, budgetMarginPercent);
+    
     const data = {
       description: catalogItem.name,
       category: categoryMap[catalogItem.category || ""] || "materials",
       quantity: 1,
       unit: catalogItem.unit || "each",
-      unitCost: catalogItem.baseCost || 0,
-      plannedCost: catalogItem.baseCost || 0,
-      plannedRevenue: catalogItem.sellPrice || 0,
+      unitCost,
+      plannedCost: unitCost,
+      plannedRevenue: unitPrice,
+      unitPrice,
       notes: catalogItem.description || "",
       quantitySource: "manual" as const,
     };
@@ -443,7 +513,10 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     const quantity = measurement.value || 1;
     const unit = measurement.measurementType === "area" ? "sqm" : measurement.measurementType === "length" ? "lm" : "each";
     const unitCost = selectedItemForLink.unitCost ?? 0;
+    const effectiveMargin = selectedItemForLink.marginPercent ?? budgetMarginPercent;
+    const unitPrice = calculateUnitPrice(unitCost, effectiveMargin);
     const plannedCost = Number.isFinite(quantity * unitCost) ? quantity * unitCost : 0;
+    const plannedRevenue = Number.isFinite(quantity * unitPrice) ? quantity * unitPrice : 0;
     
     updateItemMutation.mutate({
       id: selectedItemForLink.id,
@@ -453,6 +526,8 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
         unit,
         quantitySource: "takeoff",
         plannedCost,
+        plannedRevenue,
+        unitPrice,
       },
     });
     
@@ -460,23 +535,60 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     setSelectedItemForLink(null);
   };
 
+  const handleLaborRateSelect = (laborRateId: string) => {
+    const id = laborRateId === "none" ? null : parseInt(laborRateId);
+    const selectedRate = laborRates.find(r => r.id === id);
+    if (selectedRate) {
+      setItemForm({
+        ...itemForm,
+        laborRateId: id,
+        unitCost: selectedRate.hourlyRate,
+        unit: "hours",
+      });
+    } else {
+      setItemForm({
+        ...itemForm,
+        laborRateId: null,
+      });
+    }
+  };
+
+  const handleBudgetMarginBlur = () => {
+    const newMargin = parseFloat(budgetMarginInput);
+    if (!isNaN(newMargin) && newMargin !== budgetMarginPercent && newMargin >= 0 && newMargin < 100) {
+      updateBudgetMarginMutation.mutate(newMargin);
+    } else {
+      setBudgetMarginInput(String(budgetMarginPercent));
+    }
+  };
+
   const items = budgetWithItems?.items || [];
   
   const summary = useMemo(() => {
-    const totalPlanned = items.reduce((sum, i) => sum + (i.plannedCost || 0), 0);
+    let totalPlannedCost = 0;
+    let totalPlannedRevenue = 0;
+    
+    items.forEach(item => {
+      const qty = item.quantity || 0;
+      const unitCost = item.unitCost || 0;
+      const effectiveMargin = item.marginPercent ?? budgetMarginPercent;
+      const unitPrice = calculateUnitPrice(unitCost, effectiveMargin);
+      
+      totalPlannedCost += qty * unitCost;
+      totalPlannedRevenue += qty * unitPrice;
+    });
+    
     const budgetItemActual = items.reduce((sum, i) => sum + (i.actualCost || 0), 0);
     const laborCostFromTimesheets = laborActuals?.totalCost || 0;
     
-    // Calculate bill costs from approved vendor invoices
     const totalBillsCost = approvedBills.reduce((sum, bill) => sum + (bill.total || 0), 0);
     const allocatedBillsCost = approvedBills.reduce((sum, bill) => sum + (bill.allocatedAmount || 0), 0);
     const unallocatedBillsCost = approvedBills.reduce((sum, bill) => sum + (bill.unallocatedAmount || 0), 0);
     
-    // Total actual = budget item actuals (includes allocated bills) + labor from timesheets + unallocated bills
     const totalActual = budgetItemActual + laborCostFromTimesheets + unallocatedBillsCost;
-    const totalRevenue = items.reduce((sum, i) => sum + (i.plannedRevenue || 0), 0);
-    const variance = totalPlanned - totalActual;
-    const marginPercent = totalRevenue > 0 ? ((totalRevenue - totalPlanned) / totalRevenue) * 100 : 0;
+    const totalProfit = totalPlannedRevenue - totalPlannedCost;
+    const variance = totalPlannedCost - totalActual;
+    const marginPercent = totalPlannedRevenue > 0 ? (totalProfit / totalPlannedRevenue) * 100 : 0;
     
     const byCategory = CATEGORIES.map(cat => {
       const planned = items.filter(i => i.category === cat.value).reduce((sum, i) => sum + (i.plannedCost || 0), 0);
@@ -488,9 +600,10 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     });
 
     return { 
-      totalPlanned, 
+      totalPlannedCost, 
+      totalPlannedRevenue,
+      totalProfit,
       totalActual, 
-      totalRevenue, 
       variance, 
       marginPercent, 
       byCategory, 
@@ -500,9 +613,18 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
       unallocatedBillsCost,
       billsCount: approvedBills.length,
     };
-  }, [items, laborActuals, approvedBills]);
+  }, [items, laborActuals, approvedBills, budgetMarginPercent]);
 
   const isLocked = budget?.status === "locked";
+
+  const formCalculations = useMemo(() => {
+    const effectiveMargin = itemForm.marginPercent ?? budgetMarginPercent;
+    const unitPrice = calculateUnitPrice(itemForm.unitCost, effectiveMargin);
+    const extendedCost = itemForm.quantity * itemForm.unitCost;
+    const extendedPrice = itemForm.quantity * unitPrice;
+    const profit = extendedPrice - extendedCost;
+    return { unitPrice, extendedCost, extendedPrice, profit, effectiveMargin };
+  }, [itemForm.quantity, itemForm.unitCost, itemForm.marginPercent, budgetMarginPercent]);
 
   if (isLoading) {
     return (
@@ -610,13 +732,59 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
         </Card>
       ) : budget && (
         <>
+          <Card className="premium-card">
+            <CardContent className="p-4">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-2">
+                    <Percent className="h-4 w-4 text-muted-foreground" />
+                    <Label htmlFor="budget-margin" className="text-sm font-medium whitespace-nowrap">Budget Margin:</Label>
+                    <div className="flex items-center gap-1">
+                      <Input
+                        id="budget-margin"
+                        type="number"
+                        step="1"
+                        min="0"
+                        max="99"
+                        value={budgetMarginInput}
+                        onChange={(e) => setBudgetMarginInput(e.target.value)}
+                        onBlur={handleBudgetMarginBlur}
+                        onKeyDown={(e) => { if (e.key === 'Enter') handleBudgetMarginBlur(); }}
+                        className="w-16 h-8 text-center"
+                        disabled={isLocked || updateBudgetMarginMutation.isPending}
+                        data-testid="input-budget-margin"
+                      />
+                      <span className="text-sm text-muted-foreground">%</span>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-6">
+                  <div className="text-center">
+                    <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Total Cost</p>
+                    <p className="text-lg font-bold" data-testid="text-total-cost">{formatCurrency(summary.totalPlannedCost)}</p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Total Revenue</p>
+                    <p className="text-lg font-bold text-green-600 dark:text-green-400" data-testid="text-total-revenue">{formatCurrency(summary.totalPlannedRevenue)}</p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Total Profit</p>
+                    <p className={`text-lg font-bold ${summary.totalProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`} data-testid="text-total-profit">
+                      {formatCurrency(summary.totalProfit)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <Card className="premium-card">
               <CardContent className="p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Planned Cost</p>
-                    <p className="text-2xl font-bold mt-1" data-testid="text-planned-cost">{formatCurrency(summary.totalPlanned)}</p>
+                    <p className="text-2xl font-bold mt-1" data-testid="text-planned-cost">{formatCurrency(summary.totalPlannedCost)}</p>
                   </div>
                   <div className="p-2.5 bg-primary/10 dark:bg-primary/20 rounded-lg shrink-0">
                     <DollarSign className="h-5 w-5 text-primary" />
@@ -832,107 +1000,197 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                     </Card>
                   ) : (
                     <Card className="premium-card overflow-hidden">
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Description</TableHead>
-                            <TableHead>Category</TableHead>
-                            <TableHead className="text-right">Qty</TableHead>
-                            <TableHead className="text-right">Unit Cost</TableHead>
-                            <TableHead className="text-right">Planned</TableHead>
-                            <TableHead className="text-right">Actual</TableHead>
-                            <TableHead className="text-right">Variance</TableHead>
-                            <TableHead className="w-[100px]">Actions</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {items.map((item) => {
-                            const variance = (item.plannedCost || 0) - (item.actualCost || 0);
-                            return (
-                              <TableRow key={item.id} data-testid={`row-budget-item-${item.id}`}>
-                                <TableCell>
-                                  <div className="flex items-center gap-2">
-                                    <span>{item.description}</span>
-                                    {item.takeoffMeasurementId && (
-                                      <Badge variant="outline" className="text-xs">
-                                        <Link2 className="h-3 w-3 mr-1" />
-                                        Linked
-                                      </Badge>
+                      <ScrollArea className="w-full">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead className="min-w-[180px]">Description</TableHead>
+                              <TableHead className="min-w-[100px]">Category</TableHead>
+                              <TableHead className="text-right min-w-[80px]">Qty</TableHead>
+                              <TableHead className="text-right min-w-[100px]">Unit Cost</TableHead>
+                              <TableHead className="text-right min-w-[100px]">Unit Price</TableHead>
+                              <TableHead className="text-right min-w-[110px]">Ext. Cost</TableHead>
+                              <TableHead className="text-right min-w-[110px]">Ext. Price</TableHead>
+                              <TableHead className="text-right min-w-[100px]">Profit</TableHead>
+                              <TableHead className="text-right min-w-[80px]">Margin %</TableHead>
+                              <TableHead className="w-[120px]">Actions</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {items.map((item) => {
+                              const qty = item.quantity || 0;
+                              const unitCost = item.unitCost || 0;
+                              const effectiveMargin = item.marginPercent ?? budgetMarginPercent;
+                              const unitPrice = calculateUnitPrice(unitCost, effectiveMargin);
+                              const extendedCost = qty * unitCost;
+                              const extendedPrice = qty * unitPrice;
+                              const profit = extendedPrice - extendedCost;
+                              
+                              return (
+                                <TableRow key={item.id} data-testid={`row-budget-item-${item.id}`}>
+                                  <TableCell>
+                                    <div className="flex items-center gap-2">
+                                      <span className="truncate max-w-[160px]">{item.description}</span>
+                                      {item.takeoffMeasurementId && (
+                                        <Badge variant="outline" className="text-xs shrink-0">
+                                          <Link2 className="h-3 w-3 mr-1" />
+                                          Linked
+                                        </Badge>
+                                      )}
+                                    </div>
+                                  </TableCell>
+                                  <TableCell>
+                                    <Badge variant="secondary" className="capitalize">
+                                      {item.category || "Other"}
+                                    </Badge>
+                                  </TableCell>
+                                  <TableCell className="text-right">
+                                    {!isLocked ? (
+                                      <Input
+                                        type="number"
+                                        step="0.01"
+                                        value={qty}
+                                        onChange={(e) => {
+                                          const newQty = parseFloat(e.target.value) || 0;
+                                          const newExtCost = newQty * unitCost;
+                                          const newExtPrice = newQty * unitPrice;
+                                          inlineUpdateMutation.mutate({
+                                            id: item.id,
+                                            data: { 
+                                              quantity: newQty, 
+                                              plannedCost: newExtCost,
+                                              plannedRevenue: newExtPrice,
+                                            }
+                                          });
+                                        }}
+                                        className="w-16 h-7 text-right text-sm"
+                                        data-testid={`input-qty-${item.id}`}
+                                      />
+                                    ) : (
+                                      <span>{qty} {item.unit}</span>
                                     )}
-                                  </div>
-                                </TableCell>
-                                <TableCell>
-                                  <Badge variant="secondary" className="capitalize">
-                                    {item.category || "Other"}
-                                  </Badge>
-                                </TableCell>
-                                <TableCell className="text-right">
-                                  {item.quantity} {item.unit}
-                                </TableCell>
-                                <TableCell className="text-right">
-                                  {formatCurrency(item.unitCost)}
-                                </TableCell>
-                                <TableCell className="text-right font-medium">
-                                  {formatCurrency(item.plannedCost)}
-                                </TableCell>
-                                <TableCell className="text-right">
-                                  {formatCurrency(item.actualCost)}
-                                </TableCell>
-                                <TableCell className={`text-right ${
-                                  variance >= 0 ? "text-green-600" : "text-red-600"
-                                }`}>
-                                  {variance >= 0 ? "+" : ""}{formatCurrency(variance)}
-                                </TableCell>
-                                <TableCell>
-                                  <div className="flex items-center gap-1">
-                                    <Button 
-                                      variant="ghost" 
-                                      size="icon"
-                                      onClick={() => pushToCatalogMutation.mutate(item)}
-                                      disabled={pushToCatalogMutation.isPending}
-                                      title="Save to Catalog"
-                                      data-testid={`button-push-catalog-${item.id}`}
-                                    >
-                                      <PackagePlus className="h-4 w-4" />
-                                    </Button>
-                                    {!isLocked && (
-                                      <>
-                                        <Button 
-                                          variant="ghost" 
-                                          size="icon"
-                                          onClick={() => handleLinkMeasurement(item)}
-                                          title="Link to Measurement"
-                                          data-testid={`button-link-${item.id}`}
-                                        >
-                                          <Link2 className="h-4 w-4" />
-                                        </Button>
-                                        <Button 
-                                          variant="ghost" 
-                                          size="icon"
-                                          onClick={() => openEditDialog(item)}
-                                          title="Edit Item"
-                                          data-testid={`button-edit-${item.id}`}
-                                        >
-                                          <Pencil className="h-4 w-4" />
-                                        </Button>
-                                        <Button 
-                                          variant="ghost" 
-                                          size="icon"
-                                          onClick={() => deleteItemMutation.mutate(item.id)}
-                                          title="Delete Item"
-                                          data-testid={`button-delete-${item.id}`}
-                                        >
-                                          <Trash2 className="h-4 w-4" />
-                                        </Button>
-                                      </>
+                                  </TableCell>
+                                  <TableCell className="text-right">
+                                    {!isLocked ? (
+                                      <Input
+                                        type="number"
+                                        step="0.01"
+                                        value={unitCost}
+                                        onChange={(e) => {
+                                          const newUnitCost = parseFloat(e.target.value) || 0;
+                                          const newUnitPrice = calculateUnitPrice(newUnitCost, effectiveMargin);
+                                          const newExtCost = qty * newUnitCost;
+                                          const newExtPrice = qty * newUnitPrice;
+                                          inlineUpdateMutation.mutate({
+                                            id: item.id,
+                                            data: { 
+                                              unitCost: newUnitCost, 
+                                              unitPrice: newUnitPrice,
+                                              plannedCost: newExtCost,
+                                              plannedRevenue: newExtPrice,
+                                            }
+                                          });
+                                        }}
+                                        className="w-20 h-7 text-right text-sm"
+                                        data-testid={`input-unit-cost-${item.id}`}
+                                      />
+                                    ) : (
+                                      formatCurrency(unitCost)
                                     )}
-                                  </div>
-                                </TableCell>
-                              </TableRow>
-                            );
-                          })}
-                        </TableBody>
-                      </Table>
+                                  </TableCell>
+                                  <TableCell className="text-right">
+                                    {formatCurrency(unitPrice)}
+                                  </TableCell>
+                                  <TableCell className="text-right font-medium">
+                                    {formatCurrency(extendedCost)}
+                                  </TableCell>
+                                  <TableCell className="text-right font-medium text-green-600 dark:text-green-400">
+                                    {formatCurrency(extendedPrice)}
+                                  </TableCell>
+                                  <TableCell className={`text-right font-medium ${
+                                    profit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
+                                  }`}>
+                                    {formatCurrency(profit)}
+                                  </TableCell>
+                                  <TableCell className="text-right">
+                                    {!isLocked ? (
+                                      <Input
+                                        type="number"
+                                        step="1"
+                                        min="0"
+                                        max="99"
+                                        value={item.marginPercent ?? budgetMarginPercent}
+                                        onChange={(e) => {
+                                          const newMargin = parseFloat(e.target.value) || budgetMarginPercent;
+                                          const newUnitPrice = calculateUnitPrice(unitCost, newMargin);
+                                          const newExtPrice = qty * newUnitPrice;
+                                          inlineUpdateMutation.mutate({
+                                            id: item.id,
+                                            data: { 
+                                              marginPercent: newMargin,
+                                              unitPrice: newUnitPrice,
+                                              plannedRevenue: newExtPrice,
+                                            }
+                                          });
+                                        }}
+                                        className="w-14 h-7 text-right text-sm"
+                                        data-testid={`input-margin-${item.id}`}
+                                      />
+                                    ) : (
+                                      <span>{effectiveMargin.toFixed(0)}%</span>
+                                    )}
+                                  </TableCell>
+                                  <TableCell>
+                                    <div className="flex items-center gap-1">
+                                      <Button 
+                                        variant="ghost" 
+                                        size="icon"
+                                        onClick={() => pushToCatalogMutation.mutate(item)}
+                                        disabled={pushToCatalogMutation.isPending}
+                                        title="Save to Catalog"
+                                        data-testid={`button-push-catalog-${item.id}`}
+                                      >
+                                        <PackagePlus className="h-4 w-4" />
+                                      </Button>
+                                      {!isLocked && (
+                                        <>
+                                          <Button 
+                                            variant="ghost" 
+                                            size="icon"
+                                            onClick={() => handleLinkMeasurement(item)}
+                                            title="Link to Measurement"
+                                            data-testid={`button-link-${item.id}`}
+                                          >
+                                            <Link2 className="h-4 w-4" />
+                                          </Button>
+                                          <Button 
+                                            variant="ghost" 
+                                            size="icon"
+                                            onClick={() => openEditDialog(item)}
+                                            title="Edit Item"
+                                            data-testid={`button-edit-${item.id}`}
+                                          >
+                                            <Pencil className="h-4 w-4" />
+                                          </Button>
+                                          <Button 
+                                            variant="ghost" 
+                                            size="icon"
+                                            onClick={() => deleteItemMutation.mutate(item.id)}
+                                            title="Delete Item"
+                                            data-testid={`button-delete-${item.id}`}
+                                          >
+                                            <Trash2 className="h-4 w-4" />
+                                          </Button>
+                                        </>
+                                      )}
+                                    </div>
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            })}
+                          </TableBody>
+                        </Table>
+                      </ScrollArea>
                     </Card>
                   )}
                 </TabsContent>
@@ -1171,7 +1429,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
       )}
 
       <Dialog open={itemDialogOpen} onOpenChange={setItemDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>{editingItem ? "Edit Budget Item" : "Add Budget Item"}</DialogTitle>
           </DialogHeader>
@@ -1191,7 +1449,9 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                 <Label htmlFor="category">Category</Label>
                 <Select 
                   value={itemForm.category} 
-                  onValueChange={(v) => setItemForm({ ...itemForm, category: v })}
+                  onValueChange={(v) => {
+                    setItemForm({ ...itemForm, category: v, laborRateId: v !== "labor" ? null : itemForm.laborRateId });
+                  }}
                 >
                   <SelectTrigger id="category" data-testid="select-item-category">
                     <SelectValue />
@@ -1220,12 +1480,36 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                 </Select>
               </div>
             </div>
+
+            {itemForm.category === "labor" && laborRates.length > 0 && (
+              <div className="space-y-2">
+                <Label htmlFor="laborRate">Labor Rate</Label>
+                <Select 
+                  value={itemForm.laborRateId ? String(itemForm.laborRateId) : "none"}
+                  onValueChange={handleLaborRateSelect}
+                >
+                  <SelectTrigger id="laborRate" data-testid="select-labor-rate">
+                    <SelectValue placeholder="Select labor rate" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Manual entry</SelectItem>
+                    {laborRates.filter(r => r.isActive).map(rate => (
+                      <SelectItem key={rate.id} value={String(rate.id)}>
+                        {rate.laborType} - {formatCurrency(rate.hourlyRate)}/hr
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="quantity">Quantity</Label>
                 <Input
                   id="quantity"
                   type="number"
+                  step="0.01"
                   value={itemForm.quantity}
                   onChange={(e) => setItemForm({ ...itemForm, quantity: parseFloat(e.target.value) || 0 })}
                   data-testid="input-item-quantity"
@@ -1243,12 +1527,39 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                 />
               </div>
             </div>
-            <div className="pt-2 border-t">
-              <p className="text-sm text-muted-foreground mb-1">Planned Cost</p>
-              <p className="text-xl font-semibold" data-testid="text-calculated-cost">
-                {formatCurrency(itemForm.quantity * itemForm.unitCost)}
-              </p>
+
+            <div className="space-y-2">
+              <Label htmlFor="itemMargin">Margin % (leave empty to use budget default: {budgetMarginPercent}%)</Label>
+              <Input
+                id="itemMargin"
+                type="number"
+                step="1"
+                min="0"
+                max="99"
+                value={itemForm.marginPercent ?? ""}
+                onChange={(e) => setItemForm({ ...itemForm, marginPercent: e.target.value === "" ? null : parseFloat(e.target.value) })}
+                placeholder={`${budgetMarginPercent}`}
+                data-testid="input-item-margin"
+              />
             </div>
+
+            <div className="pt-3 border-t space-y-2 bg-muted/50 rounded-lg p-3">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                <div className="text-muted-foreground">Unit Price:</div>
+                <div className="font-medium text-right" data-testid="text-calculated-unit-price">{formatCurrency(formCalculations.unitPrice)}</div>
+                <div className="text-muted-foreground">Extended Cost:</div>
+                <div className="font-medium text-right" data-testid="text-calculated-ext-cost">{formatCurrency(formCalculations.extendedCost)}</div>
+                <div className="text-muted-foreground">Extended Price:</div>
+                <div className="font-medium text-right text-green-600 dark:text-green-400" data-testid="text-calculated-ext-price">{formatCurrency(formCalculations.extendedPrice)}</div>
+                <div className="text-muted-foreground">Profit:</div>
+                <div className={`font-medium text-right ${formCalculations.profit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`} data-testid="text-calculated-profit">
+                  {formatCurrency(formCalculations.profit)}
+                </div>
+                <div className="text-muted-foreground">Effective Margin:</div>
+                <div className="font-medium text-right" data-testid="text-effective-margin">{formCalculations.effectiveMargin.toFixed(1)}%</div>
+              </div>
+            </div>
+
             {!editingItem && (
               <div className="flex items-center gap-2 pt-2">
                 <Checkbox
@@ -1314,7 +1625,6 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
         </DialogContent>
       </Dialog>
 
-      {/* Catalog Selection Dialog */}
       <Dialog open={catalogDialogOpen} onOpenChange={(open) => {
         setCatalogDialogOpen(open);
         if (!open) setCatalogSearch("");

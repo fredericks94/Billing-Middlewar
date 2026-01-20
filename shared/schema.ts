@@ -3848,6 +3848,7 @@ export const budgets = pgTable("budgets", {
   totalPlannedRevenue: real("total_planned_revenue").default(0),
   billsActualCost: real("bills_actual_cost").default(0), // Total of approved bills for this job
   laborActualCost: real("labor_actual_cost").default(0), // Total labor cost from timesheets
+  marginPercent: real("margin_percent").default(30), // Default profit margin % for this budget
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -3874,6 +3875,11 @@ export const budgetItems = pgTable("budget_items", {
   unit: text("unit"), // sqm, lm, each, hours, etc.
   unitCost: real("unit_cost").default(0),
   quantitySource: text("quantity_source").default("manual"), // manual, takeoff, formula
+  
+  // Pricing and margin
+  marginPercent: real("margin_percent"), // Override margin % for this item (null = use budget default)
+  unitPrice: real("unit_price").default(0), // Sell price per unit (calculated from cost + margin)
+  laborRateId: integer("labor_rate_id").references(() => laborRates.id), // Link to labor rate for auto cost
   
   // Cost tracking
   plannedCost: real("planned_cost").notNull().default(0),
