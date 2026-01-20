@@ -507,14 +507,24 @@ function TemplateEditor({
                 <Button 
                   variant="outline" 
                   size="sm"
-                  onClick={() => {
-                    const blob = new Blob([`Sample ${formData.documentType || 'document'} preview`], { type: 'text/plain' });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = `sample-${formData.documentType || 'document'}.txt`;
-                    a.click();
-                    URL.revokeObjectURL(url);
+                  onClick={async () => {
+                    try {
+                      const response = await fetch('/api/document-templates/sample-pdf', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(formData),
+                      });
+                      if (!response.ok) throw new Error('Failed to generate PDF');
+                      const blob = await response.blob();
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `sample-${formData.documentType || 'document'}.pdf`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    } catch (error) {
+                      console.error('Error downloading sample:', error);
+                    }
                   }}
                   data-testid="button-download-sample"
                 >
@@ -601,14 +611,18 @@ function TemplateEditor({
                 )}
 
                 {formData.paymentTermsText && (
-                  <div className="pt-4 text-xs text-muted-foreground">
+                  <div className="pt-4 text-xs text-muted-foreground whitespace-pre-wrap">
                     {formData.paymentTermsText}
                   </div>
                 )}
 
                 {formData.footerHtml && (
                   <div className="pt-4 text-xs text-muted-foreground border-t mt-4">
-                    <div className="pt-2">{formData.footerHtml}</div>
+                    <div className="pt-2 whitespace-pre-wrap space-y-2">
+                      {formData.footerHtml.split(/\n\n+/).map((paragraph, index) => (
+                        <p key={index}>{paragraph}</p>
+                      ))}
+                    </div>
                   </div>
                 )}
 

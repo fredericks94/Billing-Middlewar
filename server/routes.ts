@@ -18255,6 +18255,176 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
+  // Sample PDF generation for document templates
+  app.post("/api/document-templates/sample-pdf", async (req, res) => {
+    try {
+      const { companyBranding } = await import("@shared/schema");
+      const PDFDocument = require('pdfkit');
+      
+      const templateData = req.body;
+      const [branding] = await db.select().from(companyBranding).limit(1);
+      
+      const doc = new PDFDocument({ margin: 50, size: 'A4', bufferPages: true });
+      const chunks: Buffer[] = [];
+      
+      doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+      doc.on('end', () => {
+        const pdfBuffer = Buffer.concat(chunks);
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', `attachment; filename="sample-${templateData.documentType || 'document'}.pdf"`);
+        res.send(pdfBuffer);
+      });
+      doc.on('error', (err: Error) => {
+        console.error("PDF generation error:", err);
+        res.status(500).json({ error: "Failed to generate PDF" });
+      });
+      
+      const margin = 50;
+      const pageWidth = doc.page.width;
+      const contentWidth = pageWidth - margin * 2;
+      let y = 50;
+      
+      // Header with logo placeholder
+      if (templateData.showLogo) {
+        const primaryColor = templateData.primaryColor || '#3b82f6';
+        const rgb = { 
+          r: parseInt(primaryColor.slice(1, 3), 16), 
+          g: parseInt(primaryColor.slice(3, 5), 16), 
+          b: parseInt(primaryColor.slice(5, 7), 16) 
+        };
+        
+        if (branding?.logoUrl) {
+          try {
+            const https = await import('https');
+            const logoResponse = await new Promise<Buffer>((resolve, reject) => {
+              https.get(branding.logoUrl!, (resp) => {
+                const chunks: Buffer[] = [];
+                resp.on('data', (chunk: Buffer) => chunks.push(chunk));
+                resp.on('end', () => resolve(Buffer.concat(chunks)));
+                resp.on('error', reject);
+              }).on('error', reject);
+            });
+            doc.image(logoResponse, margin, y, { fit: [80, 50], align: 'center' });
+          } catch {
+            doc.roundedRect(margin, y, 80, 50, 4).fill(`rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`);
+            doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(10);
+            doc.text('LOGO', margin, y + 18, { width: 80, align: 'center' });
+          }
+        } else {
+          doc.roundedRect(margin, y, 80, 50, 4).fill(`rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`);
+          doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(10);
+          doc.text('LOGO', margin, y + 18, { width: 80, align: 'center' });
+        }
+      }
+      
+      // Prepared by section
+      if (templateData.showPreparedBy) {
+        doc.fillColor('#333333').font('Helvetica-Bold').fontSize(11);
+        doc.text(templateData.preparedByName || 'Daniel Fredericks', margin, y + 70);
+        y += 85;
+        doc.fillColor('#666666').font('Helvetica').fontSize(10);
+        doc.text(templateData.preparedByOrganization || branding?.companyName || 'DPS Plastering PTY LTD', margin, y);
+        y += 14;
+        doc.text(templateData.preparedByPhone || branding?.phone || '0407724161', margin, y);
+        y += 14;
+        doc.text(templateData.preparedByEmail || branding?.email || 'daniel@dpsplastering.com.au', margin, y);
+        y += 30;
+      } else {
+        y += 70;
+      }
+      
+      // Line items table
+      if (templateData.showLineItems) {
+        doc.moveTo(margin, y).lineTo(pageWidth - margin, y).stroke('#e5e7eb');
+        y += 15;
+        
+        const colWidths = { item: 200, qty: 80, price: 100, amount: 100 };
+        let x = margin;
+        
+        doc.fillColor('#666666').font('Helvetica').fontSize(10);
+        doc.text('Item', x, y);
+        if (templateData.showQuantities) {
+          doc.text('Qty', x + colWidths.item, y, { width: colWidths.qty, align: 'right' });
+        }
+        if (templateData.showUnitPrices) {
+          doc.text('Price', x + colWidths.item + colWidths.qty, y, { width: colWidths.price, align: 'right' });
+        }
+        if (templateData.showAmounts) {
+          doc.text('Amount', x + colWidths.item + colWidths.qty + colWidths.price, y, { width: colWidths.amount, align: 'right' });
+        }
+        y += 20;
+        
+        // Sample items
+        doc.fillColor('#333333');
+        doc.text('Sample Item 1', x, y);
+        if (templateData.showQuantities) doc.text('2', x + colWidths.item, y, { width: colWidths.qty, align: 'right' });
+        if (templateData.showUnitPrices) doc.text('$50.00', x + colWidths.item + colWidths.qty, y, { width: colWidths.price, align: 'right' });
+        if (templateData.showAmounts) doc.text('$100.00', x + colWidths.item + colWidths.qty + colWidths.price, y, { width: colWidths.amount, align: 'right' });
+        y += 18;
+        
+        doc.text('Sample Item 2', x, y);
+        if (templateData.showQuantities) doc.text('1', x + colWidths.item, y, { width: colWidths.qty, align: 'right' });
+        if (templateData.showUnitPrices) doc.text('$75.00', x + colWidths.item + colWidths.qty, y, { width: colWidths.price, align: 'right' });
+        if (templateData.showAmounts) doc.text('$75.00', x + colWidths.item + colWidths.qty + colWidths.price, y, { width: colWidths.amount, align: 'right' });
+        y += 30;
+      }
+      
+      // Payment terms with paragraph breaks
+      if (templateData.paymentTermsText) {
+        doc.fillColor('#666666').font('Helvetica').fontSize(9);
+        const paragraphs = templateData.paymentTermsText.split(/\n\n+/);
+        for (const para of paragraphs) {
+          if (para.trim()) {
+            doc.text(para.trim(), margin, y, { width: contentWidth, lineGap: 2 });
+            y += doc.heightOfString(para.trim(), { width: contentWidth }) + 10;
+          }
+        }
+        y += 10;
+      }
+      
+      // Footer/Terms & Conditions with paragraph breaks
+      if (templateData.footerHtml) {
+        doc.fillColor('#666666').font('Helvetica').fontSize(8);
+        const paragraphs = templateData.footerHtml.split(/\n\n+/);
+        for (const para of paragraphs) {
+          if (para.trim()) {
+            // Handle section headers (lines starting with *)
+            const lines = para.trim().split('\n');
+            for (const line of lines) {
+              if (line.startsWith('*') && line.endsWith('*')) {
+                doc.font('Helvetica-Bold').text(line.replace(/^\*|\*$/g, ''), margin, y, { width: contentWidth });
+                y += 12;
+                doc.font('Helvetica');
+              } else {
+                doc.text(line, margin, y, { width: contentWidth, lineGap: 1 });
+                y += doc.heightOfString(line, { width: contentWidth }) + 2;
+              }
+            }
+            y += 8;
+          }
+        }
+      }
+      
+      // Page numbers
+      if (templateData.showPageNumbers) {
+        const pageCount = doc.bufferedPageRange().count;
+        for (let i = 0; i < pageCount; i++) {
+          doc.switchToPage(i);
+          doc.fillColor('#999999').font('Helvetica').fontSize(9);
+          doc.text(`Page ${i + 1} of ${pageCount}`, margin, doc.page.height - 35, { 
+            width: contentWidth, 
+            align: 'center' 
+          });
+        }
+      }
+      
+      doc.end();
+    } catch (error) {
+      console.error("Error generating sample PDF:", error);
+      res.status(500).json({ error: "Failed to generate sample PDF" });
+    }
+  });
+
   // ----- TASKS CRUD -----
   app.get("/api/jobs/:jobId/tasks", async (req, res) => {
     try {
