@@ -1459,10 +1459,10 @@ export default function TimeClockPage() {
                   <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
                     <Command>
                       <CommandInput placeholder="Search jobs..." />
-                      <CommandList>
+                      <CommandList className="max-h-[400px]">
                         <CommandEmpty>No jobs found.</CommandEmpty>
                         <CommandGroup>
-                          <ScrollArea className="max-h-[300px]">
+                          <ScrollArea className="max-h-[350px]">
                             {jobsWithDistance.map((job) => (
                               <CommandItem
                                 key={job.jobtreadId}
