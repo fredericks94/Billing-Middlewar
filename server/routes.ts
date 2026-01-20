@@ -2222,7 +2222,7 @@ export async function registerRoutes(
         subject: `Manual Expense: ${description || vendorName}`,
         receivedAt: new Date(),
         vendorName: vendorName || 'Unknown Vendor',
-        vendorId: vendorId,
+        jobtreadVendorId: vendorId,
         invoiceNumber: billNumber || `EXP-${Date.now()}`,
         invoiceDate: invoiceDate,
         total: parseFloat(total) || 0,
@@ -2230,7 +2230,7 @@ export async function registerRoutes(
         gst: parseFloat(gst) || 0,
         jobId: jobId,
         jobName: jobName,
-        confidence: 100, // Manual entry = high confidence
+        overallConfidence: 100, // Manual entry = high confidence
         status: finalStatus,
         isDraft: finalStatus === 'draft',
         lineItems: lineItems.map(item => ({
@@ -6941,6 +6941,55 @@ Write exactly 2 short, encouraging sentences (max 30 words total) summarizing th
       const allEmails = await storage.getProcessedEmails();
       const totalCosts = allEmails.reduce((sum, email) => sum + (email.total || 0), 0);
 
+      // Calculate this week's hours
+      const now = new Date();
+      const dayOfWeek = now.getDay();
+      const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+      const weekStart = new Date(now);
+      weekStart.setDate(now.getDate() + diffToMonday);
+      weekStart.setHours(0, 0, 0, 0);
+      
+      const allTimeEntries = await storage.getTimeEntries({});
+      const thisWeekEntries = allTimeEntries.filter(entry => {
+        if (!entry.clockIn) return false;
+        const entryDate = new Date(entry.clockIn);
+        return entryDate >= weekStart;
+      });
+      
+      const hoursThisWeek = thisWeekEntries.reduce((sum, entry) => sum + (entry.totalHours || 0), 0);
+      
+      // Team hours by employee this week
+      const teamHoursMap = new Map<number, { employeeId: number; name: string; hours: number }>();
+      for (const entry of thisWeekEntries) {
+        if (!entry.employeeId) continue;
+        const existing = teamHoursMap.get(entry.employeeId);
+        if (existing) {
+          existing.hours += entry.totalHours || 0;
+        } else {
+          const emp = employees.find(e => e.id === entry.employeeId);
+          teamHoursMap.set(entry.employeeId, {
+            employeeId: entry.employeeId,
+            name: emp ? `${emp.firstName} ${emp.lastName}` : `Employee ${entry.employeeId}`,
+            hours: entry.totalHours || 0,
+          });
+        }
+      }
+      const topPerformers = Array.from(teamHoursMap.values())
+        .sort((a, b) => b.hours - a.hours)
+        .slice(0, 5);
+
+      // Budget health - count jobs with budgets by status
+      let jobsOverBudget = 0;
+      let jobsUnderBudget = 0;
+      let jobsOnTrack = 0;
+      for (const budget of allBudgets) {
+        if (!budget.totalBudget || budget.totalBudget === 0) continue;
+        // Use status field for budget health
+        if (budget.status === "over_budget") jobsOverBudget++;
+        else if (budget.status === "active") jobsOnTrack++;
+        else jobsUnderBudget++;
+      }
+
       res.json({
         projectManagerData,
         adminData,
@@ -6949,6 +6998,17 @@ Write exactly 2 short, encouraging sentences (max 30 words total) summarizing th
           totalCosts,
           activeEmployees: employees.length,
           activeJobs: activeJobs.length,
+        },
+        weeklyInsights: {
+          hoursThisWeek: Math.round(hoursThisWeek * 10) / 10,
+          timesheetsThisWeek: thisWeekEntries.length,
+          topPerformers,
+        },
+        budgetHealth: {
+          jobsOverBudget,
+          jobsUnderBudget,
+          jobsOnTrack,
+          totalWithBudgets: jobsOverBudget + jobsUnderBudget + jobsOnTrack,
         },
       });
     } catch (error) {

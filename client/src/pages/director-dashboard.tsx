@@ -561,6 +561,83 @@ export default function DirectorDashboard() {
             </GlassPanel>
           </div>
 
+          {/* New Insights Row */}
+          <div className="grid lg:grid-cols-3 gap-4">
+            {/* This Week Overview */}
+            <GlassPanel className="p-4" glowColor="primary">
+              <div className="flex items-center gap-2 mb-4">
+                <Clock className="h-4 w-4 text-primary" />
+                <h3 className="font-semibold text-sm">This Week</h3>
+              </div>
+              <div className="space-y-3">
+                <div className="flex items-center justify-between p-3 rounded-lg bg-primary/5 border border-primary/10">
+                  <div>
+                    <p className="text-xs text-muted-foreground">Hours Logged</p>
+                    <p className="text-2xl font-bold text-primary">0</p>
+                  </div>
+                  <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
+                    <Clock className="h-5 w-5 text-primary" />
+                  </div>
+                </div>
+                <div className="flex items-center justify-between p-3 rounded-lg bg-green-500/5 border border-green-500/10">
+                  <div>
+                    <p className="text-xs text-muted-foreground">Timesheets</p>
+                    <p className="text-lg font-bold text-green-500">0</p>
+                  </div>
+                  <div className="h-8 w-8 rounded-lg bg-green-500/10 flex items-center justify-center">
+                    <FileText className="h-4 w-4 text-green-500" />
+                  </div>
+                </div>
+              </div>
+            </GlassPanel>
+
+            {/* Budget Health */}
+            <GlassPanel className="p-4" glowColor="success">
+              <div className="flex items-center gap-2 mb-4">
+                <BarChart3 className="h-4 w-4 text-green-500" />
+                <h3 className="font-semibold text-sm">Budget Health</h3>
+              </div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between p-2 rounded-lg">
+                  <div className="flex items-center gap-2">
+                    <div className="h-3 w-3 rounded-full bg-green-500" />
+                    <span className="text-sm">On Track</span>
+                  </div>
+                  <Badge variant="secondary" className="bg-green-500/10 text-green-500">0</Badge>
+                </div>
+                <div className="flex items-center justify-between p-2 rounded-lg">
+                  <div className="flex items-center gap-2">
+                    <div className="h-3 w-3 rounded-full bg-amber-500" />
+                    <span className="text-sm">Under Budget</span>
+                  </div>
+                  <Badge variant="secondary" className="bg-amber-500/10 text-amber-500">0</Badge>
+                </div>
+                <div className="flex items-center justify-between p-2 rounded-lg">
+                  <div className="flex items-center gap-2">
+                    <div className="h-3 w-3 rounded-full bg-red-500" />
+                    <span className="text-sm">Over Budget</span>
+                  </div>
+                  <Badge variant="secondary" className="bg-red-500/10 text-red-500">0</Badge>
+                </div>
+              </div>
+            </GlassPanel>
+
+            {/* Top Performers */}
+            <GlassPanel className="p-4" glowColor="accent">
+              <div className="flex items-center gap-2 mb-4">
+                <TrendingUp className="h-4 w-4 text-coral" />
+                <h3 className="font-semibold text-sm">Top Performers</h3>
+              </div>
+              <div className="space-y-2">
+                <div className="text-center py-6">
+                  <Users className="h-8 w-8 mx-auto text-muted-foreground/30 mb-2" />
+                  <p className="text-xs text-muted-foreground">No hours logged this week</p>
+                  <p className="text-[10px] text-muted-foreground/70">Team stats will appear here</p>
+                </div>
+              </div>
+            </GlassPanel>
+          </div>
+
           {/* Bottom Section - Pending Items */}
           <div className="grid lg:grid-cols-2 gap-4">
             {/* Pending Timesheets */}
