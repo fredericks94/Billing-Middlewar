@@ -58,6 +58,8 @@ interface AdminDashboardData {
   pendingBills: ProcessedEmail[];
   recentApprovals: ProcessedEmail[];
   stats: DashboardStats;
+  employeesCount: number;
+  totalEmployees: number;
 }
 
 interface ProjectManagerDashboardData {
@@ -441,7 +443,7 @@ export default function DirectorDashboard() {
                 <ActionItem
                   icon={Users}
                   label="Employees"
-                  count={0}
+                  count={adminData?.employeesCount || 0}
                   href="/employees"
                   variant="default"
                 />

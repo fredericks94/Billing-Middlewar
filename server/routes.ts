@@ -6787,9 +6787,11 @@ Write exactly 2 short, encouraging sentences (max 30 words total) summarizing th
   app.get("/api/dashboard/project-manager", async (req, res) => {
     try {
       const jobs = await storage.getCachedJobtreadJobs();
-      const activeJobs = jobs.filter(j => j.status === "approved" || j.status === "created" || j.status === "pending");
-      const pendingJobs = jobs.filter(j => j.status === "pending");
-      const completedJobs = jobs.filter(j => j.status === "closed" || j.status === "completed");
+      // Active jobs include all jobs except closed/completed/cancelled
+      const closedStatuses = ["closed", "completed", "cancelled", "lost", "archived"];
+      const activeJobs = jobs.filter(j => !closedStatuses.includes((j.status || "").toLowerCase()));
+      const pendingJobs = jobs.filter(j => (j.status || "").toLowerCase() === "pending" || (j.status || "").toLowerCase() === "lead");
+      const completedJobs = jobs.filter(j => (j.status || "").toLowerCase() === "closed" || (j.status || "").toLowerCase() === "completed");
       const recentJobs = jobs.slice(0, 10);
       
       // Get budget data from job budgets
@@ -6804,10 +6806,10 @@ Write exactly 2 short, encouraging sentences (max 30 words total) summarizing th
         recentJobs,
         jobsByStatus: {
           active: activeJobs.length,
-          approved: jobs.filter(j => j.status === "approved").length,
-          pending: jobs.filter(j => j.status === "pending").length,
-          created: jobs.filter(j => j.status === "created").length,
-          closed: jobs.filter(j => j.status === "closed").length,
+          approved: jobs.filter(j => (j.status || "").toLowerCase() === "approved").length,
+          pending: jobs.filter(j => (j.status || "").toLowerCase() === "pending" || (j.status || "").toLowerCase() === "lead").length,
+          created: jobs.filter(j => (j.status || "").toLowerCase() === "created").length,
+          closed: jobs.filter(j => (j.status || "").toLowerCase() === "closed").length,
           completed: completedJobs.length,
         },
         budgetSummary: {
@@ -6835,6 +6837,10 @@ Write exactly 2 short, encouraging sentences (max 30 words total) summarizing th
       // Get stats
       const stats = await storage.getStats();
       
+      // Get employees count
+      const employees = await storage.getEmployees();
+      const activeEmployees = employees.filter(e => e.status === "active");
+      
       // Get recent approved invoices
       const approvedInvoices = await storage.getProcessedEmails("approved");
       const recentApprovals = approvedInvoices.slice(0, 10);
@@ -6854,6 +6860,8 @@ Write exactly 2 short, encouraging sentences (max 30 words total) summarizing th
         pendingBillsCount: pendingBills.length,
         pendingBills: pendingBills.slice(0, 10),
         recentApprovals,
+        employeesCount: activeEmployees.length,
+        totalEmployees: employees.length,
         stats: {
           ...stats,
           pendingTimesheetsCount: timeEntries.length,
@@ -6885,10 +6893,10 @@ Write exactly 2 short, encouraging sentences (max 30 words total) summarizing th
         recentJobs: jobs.slice(0, 10),
         jobsByStatus: {
           active: activeJobs.length,
-          approved: jobs.filter(j => j.status === "approved").length,
-          pending: jobs.filter(j => j.status === "pending").length,
-          created: jobs.filter(j => j.status === "created").length,
-          closed: jobs.filter(j => j.status === "closed").length,
+          approved: jobs.filter(j => (j.status || "").toLowerCase() === "approved").length,
+          pending: jobs.filter(j => (j.status || "").toLowerCase() === "pending" || (j.status || "").toLowerCase() === "lead").length,
+          created: jobs.filter(j => (j.status || "").toLowerCase() === "created").length,
+          closed: jobs.filter(j => (j.status || "").toLowerCase() === "closed").length,
           completed: completedJobs.length,
         },
         budgetSummary: {
