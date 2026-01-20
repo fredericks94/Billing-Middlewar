@@ -41,7 +41,14 @@ Preferred communication style: Simple, everyday language.
 - **GPS Time Tracking**: Mobile-optimized time clock with GPS, timesheets, approval workflows, payroll export, and separate travel time/mileage tracking with automatic geocoding of job addresses.
 - **Job Management**: Features include detailed job pages, financial dashboards, digital takeoffs with on-screen measurement tools, and AI Scope of Works generation (using GPT-4o vision for plastering, insulation, ceiling, and cornices).
 - **Interactive Scope Builder**: A configurable, branching checkbox tree for creating detailed quotes, with AI-generated scope text based on selections.
-- **Job Budgets**: Comprehensive budgeting for labor, materials, overhead, and contingency, with budget vs. actual tracking. Includes live labor actuals calculated from approved timesheets and integration with a materials catalog.
+- **Job Budgets**: Comprehensive budgeting with Excel-like spreadsheet interface. Features include:
+  - Editable budget-level margin % (default 30%) with per-item override
+  - Pricing calculations: Unit Price = Unit Cost / (1 - Margin%), Extended Price, Profit
+  - Labor rate integration: Auto-populates unit cost from charge-out rates when category is "labor"
+  - Inline editing of Qty, Unit Cost, and Margin % with automatic recalculation
+  - Table columns: Description, Category, Qty, Unit Cost, Unit Price, Ext. Cost, Ext. Price, Profit, Margin %
+  - Push-to-catalog uses effective margin pricing (not hardcoded)
+  - Live labor actuals calculated from approved timesheets and integration with materials catalog.
 - **Financial Governance**: Budget lock mechanism, cost allocation gates ensuring all line items are mapped to budget or change orders, versioned estimates, and a change order workflow with client portal approval. Xero P&L reports can be imported and snapshotted.
 - **Vendor Payments**: Management of vendor payments, allocation to bills, automatic remittance PDF generation, and email sending via Microsoft Graph API.
 - **Job Messaging System**: Channel-based messaging (Internal, Client, Vendor) per job, providing real-time updates and role-based access.
