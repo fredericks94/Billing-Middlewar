@@ -60,6 +60,8 @@ import {
   FileSpreadsheet,
   Package,
   Code,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
 import type { CatalogItem } from "@shared/schema";
 
@@ -102,6 +104,7 @@ export default function CatalogManagementPage() {
   const [editingItem, setEditingItem] = useState<CatalogItem | null>(null);
   const [deletingItem, setDeletingItem] = useState<CatalogItem | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
 
   const { data: catalogItems, isLoading } = useQuery<CatalogItem[]>({
     queryKey: ["/api/catalog-items"],
@@ -128,6 +131,28 @@ export default function CatalogManagementPage() {
       return matchesSearch && matchesCategory && matchesActive;
     });
   }, [catalogItems, searchQuery, categoryFilter, activeFilter]);
+
+  const itemsByCategory = useMemo(() => {
+    const grouped: Record<string, CatalogItem[]> = {};
+    filteredItems.forEach((item) => {
+      const category = item.category || "Uncategorized";
+      if (!grouped[category]) grouped[category] = [];
+      grouped[category].push(item);
+    });
+    return grouped;
+  }, [filteredItems]);
+
+  const toggleCategoryExpanded = (category: string) => {
+    setExpandedCategories(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(category)) {
+        newSet.delete(category);
+      } else {
+        newSet.add(category);
+      }
+      return newSet;
+    });
+  };
 
   const form = useForm<CatalogItemFormValues>({
     resolver: zodResolver(catalogItemFormSchema),
@@ -395,8 +420,8 @@ export default function CatalogManagementPage() {
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead className="w-8"></TableHead>
                   <TableHead>Name</TableHead>
-                  <TableHead>Category</TableHead>
                   <TableHead>Unit</TableHead>
                   <TableHead className="text-right">Unit Cost</TableHead>
                   <TableHead className="text-right">Unit Price</TableHead>
@@ -407,77 +432,93 @@ export default function CatalogManagementPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredItems.map((item) => (
-                  <TableRow
-                    key={item.id}
-                    className="hover-elevate cursor-pointer"
-                    onClick={() => handleOpenEdit(item)}
-                    data-testid={`row-catalog-item-${item.id}`}
-                  >
-                    <TableCell className="font-medium" data-testid={`text-name-${item.id}`}>
-                      {item.name}
-                    </TableCell>
-                    <TableCell data-testid={`text-category-${item.id}`}>
-                      {item.category ? (
-                        <Badge variant="secondary" className="text-xs">
-                          {item.category}
-                        </Badge>
-                      ) : (
-                        <span className="text-muted-foreground">-</span>
-                      )}
-                    </TableCell>
-                    <TableCell data-testid={`text-unit-${item.id}`}>
-                      {item.unit || <span className="text-muted-foreground">-</span>}
-                    </TableCell>
-                    <TableCell className="text-right font-mono" data-testid={`text-unit-cost-${item.id}`}>
-                      {formatCurrency(item.unitCost)}
-                    </TableCell>
-                    <TableCell className="text-right font-mono" data-testid={`text-unit-price-${item.id}`}>
-                      {formatCurrency(item.unitPrice)}
-                    </TableCell>
-                    <TableCell data-testid={`text-formula-${item.id}`}>
-                      {item.quantityFormula ? (
-                        <code className="text-xs bg-muted px-2 py-1 rounded font-mono">
-                          <Code className="inline h-3 w-3 mr-1" />
-                          {item.quantityFormula.length > 30
-                            ? `${item.quantityFormula.substring(0, 30)}...`
-                            : item.quantityFormula}
-                        </code>
-                      ) : (
-                        <span className="text-muted-foreground">-</span>
-                      )}
-                    </TableCell>
-                    <TableCell data-testid={`text-cost-type-${item.id}`}>
-                      {item.costType || <span className="text-muted-foreground">-</span>}
-                    </TableCell>
-                    <TableCell className="text-center" onClick={(e) => e.stopPropagation()}>
-                      <Switch
-                        checked={item.isActive ?? true}
-                        onCheckedChange={() => handleToggleActive(item)}
-                        data-testid={`switch-active-${item.id}`}
-                      />
-                    </TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center gap-1">
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          onClick={() => handleOpenEdit(item)}
-                          data-testid={`button-edit-${item.id}`}
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          onClick={() => handleDelete(item)}
-                          data-testid={`button-delete-${item.id}`}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
+                {Object.entries(itemsByCategory).sort(([a], [b]) => a.localeCompare(b)).map(([category, items]) => (
+                  <>
+                    <TableRow 
+                      key={`category-${category}`} 
+                      className="bg-muted/30 cursor-pointer hover-elevate"
+                      onClick={() => toggleCategoryExpanded(category)}
+                      data-testid={`row-category-${category}`}
+                    >
+                      <TableCell className="w-8">
+                        {expandedCategories.has(category) ? (
+                          <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                        )}
+                      </TableCell>
+                      <TableCell colSpan={8}>
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium">{category}</span>
+                          <Badge variant="secondary" className="text-xs">{items.length}</Badge>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                    {expandedCategories.has(category) && items.map((item) => (
+                      <TableRow
+                        key={item.id}
+                        className="hover-elevate cursor-pointer"
+                        onClick={() => handleOpenEdit(item)}
+                        data-testid={`row-catalog-item-${item.id}`}
+                      >
+                        <TableCell></TableCell>
+                        <TableCell className="font-medium pl-6" data-testid={`text-name-${item.id}`}>
+                          {item.name}
+                        </TableCell>
+                        <TableCell data-testid={`text-unit-${item.id}`}>
+                          {item.unit || <span className="text-muted-foreground">-</span>}
+                        </TableCell>
+                        <TableCell className="text-right font-mono" data-testid={`text-unit-cost-${item.id}`}>
+                          {formatCurrency(item.unitCost)}
+                        </TableCell>
+                        <TableCell className="text-right font-mono" data-testid={`text-unit-price-${item.id}`}>
+                          {formatCurrency(item.unitPrice)}
+                        </TableCell>
+                        <TableCell data-testid={`text-formula-${item.id}`}>
+                          {item.quantityFormula ? (
+                            <code className="text-xs bg-muted px-2 py-1 rounded font-mono">
+                              <Code className="inline h-3 w-3 mr-1" />
+                              {item.quantityFormula.length > 30
+                                ? `${item.quantityFormula.substring(0, 30)}...`
+                                : item.quantityFormula}
+                            </code>
+                          ) : (
+                            <span className="text-muted-foreground">-</span>
+                          )}
+                        </TableCell>
+                        <TableCell data-testid={`text-cost-type-${item.id}`}>
+                          {item.costType || <span className="text-muted-foreground">-</span>}
+                        </TableCell>
+                        <TableCell className="text-center" onClick={(e) => e.stopPropagation()}>
+                          <Switch
+                            checked={item.isActive ?? true}
+                            onCheckedChange={() => handleToggleActive(item)}
+                            data-testid={`switch-active-${item.id}`}
+                          />
+                        </TableCell>
+                        <TableCell onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              onClick={() => handleOpenEdit(item)}
+                              data-testid={`button-edit-${item.id}`}
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              onClick={() => handleDelete(item)}
+                              data-testid={`button-delete-${item.id}`}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </>
                 ))}
               </TableBody>
             </Table>
