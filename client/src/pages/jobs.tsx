@@ -866,16 +866,16 @@ export default function JobsPage() {
               )}
             </div>
           ) : viewMode === "board" ? (
-            <div className="h-full overflow-x-auto overflow-y-hidden">
+            <div className="h-full overflow-x-auto overflow-y-auto">
               <div 
-                className="flex gap-4 h-full min-w-max"
+                className="flex gap-4 h-full min-w-max pb-4"
                 onDragLeave={handleDragLeave}
               >
                 {CONSTRUCTION_STATUSES.map((status) => (
                   <div
                     key={status.key}
                     onDragEnter={() => handleDragEnter(status.key)}
-                    className="h-full"
+                    className="h-full min-h-[600px]"
                   >
                     <KanbanColumn
                       status={status}
