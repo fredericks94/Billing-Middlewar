@@ -477,7 +477,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
       "Overhead": "overhead",
     };
     
-    const unitCost = catalogItem.baseCost || 0;
+    const unitCost = catalogItem.unitCost || 0;
     const unitPrice = calculateUnitPrice(unitCost, budgetMarginPercent);
     
     const data = {
@@ -1450,7 +1450,24 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                 <Select 
                   value={itemForm.category} 
                   onValueChange={(v) => {
-                    setItemForm({ ...itemForm, category: v, laborRateId: v !== "labor" ? null : itemForm.laborRateId });
+                    if (v === "labor") {
+                      // Auto-select default labor rate or first active rate
+                      const defaultRate = laborRates.find(r => r.isDefault && r.isActive) 
+                        || laborRates.find(r => r.isActive);
+                      if (defaultRate) {
+                        setItemForm({ 
+                          ...itemForm, 
+                          category: v, 
+                          laborRateId: defaultRate.id,
+                          unitCost: defaultRate.hourlyRate || 0,
+                          unit: "hours"
+                        });
+                      } else {
+                        setItemForm({ ...itemForm, category: v, laborRateId: null, unit: "hours" });
+                      }
+                    } else {
+                      setItemForm({ ...itemForm, category: v, laborRateId: null });
+                    }
                   }}
                 >
                   <SelectTrigger id="category" data-testid="select-item-category">
@@ -1674,7 +1691,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                             {item.category || "Other"}
                           </Badge>
                           <span className="text-sm font-medium">
-                            {formatCurrency(item.baseCost)}/{item.unit || "ea"}
+                            {formatCurrency(item.unitCost || 0)}/{item.unit || "ea"}
                           </span>
                         </div>
                       </div>
