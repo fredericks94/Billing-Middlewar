@@ -416,17 +416,20 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
           </div>
         </div>
 
-        {email.lineItems && (email.lineItems as Array<{ description: string; amount: number; category?: string }>).length > 0 && (
+        {email.lineItems && (email.lineItems as Array<{ description: string; amount: number; quantity?: number; unitPrice?: number; category?: string }>).length > 0 && (
           <>
             <Separator />
             <div className="space-y-2">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Line Items ({(email.lineItems as Array<{ description: string; amount: number; category?: string }>).length})
+                Line Items ({(email.lineItems as Array<{ description: string; amount: number; quantity?: number; unitPrice?: number; category?: string }>).length})
               </p>
               <div className="space-y-1.5">
-                {(email.lineItems as Array<{ description: string; amount: number; category?: string }>).slice(0, 3).map((item, index) => (
+                {(email.lineItems as Array<{ description: string; amount: number; quantity?: number; unitPrice?: number; category?: string }>).slice(0, 3).map((item, index) => (
                   <div key={index} className="flex items-center justify-between gap-2 text-sm py-1.5 table-row-premium rounded-sm px-2 -mx-2" data-testid={`card-line-item-${index}`}>
                     <div className="flex items-center gap-2 min-w-0 flex-1">
+                      {item.quantity && item.quantity > 1 && (
+                        <span className="text-muted-foreground flex-shrink-0">{item.quantity}x</span>
+                      )}
                       <span className="truncate">{item.description}</span>
                       {item.category && (
                         <Badge variant="secondary" className="text-xs flex-shrink-0">
@@ -439,9 +442,9 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
                     </span>
                   </div>
                 ))}
-                {(email.lineItems as Array<{ description: string; amount: number; category?: string }>).length > 3 && (
+                {(email.lineItems as Array<{ description: string; amount: number; quantity?: number; unitPrice?: number; category?: string }>).length > 3 && (
                   <p className="text-xs text-muted-foreground">
-                    +{(email.lineItems as Array<{ description: string; amount: number; category?: string }>).length - 3} more items
+                    +{(email.lineItems as Array<{ description: string; amount: number; quantity?: number; unitPrice?: number; category?: string }>).length - 3} more items
                   </p>
                 )}
               </div>
