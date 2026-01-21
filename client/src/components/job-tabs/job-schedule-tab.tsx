@@ -285,14 +285,14 @@ export default function JobScheduleTab({ jobId, job }: JobScheduleTabProps) {
         <Card className="premium-card">
           <CardContent className="flex flex-col items-center justify-center py-12">
             <div className="p-4 bg-primary/10 dark:bg-primary/20 rounded-full mb-4">
-              <Calendar className="h-12 w-12 text-primary" />
+              <CalendarIcon className="h-12 w-12 text-primary" />
             </div>
             <h3 className="text-lg font-medium mb-2" data-testid="schedule-empty-title">No Schedule Data</h3>
             <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
               Job phases and tasks will appear here as a timeline once scheduled.
             </p>
             <Button className="neon-glow" data-testid="button-create-schedule" onClick={handleOpenAddDialog}>
-              <Calendar className="h-4 w-4 mr-2" />
+              <CalendarIcon className="h-4 w-4 mr-2" />
               Create Schedule
             </Button>
           </CardContent>
@@ -301,7 +301,7 @@ export default function JobScheduleTab({ jobId, job }: JobScheduleTabProps) {
         <Card className="premium-card">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-              <Calendar className="h-4 w-4 text-primary" />
+              <CalendarIcon className="h-4 w-4 text-primary" />
               Project Timeline
             </CardTitle>
             {minDate && maxDate && (
