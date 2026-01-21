@@ -527,7 +527,7 @@ export default function CustomerDetailPage() {
   });
 
   const { data: allJobs = [] } = useQuery<JobtreadJob[]>({
-    queryKey: ["/api/jobtread/jobs"],
+    queryKey: ["/api/jobtread/cached-jobs"],
   });
 
   const customerJobs = useMemo(() => {

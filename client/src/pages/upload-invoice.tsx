@@ -78,7 +78,7 @@ export default function UploadInvoicePage() {
   const [recordExpenseOpen, setRecordExpenseOpen] = useState(false);
 
   const { data: jobs = [], isLoading: isLoadingJobs } = useQuery<JobtreadJob[]>({
-    queryKey: ["/api/jobtread/jobs"],
+    queryKey: ["/api/jobtread/cached-jobs"],
     enabled: jobPickerOpen || successJobPickerOpen,
   });
 

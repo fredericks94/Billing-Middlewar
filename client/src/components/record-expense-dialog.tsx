@@ -90,7 +90,7 @@ export function RecordExpenseDialog({
   const [vendorSearchQuery, setVendorSearchQuery] = useState("");
 
   const { data: jobs = [], isLoading: isLoadingJobs } = useQuery<JobtreadJob[]>({
-    queryKey: ["/api/jobtread/jobs"],
+    queryKey: ["/api/jobtread/cached-jobs"],
     enabled: open && (jobPickerOpen || lineJobPickerOpen !== null),
   });
 
