@@ -21,7 +21,7 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Users, Plus, Search, Edit, Trash2, HardHat, Building2, UserCog, DollarSign, Phone, Mail, CheckCircle2, XCircle, Eye, Shield, Upload, Fuel, Send, Loader2, RefreshCw } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { Employee, InsertEmployee } from "@shared/schema";
+import type { Employee, InsertEmployee, EmployeeAllowance, AllowanceType } from "@shared/schema";
 import { ImportWizard } from "@/components/import-wizard";
 
 const employeeFormSchema = z.object({
@@ -116,6 +116,44 @@ export default function EmployeesPage() {
   const { data: employees, isLoading } = useQuery<Employee[]>({
     queryKey: ["/api/employees"],
   });
+
+  // Fetch all employee allowances and allowance types for display
+  const { data: allEmployeeAllowances } = useQuery<EmployeeAllowance[]>({
+    queryKey: ["/api/employee-allowances"],
+  });
+
+  const { data: allowanceTypes } = useQuery<AllowanceType[]>({
+    queryKey: ["/api/allowance-types"],
+  });
+
+  // Helper to get allowances for a specific employee with type info
+  const getEmployeeAllowancesWithInfo = (employeeId: number) => {
+    if (!allEmployeeAllowances || !allowanceTypes) return [];
+    return allEmployeeAllowances
+      .filter(a => a.employeeId === employeeId && a.isActive)
+      .map(a => {
+        const type = allowanceTypes.find(t => t.id === a.allowanceTypeId);
+        return {
+          ...a,
+          name: type?.name || 'Unknown',
+          code: type?.code || '',
+        };
+      });
+  };
+
+  // Calculate combined hourly allowances total
+  const getHourlyAllowancesTotal = (employeeId: number) => {
+    const allowances = getEmployeeAllowancesWithInfo(employeeId);
+    return allowances
+      .filter(a => a.rateType === 'hourly')
+      .reduce((sum, a) => sum + (a.rate || 0), 0);
+  };
+
+  // Get non-hourly allowances
+  const getNonHourlyAllowances = (employeeId: number) => {
+    const allowances = getEmployeeAllowancesWithInfo(employeeId);
+    return allowances.filter(a => a.rateType !== 'hourly');
+  };
 
   const form = useForm<EmployeeFormData>({
     resolver: zodResolver(employeeFormSchema),
@@ -558,25 +596,48 @@ export default function EmployeesPage() {
                             </div>
                           </TableCell>
                           <TableCell>
-                            <div className="flex flex-col" data-testid={`text-employee-rate-${employee.id}`}>
-                              {employee.employmentType === "casual" && employee.leaveLoadingRate ? (
-                                <>
-                                  <div className="flex items-center gap-1 kpi-value text-lg">
-                                    <DollarSign className="h-4 w-4 text-muted-foreground" />
-                                    {(employee.hourlyRate * (1 + (employee.leaveLoadingRate / 100))).toFixed(2)}
-                                    <span className="text-xs text-muted-foreground font-normal">/hr</span>
-                                  </div>
-                                  <div className="text-xs text-muted-foreground">
-                                    ${employee.hourlyRate.toFixed(2)} + {employee.leaveLoadingRate}% loading
-                                  </div>
-                                </>
-                              ) : (
-                                <div className="flex items-center gap-1 kpi-value text-lg">
-                                  <DollarSign className="h-4 w-4 text-muted-foreground" />
-                                  {employee.hourlyRate.toFixed(2)}
-                                  <span className="text-xs text-muted-foreground font-normal">/hr</span>
-                                </div>
-                              )}
+                            <div className="flex flex-col gap-1" data-testid={`text-employee-rate-${employee.id}`}>
+                              {(() => {
+                                const hourlyAllowancesTotal = getHourlyAllowancesTotal(employee.id);
+                                const hourlyAllowances = getEmployeeAllowancesWithInfo(employee.id).filter(a => a.rateType === 'hourly');
+                                const nonHourlyAllowances = getNonHourlyAllowances(employee.id);
+                                const baseRate = employee.hourlyRate;
+                                const loadedRate = employee.employmentType === "casual" && employee.leaveLoadingRate 
+                                  ? baseRate * (1 + (employee.leaveLoadingRate / 100))
+                                  : baseRate;
+                                const totalHourlyRate = loadedRate + hourlyAllowancesTotal;
+
+                                return (
+                                  <>
+                                    <div className="flex items-center gap-1 kpi-value text-lg">
+                                      <DollarSign className="h-4 w-4 text-muted-foreground" />
+                                      {totalHourlyRate.toFixed(2)}
+                                      <span className="text-xs text-muted-foreground font-normal">/hr</span>
+                                    </div>
+                                    
+                                    {(employee.employmentType === "casual" && employee.leaveLoadingRate) || hourlyAllowances.length > 0 ? (
+                                      <div className="text-xs text-muted-foreground space-y-0.5">
+                                        <div>${baseRate.toFixed(2)}{employee.employmentType === "casual" && employee.leaveLoadingRate ? ` + ${employee.leaveLoadingRate}% loading` : ''}</div>
+                                        {hourlyAllowances.map(a => (
+                                          <div key={a.id} className="text-emerald-600 dark:text-emerald-400">
+                                            + ${a.rate.toFixed(2)}/hr {a.name}
+                                          </div>
+                                        ))}
+                                      </div>
+                                    ) : null}
+                                    
+                                    {nonHourlyAllowances.length > 0 && (
+                                      <div className="text-xs text-muted-foreground border-t border-border/50 pt-1 mt-1 space-y-0.5">
+                                        {nonHourlyAllowances.map(a => (
+                                          <div key={a.id} className="text-blue-600 dark:text-blue-400">
+                                            ${a.rate.toFixed(2)}/{a.rateType === 'daily' ? 'day' : a.rateType === 'weekly' ? 'week' : 'shift'} {a.name}
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </>
+                                );
+                              })()}
                             </div>
                           </TableCell>
                           <TableCell>
