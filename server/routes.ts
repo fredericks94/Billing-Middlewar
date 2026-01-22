@@ -4302,8 +4302,8 @@ export async function registerRoutes(
     }
   });
 
-  // Xero OAuth callback
-  app.get("/api/xero/callback", requireFinancialAccess, async (req, res) => {
+  // Xero OAuth callback - NO AUTH REQUIRED: OAuth redirects from Xero don't have session cookies
+  app.get("/api/xero/callback", async (req, res) => {
     try {
       const { code, error: oauthError, state } = req.query;
       
