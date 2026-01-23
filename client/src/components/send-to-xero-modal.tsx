@@ -43,25 +43,25 @@ const documentTypeInfo = {
     label: "Quote",
     description: "Sales quote for a customer",
     icon: FileText,
-    contactLabel: "Customer Name",
+    contactLabel: "Customer (Company Name)",
   },
   invoice: {
     label: "Invoice",
     description: "Sales invoice for a customer",
     icon: Receipt,
-    contactLabel: "Customer Name",
+    contactLabel: "Customer (Company Name)",
   },
   bill: {
     label: "Bill",
     description: "Purchase bill from a vendor",
     icon: ClipboardList,
-    contactLabel: "Vendor Name",
+    contactLabel: "Vendor (Company Name)",
   },
   purchase_order: {
     label: "Purchase Order",
     description: "Order to a vendor",
     icon: ShoppingCart,
-    contactLabel: "Vendor Name",
+    contactLabel: "Vendor (Company Name)",
   },
 };
 
