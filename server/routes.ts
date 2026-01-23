@@ -4405,22 +4405,43 @@ export async function registerRoutes(
 
   // Sync a single approved bill to Xero
   app.post("/api/xero/sync/:id", requireFinancialAccess, async (req, res) => {
+    const id = parseInt(req.params.id);
+    console.log("[Xero Sync] === Starting sync for bill ID:", id, "===");
+    
     try {
-      const id = parseInt(req.params.id);
-      console.log("[Xero Sync] Starting sync for bill ID:", id);
-      
-      const email = await storage.getProcessedEmailById(id);
-      
-      if (!email) {
-        return res.status(404).json({ error: "Bill not found" });
+      // Step 1: Validate ID
+      if (isNaN(id)) {
+        console.log("[Xero Sync] Invalid bill ID");
+        return res.status(400).json({ error: "Invalid bill ID" });
+      }
+
+      // Step 2: Fetch bill from database
+      console.log("[Xero Sync] Step 2: Fetching bill from database...");
+      let email;
+      try {
+        email = await storage.getProcessedEmailById(id);
+      } catch (dbError: any) {
+        console.error("[Xero Sync] Database error:", dbError?.message || dbError);
+        return res.status(500).json({ error: "Database error while fetching bill" });
       }
       
+      if (!email) {
+        console.log("[Xero Sync] Bill not found");
+        return res.status(404).json({ error: "Bill not found" });
+      }
+      console.log("[Xero Sync] Bill found:", email.id);
+      
+      // Step 3: Validate bill status
+      console.log("[Xero Sync] Step 3: Validating bill status...");
       if (email.status !== "approved") {
+        console.log("[Xero Sync] Bill not approved, status:", email.status);
         return res.status(400).json({ error: "Bill must be approved before syncing to Xero" });
       }
       
+      // Step 4: Validate required fields
+      console.log("[Xero Sync] Step 4: Validating required fields...");
       if (!email.vendorName || !email.invoiceNumber || !email.invoiceDate || !email.total) {
-        console.log("[Xero Sync] Missing fields:", { 
+        console.log("[Xero Sync] Missing required fields:", { 
           vendorName: !!email.vendorName, 
           invoiceNumber: !!email.invoiceNumber, 
           invoiceDate: !!email.invoiceDate, 
@@ -4429,7 +4450,7 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Bill is missing required fields for Xero sync" });
       }
 
-      console.log("[Xero Sync] Bill data:", {
+      console.log("[Xero Sync] Bill data validated:", {
         vendorName: email.vendorName,
         invoiceNumber: email.invoiceNumber,
         invoiceDate: email.invoiceDate,
@@ -4437,6 +4458,8 @@ export async function registerRoutes(
         lineItemCount: (email.lineItems || []).length
       });
 
+      // Step 5: Prepare line items
+      console.log("[Xero Sync] Step 5: Preparing line items...");
       const lineItems = (email.lineItems || []).map(item => ({
         description: item.description || "Line item",
         amount: typeof item.amount === 'number' ? item.amount : 0,
@@ -4450,42 +4473,93 @@ export async function registerRoutes(
           accountCode: "200",
         });
       }
+      console.log("[Xero Sync] Line items prepared:", lineItems.length);
 
-      // Ensure date is in YYYY-MM-DD format
+      // Step 6: Format date
+      console.log("[Xero Sync] Step 6: Formatting date...");
       let invoiceDate = email.invoiceDate;
       if (invoiceDate && !invoiceDate.match(/^\d{4}-\d{2}-\d{2}$/)) {
-        // Try to parse and format the date
         const parsed = new Date(invoiceDate);
         if (!isNaN(parsed.getTime())) {
           invoiceDate = parsed.toISOString().split('T')[0];
         }
       }
+      console.log("[Xero Sync] Invoice date:", invoiceDate);
 
-      const xeroResponse = await xero.createBill({
-        vendorName: email.vendorName,
-        invoiceNumber: email.invoiceNumber,
-        invoiceDate: invoiceDate,
-        dueDate: email.dueDate || undefined,
-        total: email.total,
-        lineItems,
-        currency: email.currency || "AUD",
-      });
+      // Step 7: Check Xero connection
+      console.log("[Xero Sync] Step 7: Checking Xero connection...");
+      const xeroStatus = await xero.getStoredToken();
+      if (!xeroStatus) {
+        console.log("[Xero Sync] No Xero token found - not connected");
+        return res.status(401).json({ error: "Not connected to Xero. Please connect your Xero account first." });
+      }
+      if (!xeroStatus.tenantId) {
+        console.log("[Xero Sync] Xero token exists but no tenant ID");
+        return res.status(401).json({ error: "Xero connection incomplete. Please reconnect to Xero." });
+      }
+      console.log("[Xero Sync] Xero connection verified, tenant:", xeroStatus.tenantName);
 
-      await storage.updateProcessedEmailSyncStatus(id, {
-        xeroResponse,
-        xeroSynced: true,
-      });
+      // Step 8: Create bill in Xero
+      console.log("[Xero Sync] Step 8: Creating bill in Xero...");
+      let xeroResponse;
+      try {
+        xeroResponse = await xero.createBill({
+          vendorName: email.vendorName,
+          invoiceNumber: email.invoiceNumber,
+          invoiceDate: invoiceDate,
+          dueDate: email.dueDate || undefined,
+          total: email.total,
+          lineItems,
+          currency: email.currency || "AUD",
+        });
+      } catch (xeroError: any) {
+        console.error("[Xero Sync] Xero API error:", xeroError?.message || xeroError);
+        // Check for specific error types
+        if (xeroError?.message?.includes("Not connected") || xeroError?.message?.includes("reconnect")) {
+          return res.status(401).json({ error: xeroError.message });
+        }
+        if (xeroError?.message?.includes("validation")) {
+          return res.status(400).json({ error: xeroError.message });
+        }
+        return res.status(500).json({ error: xeroError?.message || "Failed to create bill in Xero" });
+      }
+      console.log("[Xero Sync] Bill created in Xero:", xeroResponse?.Invoices?.[0]?.InvoiceID);
 
-      await storage.createAuditLog({
-        eventType: "xero_bill_synced",
-        payload: { emailId: id, xeroInvoiceId: xeroResponse?.Invoices?.[0]?.InvoiceID },
-      });
+      // Step 9: Update local database
+      console.log("[Xero Sync] Step 9: Updating local database...");
+      try {
+        await storage.updateProcessedEmailSyncStatus(id, {
+          xeroResponse,
+          xeroSynced: true,
+        });
+      } catch (dbError: any) {
+        console.error("[Xero Sync] Failed to update sync status:", dbError?.message || dbError);
+        // Bill was created in Xero but local update failed - still return success
+      }
 
-      res.json({ success: true, xeroResponse });
+      // Step 10: Create audit log
+      console.log("[Xero Sync] Step 10: Creating audit log...");
+      try {
+        await storage.createAuditLog({
+          eventType: "xero_bill_synced",
+          payload: { emailId: id, xeroInvoiceId: xeroResponse?.Invoices?.[0]?.InvoiceID },
+        });
+      } catch (auditError: any) {
+        console.error("[Xero Sync] Failed to create audit log:", auditError?.message || auditError);
+        // Non-critical, continue
+      }
+
+      console.log("[Xero Sync] === Sync completed successfully ===");
+      return res.json({ success: true, xeroResponse });
+      
     } catch (error: any) {
-      console.error("Xero sync error:", error);
-      const errorMessage = error?.message || "Failed to sync bill to Xero";
-      res.status(500).json({ error: errorMessage });
+      // Catch-all for any unexpected errors
+      console.error("[Xero Sync] Unexpected error:", error?.message || error);
+      console.error("[Xero Sync] Stack trace:", error?.stack);
+      return res.status(500).json({ 
+        error: "Sync failed due to a server error. Check logs for details.",
+        details: error?.message || "Unknown error"
+      });
     }
   });
 
