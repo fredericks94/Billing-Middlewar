@@ -43,6 +43,36 @@ const XERO_TOKEN_URL = "https://identity.xero.com/connect/token";
 const XERO_API_URL = "https://api.xero.com/api.xro/2.0";
 const XERO_CONNECTIONS_URL = "https://api.xero.com/connections";
 
+// Helper function for hardened Xero response parsing with automatic token cleanup
+async function parseXeroResponse(response: Response, operation: string): Promise<any> {
+  const contentType = response.headers.get("content-type") || "";
+  const responseText = await response.text();
+  
+  // Check for empty response
+  if (!responseText || responseText.trim().length === 0) {
+    console.error(`[Xero] Empty response for ${operation}. status=`, response.status, "content-type=", contentType);
+    throw new Error(`Xero returned an empty response for ${operation}.`);
+  }
+  
+  // Check for non-JSON response (HTML, gateway messages, etc.)
+  if (!contentType.includes("application/json") || responseText.trim().startsWith("<")) {
+    console.error(`[Xero] Non-JSON response for ${operation}. status=`, response.status, "content-type=", contentType, "body=", responseText.substring(0, 500));
+    // Clear invalid tokens so user sees they need to reconnect
+    console.log("[Xero] Clearing invalid tokens due to non-JSON response");
+    await db.delete(xeroTokens);
+    throw new Error("Xero connection is invalid. Please disconnect and reconnect to Xero.");
+  }
+  
+  // Parse JSON
+  try {
+    return JSON.parse(responseText);
+  } catch (err) {
+    console.error(`[Xero] JSON parse error for ${operation}:`, err, "body=", responseText.substring(0, 500));
+    await db.delete(xeroTokens);
+    throw new Error("Xero connection is invalid. Please disconnect and reconnect to Xero.");
+  }
+}
+
 const SCOPES = [
   "openid",
   "profile",
@@ -294,7 +324,7 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
   
   const auth = await getValidAccessToken();
   if (!auth) {
-    throw new Error("Not connected to Xero. Please reconnect your Xero account.");
+    throw new Error("Xero connection is invalid. Please disconnect and reconnect to Xero.");
   }
   
   console.log("[Xero] Using tenant ID:", auth.tenantId);
@@ -317,41 +347,8 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
     },
   });
 
-  if (!contactResponse.ok) {
-    const errorText = await contactResponse.text();
-    console.error("[Xero] Contact lookup failed:", contactResponse.status, errorText);
-    
-    // Check if we got HTML instead of JSON (usually means auth issue)
-    if (errorText.startsWith('<') || errorText.includes('<!DOCTYPE')) {
-      throw new Error("Xero authentication expired. Please reconnect to Xero.");
-    }
-    
-    throw new Error(`Failed to lookup contact in Xero: ${contactResponse.status}`);
-  }
-
   let contactId: string;
-  const contactText = await contactResponse.text();
-  const contactCT = contactResponse.headers.get("content-type") || "";
-
-  // Check for empty response
-  if (!contactText || contactText.trim().length === 0) {
-    console.error("[Xero] Empty contact response body. status=", contactResponse.status, "content-type=", contactCT);
-    throw new Error("Xero returned an empty response when looking up the vendor contact.");
-  }
-
-  // Check for non-JSON response (HTML, gateway messages, etc.)
-  if (!contactCT.includes("application/json") || contactText.trim().startsWith("<")) {
-    console.error("[Xero] Non-JSON contact response. status=", contactResponse.status, "content-type=", contactCT, "body=", contactText.substring(0, 500));
-    throw new Error("Xero returned a non-JSON response when looking up the vendor contact. Check auth/tenant/proxy.");
-  }
-
-  let contactData: any;
-  try {
-    contactData = JSON.parse(contactText);
-  } catch (e) {
-    console.error("[Xero] Failed to parse contact JSON. status=", contactResponse.status, "content-type=", contactCT, "body=", contactText.substring(0, 500));
-    throw new Error("Xero returned malformed JSON when looking up the vendor contact.");
-  }
+  const contactData = await parseXeroResponse(contactResponse, "lookup bill vendor contact");
   console.log("[Xero] Contact lookup result:", contactData.Contacts?.length || 0, "contacts found");
 
   if (contactData.Contacts && contactData.Contacts.length > 0) {
@@ -374,7 +371,7 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
       throw new Error(`Failed to create vendor contact: ${error}`);
     }
 
-    const newContactData = await newContactResponse.json();
+    const newContactData = await parseXeroResponse(newContactResponse, "create bill vendor contact");
     if (!newContactData.Contacts?.[0]?.ContactID) {
       throw new Error("Failed to create vendor contact in Xero");
     }
@@ -414,51 +411,17 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
     body: JSON.stringify(invoicePayload),
   });
 
+  const result = await parseXeroResponse(response, "create bill");
+  
   if (!response.ok) {
-    const errorText = await response.text();
-    console.error("[Xero] Bill creation failed:", response.status, errorText);
-    
-    // Check if we got HTML instead of JSON (usually means auth issue)
-    if (errorText.startsWith('<') || errorText.includes('<!DOCTYPE')) {
-      throw new Error("Xero authentication expired. Please reconnect to Xero.");
+    // Extract Xero validation errors if present
+    const validationErrors = result.Elements?.[0]?.ValidationErrors?.map((e: any) => e.Message).join("; ");
+    if (validationErrors) {
+      throw new Error(`Xero validation error: ${validationErrors}`);
     }
-    
-    // Try to parse Xero's error response for more detail
-    try {
-      const errorJson = JSON.parse(errorText);
-      const validationErrors = errorJson.Elements?.[0]?.ValidationErrors?.map((e: any) => e.Message).join("; ");
-      if (validationErrors) {
-        throw new Error(`Xero validation error: ${validationErrors}`);
-      }
-    } catch (parseError) {
-      // If we can't parse, just use the raw text
-    }
-    
-    throw new Error(`Failed to create Xero bill: ${errorText}`);
+    throw new Error(`Failed to create Xero bill: ${JSON.stringify(result)}`);
   }
 
-  const resultText = await response.text();
-  const resultCT = response.headers.get("content-type") || "";
-
-  // Check for empty response
-  if (!resultText || resultText.trim().length === 0) {
-    console.error("[Xero] Empty invoice response body. status=", response.status, "content-type=", resultCT);
-    throw new Error("Xero returned an empty response when creating the bill.");
-  }
-
-  // Check for non-JSON response
-  if (!resultCT.includes("application/json") || resultText.trim().startsWith("<")) {
-    console.error("[Xero] Non-JSON invoice response. status=", response.status, "content-type=", resultCT, "body=", resultText.substring(0, 500));
-    throw new Error("Xero returned a non-JSON response when creating the bill. Check auth/tenant/proxy.");
-  }
-
-  let result: any;
-  try {
-    result = JSON.parse(resultText);
-  } catch (e) {
-    console.error("[Xero] Failed to parse invoice JSON. status=", response.status, "content-type=", resultCT, "body=", resultText.substring(0, 500));
-    throw new Error("Xero returned malformed JSON when creating the bill.");
-  }
   console.log("[Xero] Bill created successfully:", result.Invoices?.[0]?.InvoiceID);
   return result;
 }
@@ -684,7 +647,7 @@ export interface XeroSalesInvoicePayload {
 export async function createSalesInvoice(invoice: XeroSalesInvoicePayload): Promise<any> {
   const auth = await getValidAccessToken();
   if (!auth) {
-    throw new Error("Not connected to Xero");
+    throw new Error("Xero connection is invalid. Please disconnect and reconnect to Xero.");
   }
 
   // Validate line items
@@ -705,7 +668,7 @@ export async function createSalesInvoice(invoice: XeroSalesInvoicePayload): Prom
   });
 
   let contactId: string;
-  const contactData = await contactResponse.json();
+  const contactData = await parseXeroResponse(contactResponse, "lookup customer contact");
 
   if (contactData.Contacts && contactData.Contacts.length > 0) {
     contactId = contactData.Contacts[0].ContactID;
@@ -728,7 +691,7 @@ export async function createSalesInvoice(invoice: XeroSalesInvoicePayload): Prom
       throw new Error(`Failed to create contact: ${error}`);
     }
 
-    const newContactData = await newContactResponse.json();
+    const newContactData = await parseXeroResponse(newContactResponse, "create customer contact");
     if (!newContactData.Contacts?.[0]?.ContactID) {
       throw new Error("Failed to create contact in Xero");
     }
@@ -768,12 +731,13 @@ export async function createSalesInvoice(invoice: XeroSalesInvoicePayload): Prom
     body: JSON.stringify(invoicePayload),
   });
 
+  const result = await parseXeroResponse(response, "create sales invoice");
+  
   if (!response.ok) {
-    const error = await response.text();
-    throw new Error(`Failed to create Xero sales invoice: ${error}`);
+    throw new Error(`Failed to create Xero sales invoice: ${JSON.stringify(result)}`);
   }
 
-  return response.json();
+  return result;
 }
 
 // Create a quote in Xero
@@ -797,7 +761,7 @@ export interface XeroQuotePayload {
 export async function createQuote(quote: XeroQuotePayload): Promise<any> {
   const auth = await getValidAccessToken();
   if (!auth) {
-    throw new Error("Not connected to Xero");
+    throw new Error("Xero connection is invalid. Please disconnect and reconnect to Xero.");
   }
 
   if (!quote.lineItems || quote.lineItems.length === 0) {
@@ -816,7 +780,7 @@ export async function createQuote(quote: XeroQuotePayload): Promise<any> {
   });
 
   let contactId: string;
-  const contactData = await contactResponse.json();
+  const contactData = await parseXeroResponse(contactResponse, "lookup quote contact");
 
   if (contactData.Contacts && contactData.Contacts.length > 0) {
     contactId = contactData.Contacts[0].ContactID;
@@ -838,7 +802,7 @@ export async function createQuote(quote: XeroQuotePayload): Promise<any> {
       throw new Error(`Failed to create contact: ${error}`);
     }
 
-    const newContactData = await newContactResponse.json();
+    const newContactData = await parseXeroResponse(newContactResponse, "create quote contact");
     if (!newContactData.Contacts?.[0]?.ContactID) {
       throw new Error("Failed to create contact in Xero");
     }
@@ -879,12 +843,13 @@ export async function createQuote(quote: XeroQuotePayload): Promise<any> {
     body: JSON.stringify(quotePayload),
   });
 
+  const result = await parseXeroResponse(response, "create quote");
+  
   if (!response.ok) {
-    const error = await response.text();
-    throw new Error(`Failed to create Xero quote: ${error}`);
+    throw new Error(`Failed to create Xero quote: ${JSON.stringify(result)}`);
   }
 
-  return response.json();
+  return result;
 }
 
 // Create a purchase order in Xero
@@ -907,7 +872,7 @@ export interface XeroPurchaseOrderPayload {
 export async function createPurchaseOrder(po: XeroPurchaseOrderPayload): Promise<any> {
   const auth = await getValidAccessToken();
   if (!auth) {
-    throw new Error("Not connected to Xero");
+    throw new Error("Xero connection is invalid. Please disconnect and reconnect to Xero.");
   }
 
   if (!po.lineItems || po.lineItems.length === 0) {
@@ -926,7 +891,7 @@ export async function createPurchaseOrder(po: XeroPurchaseOrderPayload): Promise
   });
 
   let contactId: string;
-  const contactData = await contactResponse.json();
+  const contactData = await parseXeroResponse(contactResponse, "lookup PO vendor contact");
 
   if (contactData.Contacts && contactData.Contacts.length > 0) {
     contactId = contactData.Contacts[0].ContactID;
@@ -948,7 +913,7 @@ export async function createPurchaseOrder(po: XeroPurchaseOrderPayload): Promise
       throw new Error(`Failed to create contact: ${error}`);
     }
 
-    const newContactData = await newContactResponse.json();
+    const newContactData = await parseXeroResponse(newContactResponse, "create PO vendor contact");
     if (!newContactData.Contacts?.[0]?.ContactID) {
       throw new Error("Failed to create contact in Xero");
     }
@@ -988,12 +953,13 @@ export async function createPurchaseOrder(po: XeroPurchaseOrderPayload): Promise
     body: JSON.stringify(poPayload),
   });
 
+  const result = await parseXeroResponse(response, "create purchase order");
+  
   if (!response.ok) {
-    const error = await response.text();
-    throw new Error(`Failed to create Xero purchase order: ${error}`);
+    throw new Error(`Failed to create Xero purchase order: ${JSON.stringify(result)}`);
   }
 
-  return response.json();
+  return result;
 }
 
 // Check if a sales invoice already exists in Xero

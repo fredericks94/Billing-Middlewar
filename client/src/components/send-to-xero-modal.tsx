@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Loader2, Send, FileText, Receipt, ShoppingCart, ClipboardList, ExternalLink } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
@@ -179,11 +179,26 @@ export function SendToXeroModal({
       onSuccess?.(result);
     },
     onError: (error: any) => {
-      toast({
-        title: "Failed to send to Xero",
-        description: error.message || "Please check your Xero connection and try again.",
-        variant: "destructive",
-      });
+      const errorMessage = error.message || "";
+      
+      // Check if this is a reconnection error - if so, refresh the status
+      if (errorMessage.includes("disconnect and reconnect") || 
+          errorMessage.includes("connection is invalid") ||
+          errorMessage.includes("Please reconnect")) {
+        // Invalidate the status query so the UI updates
+        queryClient.invalidateQueries({ queryKey: ["/api/xero/status"] });
+        toast({
+          title: "Xero connection expired",
+          description: "Please go to Settings > Xero to reconnect your account.",
+          variant: "destructive",
+        });
+      } else {
+        toast({
+          title: "Failed to send to Xero",
+          description: errorMessage || "Please check your Xero connection and try again.",
+          variant: "destructive",
+        });
+      }
     },
   });
 
