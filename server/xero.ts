@@ -331,12 +331,26 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
 
   let contactId: string;
   const contactText = await contactResponse.text();
+  const contactCT = contactResponse.headers.get("content-type") || "";
+
+  // Check for empty response
+  if (!contactText || contactText.trim().length === 0) {
+    console.error("[Xero] Empty contact response body. status=", contactResponse.status, "content-type=", contactCT);
+    throw new Error("Xero returned an empty response when looking up the vendor contact.");
+  }
+
+  // Check for non-JSON response (HTML, gateway messages, etc.)
+  if (!contactCT.includes("application/json") || contactText.trim().startsWith("<")) {
+    console.error("[Xero] Non-JSON contact response. status=", contactResponse.status, "content-type=", contactCT, "body=", contactText.substring(0, 500));
+    throw new Error("Xero returned a non-JSON response when looking up the vendor contact. Check auth/tenant/proxy.");
+  }
+
   let contactData: any;
   try {
     contactData = JSON.parse(contactText);
   } catch (e) {
-    console.error("[Xero] Failed to parse contact response:", contactText.substring(0, 200));
-    throw new Error("Xero returned an invalid response. Please reconnect to Xero.");
+    console.error("[Xero] Failed to parse contact JSON. status=", contactResponse.status, "content-type=", contactCT, "body=", contactText.substring(0, 500));
+    throw new Error("Xero returned malformed JSON when looking up the vendor contact.");
   }
   console.log("[Xero] Contact lookup result:", contactData.Contacts?.length || 0, "contacts found");
 
@@ -424,12 +438,26 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
   }
 
   const resultText = await response.text();
+  const resultCT = response.headers.get("content-type") || "";
+
+  // Check for empty response
+  if (!resultText || resultText.trim().length === 0) {
+    console.error("[Xero] Empty invoice response body. status=", response.status, "content-type=", resultCT);
+    throw new Error("Xero returned an empty response when creating the bill.");
+  }
+
+  // Check for non-JSON response
+  if (!resultCT.includes("application/json") || resultText.trim().startsWith("<")) {
+    console.error("[Xero] Non-JSON invoice response. status=", response.status, "content-type=", resultCT, "body=", resultText.substring(0, 500));
+    throw new Error("Xero returned a non-JSON response when creating the bill. Check auth/tenant/proxy.");
+  }
+
   let result: any;
   try {
     result = JSON.parse(resultText);
   } catch (e) {
-    console.error("[Xero] Failed to parse invoice response:", resultText.substring(0, 200));
-    throw new Error("Xero returned an invalid response. Please reconnect to Xero.");
+    console.error("[Xero] Failed to parse invoice JSON. status=", response.status, "content-type=", resultCT, "body=", resultText.substring(0, 500));
+    throw new Error("Xero returned malformed JSON when creating the bill.");
   }
   console.log("[Xero] Bill created successfully:", result.Invoices?.[0]?.InvoiceID);
   return result;

@@ -1,0 +1,149 @@
+Yep — you’ve now surfaced the exact conditional, and it’s in **`createBill()`**, in **two places**.
+
+### Where it is (exact locations in your snippet)
+
+1. **Contact lookup JSON parse failure**
+
+```ts
+const contactText = await contactResponse.text();
+try {
+  contactData = JSON.parse(contactText);
+} catch (e) {
+  console.error("[Xero] Failed to parse contact response:", contactText.substring(0, 200));
+  throw new Error("Xero returned an invalid response. Please reconnect to Xero.");
+}
+```
+
+2. **Invoice creation JSON parse failure**
+
+```ts
+const resultText = await response.text();
+try {
+  result = JSON.parse(resultText);
+} catch (e) {
+  console.error("[Xero] Failed to parse invoice response:", resultText.substring(0, 200));
+  throw new Error("Xero returned an invalid response. Please reconnect to Xero.");
+}
+```
+
+So: **your app is throwing that exact message only when JSON.parse fails**.
+
+---
+
+## What that means (materially)
+
+Xero is sending back a response body that is **not valid JSON** in at least one of these calls:
+
+* `GET /Contacts?where=...`
+* `POST /Invoices`
+
+That is why you’re seeing the error.
+
+Your earlier log showed the failure right after contact lookup, so it’s **most likely** failing here:
+
+✅ `GET /Contacts?where=Name=="CSR Gyprock"`
+❌ response body is not JSON → parse fails → you throw the “invalid response” error
+
+---
+
+## Why this is happening (most likely)
+
+Your “HTML detection” is only applied when `!contactResponse.ok`.
+
+But your parse failure is happening **after** the `ok` check — meaning:
+
+* The HTTP status is **200 OK**, but
+* The body is not JSON (could be empty, whitespace, a gateway message, etc.)
+
+This is exactly the situation you need to harden for.
+
+---
+
+## The fix (high leverage)
+
+### 1) Log the real payload when parse fails
+
+Right now you only log the first 200 chars, which is good, but you need one more thing:
+
+**Log:**
+
+* `contactResponse.status`
+* `contactResponse.headers.get("content-type")`
+* first 500 chars of body
+
+Because if the content-type is `text/html` or the body is empty, you’ll know instantly what upstream returned.
+
+### 2) Treat “200 but not JSON” as an upstream/auth/proxy issue — but with evidence
+
+Add this check *before* JSON.parse:
+
+* If `content-type` doesn’t include `application/json`
+* OR body starts with `<`
+* OR body is empty
+
+…then throw a precise error with the first snippet of body.
+
+### 3) Stop telling the user to reconnect unless token is invalid
+
+Right now, any non-JSON body becomes “reconnect”, which is operationally noisy.
+
+---
+
+## Quick tactical patch (copy/paste into `createBill`)
+
+Replace your contact parsing block with this hardened version:
+
+```ts
+const contactText = await contactResponse.text();
+const ct = contactResponse.headers.get("content-type") || "";
+
+if (!contactText || contactText.trim().length === 0) {
+  console.error("[Xero] Empty contact response body. status=", contactResponse.status, "content-type=", ct);
+  throw new Error("Xero returned an empty response when looking up the vendor contact.");
+}
+
+if (!ct.includes("application/json") || contactText.trim().startsWith("<")) {
+  console.error("[Xero] Non-JSON contact response. status=", contactResponse.status, "content-type=", ct, "body=", contactText.substring(0, 500));
+  throw new Error("Xero returned a non-JSON response when looking up the vendor contact. Check auth/tenant/proxy.");
+}
+
+let contactData: any;
+try {
+  contactData = JSON.parse(contactText);
+} catch (e) {
+  console.error("[Xero] Failed to parse contact JSON. status=", contactResponse.status, "content-type=", ct, "body=", contactText.substring(0, 500));
+  throw new Error("Xero returned malformed JSON when looking up the vendor contact.");
+}
+```
+
+Do the same pattern for the invoice creation response parsing.
+
+---
+
+## Why this is the best next move
+
+This patch turns your problem from:
+
+* “invalid response, reconnect” (opaque)
+
+into:
+
+* “empty body” or “HTML returned” or “wrong content-type” with a payload snippet (actionable)
+
+That will identify whether you’re dealing with:
+
+* intermittent proxy/page response from hosting
+* Xero edge response
+* auth/tenant header not being honored sometimes
+* or a rate-limit / gateway response
+
+---
+
+## One question you *don’t* need to answer — just do this
+
+After applying the patch, click Sync once and paste the new log line showing:
+
+* content-type
+* first 500 chars of body
+
+I’ll tell you immediately whether it’s a Xero-side response, a tenant header issue, or a hosting/proxy rewrite.
