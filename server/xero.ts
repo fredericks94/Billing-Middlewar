@@ -330,7 +330,14 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
   }
 
   let contactId: string;
-  const contactData = await contactResponse.json();
+  const contactText = await contactResponse.text();
+  let contactData: any;
+  try {
+    contactData = JSON.parse(contactText);
+  } catch (e) {
+    console.error("[Xero] Failed to parse contact response:", contactText.substring(0, 200));
+    throw new Error("Xero returned an invalid response. Please reconnect to Xero.");
+  }
   console.log("[Xero] Contact lookup result:", contactData.Contacts?.length || 0, "contacts found");
 
   if (contactData.Contacts && contactData.Contacts.length > 0) {
@@ -416,7 +423,14 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
     throw new Error(`Failed to create Xero bill: ${errorText}`);
   }
 
-  const result = await response.json();
+  const resultText = await response.text();
+  let result: any;
+  try {
+    result = JSON.parse(resultText);
+  } catch (e) {
+    console.error("[Xero] Failed to parse invoice response:", resultText.substring(0, 200));
+    throw new Error("Xero returned an invalid response. Please reconnect to Xero.");
+  }
   console.log("[Xero] Bill created successfully:", result.Invoices?.[0]?.InvoiceID);
   return result;
 }
