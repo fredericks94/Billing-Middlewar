@@ -285,6 +285,8 @@ export interface XeroBillPayload {
 }
 
 export async function createBill(bill: XeroBillPayload): Promise<any> {
+  console.log("[Xero] Creating bill for vendor:", bill.vendorName, "Invoice:", bill.invoiceNumber);
+  
   const auth = await getValidAccessToken();
   if (!auth) {
     throw new Error("Not connected to Xero");
@@ -298,6 +300,8 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
   // Escape double quotes in name for OData filter (OData uses "" to escape quotes)
   const escapedName = bill.vendorName.replace(/"/g, '""');
   const whereClause = encodeURIComponent(`Name=="${escapedName}"`);
+  console.log("[Xero] Looking up contact with where clause:", decodeURIComponent(whereClause));
+  
   const contactResponse = await fetch(`${XERO_API_URL}/Contacts?where=${whereClause}`, {
     headers: {
       Authorization: `Bearer ${auth.accessToken}`,
@@ -306,8 +310,15 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
     },
   });
 
+  if (!contactResponse.ok) {
+    const errorText = await contactResponse.text();
+    console.error("[Xero] Contact lookup failed:", contactResponse.status, errorText);
+    throw new Error(`Failed to lookup contact in Xero: ${contactResponse.status}`);
+  }
+
   let contactId: string;
   const contactData = await contactResponse.json();
+  console.log("[Xero] Contact lookup result:", contactData.Contacts?.length || 0, "contacts found");
 
   if (contactData.Contacts && contactData.Contacts.length > 0) {
     contactId = contactData.Contacts[0].ContactID;
@@ -357,6 +368,8 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
     ],
   };
 
+  console.log("[Xero] Creating bill with payload:", JSON.stringify(invoicePayload, null, 2));
+
   const response = await fetch(`${XERO_API_URL}/Invoices`, {
     method: "POST",
     headers: {
@@ -368,11 +381,26 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
   });
 
   if (!response.ok) {
-    const error = await response.text();
-    throw new Error(`Failed to create Xero bill: ${error}`);
+    const errorText = await response.text();
+    console.error("[Xero] Bill creation failed:", response.status, errorText);
+    
+    // Try to parse Xero's error response for more detail
+    try {
+      const errorJson = JSON.parse(errorText);
+      const validationErrors = errorJson.Elements?.[0]?.ValidationErrors?.map((e: any) => e.Message).join("; ");
+      if (validationErrors) {
+        throw new Error(`Xero validation error: ${validationErrors}`);
+      }
+    } catch (parseError) {
+      // If we can't parse, just use the raw text
+    }
+    
+    throw new Error(`Failed to create Xero bill: ${errorText}`);
   }
 
-  return response.json();
+  const result = await response.json();
+  console.log("[Xero] Bill created successfully:", result.Invoices?.[0]?.InvoiceID);
+  return result;
 }
 
 // Fetch Chart of Accounts (cost codes) from Xero

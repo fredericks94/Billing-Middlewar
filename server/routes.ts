@@ -4407,6 +4407,8 @@ export async function registerRoutes(
   app.post("/api/xero/sync/:id", requireFinancialAccess, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
+      console.log("[Xero Sync] Starting sync for bill ID:", id);
+      
       const email = await storage.getProcessedEmailById(id);
       
       if (!email) {
@@ -4418,12 +4420,26 @@ export async function registerRoutes(
       }
       
       if (!email.vendorName || !email.invoiceNumber || !email.invoiceDate || !email.total) {
+        console.log("[Xero Sync] Missing fields:", { 
+          vendorName: !!email.vendorName, 
+          invoiceNumber: !!email.invoiceNumber, 
+          invoiceDate: !!email.invoiceDate, 
+          total: !!email.total 
+        });
         return res.status(400).json({ error: "Bill is missing required fields for Xero sync" });
       }
 
+      console.log("[Xero Sync] Bill data:", {
+        vendorName: email.vendorName,
+        invoiceNumber: email.invoiceNumber,
+        invoiceDate: email.invoiceDate,
+        total: email.total,
+        lineItemCount: (email.lineItems || []).length
+      });
+
       const lineItems = (email.lineItems || []).map(item => ({
-        description: item.description,
-        amount: item.amount,
+        description: item.description || "Line item",
+        amount: typeof item.amount === 'number' ? item.amount : 0,
         accountCode: "200",
       }));
 
@@ -4435,10 +4451,20 @@ export async function registerRoutes(
         });
       }
 
+      // Ensure date is in YYYY-MM-DD format
+      let invoiceDate = email.invoiceDate;
+      if (invoiceDate && !invoiceDate.match(/^\d{4}-\d{2}-\d{2}$/)) {
+        // Try to parse and format the date
+        const parsed = new Date(invoiceDate);
+        if (!isNaN(parsed.getTime())) {
+          invoiceDate = parsed.toISOString().split('T')[0];
+        }
+      }
+
       const xeroResponse = await xero.createBill({
         vendorName: email.vendorName,
         invoiceNumber: email.invoiceNumber,
-        invoiceDate: email.invoiceDate,
+        invoiceDate: invoiceDate,
         dueDate: email.dueDate || undefined,
         total: email.total,
         lineItems,
@@ -4456,9 +4482,10 @@ export async function registerRoutes(
       });
 
       res.json({ success: true, xeroResponse });
-    } catch (error) {
+    } catch (error: any) {
       console.error("Xero sync error:", error);
-      res.status(500).json({ error: "Failed to sync bill to Xero" });
+      const errorMessage = error?.message || "Failed to sync bill to Xero";
+      res.status(500).json({ error: errorMessage });
     }
   });
 
