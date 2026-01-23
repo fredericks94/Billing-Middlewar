@@ -33,9 +33,11 @@ import {
   X,
   Eye,
   CalendarIcon,
-  ChevronRight
+  ChevronRight,
+  ExternalLink
 } from "lucide-react";
-import type { PurchaseOrder, InsertPurchaseOrder, JobtreadJob, JobtreadVendorCached } from "@shared/schema";
+import { SendToXeroModal, XeroLineItem } from "@/components/send-to-xero-modal";
+import type { PurchaseOrder, InsertPurchaseOrder, JobtreadJob, JobtreadVendorCached, PurchaseOrderItem } from "@shared/schema";
 
 const purchaseOrderFormSchema = z.object({
   vendorName: z.string().min(1, "Vendor name is required"),
@@ -117,6 +119,8 @@ export default function PurchaseOrdersPage() {
   const [editingPO, setEditingPO] = useState<PurchaseOrder | null>(null);
   const [viewingPO, setViewingPO] = useState<PurchaseOrder | null>(null);
   const [deletingPO, setDeletingPO] = useState<PurchaseOrder | null>(null);
+  const [isXeroModalOpen, setIsXeroModalOpen] = useState(false);
+  const [xeroModalPO, setXeroModalPO] = useState<PurchaseOrder | null>(null);
 
   const { data: purchaseOrders, isLoading } = useQuery<PurchaseOrder[]>({
     queryKey: ["/api/purchase-orders"],
@@ -128,6 +132,12 @@ export default function PurchaseOrdersPage() {
 
   const { data: vendors } = useQuery<JobtreadVendorCached[]>({
     queryKey: ["/api/jobtread/cached-vendors"],
+  });
+
+  // Fetch PO items when sending to Xero
+  const { data: xeroModalItems } = useQuery<PurchaseOrderItem[]>({
+    queryKey: ["/api/purchase-orders", xeroModalPO?.id, "items"],
+    enabled: !!xeroModalPO?.id,
   });
 
   const form = useForm<PurchaseOrderFormData>({
@@ -727,6 +737,17 @@ export default function PurchaseOrdersPage() {
                 <Button 
                   variant="outline" 
                   onClick={() => {
+                    setXeroModalPO(viewingPO);
+                    setIsXeroModalOpen(true);
+                  }}
+                  data-testid="button-send-po-to-xero"
+                >
+                  <ExternalLink className="h-4 w-4 mr-2" />
+                  Send to Xero
+                </Button>
+                <Button 
+                  variant="outline" 
+                  onClick={() => {
                     setViewingPO(null);
                     handleOpenDialog(viewingPO);
                   }}
@@ -772,6 +793,33 @@ export default function PurchaseOrdersPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Send to Xero Modal */}
+      <SendToXeroModal
+        open={isXeroModalOpen}
+        onOpenChange={(open) => {
+          setIsXeroModalOpen(open);
+          if (!open) setXeroModalPO(null);
+        }}
+        defaultDocumentType="purchase_order"
+        contactName={xeroModalPO?.vendorName || ""}
+        contactType="vendor"
+        reference={xeroModalPO?.poNumber || ""}
+        lineItems={
+          xeroModalItems?.map((item): XeroLineItem => ({
+            description: item.description,
+            quantity: item.quantity,
+            unitAmount: item.unitPrice,
+          })) || []
+        }
+        onSuccess={() => {
+          toast({
+            title: "Purchase Order sent to Xero",
+            description: "The PO has been created as a draft in Xero. You can finalize and send it from there.",
+          });
+          setViewingPO(null);
+        }}
+      />
     </div>
   );
 }

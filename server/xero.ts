@@ -688,6 +688,226 @@ export async function createSalesInvoice(invoice: XeroSalesInvoicePayload): Prom
   return response.json();
 }
 
+// Create a quote in Xero
+export interface XeroQuotePayload {
+  customerName: string;
+  quoteNumber?: string;
+  quoteDate: string;
+  expiryDate?: string;
+  currency?: string;
+  reference?: string;
+  title?: string;
+  summary?: string;
+  lineItems: Array<{
+    description: string;
+    quantity: number;
+    unitAmount: number;
+    accountCode?: string;
+  }>;
+}
+
+export async function createQuote(quote: XeroQuotePayload): Promise<any> {
+  const auth = await getValidAccessToken();
+  if (!auth) {
+    throw new Error("Not connected to Xero");
+  }
+
+  if (!quote.lineItems || quote.lineItems.length === 0) {
+    throw new Error("Cannot create quote with no line items");
+  }
+
+  // Find or create the customer contact
+  const escapedName = quote.customerName.replace(/"/g, '""');
+  const whereClause = encodeURIComponent(`Name=="${escapedName}"`);
+  const contactResponse = await fetch(`${XERO_API_URL}/Contacts?where=${whereClause}`, {
+    headers: {
+      Authorization: `Bearer ${auth.accessToken}`,
+      "Xero-tenant-id": auth.tenantId,
+      "Content-Type": "application/json",
+    },
+  });
+
+  let contactId: string;
+  const contactData = await contactResponse.json();
+
+  if (contactData.Contacts && contactData.Contacts.length > 0) {
+    contactId = contactData.Contacts[0].ContactID;
+  } else {
+    const newContactResponse = await fetch(`${XERO_API_URL}/Contacts`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${auth.accessToken}`,
+        "Xero-tenant-id": auth.tenantId,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        Contacts: [{ Name: quote.customerName }],
+      }),
+    });
+
+    if (!newContactResponse.ok) {
+      const error = await newContactResponse.text();
+      throw new Error(`Failed to create contact: ${error}`);
+    }
+
+    const newContactData = await newContactResponse.json();
+    if (!newContactData.Contacts?.[0]?.ContactID) {
+      throw new Error("Failed to create contact in Xero");
+    }
+    contactId = newContactData.Contacts[0].ContactID;
+  }
+
+  // Create the quote
+  const quotePayload = {
+    Quotes: [
+      {
+        Contact: { ContactID: contactId },
+        QuoteNumber: quote.quoteNumber,
+        Reference: quote.reference,
+        Date: quote.quoteDate,
+        ExpiryDate: quote.expiryDate,
+        Status: "DRAFT",
+        CurrencyCode: quote.currency || "AUD",
+        Title: quote.title,
+        Summary: quote.summary,
+        LineItems: quote.lineItems.map((item) => ({
+          Description: item.description,
+          Quantity: item.quantity,
+          UnitAmount: item.unitAmount,
+          AccountCode: item.accountCode || "200",
+          TaxType: "OUTPUT2",
+        })),
+      },
+    ],
+  };
+
+  const response = await fetch(`${XERO_API_URL}/Quotes`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${auth.accessToken}`,
+      "Xero-tenant-id": auth.tenantId,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(quotePayload),
+  });
+
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(`Failed to create Xero quote: ${error}`);
+  }
+
+  return response.json();
+}
+
+// Create a purchase order in Xero
+export interface XeroPurchaseOrderPayload {
+  vendorName: string;
+  purchaseOrderNumber?: string;
+  orderDate: string;
+  deliveryDate?: string;
+  currency?: string;
+  reference?: string;
+  deliveryAddress?: string;
+  lineItems: Array<{
+    description: string;
+    quantity: number;
+    unitAmount: number;
+    accountCode?: string;
+  }>;
+}
+
+export async function createPurchaseOrder(po: XeroPurchaseOrderPayload): Promise<any> {
+  const auth = await getValidAccessToken();
+  if (!auth) {
+    throw new Error("Not connected to Xero");
+  }
+
+  if (!po.lineItems || po.lineItems.length === 0) {
+    throw new Error("Cannot create purchase order with no line items");
+  }
+
+  // Find or create the vendor contact
+  const escapedName = po.vendorName.replace(/"/g, '""');
+  const whereClause = encodeURIComponent(`Name=="${escapedName}"`);
+  const contactResponse = await fetch(`${XERO_API_URL}/Contacts?where=${whereClause}`, {
+    headers: {
+      Authorization: `Bearer ${auth.accessToken}`,
+      "Xero-tenant-id": auth.tenantId,
+      "Content-Type": "application/json",
+    },
+  });
+
+  let contactId: string;
+  const contactData = await contactResponse.json();
+
+  if (contactData.Contacts && contactData.Contacts.length > 0) {
+    contactId = contactData.Contacts[0].ContactID;
+  } else {
+    const newContactResponse = await fetch(`${XERO_API_URL}/Contacts`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${auth.accessToken}`,
+        "Xero-tenant-id": auth.tenantId,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        Contacts: [{ Name: po.vendorName }],
+      }),
+    });
+
+    if (!newContactResponse.ok) {
+      const error = await newContactResponse.text();
+      throw new Error(`Failed to create contact: ${error}`);
+    }
+
+    const newContactData = await newContactResponse.json();
+    if (!newContactData.Contacts?.[0]?.ContactID) {
+      throw new Error("Failed to create contact in Xero");
+    }
+    contactId = newContactData.Contacts[0].ContactID;
+  }
+
+  // Create the purchase order
+  const poPayload = {
+    PurchaseOrders: [
+      {
+        Contact: { ContactID: contactId },
+        PurchaseOrderNumber: po.purchaseOrderNumber,
+        Reference: po.reference,
+        Date: po.orderDate,
+        DeliveryDate: po.deliveryDate,
+        Status: "DRAFT",
+        CurrencyCode: po.currency || "AUD",
+        DeliveryAddress: po.deliveryAddress,
+        LineItems: po.lineItems.map((item) => ({
+          Description: item.description,
+          Quantity: item.quantity,
+          UnitAmount: item.unitAmount,
+          AccountCode: item.accountCode || "300", // Default cost of goods sold
+          TaxType: "INPUT2", // GST on Purchases
+        })),
+      },
+    ],
+  };
+
+  const response = await fetch(`${XERO_API_URL}/PurchaseOrders`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${auth.accessToken}`,
+      "Xero-tenant-id": auth.tenantId,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(poPayload),
+  });
+
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(`Failed to create Xero purchase order: ${error}`);
+  }
+
+  return response.json();
+}
+
 // Check if a sales invoice already exists in Xero
 export async function checkSalesInvoiceExists(invoiceNumber: string): Promise<boolean> {
   const auth = await getValidAccessToken();

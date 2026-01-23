@@ -32,9 +32,11 @@ import {
   Briefcase,
   FileText,
   Download,
-  Loader2
+  Loader2,
+  ExternalLink
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
+import { SendToXeroModal, XeroLineItem } from "@/components/send-to-xero-modal";
 import type { Quote, QuoteLineItem, InsertQuoteLineItem } from "@shared/schema";
 
 const lineItemFormSchema = z.object({
@@ -136,6 +138,7 @@ export default function QuoteDetailsPage() {
   const [deletingLineItem, setDeletingLineItem] = useState<QuoteLineItem | null>(null);
   const [isEditQuoteDialogOpen, setIsEditQuoteDialogOpen] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isXeroModalOpen, setIsXeroModalOpen] = useState(false);
 
   const { data: quote, isLoading: quoteLoading } = useQuery<Quote>({
     queryKey: ["/api/quotes", quoteId],
@@ -457,6 +460,16 @@ export default function QuoteDetailsPage() {
               <Download className="h-4 w-4 mr-2" />
             )}
             Download PDF
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setIsXeroModalOpen(true)}
+            disabled={!lineItems || lineItems.length === 0}
+            data-testid="button-send-to-xero"
+          >
+            <ExternalLink className="h-4 w-4 mr-2" />
+            Send to Xero
           </Button>
           {canEdit && (
             <Button
@@ -961,6 +974,30 @@ export default function QuoteDetailsPage() {
           </Form>
         </DialogContent>
       </Dialog>
+
+      {/* Send to Xero Modal */}
+      <SendToXeroModal
+        open={isXeroModalOpen}
+        onOpenChange={setIsXeroModalOpen}
+        defaultDocumentType="quote"
+        contactName={quote?.customerName || ""}
+        contactType="customer"
+        reference={quote?.quoteNumber || ""}
+        title={quote?.title || ""}
+        lineItems={
+          lineItems?.map((item): XeroLineItem => ({
+            description: item.description,
+            quantity: item.quantity,
+            unitAmount: item.unitPrice,
+          })) || []
+        }
+        onSuccess={() => {
+          toast({
+            title: "Quote sent to Xero",
+            description: "The quote has been created as a draft in Xero. You can finalize and send it from there.",
+          });
+        }}
+      />
     </div>
   );
 }

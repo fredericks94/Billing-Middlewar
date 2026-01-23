@@ -4561,6 +4561,157 @@ export async function registerRoutes(
     }
   });
 
+  // Create a quote in Xero
+  app.post("/api/xero/quote", requireFinancialAccess, async (req, res) => {
+    try {
+      const { customerName, quoteNumber, quoteDate, expiryDate, reference, title, summary, lineItems } = req.body;
+      
+      if (!customerName || !quoteDate || !lineItems?.length) {
+        return res.status(400).json({ error: "Customer name, quote date, and line items are required" });
+      }
+
+      const result = await xero.createQuote({
+        customerName,
+        quoteNumber,
+        quoteDate,
+        expiryDate,
+        reference,
+        title,
+        summary,
+        lineItems,
+      });
+
+      await storage.createAuditLog({
+        eventType: "xero_quote_created",
+        payload: { customerName, quoteNumber, quoteId: result.Quotes?.[0]?.QuoteID },
+      });
+
+      res.json({ success: true, quote: result.Quotes?.[0] });
+    } catch (error: any) {
+      console.error("Xero quote creation error:", error);
+      res.status(500).json({ error: error.message || "Failed to create quote in Xero" });
+    }
+  });
+
+  // Create a sales invoice in Xero
+  app.post("/api/xero/invoice", requireFinancialAccess, async (req, res) => {
+    try {
+      const { customerName, invoiceNumber, invoiceDate, dueDate, reference, lineItems } = req.body;
+      
+      if (!customerName || !invoiceDate || !lineItems?.length) {
+        return res.status(400).json({ error: "Customer name, invoice date, and line items are required" });
+      }
+
+      const result = await xero.createSalesInvoice({
+        customerName,
+        invoiceNumber,
+        invoiceDate,
+        dueDate,
+        reference,
+        lineItems,
+      });
+
+      await storage.createAuditLog({
+        eventType: "xero_invoice_created",
+        payload: { customerName, invoiceNumber, invoiceId: result.Invoices?.[0]?.InvoiceID },
+      });
+
+      res.json({ success: true, invoice: result.Invoices?.[0] });
+    } catch (error: any) {
+      console.error("Xero invoice creation error:", error);
+      res.status(500).json({ error: error.message || "Failed to create invoice in Xero" });
+    }
+  });
+
+  // Create a bill in Xero (standalone, not from email)
+  app.post("/api/xero/bill", requireFinancialAccess, async (req, res) => {
+    try {
+      const { vendorName, invoiceNumber, invoiceDate, dueDate, reference, lineItems } = req.body;
+      
+      if (!vendorName || !invoiceDate || !lineItems?.length) {
+        return res.status(400).json({ error: "Vendor name, invoice date, and line items are required" });
+      }
+
+      // Validate and format line items
+      const formattedLineItems: Array<{ description: string; amount: number; accountCode?: string }> = [];
+      for (const item of lineItems) {
+        if (!item.description) {
+          return res.status(400).json({ error: "Each line item must have a description" });
+        }
+        // Support both quantity/unitAmount format and direct amount format
+        let amount: number;
+        if (typeof item.amount === 'number') {
+          amount = item.amount;
+        } else if (typeof item.unitAmount === 'number') {
+          const quantity = typeof item.quantity === 'number' ? item.quantity : 1;
+          amount = quantity * item.unitAmount;
+        } else {
+          return res.status(400).json({ error: "Each line item must have either amount or unitAmount" });
+        }
+        formattedLineItems.push({
+          description: item.description,
+          amount,
+          accountCode: item.accountCode,
+        });
+      }
+      
+      const total = formattedLineItems.reduce((sum, item) => sum + item.amount, 0);
+      if (total <= 0) {
+        return res.status(400).json({ error: "Bill total must be greater than zero" });
+      }
+
+      const result = await xero.createBill({
+        vendorName,
+        invoiceNumber: invoiceNumber || `MANUAL-${Date.now()}`,
+        invoiceDate,
+        dueDate,
+        total,
+        lineItems: formattedLineItems,
+      });
+
+      await storage.createAuditLog({
+        eventType: "xero_bill_created",
+        payload: { vendorName, invoiceNumber, invoiceId: result.Invoices?.[0]?.InvoiceID },
+      });
+
+      res.json({ success: true, bill: result.Invoices?.[0] });
+    } catch (error: any) {
+      console.error("Xero bill creation error:", error);
+      res.status(500).json({ error: error.message || "Failed to create bill in Xero" });
+    }
+  });
+
+  // Create a purchase order in Xero
+  app.post("/api/xero/purchase-order", requireFinancialAccess, async (req, res) => {
+    try {
+      const { vendorName, purchaseOrderNumber, orderDate, deliveryDate, reference, deliveryAddress, lineItems } = req.body;
+      
+      if (!vendorName || !orderDate || !lineItems?.length) {
+        return res.status(400).json({ error: "Vendor name, order date, and line items are required" });
+      }
+
+      const result = await xero.createPurchaseOrder({
+        vendorName,
+        purchaseOrderNumber,
+        orderDate,
+        deliveryDate,
+        reference,
+        deliveryAddress,
+        lineItems,
+      });
+
+      await storage.createAuditLog({
+        eventType: "xero_purchase_order_created",
+        payload: { vendorName, purchaseOrderNumber, purchaseOrderId: result.PurchaseOrders?.[0]?.PurchaseOrderID },
+      });
+
+      res.json({ success: true, purchaseOrder: result.PurchaseOrders?.[0] });
+    } catch (error: any) {
+      console.error("Xero purchase order creation error:", error);
+      res.status(500).json({ error: error.message || "Failed to create purchase order in Xero" });
+    }
+  });
+
   // Import Profit & Loss report from Xero
   app.post("/api/xero/profit-loss/import", requireFinancialAccess, async (req, res) => {
     try {
