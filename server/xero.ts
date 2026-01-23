@@ -240,9 +240,11 @@ export async function getValidAccessToken(): Promise<{ accessToken: string; tena
     return null;
   }
 
-  if (new Date() >= token.expiresAt) {
+  // Refresh token if expired or expiring within 5 minutes
+  const fiveMinutesFromNow = new Date(Date.now() + 5 * 60 * 1000);
+  if (new Date() >= token.expiresAt || fiveMinutesFromNow >= token.expiresAt) {
     try {
-      console.log("[Xero] Token expired, attempting refresh...");
+      console.log("[Xero] Token expired or expiring soon, attempting refresh...");
       const refreshed = await refreshAccessToken(token.refreshToken);
       await saveTokens({
         accessToken: refreshed.accessToken,
@@ -254,8 +256,11 @@ export async function getValidAccessToken(): Promise<{ accessToken: string; tena
         accessToken: refreshed.accessToken,
         tenantId: token.tenantId,
       };
-    } catch (error) {
-      console.error("[Xero] Failed to refresh token:", error);
+    } catch (error: any) {
+      console.error("[Xero] Failed to refresh token:", error?.message || error);
+      // Clear the invalid token so user knows they need to reconnect
+      await db.delete(xeroTokens);
+      console.log("[Xero] Cleared invalid tokens - user needs to reconnect");
       return null;
     }
   }
@@ -289,8 +294,10 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
   
   const auth = await getValidAccessToken();
   if (!auth) {
-    throw new Error("Not connected to Xero");
+    throw new Error("Not connected to Xero. Please reconnect your Xero account.");
   }
+  
+  console.log("[Xero] Using tenant ID:", auth.tenantId);
 
   // Validate line items
   if (!bill.lineItems || bill.lineItems.length === 0) {
@@ -313,6 +320,12 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
   if (!contactResponse.ok) {
     const errorText = await contactResponse.text();
     console.error("[Xero] Contact lookup failed:", contactResponse.status, errorText);
+    
+    // Check if we got HTML instead of JSON (usually means auth issue)
+    if (errorText.startsWith('<') || errorText.includes('<!DOCTYPE')) {
+      throw new Error("Xero authentication expired. Please reconnect to Xero.");
+    }
+    
     throw new Error(`Failed to lookup contact in Xero: ${contactResponse.status}`);
   }
 
@@ -383,6 +396,11 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
   if (!response.ok) {
     const errorText = await response.text();
     console.error("[Xero] Bill creation failed:", response.status, errorText);
+    
+    // Check if we got HTML instead of JSON (usually means auth issue)
+    if (errorText.startsWith('<') || errorText.includes('<!DOCTYPE')) {
+      throw new Error("Xero authentication expired. Please reconnect to Xero.");
+    }
     
     // Try to parse Xero's error response for more detail
     try {
