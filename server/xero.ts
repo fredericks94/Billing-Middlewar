@@ -56,17 +56,26 @@ async function parseXeroResponse(response: Response, operation: string): Promise
   
   // Check for non-JSON response (HTML, gateway messages, etc.)
   if (!contentType.includes("application/json") || responseText.trim().startsWith("<")) {
-    console.error(`[Xero] Non-JSON response for ${operation}. status=`, response.status, "content-type=", contentType, "body=", responseText.substring(0, 500));
+    console.error(`[Xero] Non-JSON response for ${operation}. status=`, response.status, "content-type=", contentType);
+    console.error(`[Xero] Response body (first 1000 chars):`, responseText.substring(0, 1000));
+    
+    // Extract useful info from HTML if present
+    const titleMatch = responseText.match(/<title>([^<]+)<\/title>/i);
+    const errorMatch = responseText.match(/error[:\s]+([^<\n]+)/i);
+    const htmlInfo = titleMatch ? `Page: "${titleMatch[1]}"` : errorMatch ? `Error: "${errorMatch[1]}"` : "HTML page";
+    console.error(`[Xero] HTML info extracted:`, htmlInfo);
+    
     // Clear invalid tokens so user sees they need to reconnect
     console.log("[Xero] Clearing invalid tokens due to non-JSON response");
     await db.delete(xeroTokens);
-    // Include status code for debugging
+    
+    // Include status code and HTML info for debugging
     if (response.status === 401) {
       throw new Error("Xero rejected the access token (401 Unauthorized). Please disconnect and reconnect to Xero.");
     } else if (response.status === 403) {
       throw new Error("Xero denied access (403 Forbidden). Check that the Xero app has correct permissions.");
     } else {
-      throw new Error(`Xero API error (${response.status}). Please disconnect and reconnect to Xero.`);
+      throw new Error(`Xero returned HTML instead of JSON (${response.status}). ${htmlInfo}. Please disconnect and reconnect to Xero.`);
     }
   }
   
