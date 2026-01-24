@@ -257,17 +257,25 @@ export async function getStoredToken(): Promise<XeroToken | null> {
   return token || null;
 }
 
-export async function getValidAccessToken(): Promise<{ accessToken: string; tenantId: string } | null> {
+// Custom error class to provide specific failure reasons
+export class XeroAuthError extends Error {
+  constructor(public reason: 'no_token' | 'no_tenant' | 'refresh_failed', message: string) {
+    super(message);
+    this.name = 'XeroAuthError';
+  }
+}
+
+export async function getValidAccessToken(): Promise<{ accessToken: string; tenantId: string }> {
   const token = await getStoredToken();
   if (!token) {
     console.log("[Xero] No stored token found");
-    return null;
+    throw new XeroAuthError('no_token', "No Xero connection found. Please connect to Xero in Settings.");
   }
   
   // Validate that tenantId exists - required for API calls
   if (!token.tenantId) {
     console.log("[Xero] Token exists but tenantId is missing - connection incomplete");
-    return null;
+    throw new XeroAuthError('no_tenant', "Xero connection is incomplete (no organization selected). Please disconnect and reconnect to Xero.");
   }
 
   // Refresh token if expired or expiring within 5 minutes
@@ -291,7 +299,7 @@ export async function getValidAccessToken(): Promise<{ accessToken: string; tena
       // Clear the invalid token so user knows they need to reconnect
       await db.delete(xeroTokens);
       console.log("[Xero] Cleared invalid tokens - user needs to reconnect");
-      return null;
+      throw new XeroAuthError('refresh_failed', "Xero session expired. Please disconnect and reconnect to Xero.");
     }
   }
 
@@ -323,9 +331,6 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
   console.log("[Xero] Creating bill for vendor:", bill.vendorName, "Invoice:", bill.invoiceNumber);
   
   const auth = await getValidAccessToken();
-  if (!auth) {
-    throw new Error("Xero connection is invalid. Please disconnect and reconnect to Xero.");
-  }
   
   console.log("[Xero] Using tenant ID:", auth.tenantId);
 
@@ -438,9 +443,6 @@ export interface XeroAccount {
 
 export async function getChartOfAccounts(): Promise<XeroAccount[]> {
   const auth = await getValidAccessToken();
-  if (!auth) {
-    throw new Error("Not connected to Xero");
-  }
 
   // Fetch expense accounts (EXPENSE, DIRECTCOSTS, OVERHEADS)
   const response = await fetch(
@@ -495,9 +497,6 @@ export interface XeroBillSummary {
 
 export async function getBills(modifiedSince?: Date): Promise<XeroBillSummary[]> {
   const auth = await getValidAccessToken();
-  if (!auth) {
-    throw new Error("Not connected to Xero");
-  }
 
   const headers: Record<string, string> = {
     Authorization: `Bearer ${auth.accessToken}`,
@@ -543,12 +542,8 @@ export async function getBills(modifiedSince?: Date): Promise<XeroBillSummary[]>
 
 // Check if a bill already exists in Xero by invoice number
 export async function checkBillExists(invoiceNumber: string): Promise<boolean> {
-  const auth = await getValidAccessToken();
-  if (!auth) {
-    return false;
-  }
-
   try {
+    const auth = await getValidAccessToken();
     const response = await fetch(
       `${XERO_API_URL}/Invoices?where=Type=="ACCPAY"&&InvoiceNumber=="${encodeURIComponent(invoiceNumber)}"`,
       {
@@ -646,9 +641,6 @@ export interface XeroSalesInvoicePayload {
 
 export async function createSalesInvoice(invoice: XeroSalesInvoicePayload): Promise<any> {
   const auth = await getValidAccessToken();
-  if (!auth) {
-    throw new Error("Xero connection is invalid. Please disconnect and reconnect to Xero.");
-  }
 
   // Validate line items
   if (!invoice.lineItems || invoice.lineItems.length === 0) {
@@ -760,9 +752,6 @@ export interface XeroQuotePayload {
 
 export async function createQuote(quote: XeroQuotePayload): Promise<any> {
   const auth = await getValidAccessToken();
-  if (!auth) {
-    throw new Error("Xero connection is invalid. Please disconnect and reconnect to Xero.");
-  }
 
   if (!quote.lineItems || quote.lineItems.length === 0) {
     throw new Error("Cannot create quote with no line items");
@@ -871,9 +860,6 @@ export interface XeroPurchaseOrderPayload {
 
 export async function createPurchaseOrder(po: XeroPurchaseOrderPayload): Promise<any> {
   const auth = await getValidAccessToken();
-  if (!auth) {
-    throw new Error("Xero connection is invalid. Please disconnect and reconnect to Xero.");
-  }
 
   if (!po.lineItems || po.lineItems.length === 0) {
     throw new Error("Cannot create purchase order with no line items");
@@ -964,12 +950,8 @@ export async function createPurchaseOrder(po: XeroPurchaseOrderPayload): Promise
 
 // Check if a sales invoice already exists in Xero
 export async function checkSalesInvoiceExists(invoiceNumber: string): Promise<boolean> {
-  const auth = await getValidAccessToken();
-  if (!auth) {
-    return false;
-  }
-
   try {
+    const auth = await getValidAccessToken();
     const response = await fetch(
       `${XERO_API_URL}/Invoices?where=Type=="ACCREC"&&InvoiceNumber=="${encodeURIComponent(invoiceNumber)}"`,
       {
@@ -1006,9 +988,6 @@ export interface XeroPaidBill {
 // Get bills that have been paid in Xero
 export async function getPaidBills(since?: Date): Promise<XeroPaidBill[]> {
   const auth = await getValidAccessToken();
-  if (!auth) {
-    throw new Error("Not connected to Xero");
-  }
 
   const headers: Record<string, string> = {
     Authorization: `Bearer ${auth.accessToken}`,
@@ -1051,9 +1030,6 @@ export async function getPaidBills(since?: Date): Promise<XeroPaidBill[]> {
 // Get payment details for a specific invoice
 export async function getInvoicePayments(invoiceId: string): Promise<XeroPaymentDetail[]> {
   const auth = await getValidAccessToken();
-  if (!auth) {
-    throw new Error("Not connected to Xero");
-  }
 
   const response = await fetch(
     `${XERO_API_URL}/Invoices/${invoiceId}`,
@@ -1094,9 +1070,6 @@ export async function recordPayment(
   reference?: string
 ): Promise<string> {
   const auth = await getValidAccessToken();
-  if (!auth) {
-    throw new Error("Not connected to Xero");
-  }
 
   const paymentPayload: any = {
     Invoice: { InvoiceID: invoiceId },
@@ -1150,9 +1123,6 @@ export interface InvoicePaymentStatus {
 // Fetch payment status for a specific invoice by ID
 export async function getInvoicePaymentStatus(invoiceId: string): Promise<InvoicePaymentStatus | null> {
   const auth = await getValidAccessToken();
-  if (!auth) {
-    throw new Error("Not connected to Xero");
-  }
 
   const response = await fetch(
     `${XERO_API_URL}/Invoices/${invoiceId}`,
@@ -1216,9 +1186,6 @@ export async function getMultipleInvoicesPaymentStatus(invoiceIds: string[]): Pr
   }
 
   const auth = await getValidAccessToken();
-  if (!auth) {
-    throw new Error("Not connected to Xero");
-  }
 
   // Xero API allows filtering by IDs (up to 100 at a time)
   const results: InvoicePaymentStatus[] = [];
@@ -1303,9 +1270,6 @@ export interface XeroBillFull {
 // Fetch all bills (ACCPAY) for a specific year with pagination
 export async function getAllBillsByYear(year: number): Promise<XeroBillFull[]> {
   const auth = await getValidAccessToken();
-  if (!auth) {
-    throw new Error("Not connected to Xero. Please authorize Xero in Settings > Integrations.");
-  }
 
   const results: XeroBillFull[] = [];
   let page = 1;
@@ -1400,9 +1364,6 @@ export interface XeroSalesInvoiceFull {
 // Fetch all sales invoices (ACCREC) for a specific year with pagination
 export async function getAllSalesInvoicesByYear(year: number): Promise<XeroSalesInvoiceFull[]> {
   const auth = await getValidAccessToken();
-  if (!auth) {
-    throw new Error("Not connected to Xero. Please authorize Xero in Settings > Integrations.");
-  }
 
   const results: XeroSalesInvoiceFull[] = [];
   let page = 1;
@@ -1503,9 +1464,6 @@ export async function getProfitAndLossReport(options?: {
   timeframe?: 'MONTH' | 'QUARTER' | 'YEAR';
 }): Promise<XeroProfitAndLossReport> {
   const auth = await getValidAccessToken();
-  if (!auth) {
-    throw new Error("Not connected to Xero");
-  }
 
   const params = new URLSearchParams();
   if (options?.fromDate) params.set('fromDate', options.fromDate);
