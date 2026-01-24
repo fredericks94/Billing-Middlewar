@@ -360,7 +360,9 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
   
   const auth = await getValidAccessToken();
   
-  console.log("[Xero] Using tenant ID:", auth.tenantId);
+  // Debug logging - mask sensitive data
+  const tokenPreview = auth.accessToken ? `${auth.accessToken.substring(0, 10)}...${auth.accessToken.slice(-5)}` : "MISSING";
+  console.log("[Xero] Auth for createBill - tenantId:", auth.tenantId, "token:", tokenPreview, "tokenLength:", auth.accessToken?.length);
 
   // Validate line items
   if (!bill.lineItems || bill.lineItems.length === 0) {
@@ -372,7 +374,10 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
   const whereClause = encodeURIComponent(`Name=="${escapedName}"`);
   console.log("[Xero] Looking up contact with where clause:", decodeURIComponent(whereClause));
   
-  const contactResponse = await fetch(`${XERO_API_URL}/Contacts?where=${whereClause}`, {
+  const url = `${XERO_API_URL}/Contacts?where=${whereClause}`;
+  console.log("[Xero] Fetching:", url);
+  
+  const contactResponse = await fetch(url, {
     headers: {
       Authorization: `Bearer ${auth.accessToken}`,
       "Xero-tenant-id": auth.tenantId,
