@@ -60,16 +60,35 @@ async function parseXeroResponse(response: Response, operation: string): Promise
     // Clear invalid tokens so user sees they need to reconnect
     console.log("[Xero] Clearing invalid tokens due to non-JSON response");
     await db.delete(xeroTokens);
-    throw new Error("Xero connection is invalid. Please disconnect and reconnect to Xero.");
+    // Include status code for debugging
+    if (response.status === 401) {
+      throw new Error("Xero rejected the access token (401 Unauthorized). Please disconnect and reconnect to Xero.");
+    } else if (response.status === 403) {
+      throw new Error("Xero denied access (403 Forbidden). Check that the Xero app has correct permissions.");
+    } else {
+      throw new Error(`Xero API error (${response.status}). Please disconnect and reconnect to Xero.`);
+    }
   }
   
-  // Parse JSON
+  // Parse JSON - check for API errors in the response
   try {
-    return JSON.parse(responseText);
+    const json = JSON.parse(responseText);
+    
+    // Check for Xero API error responses
+    if (json.ErrorNumber || json.Type === "ValidationException") {
+      const errorMsg = json.Message || json.Elements?.[0]?.ValidationErrors?.[0]?.Message || "Validation error";
+      console.error(`[Xero] API error for ${operation}:`, errorMsg);
+      throw new Error(`Xero error: ${errorMsg}`);
+    }
+    
+    return json;
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith("Xero")) {
+      throw err; // Re-throw Xero-specific errors
+    }
     console.error(`[Xero] JSON parse error for ${operation}:`, err, "body=", responseText.substring(0, 500));
     await db.delete(xeroTokens);
-    throw new Error("Xero connection is invalid. Please disconnect and reconnect to Xero.");
+    throw new Error("Xero returned invalid data. Please disconnect and reconnect to Xero.");
   }
 }
 
