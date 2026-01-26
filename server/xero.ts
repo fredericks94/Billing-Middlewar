@@ -65,16 +65,22 @@ async function parseXeroResponse(response: Response, operation: string): Promise
     const htmlInfo = titleMatch ? `Page: "${titleMatch[1]}"` : errorMatch ? `Error: "${errorMatch[1]}"` : "HTML page";
     console.error(`[Xero] HTML info extracted:`, htmlInfo);
     
-    // Clear invalid tokens so user sees they need to reconnect
-    console.log("[Xero] Clearing invalid tokens due to non-JSON response");
-    await db.delete(xeroTokens);
-    
     // Include status code and HTML info for debugging
-    if (response.status === 401) {
+    if (response.status === 400) {
+      // Bad request - don't clear tokens, it's a data issue not auth issue
+      const bodyInfo = responseText.substring(0, 300).replace(/[\r\n]+/g, ' ').trim();
+      throw new Error(`Xero rejected the request (400 Bad Request). Details: ${bodyInfo}`);
+    } else if (response.status === 401) {
+      console.log("[Xero] Clearing invalid tokens due to 401");
+      await db.delete(xeroTokens);
       throw new Error("Xero rejected the access token (401 Unauthorized). Please disconnect and reconnect to Xero.");
     } else if (response.status === 403) {
+      console.log("[Xero] Clearing invalid tokens due to 403");
+      await db.delete(xeroTokens);
       throw new Error("Xero denied access (403 Forbidden). Check that the Xero app has correct permissions.");
     } else {
+      console.log("[Xero] Clearing invalid tokens due to non-JSON response");
+      await db.delete(xeroTokens);
       throw new Error(`Xero returned HTML instead of JSON (${response.status}). ${htmlInfo}. Please disconnect and reconnect to Xero.`);
     }
   }
