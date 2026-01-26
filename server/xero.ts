@@ -382,8 +382,13 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
       Authorization: `Bearer ${auth.accessToken}`,
       "Xero-tenant-id": auth.tenantId,
       "Content-Type": "application/json",
+      "Accept": "application/json",
     },
+    redirect: 'manual', // Don't follow redirects - we need to see the actual response
   });
+  
+  // Log response details for debugging
+  console.log("[Xero] Contact lookup response - status:", contactResponse.status, "type:", contactResponse.type, "location:", contactResponse.headers.get('location'));
 
   let contactId: string;
   const contactData = await parseXeroResponse(contactResponse, "lookup bill vendor contact");
