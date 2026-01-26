@@ -4283,6 +4283,65 @@ export async function registerRoutes(
     }
   });
 
+  // Debug endpoint to test Xero API call directly
+  app.get("/api/xero/debug-test", requireFinancialAccess, async (req, res) => {
+    try {
+      const token = await xero.getStoredToken();
+      if (!token) {
+        return res.json({ error: "No Xero token found", step: "get_token" });
+      }
+      
+      // Try to get a valid access token (with refresh if needed)
+      let auth;
+      try {
+        auth = await xero.getValidAccessToken();
+      } catch (authError: any) {
+        return res.json({ 
+          error: authError.message, 
+          step: "get_valid_token",
+          reason: authError.reason || "unknown"
+        });
+      }
+      
+      // Make a simple test call to Xero API
+      const testUrl = "https://api.xero.com/api.xro/2.0/Organisation";
+      console.log("[Xero Debug] Testing API call to:", testUrl);
+      console.log("[Xero Debug] Using tenantId:", auth.tenantId);
+      console.log("[Xero Debug] Token length:", auth.accessToken?.length);
+      
+      const response = await fetch(testUrl, {
+        headers: {
+          "Authorization": `Bearer ${auth.accessToken}`,
+          "Xero-tenant-id": auth.tenantId,
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+        },
+        redirect: 'manual',
+      });
+      
+      const contentType = response.headers.get("content-type") || "";
+      const responseText = await response.text();
+      
+      console.log("[Xero Debug] Response status:", response.status);
+      console.log("[Xero Debug] Response type:", response.type);
+      console.log("[Xero Debug] Content-Type:", contentType);
+      console.log("[Xero Debug] Response body (first 500):", responseText.substring(0, 500));
+      
+      res.json({
+        status: response.status,
+        contentType,
+        responseType: response.type,
+        isJson: contentType.includes("application/json"),
+        bodyPreview: responseText.substring(0, 1000),
+        tenantId: auth.tenantId,
+        tokenLength: auth.accessToken?.length,
+      });
+    } catch (error: any) {
+      console.error("[Xero Debug] Error:", error);
+      res.json({ error: error.message, stack: error.stack?.substring(0, 500) });
+    }
+  });
+
   // Start Xero OAuth flow
   app.get("/api/xero/authorize", requireFinancialAccess, (req, res) => {
     try {
