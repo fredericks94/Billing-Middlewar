@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
@@ -35,11 +36,16 @@ import {
   Clock,
   RefreshCw,
   Users,
-  Percent
+  Percent,
+  FileText,
+  Receipt,
+  ShoppingCart,
+  X
 } from "lucide-react";
 import type { JobtreadJob, Budget, BudgetItem, TakeoffMeasurement, MaterialCatalogItem, LaborRate } from "@shared/schema";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { CreateDocumentFromBudgetDialog, type DocumentType } from "@/components/create-document-from-budget-dialog";
 
 interface JobBudgetTabProps {
   jobId: string;
@@ -99,6 +105,9 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
   const [catalogSearch, setCatalogSearch] = useState("");
   const [saveToMasterCatalog, setSaveToMasterCatalog] = useState(false);
   const [budgetMarginInput, setBudgetMarginInput] = useState<string>("30");
+  const [selectedItemIds, setSelectedItemIds] = useState<Set<number>>(new Set());
+  const [createDocumentDialogOpen, setCreateDocumentDialogOpen] = useState(false);
+  const [selectedDocumentType, setSelectedDocumentType] = useState<DocumentType>("quote");
 
   const numericJobId = String(job.id);
 
@@ -626,6 +635,52 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     return { unitPrice, extendedCost, extendedPrice, profit, effectiveMargin };
   }, [itemForm.quantity, itemForm.unitCost, itemForm.marginPercent, budgetMarginPercent]);
 
+  const selectedItems = useMemo(() => {
+    return items.filter(item => selectedItemIds.has(item.id));
+  }, [items, selectedItemIds]);
+
+  const selectedItemsTotal = useMemo(() => {
+    let totalCost = 0;
+    let totalPrice = 0;
+    selectedItems.forEach(item => {
+      const qty = item.quantity || 0;
+      const unitCost = item.unitCost || 0;
+      const effectiveMargin = item.marginPercent ?? budgetMarginPercent;
+      const unitPrice = calculateUnitPrice(unitCost, effectiveMargin);
+      totalCost += qty * unitCost;
+      totalPrice += qty * unitPrice;
+    });
+    return { totalCost, totalPrice };
+  }, [selectedItems, budgetMarginPercent]);
+
+  const toggleItemSelection = (itemId: number) => {
+    setSelectedItemIds(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(itemId)) {
+        newSet.delete(itemId);
+      } else {
+        newSet.add(itemId);
+      }
+      return newSet;
+    });
+  };
+
+  const selectAllItems = () => {
+    setSelectedItemIds(new Set(items.map(item => item.id)));
+  };
+
+  const clearSelection = () => {
+    setSelectedItemIds(new Set());
+  };
+
+  const allItemsSelected = items.length > 0 && selectedItemIds.size === items.length;
+  const someItemsSelected = selectedItemIds.size > 0 && selectedItemIds.size < items.length;
+
+  const handleCreateDocument = (docType: DocumentType) => {
+    setSelectedDocumentType(docType);
+    setCreateDocumentDialogOpen(true);
+  };
+
   if (isLoading) {
     return (
       <div className="p-4">
@@ -1004,6 +1059,25 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                         <Table>
                           <TableHeader>
                             <TableRow>
+                              <TableHead className="w-[40px]">
+                                <Checkbox
+                                  checked={allItemsSelected}
+                                  ref={(el) => {
+                                    if (el) {
+                                      (el as unknown as HTMLInputElement).indeterminate = someItemsSelected;
+                                    }
+                                  }}
+                                  onCheckedChange={(checked) => {
+                                    if (checked) {
+                                      selectAllItems();
+                                    } else {
+                                      clearSelection();
+                                    }
+                                  }}
+                                  data-testid="checkbox-select-all"
+                                  aria-label="Select all items"
+                                />
+                              </TableHead>
                               <TableHead className="min-w-[180px]">Description</TableHead>
                               <TableHead className="min-w-[100px]">Category</TableHead>
                               <TableHead className="text-right min-w-[80px]">Qty</TableHead>
@@ -1026,8 +1100,21 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                               const extendedPrice = qty * unitPrice;
                               const profit = extendedPrice - extendedCost;
                               
+                              const isSelected = selectedItemIds.has(item.id);
                               return (
-                                <TableRow key={item.id} data-testid={`row-budget-item-${item.id}`}>
+                                <TableRow 
+                                  key={item.id} 
+                                  data-testid={`row-budget-item-${item.id}`}
+                                  className={isSelected ? "bg-primary/5" : ""}
+                                >
+                                  <TableCell>
+                                    <Checkbox
+                                      checked={isSelected}
+                                      onCheckedChange={() => toggleItemSelection(item.id)}
+                                      data-testid={`checkbox-item-${item.id}`}
+                                      aria-label={`Select ${item.description}`}
+                                    />
+                                  </TableCell>
                                   <TableCell>
                                     <div className="flex items-center gap-2">
                                       <span className="truncate max-w-[160px]">{item.description}</span>
@@ -1708,6 +1795,113 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {selectedItemIds.size > 0 && (
+        <div 
+          className="fixed bottom-0 left-0 right-0 bg-background border-t shadow-lg z-50 p-4"
+          data-testid="floating-action-bar"
+        >
+          <div className="max-w-6xl mx-auto flex items-center justify-between gap-4 flex-wrap">
+            <div className="flex items-center gap-4">
+              <Badge variant="secondary" className="text-sm py-1 px-3" data-testid="badge-selected-count">
+                {selectedItemIds.size} item{selectedItemIds.size !== 1 ? "s" : ""} selected
+              </Badge>
+              <div className="text-sm text-muted-foreground">
+                Total: <span className="font-medium text-foreground" data-testid="text-selected-total">{formatCurrency(selectedItemsTotal.totalPrice)}</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button 
+                variant="outline" 
+                size="sm" 
+                onClick={clearSelection}
+                data-testid="button-clear-selection"
+              >
+                <X className="h-4 w-4 mr-2" />
+                Clear Selection
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" data-testid="button-create-document">
+                    <FileText className="h-4 w-4 mr-2" />
+                    Create Document
+                    <ChevronDown className="h-4 w-4 ml-2" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuLabel className="text-xs text-blue-500 uppercase tracking-wider">
+                    Customer Order
+                  </DropdownMenuLabel>
+                  <DropdownMenuItem 
+                    onClick={() => handleCreateDocument("quote")}
+                    data-testid="menu-item-quote"
+                  >
+                    <FileText className="h-4 w-4 mr-2" />
+                    Quote
+                  </DropdownMenuItem>
+                  <DropdownMenuItem 
+                    onClick={() => handleCreateDocument("change_order")}
+                    data-testid="menu-item-change-order"
+                  >
+                    <FileText className="h-4 w-4 mr-2" />
+                    Change Order
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="text-xs text-orange-500 uppercase tracking-wider">
+                    Customer Invoice
+                  </DropdownMenuLabel>
+                  <DropdownMenuItem 
+                    onClick={() => handleCreateDocument("invoice")}
+                    data-testid="menu-item-invoice"
+                  >
+                    <Receipt className="h-4 w-4 mr-2" />
+                    Invoice
+                  </DropdownMenuItem>
+                  <DropdownMenuItem 
+                    onClick={() => handleCreateDocument("deposit")}
+                    data-testid="menu-item-deposit"
+                  >
+                    <Receipt className="h-4 w-4 mr-2" />
+                    Deposit
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="text-xs text-amber-500 uppercase tracking-wider">
+                    Vendor Order
+                  </DropdownMenuLabel>
+                  <DropdownMenuItem 
+                    onClick={() => handleCreateDocument("purchase_order")}
+                    data-testid="menu-item-purchase-order"
+                  >
+                    <ShoppingCart className="h-4 w-4 mr-2" />
+                    Purchase Order
+                  </DropdownMenuItem>
+                  <DropdownMenuItem 
+                    onClick={() => handleCreateDocument("work_order")}
+                    data-testid="menu-item-work-order"
+                  >
+                    <ShoppingCart className="h-4 w-4 mr-2" />
+                    Work Order
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <CreateDocumentFromBudgetDialog
+        open={createDocumentDialogOpen}
+        onOpenChange={setCreateDocumentDialogOpen}
+        documentType={selectedDocumentType}
+        jobId={numericJobId}
+        jobName={job.name}
+        customerName={job.customerName || ""}
+        customerEmail={job.customerEmail || ""}
+        customerAddress={job.address || ""}
+        selectedItems={selectedItems}
+        budgetMarginPercent={budgetMarginPercent}
+        onSuccess={clearSelection}
+      />
     </div>
   );
 }
