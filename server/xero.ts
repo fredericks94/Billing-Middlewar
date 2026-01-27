@@ -68,8 +68,17 @@ async function parseXeroResponse(response: Response, operation: string): Promise
     // Include status code and HTML info for debugging
     if (response.status === 400) {
       // Bad request - don't clear tokens, it's a data issue not auth issue
-      const bodyInfo = responseText.substring(0, 300).replace(/[\r\n]+/g, ' ').trim();
-      throw new Error(`Xero rejected the request (400 Bad Request). Details: ${bodyInfo}`);
+      // Try to extract validation error from XML response
+      const messageMatch = responseText.match(/<Message>([^<]+)<\/Message>/);
+      const validationMatch = responseText.match(/<ValidationError>([^<]+)<\/ValidationError>/i);
+      const descMatch = responseText.match(/<Description>([^<]+)<\/Description>/i);
+      
+      let errorDetail = messageMatch?.[1] || "Unknown validation error";
+      if (validationMatch) errorDetail += `: ${validationMatch[1]}`;
+      if (descMatch) errorDetail += ` - ${descMatch[1]}`;
+      
+      console.error("[Xero] Validation error details:", errorDetail);
+      throw new Error(`Xero validation error: ${errorDetail}`);
     } else if (response.status === 401) {
       console.log("[Xero] Clearing invalid tokens due to 401");
       await db.delete(xeroTokens);
