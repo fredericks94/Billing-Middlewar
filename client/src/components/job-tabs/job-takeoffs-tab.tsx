@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import type { JobtreadJob, TakeoffMeasurement } from "@shared/client-schema";
 import { TAKEOFF_CATEGORIES } from "@shared/client-schema";
-import { TakeoffDrawer } from "@/components/job-workflows/takeoff-drawer";
+// TakeoffDrawer replaced with inline dialog
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -108,7 +108,8 @@ interface JobFile {
 export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
   const { toast } = useToast();
   const [, setLocation] = useLocation();
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [newTakeoffName, setNewTakeoffName] = useState("");
   const [selectedTakeoffId, setSelectedTakeoffId] = useState<number | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [takeoffToDelete, setTakeoffToDelete] = useState<Takeoff | null>(null);
@@ -782,7 +783,7 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
               <div className="flex-shrink-0 p-3 border-b flex items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold uppercase tracking-wide text-primary">Takeoffs</h3>
                 <div className="flex items-center gap-1">
-                  <Button size="sm" variant="ghost" onClick={() => setDrawerOpen(true)} data-testid="button-new-takeoff">
+                  <Button size="sm" variant="ghost" onClick={() => { setNewTakeoffName(""); setCreateDialogOpen(true); }} data-testid="button-new-takeoff">
                     <Plus className="h-4 w-4" />
                   </Button>
                   <Button 
@@ -1304,13 +1305,56 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
       </ResizablePanelGroup>
 
       {/* Dialogs */}
-      <TakeoffDrawer
-        open={drawerOpen}
-        onOpenChange={setDrawerOpen}
-        jobId={job.id}
-        jobName={job.name}
-        jobtreadId={job.jobtreadId || undefined}
-      />
+      <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>New Takeoff</DialogTitle>
+            <DialogDescription>
+              Create a new takeoff to measure plans for this job.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <Label htmlFor="takeoff-name">Name</Label>
+            <Input
+              id="takeoff-name"
+              value={newTakeoffName}
+              onChange={(e) => setNewTakeoffName(e.target.value)}
+              placeholder="Enter takeoff name"
+              className="mt-2"
+              data-testid="input-new-takeoff-name"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCreateDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button 
+              onClick={async () => {
+                if (!newTakeoffName.trim()) {
+                  toast({ title: "Error", description: "Please enter a name", variant: "destructive" });
+                  return;
+                }
+                try {
+                  const response = await apiRequest("POST", "/api/takeoffs", {
+                    jobId,
+                    name: newTakeoffName.trim(),
+                  });
+                  const newTakeoff = await response.json();
+                  queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", jobId] });
+                  setSelectedTakeoffId(newTakeoff.id);
+                  setCreateDialogOpen(false);
+                  toast({ title: "Takeoff created", description: "You can now upload a plan or start measuring." });
+                } catch (error: any) {
+                  toast({ title: "Error", description: error.message || "Failed to create takeoff", variant: "destructive" });
+                }
+              }}
+              data-testid="button-create-takeoff"
+            >
+              Create
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
         <AlertDialogContent>

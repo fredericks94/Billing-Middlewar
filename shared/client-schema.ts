@@ -210,6 +210,7 @@ export interface JobtreadJob {
   name: string;
   number: string | null;
   status: string | null;
+  jobType: string | null;
   customerName: string | null;
   customerEmail: string | null;
   customerPhone: string | null;

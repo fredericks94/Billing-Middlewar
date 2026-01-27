@@ -1,18 +1,53 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, Receipt, FileSpreadsheet, AlertTriangle, DollarSign, Clock, CheckCircle, Send, ExternalLink, Eye } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Plus, Receipt, FileSpreadsheet, AlertTriangle, DollarSign, Clock, CheckCircle, Send, Eye, FileText } from "lucide-react";
 import type { JobtreadJob, Quote } from "@shared/schema";
-import { QuoteDrawer } from "@/components/job-workflows/quote-drawer";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 interface JobDocumentsTabProps {
   jobId: string;
   job: JobtreadJob;
 }
+
+const documentFormSchema = z.object({
+  type: z.enum(["quote", "invoice", "variation"]),
+  title: z.string().min(1, "Title is required"),
+});
+
+type DocumentFormData = z.infer<typeof documentFormSchema>;
 
 function getStatusBadgeClass(status: string): string {
   switch (status) {
@@ -26,17 +61,6 @@ function getStatusBadgeClass(status: string): string {
     case "draft":
     default:
       return "badge-gradient-muted";
-  }
-}
-
-function getStatusIcon(status: string) {
-  switch (status) {
-    case "accepted":
-      return <CheckCircle className="h-3.5 w-3.5" />;
-    case "sent":
-      return <Send className="h-3.5 w-3.5" />;
-    default:
-      return null;
   }
 }
 
@@ -60,7 +84,16 @@ function formatDate(date: string | Date | null | undefined): string {
 
 export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
   const [, setLocation] = useLocation();
-  const [quoteDrawerOpen, setQuoteDrawerOpen] = useState(false);
+  const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const { toast } = useToast();
+
+  const form = useForm<DocumentFormData>({
+    resolver: zodResolver(documentFormSchema),
+    defaultValues: {
+      type: "quote",
+      title: "",
+    },
+  });
 
   const { data: allQuotes, isLoading } = useQuery<Quote[]>({
     queryKey: ["/api/quotes"],
@@ -74,14 +107,120 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
   const sentQuotes = jobQuotes.filter(q => q.status === "sent");
   const draftQuotes = jobQuotes.filter(q => q.status === "draft");
 
+  const createQuoteMutation = useMutation({
+    mutationFn: async (data: DocumentFormData) => {
+      const payload = {
+        jobId: Number(jobId),
+        jobName: job.name,
+        customerName: job.customerName || "",
+        title: data.title,
+        status: "draft",
+        subtotal: 0,
+        tax: 0,
+        total: 0,
+        lineItems: [],
+      };
+      return apiRequest("POST", "/api/quotes", payload);
+    },
+    onSuccess: async (response) => {
+      const quote = await response.json();
+      queryClient.invalidateQueries({ queryKey: ["/api/quotes"] });
+      toast({
+        title: "Quote Created",
+        description: "Your new quote has been created.",
+      });
+      setCreateDialogOpen(false);
+      form.reset();
+      setLocation(`/documents/quotes/${quote.id}`);
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create quote",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const createInvoiceMutation = useMutation({
+    mutationFn: async (data: DocumentFormData) => {
+      const payload = {
+        jobId: Number(jobId),
+        jobName: job.name,
+        customerName: job.customerName || "",
+        title: data.title,
+        status: "draft",
+        subtotal: 0,
+        tax: 0,
+        total: 0,
+        lineItems: [],
+        type: "invoice",
+      };
+      return apiRequest("POST", "/api/quotes", payload);
+    },
+    onSuccess: async (response) => {
+      const invoice = await response.json();
+      queryClient.invalidateQueries({ queryKey: ["/api/quotes"] });
+      toast({
+        title: "Invoice Created",
+        description: "Your new invoice has been created.",
+      });
+      setCreateDialogOpen(false);
+      form.reset();
+      setLocation(`/documents/quotes/${invoice.id}`);
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create invoice",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const onSubmit = (data: DocumentFormData) => {
+    if (data.type === "quote") {
+      createQuoteMutation.mutate(data);
+    } else if (data.type === "invoice") {
+      createInvoiceMutation.mutate(data);
+    } else {
+      toast({
+        title: "Coming Soon",
+        description: "Variation creation is coming soon.",
+      });
+      setCreateDialogOpen(false);
+    }
+  };
+
+  const openCreateDialog = (type: "quote" | "invoice" | "variation") => {
+    form.reset({
+      type,
+      title: type === "quote" ? `Quote - ${job.name}` : type === "invoice" ? `Invoice - ${job.name}` : `Variation - ${job.name}`,
+    });
+    setCreateDialogOpen(true);
+  };
+
+  const isPending = createQuoteMutation.isPending || createInvoiceMutation.isPending;
+
   return (
     <div className="p-4 space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">Documents</h2>
-        <Button onClick={() => setQuoteDrawerOpen(true)} data-testid="button-new-document">
-          <Plus className="h-4 w-4 mr-2" />
-          New Document
-        </Button>
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h2 className="text-lg font-semibold">Documents</h2>
+          <p className="text-sm text-muted-foreground">
+            Quotes, invoices, and variations for this job
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => openCreateDialog("quote")} data-testid="button-new-quote">
+            <FileSpreadsheet className="h-4 w-4 mr-2" />
+            New Quote
+          </Button>
+          <Button onClick={() => openCreateDialog("invoice")} data-testid="button-new-invoice">
+            <Receipt className="h-4 w-4 mr-2" />
+            New Invoice
+          </Button>
+        </div>
       </div>
 
       <Tabs defaultValue="quotes">
@@ -118,7 +257,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                 <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
                   Create quotes from estimates to send to customers.
                 </p>
-                <Button variant="outline" onClick={() => setQuoteDrawerOpen(true)} data-testid="button-create-quote">
+                <Button variant="outline" onClick={() => openCreateDialog("quote")} data-testid="button-create-quote">
                   <FileSpreadsheet className="h-4 w-4 mr-2" />
                   Create Quote
                 </Button>
@@ -134,9 +273,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                       <Card 
                         key={quote.id}
                         className="hover-elevate cursor-pointer"
-                        onClick={() => {
-                          setLocation(`/documents/quotes/${quote.id}`);
-                        }}
+                        onClick={() => setLocation(`/documents/quotes/${quote.id}`)}
                         data-testid={`doc-quote-${quote.id}`}
                       >
                         <CardContent className="p-4">
@@ -192,9 +329,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                       <Card 
                         key={quote.id}
                         className="hover-elevate cursor-pointer"
-                        onClick={() => {
-                          setLocation(`/documents/quotes/${quote.id}`);
-                        }}
+                        onClick={() => setLocation(`/documents/quotes/${quote.id}`)}
                         data-testid={`doc-quote-${quote.id}`}
                       >
                         <CardContent className="p-4">
@@ -250,9 +385,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                       <Card 
                         key={quote.id}
                         className="hover-elevate cursor-pointer"
-                        onClick={() => {
-                          setLocation(`/documents/quotes/${quote.id}`);
-                        }}
+                        onClick={() => setLocation(`/documents/quotes/${quote.id}`)}
                         data-testid={`doc-quote-${quote.id}`}
                       >
                         <CardContent className="p-4">
@@ -309,8 +442,12 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
               <Receipt className="h-12 w-12 text-muted-foreground mb-4" />
               <h3 className="text-lg font-medium mb-2">No Invoices</h3>
               <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
-                Invoices for this job will appear here.
+                Create invoices for completed work to bill your customers.
               </p>
+              <Button onClick={() => openCreateDialog("invoice")} data-testid="button-create-invoice">
+                <Receipt className="h-4 w-4 mr-2" />
+                Create Invoice
+              </Button>
             </CardContent>
           </Card>
         </TabsContent>
@@ -323,7 +460,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
               <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
                 Change orders and variations will appear here.
               </p>
-              <Button variant="outline" data-testid="button-create-variation">
+              <Button variant="outline" onClick={() => openCreateDialog("variation")} data-testid="button-create-variation">
                 <Plus className="h-4 w-4 mr-2" />
                 Create Variation
               </Button>
@@ -332,13 +469,70 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
         </TabsContent>
       </Tabs>
 
-      <QuoteDrawer
-        open={quoteDrawerOpen}
-        onOpenChange={setQuoteDrawerOpen}
-        jobId={jobId}
-        jobName={job.name}
-        customerName={job.customerName || undefined}
-      />
+      <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {form.watch("type") === "quote" ? "Create Quote" : 
+               form.watch("type") === "invoice" ? "Create Invoice" : "Create Variation"}
+            </DialogTitle>
+            <DialogDescription>
+              {form.watch("type") === "quote" 
+                ? "Create a new quote to send to your customer." 
+                : form.watch("type") === "invoice"
+                ? "Create an invoice for completed work."
+                : "Create a variation or change order."}
+            </DialogDescription>
+          </DialogHeader>
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+              <FormField
+                control={form.control}
+                name="type"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Document Type</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger data-testid="select-doc-type">
+                          <SelectValue placeholder="Select type" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="quote">Quote</SelectItem>
+                        <SelectItem value="invoice">Invoice</SelectItem>
+                        <SelectItem value="variation">Variation</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="title"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Title</FormLabel>
+                    <FormControl>
+                      <Input {...field} placeholder="Enter document title" data-testid="input-doc-title" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setCreateDialogOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isPending} data-testid="button-submit-doc">
+                  {isPending ? "Creating..." : "Create"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
