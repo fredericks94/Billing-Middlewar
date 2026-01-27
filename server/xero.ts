@@ -404,33 +404,33 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
     throw new Error("Cannot create bill with no line items");
   }
 
-  // Escape double quotes in name for OData filter (OData uses "" to escape quotes)
-  const escapedName = bill.vendorName.replace(/"/g, '""');
-  const whereClause = encodeURIComponent(`Name=="${escapedName}"`);
-  console.log("[Xero] Looking up contact with where clause:", decodeURIComponent(whereClause));
+  // Fetch all contacts and find by name locally to avoid URL encoding issues
+  console.log("[Xero] Looking up contact:", bill.vendorName);
   
-  const url = `${XERO_API_URL}/Contacts?where=${whereClause}`;
-  console.log("[Xero] Fetching:", url);
-  
-  const contactResponse = await fetch(url, {
+  const contactResponse = await fetch(`${XERO_API_URL}/Contacts`, {
     headers: {
       Authorization: `Bearer ${auth.accessToken}`,
       "Xero-tenant-id": auth.tenantId,
       "Content-Type": "application/json",
       "Accept": "application/json",
     },
-    redirect: 'manual', // Don't follow redirects - we need to see the actual response
   });
   
-  // Log response details for debugging
-  console.log("[Xero] Contact lookup response - status:", contactResponse.status, "type:", contactResponse.type, "location:", contactResponse.headers.get('location'));
+  console.log("[Xero] Contact lookup response - status:", contactResponse.status);
 
   let contactId: string;
   const contactData = await parseXeroResponse(contactResponse, "lookup bill vendor contact");
   console.log("[Xero] Contact lookup result:", contactData.Contacts?.length || 0, "contacts found");
 
-  if (contactData.Contacts && contactData.Contacts.length > 0) {
-    contactId = contactData.Contacts[0].ContactID;
+  // Find contact by exact name match (case-insensitive)
+  const vendorNameLower = bill.vendorName.toLowerCase().trim();
+  const matchingContact = (contactData.Contacts || []).find((c: any) => 
+    c.Name && c.Name.toLowerCase().trim() === vendorNameLower
+  );
+
+  if (matchingContact) {
+    contactId = matchingContact.ContactID;
+    console.log("[Xero] Found existing contact:", contactId);
   } else {
     const newContactResponse = await fetch(`${XERO_API_URL}/Contacts`, {
       method: "POST",
