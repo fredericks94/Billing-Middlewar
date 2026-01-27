@@ -69,15 +69,31 @@ async function parseXeroResponse(response: Response, operation: string): Promise
     if (response.status === 400) {
       // Bad request - don't clear tokens, it's a data issue not auth issue
       // Try to extract validation error from XML response
-      const messageMatch = responseText.match(/<Message>([^<]+)<\/Message>/);
-      const validationMatch = responseText.match(/<ValidationError>([^<]+)<\/ValidationError>/i);
-      const descMatch = responseText.match(/<Description>([^<]+)<\/Description>/i);
+      // Xero nests validation errors: <ValidationErrors><ValidationError><Message>actual error</Message>
+      const allMessages: string[] = [];
       
-      let errorDetail = messageMatch?.[1] || "Unknown validation error";
-      if (validationMatch) errorDetail += `: ${validationMatch[1]}`;
-      if (descMatch) errorDetail += ` - ${descMatch[1]}`;
+      // Get all <Message> tags (there may be multiple)
+      const messageMatches = responseText.matchAll(/<Message>([^<]+)<\/Message>/gi);
+      for (const match of messageMatches) {
+        if (match[1] && !allMessages.includes(match[1])) {
+          allMessages.push(match[1]);
+        }
+      }
       
-      console.error("[Xero] Validation error details:", errorDetail);
+      // Also check for Description tags
+      const descMatches = responseText.matchAll(/<Description>([^<]+)<\/Description>/gi);
+      for (const match of descMatches) {
+        if (match[1] && !allMessages.includes(match[1])) {
+          allMessages.push(match[1]);
+        }
+      }
+      
+      let errorDetail = allMessages.length > 0 
+        ? allMessages.join("; ") 
+        : "Unknown validation error";
+      
+      console.error("[Xero] Full validation response:", responseText);
+      console.error("[Xero] Extracted validation errors:", errorDetail);
       throw new Error(`Xero validation error: ${errorDetail}`);
     } else if (response.status === 401) {
       console.log("[Xero] Clearing invalid tokens due to 401");
