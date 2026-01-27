@@ -4520,28 +4520,47 @@ export async function registerRoutes(
       // Step 5: Prepare line items with expense account codes
       console.log("[Xero Sync] Step 5: Preparing line items...");
       
-      // Get default expense category account code (Materials = 300 by default)
-      const [defaultCategory] = await db.select()
-        .from(expenseCategories)
-        .where(eq(expenseCategories.isDefault, true))
-        .limit(1);
-      const defaultAccountCode = defaultCategory?.xeroAccountCode || "300";
-      console.log("[Xero Sync] Using default expense account code:", defaultAccountCode);
+      // Fetch valid expense account codes from Xero
+      let validAccountCode = "300"; // Default fallback
+      try {
+        const xeroAccounts = await xero.getChartOfAccounts();
+        console.log("[Xero Sync] Available Xero accounts:", xeroAccounts.length);
+        
+        // Get our configured default expense category
+        const [defaultCategory] = await db.select()
+          .from(expenseCategories)
+          .where(eq(expenseCategories.isDefault, true))
+          .limit(1);
+        const configuredCode = defaultCategory?.xeroAccountCode || "300";
+        
+        // Check if our configured code exists in Xero
+        const matchingAccount = xeroAccounts.find(acc => acc.code === configuredCode);
+        if (matchingAccount) {
+          validAccountCode = configuredCode;
+          console.log("[Xero Sync] Using configured account code:", validAccountCode, "-", matchingAccount.name);
+        } else if (xeroAccounts.length > 0) {
+          // Use the first available expense account
+          validAccountCode = xeroAccounts[0].code;
+          console.log("[Xero Sync] Configured code not found, using first available:", validAccountCode, "-", xeroAccounts[0].name);
+        }
+      } catch (accountError: any) {
+        console.error("[Xero Sync] Could not fetch Xero accounts:", accountError?.message);
+      }
       
       const lineItems = (email.lineItems || []).map(item => ({
         description: item.description || "Line item",
         amount: typeof item.amount === 'number' ? item.amount : 0,
-        accountCode: defaultAccountCode,
+        accountCode: validAccountCode,
       }));
 
       if (lineItems.length === 0) {
         lineItems.push({
           description: email.aiSummary || "Invoice",
           amount: email.total,
-          accountCode: defaultAccountCode,
+          accountCode: validAccountCode,
         });
       }
-      console.log("[Xero Sync] Line items prepared:", lineItems.length);
+      console.log("[Xero Sync] Line items prepared:", lineItems.length, "with account code:", validAccountCode);
 
       // Step 6: Format date
       console.log("[Xero Sync] Step 6: Formatting date...");
