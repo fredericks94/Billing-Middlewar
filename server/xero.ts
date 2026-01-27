@@ -521,16 +521,12 @@ export async function getChartOfAccounts(): Promise<XeroAccount[]> {
         Authorization: `Bearer ${auth.accessToken}`,
         "Xero-tenant-id": auth.tenantId,
         "Content-Type": "application/json",
+        "Accept": "application/json",
       },
     }
   );
 
-  if (!response.ok) {
-    const error = await response.text();
-    throw new Error(`Failed to fetch accounts: ${error}`);
-  }
-
-  const data = await response.json();
+  const data = await parseXeroResponse(response, "fetch accounts");
   return (data.Accounts || []).map((acc: any) => ({
     accountId: acc.AccountID,
     code: acc.Code,
