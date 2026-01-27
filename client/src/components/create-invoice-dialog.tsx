@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { useLocation } from "wouter";
 import {
   Dialog,
   DialogContent,
@@ -78,7 +77,6 @@ export function CreateInvoiceDialog({
   jobName,
   customerName,
 }: CreateInvoiceDialogProps) {
-  const [, setLocation] = useLocation();
   const { toast } = useToast();
   const [step, setStep] = useState<"select" | "confirm">("select");
   const [sourceTab, setSourceTab] = useState<"items" | "bills">("items");
@@ -233,7 +231,6 @@ export function CreateInvoiceDialog({
         description: `Invoice ${invoice.number} has been created with ${selectedItems.size} line items.`,
       });
       onOpenChange(false);
-      setLocation(`/invoices/${invoice.id}`);
     },
     onError: (error: Error) => {
       toast({

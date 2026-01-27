@@ -124,8 +124,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
       };
       return apiRequest("POST", "/api/quotes", payload);
     },
-    onSuccess: async (response) => {
-      const quote = await response.json();
+    onSuccess: async () => {
       queryClient.invalidateQueries({ queryKey: ["/api/quotes"] });
       toast({
         title: "Quote Created",
@@ -133,7 +132,6 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
       });
       setCreateDialogOpen(false);
       form.reset();
-      setLocation(`/documents/quotes/${quote.id}`);
     },
     onError: (error: Error) => {
       toast({
