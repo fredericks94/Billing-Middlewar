@@ -4300,17 +4300,27 @@ export const insertInvoiceSchema = createInsertSchema(invoices).omit({
 export type InvoiceRecord = typeof invoices.$inferSelect;
 export type InsertInvoice = z.infer<typeof insertInvoiceSchema>;
 
-// Invoice Items - Invoice line items
+// Invoice Items - Invoice line items linked to budget items
 export const invoiceItems = pgTable("invoice_items", {
   id: serial("id").primaryKey(),
   invoiceId: integer("invoice_id").notNull().references(() => invoices.id),
-  sourceType: text("source_type"), // estimate, change_order, milestone, manual
+  
+  // Link to budget item for tracking invoiced amounts against budget
+  budgetItemId: integer("budget_item_id").references(() => budgetItems.id),
+  changeOrderItemId: integer("change_order_item_id"), // For change order invoicing
+  
+  sourceType: text("source_type"), // budget, change_order, milestone, manual
   sourceId: integer("source_id"),
   description: text("description").notNull(),
   qty: real("qty").notNull().default(1),
   unit: text("unit"),
   unitPrice: real("unit_price").notNull().default(0),
   amount: real("amount").notNull().default(0),
+  
+  // Track what portion of the budget item this represents
+  approvedAmount: real("approved_amount"), // Original approved price from budget
+  invoicedPercent: real("invoiced_percent"), // What % of approved amount this represents
+  
   sortOrder: integer("sort_order").default(0),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });

@@ -4,7 +4,7 @@ import { storage } from "./storage";
 import { db } from "./db";
 import { users, employees, employeeTransactions, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries, passwordResetTokens, xeroProfitLossSnapshots, businessSettings, insertBusinessSettingsSchema, favoriteJobs, processedEmailAllocations, processedEmails, expenseCategories } from "@shared/schema";
 import crypto from "crypto";
-import { eq, and, sql, desc, isNull } from "drizzle-orm";
+import { eq, and, or, sql, desc, isNull, inArray, ne } from "drizzle-orm";
 import OpenAI from "openai";
 import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertBuilderSchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, updateCompanyBrandingSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffLineSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, insertActivityEventSchema, insertLaborRateSchema, jobScopeAnalysis, scopeAnalysisResultSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffLine, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation, type ScopeAnalysisResult, type ImportItem } from "@shared/schema";
 import { z } from "zod";
@@ -21263,6 +21263,87 @@ Accounts Payable
     } catch (error) {
       console.error("Error fetching invoice items:", error);
       res.status(500).json({ error: "Failed to fetch invoice items" });
+    }
+  });
+
+  // Get budget items with invoicing status for invoice creation
+  // Returns budget items with their approved price (plannedRevenue) and how much has been invoiced
+  app.get("/api/jobs/:jobId/budget-items-for-invoicing", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      
+      // Get the primary/approved budget for this job
+      const [budget] = await db.select().from(budgets)
+        .where(and(
+          eq(budgets.jobId, jobId),
+          or(eq(budgets.status, "approved"), eq(budgets.status, "draft"))
+        ))
+        .orderBy(desc(budgets.createdAt))
+        .limit(1);
+      
+      if (!budget) {
+        return res.json({ budgetItems: [], hasApprovedBudget: false });
+      }
+      
+      // Get all budget items for this budget
+      const items = await db.select().from(budgetItems)
+        .where(eq(budgetItems.budgetId, budget.id));
+      
+      // Get all invoice items linked to these budget items to calculate invoiced amounts
+      const budgetItemIds = items.map(item => item.id);
+      const invoicedItems = budgetItemIds.length > 0
+        ? await db.select({
+            budgetItemId: invoiceItems.budgetItemId,
+            totalInvoiced: sql<number>`COALESCE(SUM(${invoiceItems.amount}), 0)`.as('total_invoiced'),
+          })
+          .from(invoiceItems)
+          .innerJoin(invoices, eq(invoiceItems.invoiceId, invoices.id))
+          .where(and(
+            inArray(invoiceItems.budgetItemId, budgetItemIds),
+            ne(invoices.status, 'void') // Exclude voided invoices
+          ))
+          .groupBy(invoiceItems.budgetItemId)
+        : [];
+      
+      // Create a map of budget item id to invoiced amount
+      const invoicedMap = new Map(
+        invoicedItems.map(item => [item.budgetItemId, Number(item.totalInvoiced) || 0])
+      );
+      
+      // Build the response with invoicing status
+      const budgetItemsWithStatus = items.map(item => {
+        const approvedPrice = item.plannedRevenue || 0;
+        const invoicedAmount = invoicedMap.get(item.id) || 0;
+        const remainingAmount = Math.max(0, approvedPrice - invoicedAmount);
+        const invoicedPercent = approvedPrice > 0 ? (invoicedAmount / approvedPrice) * 100 : 0;
+        
+        return {
+          id: item.id,
+          budgetId: item.budgetId,
+          description: item.description,
+          category: item.category,
+          quantity: item.quantity,
+          unit: item.unit,
+          unitCost: item.unitCost,
+          unitPrice: item.unitPrice,
+          plannedCost: item.plannedCost,
+          approvedPrice, // Sell price (plannedRevenue)
+          invoicedAmount,
+          invoicedPercent: Math.round(invoicedPercent * 100) / 100, // 2 decimal places
+          remainingAmount,
+          remainingPercent: 100 - (Math.round(invoicedPercent * 100) / 100),
+        };
+      });
+      
+      res.json({
+        budgetItems: budgetItemsWithStatus,
+        budgetId: budget.id,
+        budgetStatus: budget.status,
+        hasApprovedBudget: budget.status === "approved",
+      });
+    } catch (error) {
+      console.error("Error fetching budget items for invoicing:", error);
+      res.status(500).json({ error: "Failed to fetch budget items for invoicing" });
     }
   });
 
