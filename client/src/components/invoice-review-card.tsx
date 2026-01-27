@@ -427,9 +427,9 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
                 {(email.lineItems as Array<{ description: string; amount: number; quantity?: number; unitPrice?: number; category?: string }>).slice(0, 3).map((item, index) => (
                   <div key={index} className="flex items-center justify-between gap-2 text-sm py-1.5 table-row-premium rounded-sm px-2 -mx-2" data-testid={`card-line-item-${index}`}>
                     <div className="flex items-center gap-2 min-w-0 flex-1">
-                      {item.quantity && item.quantity > 1 && (
-                        <span className="text-muted-foreground flex-shrink-0">{item.quantity}x</span>
-                      )}
+                      <span className="text-muted-foreground flex-shrink-0 font-mono text-xs min-w-[3rem]">
+                        {item.quantity || 1} x
+                      </span>
                       <span className="truncate">{item.description}</span>
                       {item.category && (
                         <Badge variant="secondary" className="text-xs flex-shrink-0">
@@ -437,9 +437,16 @@ export function InvoiceReviewCard({ email, onApprove, onReject, onView, onEdit, 
                         </Badge>
                       )}
                     </div>
-                    <span className="font-mono text-sm flex-shrink-0 kpi-value">
-                      {formatCurrency(item.amount, email.currency || "AUD")}
-                    </span>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      {item.unitPrice && item.quantity && item.quantity > 1 && (
+                        <span className="text-muted-foreground text-xs font-mono">
+                          @{formatCurrency(item.unitPrice, email.currency || "AUD")}
+                        </span>
+                      )}
+                      <span className="font-mono text-sm kpi-value">
+                        {formatCurrency(item.amount, email.currency || "AUD")}
+                      </span>
+                    </div>
                   </div>
                 ))}
                 {(email.lineItems as Array<{ description: string; amount: number; quantity?: number; unitPrice?: number; category?: string }>).length > 3 && (
