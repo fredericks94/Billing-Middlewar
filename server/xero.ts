@@ -732,6 +732,7 @@ export async function createSalesInvoice(invoice: XeroSalesInvoicePayload): Prom
       Authorization: `Bearer ${auth.accessToken}`,
       "Xero-tenant-id": auth.tenantId,
       "Content-Type": "application/json",
+      "Accept": "application/json",
     },
   });
 
@@ -748,6 +749,7 @@ export async function createSalesInvoice(invoice: XeroSalesInvoicePayload): Prom
         Authorization: `Bearer ${auth.accessToken}`,
         "Xero-tenant-id": auth.tenantId,
         "Content-Type": "application/json",
+        "Accept": "application/json",
       },
       body: JSON.stringify({
         Contacts: [{ Name: invoice.customerName }],
@@ -795,6 +797,7 @@ export async function createSalesInvoice(invoice: XeroSalesInvoicePayload): Prom
       Authorization: `Bearer ${auth.accessToken}`,
       "Xero-tenant-id": auth.tenantId,
       "Content-Type": "application/json",
+      "Accept": "application/json",
     },
     body: JSON.stringify(invoicePayload),
   });
@@ -841,6 +844,7 @@ export async function createQuote(quote: XeroQuotePayload): Promise<any> {
       Authorization: `Bearer ${auth.accessToken}`,
       "Xero-tenant-id": auth.tenantId,
       "Content-Type": "application/json",
+      "Accept": "application/json",
     },
   });
 
@@ -856,6 +860,7 @@ export async function createQuote(quote: XeroQuotePayload): Promise<any> {
         Authorization: `Bearer ${auth.accessToken}`,
         "Xero-tenant-id": auth.tenantId,
         "Content-Type": "application/json",
+        "Accept": "application/json",
       },
       body: JSON.stringify({
         Contacts: [{ Name: quote.customerName }],
@@ -904,6 +909,7 @@ export async function createQuote(quote: XeroQuotePayload): Promise<any> {
       Authorization: `Bearer ${auth.accessToken}`,
       "Xero-tenant-id": auth.tenantId,
       "Content-Type": "application/json",
+      "Accept": "application/json",
     },
     body: JSON.stringify(quotePayload),
   });
@@ -949,6 +955,7 @@ export async function createPurchaseOrder(po: XeroPurchaseOrderPayload): Promise
       Authorization: `Bearer ${auth.accessToken}`,
       "Xero-tenant-id": auth.tenantId,
       "Content-Type": "application/json",
+      "Accept": "application/json",
     },
   });
 
@@ -964,6 +971,7 @@ export async function createPurchaseOrder(po: XeroPurchaseOrderPayload): Promise
         Authorization: `Bearer ${auth.accessToken}`,
         "Xero-tenant-id": auth.tenantId,
         "Content-Type": "application/json",
+        "Accept": "application/json",
       },
       body: JSON.stringify({
         Contacts: [{ Name: po.vendorName }],
@@ -1011,6 +1019,7 @@ export async function createPurchaseOrder(po: XeroPurchaseOrderPayload): Promise
       Authorization: `Bearer ${auth.accessToken}`,
       "Xero-tenant-id": auth.tenantId,
       "Content-Type": "application/json",
+      "Accept": "application/json",
     },
     body: JSON.stringify(poPayload),
   });
