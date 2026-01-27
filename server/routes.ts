@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users, employees, employeeTransactions, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries, passwordResetTokens, xeroProfitLossSnapshots, businessSettings, insertBusinessSettingsSchema, favoriteJobs, processedEmailAllocations, processedEmails } from "@shared/schema";
+import { users, employees, employeeTransactions, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries, passwordResetTokens, xeroProfitLossSnapshots, businessSettings, insertBusinessSettingsSchema, favoriteJobs, processedEmailAllocations, processedEmails, expenseCategories } from "@shared/schema";
 import crypto from "crypto";
 import { eq, and, sql, desc, isNull } from "drizzle-orm";
 import OpenAI from "openai";
@@ -4517,19 +4517,28 @@ export async function registerRoutes(
         lineItemCount: (email.lineItems || []).length
       });
 
-      // Step 5: Prepare line items
+      // Step 5: Prepare line items with expense account codes
       console.log("[Xero Sync] Step 5: Preparing line items...");
+      
+      // Get default expense category account code (Materials = 300 by default)
+      const [defaultCategory] = await db.select()
+        .from(expenseCategories)
+        .where(eq(expenseCategories.isDefault, true))
+        .limit(1);
+      const defaultAccountCode = defaultCategory?.xeroAccountCode || "300";
+      console.log("[Xero Sync] Using default expense account code:", defaultAccountCode);
+      
       const lineItems = (email.lineItems || []).map(item => ({
         description: item.description || "Line item",
         amount: typeof item.amount === 'number' ? item.amount : 0,
-        accountCode: "200",
+        accountCode: defaultAccountCode,
       }));
 
       if (lineItems.length === 0) {
         lineItems.push({
           description: email.aiSummary || "Invoice",
           amount: email.total,
-          accountCode: "200",
+          accountCode: defaultAccountCode,
         });
       }
       console.log("[Xero Sync] Line items prepared:", lineItems.length);
