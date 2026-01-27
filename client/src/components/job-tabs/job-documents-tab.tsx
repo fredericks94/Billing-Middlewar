@@ -36,6 +36,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { CreateInvoiceDialog } from "@/components/create-invoice-dialog";
 
 interface JobDocumentsTabProps {
   jobId: string;
@@ -43,7 +44,7 @@ interface JobDocumentsTabProps {
 }
 
 const documentFormSchema = z.object({
-  type: z.enum(["quote", "invoice", "variation"]),
+  type: z.enum(["quote", "variation"]),
   title: z.string().min(1, "Title is required"),
 });
 
@@ -85,6 +86,7 @@ function formatDate(date: string | Date | null | undefined): string {
 export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
   const [, setLocation] = useLocation();
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [invoiceDialogOpen, setInvoiceDialogOpen] = useState(false);
   const { toast } = useToast();
 
   const form = useForm<DocumentFormData>({
@@ -142,47 +144,9 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
     },
   });
 
-  const createInvoiceMutation = useMutation({
-    mutationFn: async (data: DocumentFormData) => {
-      const payload = {
-        jobId: Number(jobId),
-        jobName: job.name,
-        customerName: job.customerName || "",
-        title: data.title,
-        status: "draft",
-        subtotal: 0,
-        tax: 0,
-        total: 0,
-        lineItems: [],
-        type: "invoice",
-      };
-      return apiRequest("POST", "/api/quotes", payload);
-    },
-    onSuccess: async (response) => {
-      const invoice = await response.json();
-      queryClient.invalidateQueries({ queryKey: ["/api/quotes"] });
-      toast({
-        title: "Invoice Created",
-        description: "Your new invoice has been created.",
-      });
-      setCreateDialogOpen(false);
-      form.reset();
-      setLocation(`/documents/quotes/${invoice.id}`);
-    },
-    onError: (error: Error) => {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to create invoice",
-        variant: "destructive",
-      });
-    },
-  });
-
   const onSubmit = (data: DocumentFormData) => {
     if (data.type === "quote") {
       createQuoteMutation.mutate(data);
-    } else if (data.type === "invoice") {
-      createInvoiceMutation.mutate(data);
     } else {
       toast({
         title: "Coming Soon",
@@ -192,15 +156,15 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
     }
   };
 
-  const openCreateDialog = (type: "quote" | "invoice" | "variation") => {
+  const openCreateDialog = (type: "quote" | "variation") => {
     form.reset({
       type,
-      title: type === "quote" ? `Quote - ${job.name}` : type === "invoice" ? `Invoice - ${job.name}` : `Variation - ${job.name}`,
+      title: type === "quote" ? `Quote - ${job.name}` : `Variation - ${job.name}`,
     });
     setCreateDialogOpen(true);
   };
 
-  const isPending = createQuoteMutation.isPending || createInvoiceMutation.isPending;
+  const isPending = createQuoteMutation.isPending;
 
   return (
     <div className="p-4 space-y-4">
@@ -216,7 +180,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
             <FileSpreadsheet className="h-4 w-4 mr-2" />
             New Quote
           </Button>
-          <Button onClick={() => openCreateDialog("invoice")} data-testid="button-new-invoice">
+          <Button onClick={() => setInvoiceDialogOpen(true)} data-testid="button-new-invoice">
             <Receipt className="h-4 w-4 mr-2" />
             New Invoice
           </Button>
@@ -444,7 +408,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
               <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
                 Create invoices for completed work to bill your customers.
               </p>
-              <Button onClick={() => openCreateDialog("invoice")} data-testid="button-create-invoice">
+              <Button onClick={() => setInvoiceDialogOpen(true)} data-testid="button-create-invoice">
                 <Receipt className="h-4 w-4 mr-2" />
                 Create Invoice
               </Button>
@@ -473,14 +437,11 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {form.watch("type") === "quote" ? "Create Quote" : 
-               form.watch("type") === "invoice" ? "Create Invoice" : "Create Variation"}
+              {form.watch("type") === "quote" ? "Create Quote" : "Create Variation"}
             </DialogTitle>
             <DialogDescription>
               {form.watch("type") === "quote" 
                 ? "Create a new quote to send to your customer." 
-                : form.watch("type") === "invoice"
-                ? "Create an invoice for completed work."
                 : "Create a variation or change order."}
             </DialogDescription>
           </DialogHeader>
@@ -500,7 +461,6 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                       </FormControl>
                       <SelectContent>
                         <SelectItem value="quote">Quote</SelectItem>
-                        <SelectItem value="invoice">Invoice</SelectItem>
                         <SelectItem value="variation">Variation</SelectItem>
                       </SelectContent>
                     </Select>
@@ -533,6 +493,14 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
           </Form>
         </DialogContent>
       </Dialog>
+
+      <CreateInvoiceDialog
+        open={invoiceDialogOpen}
+        onOpenChange={setInvoiceDialogOpen}
+        jobId={jobId}
+        jobName={job.name}
+        customerName={job.customerName || ""}
+      />
     </div>
   );
 }
