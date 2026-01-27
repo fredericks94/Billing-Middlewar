@@ -103,8 +103,12 @@ async function parseXeroResponse(response: Response, operation: string): Promise
       console.log("[Xero] Clearing invalid tokens due to 403");
       await db.delete(xeroTokens);
       throw new Error("Xero denied access (403 Forbidden). Check that the Xero app has correct permissions.");
+    } else if (response.status === 200) {
+      // Status 200 but HTML - don't clear tokens, it's likely a temporary issue
+      console.error("[Xero] Got HTML on 200 response - possible rate limit or redirect");
+      throw new Error(`Xero returned HTML instead of JSON. ${htmlInfo}. Please try again in a moment.`);
     } else {
-      console.log("[Xero] Clearing invalid tokens due to non-JSON response");
+      console.log("[Xero] Clearing invalid tokens due to non-JSON response with status", response.status);
       await db.delete(xeroTokens);
       throw new Error(`Xero returned HTML instead of JSON (${response.status}). ${htmlInfo}. Please disconnect and reconnect to Xero.`);
     }
@@ -513,9 +517,9 @@ export interface XeroAccount {
 export async function getChartOfAccounts(): Promise<XeroAccount[]> {
   const auth = await getValidAccessToken();
 
-  // Fetch expense accounts (EXPENSE, DIRECTCOSTS, OVERHEADS)
+  // Fetch all accounts, then filter locally for expense types
   const response = await fetch(
-    `${XERO_API_URL}/Accounts?where=Type=="EXPENSE"||Type=="DIRECTCOSTS"||Type=="OVERHEADS"`,
+    `${XERO_API_URL}/Accounts`,
     {
       headers: {
         Authorization: `Bearer ${auth.accessToken}`,
@@ -527,7 +531,12 @@ export async function getChartOfAccounts(): Promise<XeroAccount[]> {
   );
 
   const data = await parseXeroResponse(response, "fetch accounts");
-  return (data.Accounts || []).map((acc: any) => ({
+  
+  // Filter for expense-type accounts locally
+  const expenseTypes = ["EXPENSE", "DIRECTCOSTS", "OVERHEADS"];
+  return (data.Accounts || [])
+    .filter((acc: any) => expenseTypes.includes(acc.Type))
+    .map((acc: any) => ({
     accountId: acc.AccountID,
     code: acc.Code,
     name: acc.Name,
