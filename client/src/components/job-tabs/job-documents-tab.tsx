@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { useLocation } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -37,6 +36,7 @@ import { z } from "zod";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { CreateInvoiceDialog } from "@/components/create-invoice-dialog";
+import { QuoteDetailSheet } from "@/components/job-tabs/QuoteDetailSheet";
 
 interface JobDocumentsTabProps {
   jobId: string;
@@ -84,10 +84,16 @@ function formatDate(date: string | Date | null | undefined): string {
 }
 
 export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
-  const [, setLocation] = useLocation();
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [invoiceDialogOpen, setInvoiceDialogOpen] = useState(false);
+  const [quoteSheetOpen, setQuoteSheetOpen] = useState(false);
+  const [selectedQuoteId, setSelectedQuoteId] = useState<number | null>(null);
   const { toast } = useToast();
+
+  const openQuoteSheet = (quoteId: number) => {
+    setSelectedQuoteId(quoteId);
+    setQuoteSheetOpen(true);
+  };
 
   const form = useForm<DocumentFormData>({
     resolver: zodResolver(documentFormSchema),
@@ -235,7 +241,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                       <Card 
                         key={quote.id}
                         className="hover-elevate cursor-pointer"
-                        onClick={() => setLocation(`/documents/quotes/${quote.id}`)}
+                        onClick={() => openQuoteSheet(quote.id)}
                         data-testid={`doc-quote-${quote.id}`}
                       >
                         <CardContent className="p-4">
@@ -268,7 +274,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                               variant="outline"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setLocation(`/documents/quotes/${quote.id}`);
+                                openQuoteSheet(quote.id);
                               }}
                               data-testid={`button-view-doc-quote-${quote.id}`}
                             >
@@ -291,7 +297,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                       <Card 
                         key={quote.id}
                         className="hover-elevate cursor-pointer"
-                        onClick={() => setLocation(`/documents/quotes/${quote.id}`)}
+                        onClick={() => openQuoteSheet(quote.id)}
                         data-testid={`doc-quote-${quote.id}`}
                       >
                         <CardContent className="p-4">
@@ -324,7 +330,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                               variant="outline"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setLocation(`/documents/quotes/${quote.id}`);
+                                openQuoteSheet(quote.id);
                               }}
                               data-testid={`button-view-doc-quote-${quote.id}`}
                             >
@@ -347,7 +353,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                       <Card 
                         key={quote.id}
                         className="hover-elevate cursor-pointer"
-                        onClick={() => setLocation(`/documents/quotes/${quote.id}`)}
+                        onClick={() => openQuoteSheet(quote.id)}
                         data-testid={`doc-quote-${quote.id}`}
                       >
                         <CardContent className="p-4">
@@ -380,7 +386,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                               variant="outline"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setLocation(`/documents/quotes/${quote.id}`);
+                                openQuoteSheet(quote.id);
                               }}
                               data-testid={`button-view-doc-quote-${quote.id}`}
                             >
@@ -498,6 +504,13 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
         jobId={jobId}
         jobName={job.name}
         customerName={job.customerName || ""}
+      />
+
+      <QuoteDetailSheet
+        open={quoteSheetOpen}
+        onOpenChange={setQuoteSheetOpen}
+        quoteId={selectedQuoteId}
+        jobId={jobId}
       />
     </div>
   );
