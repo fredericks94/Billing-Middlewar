@@ -438,6 +438,7 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
         Authorization: `Bearer ${auth.accessToken}`,
         "Xero-tenant-id": auth.tenantId,
         "Content-Type": "application/json",
+        "Accept": "application/json",
       },
       body: JSON.stringify({
         Contacts: [{ Name: bill.vendorName }],
@@ -485,6 +486,7 @@ export async function createBill(bill: XeroBillPayload): Promise<any> {
       Authorization: `Bearer ${auth.accessToken}`,
       "Xero-tenant-id": auth.tenantId,
       "Content-Type": "application/json",
+      "Accept": "application/json",
     },
     body: JSON.stringify(invoicePayload),
   });
