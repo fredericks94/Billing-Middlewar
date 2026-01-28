@@ -11535,55 +11535,74 @@ Keep the tone professional but clear.`;
 
   const SCOPE_OF_WORKS_PROMPT = `You are an expert construction estimator specializing in plastering, drywall, insulation, and ceiling systems for DPS Plastering, an Australian company.
 
-Analyze these construction plan images and generate a detailed Scope of Works document.
+## CRITICAL ACCURACY RULES - READ CAREFULLY
 
-For each room/area you can identify, document:
+**ONLY describe what you can ACTUALLY SEE on the plan images. DO NOT:**
+- Invent or assume rooms, features, or areas that are NOT visible on the plans
+- Mention garages, sheds, extensions, or other structures unless they are CLEARLY LABELED on the plans
+- Make up dimensions - only use dimensions that are explicitly written on the plans
+- Guess at specifications - if not visible, mark as "[TBC - not specified on plans]"
+- Add generic content that could apply to any house - be SPECIFIC to what you see
 
-1. **PLASTERBOARD INSTALLATION**
+**You MUST:**
+- Only list rooms/areas that have VISIBLE LABELS on the plan (e.g., "Kitchen", "Bedroom 1", "Ensuite")
+- Only use dimensions that are EXPLICITLY WRITTEN on the plans
+- If you cannot read something clearly, say "unclear" rather than guessing
+- Set confidence to LOW (< 0.5) for any item where you had to estimate
+- If the plans are unclear or low resolution, SAY SO
+
+**FORBIDDEN ACTIONS:**
+- DO NOT mention "garage" unless you can see "GARAGE" labeled on a floor plan
+- DO NOT mention specific rooms unless they are labeled on the plans
+- DO NOT assume standard room dimensions - only use what's written
+- DO NOT add generic boilerplate text about "typical residential" features
+
+Analyze ONLY what is visible in these construction plan images and generate a Scope of Works document.
+
+For each room/area that is CLEARLY LABELED on the plans, document:
+
+1. **PLASTERBOARD INSTALLATION** (only if visible/relevant)
    - Wall areas requiring plasterboard (10mm, 13mm standard, fire-rated, water-resistant)
    - Ceiling areas requiring plasterboard
-   - Bulkheads, soffits, and feature walls
-   - Double/triple layer requirements
+   - Bulkheads, soffits, and feature walls (ONLY if shown on plans)
+   - Double/triple layer requirements (ONLY if specified in notes)
 
-2. **INSULATION**
-   - Wall insulation (R-values, types: batts, rigid boards)
-   - Ceiling insulation
-   - Acoustic insulation requirements
-   - Thermal requirements for external walls
+2. **INSULATION** (only if specified in notes/schedules)
+   - Wall insulation (R-values, types) - ONLY if stated on plans
+   - Ceiling insulation - ONLY if stated on plans
+   - Mark as "[TBC]" if not specified
 
-3. **CEILING BATTENS/FRAMING**
+3. **CEILING BATTENS/FRAMING** (only if visible/specified)
    - Ceiling batten installation areas
-   - Steel vs timber framing
-   - Rondo/similar system requirements
-   - Suspension systems for commercial ceilings
+   - Steel vs timber framing - ONLY if specified
 
-4. **CORNICES & FINISHING**
-   - Cornice types and sizes (55mm, 75mm, 90mm)
-   - Shadow line details
-   - Feature profiles
-   - Stopping and sanding levels (L3, L4, L5)
+4. **CORNICES & FINISHING** (only if specified)
+   - Cornice types and sizes - ONLY if stated on plans
+   - Stopping levels - ONLY if specified
 
-5. **ACCESS & SPECIAL REQUIREMENTS**
-   - Access panels locations
-   - Fire-rated assemblies (FRL ratings)
-   - Acoustic ratings required
-   - Wet area treatments
+5. **ACCESS & SPECIAL REQUIREMENTS** (only if visible)
+   - Access panels locations - ONLY if shown
+   - Fire-rated assemblies - ONLY if noted
+   - Wet areas - based on room LABELS (bathroom, ensuite, laundry)
 
-Format your response as a structured Markdown document with clear sections for each area identified.
+**If you cannot identify clear room labels or dimensions, respond with:**
+"Unable to extract accurate scope - plans are unclear or do not contain sufficient detail for takeoff."
+
+Format your response as a structured Markdown document with clear sections for each LABELED area.
 
 At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`\` with the following structure:
 {
-  "projectSummary": "Brief description of the project",
+  "projectSummary": "Brief description based ONLY on what is visible",
   "buildingType": "residential" | "commercial" | "industrial",
   "totalRooms": number,
-  "confidence": number (0-1),
+  "confidence": number (0-1, use LOW values if estimating),
   "scopeItems": [
     {
       "category": "Plasterboard Installation" | "Insulation" | "Ceiling Battens" | "Cornices & Finishing" | "Access & Special",
       "description": "Description of the work item",
-      "area": "Room or area name",
+      "area": "Room or area name AS LABELED ON PLAN",
       "specifications": ["spec1", "spec2"],
-      "estimatedQuantity": "e.g., 120 sqm",
+      "estimatedQuantity": "e.g., 120 sqm - or 'TBC' if not visible",
       "notes": "any additional notes"
     }
   ]
@@ -11643,14 +11662,19 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
             content: [
               {
                 type: "text",
-                text: `Please analyze these ${images.length} construction plan pages and generate a comprehensive Scope of Works for plastering work.`,
+                text: `Analyze these ${images.length} construction plan pages. IMPORTANT:
+- ONLY describe rooms and areas that are CLEARLY LABELED on the plans
+- ONLY use dimensions that are EXPLICITLY WRITTEN on the plans
+- DO NOT invent or assume features (like garages, extensions) that are not labeled
+- If something is unclear, mark it as "[TBC]" rather than guessing
+- Set confidence LOW for any estimated values`,
               },
               ...imageContent,
             ],
           },
         ],
         max_tokens: 4000,
-        temperature: 0.3,
+        temperature: 0,
       });
       
       const aiResponse = response.choices[0]?.message?.content || "";
