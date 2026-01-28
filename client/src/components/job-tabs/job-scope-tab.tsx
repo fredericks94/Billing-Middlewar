@@ -260,15 +260,13 @@ function getTradeColor(tradeId: string): string {
 
 
 const SCOPE_TYPES = [
-  { id: "plastering", label: "Plastering", description: "Plasterboard, hanging, trowelling" },
+  { id: "walls", label: "Walls", description: "Plasterboard hanging and finishing" },
+  { id: "ceilings", label: "Ceilings", description: "Ceiling systems, bulkheads, soffits" },
+  { id: "cornices", label: "Cornices", description: "Cornice installation and finishing" },
   { id: "insulation", label: "Insulation", description: "Thermal and acoustic batts" },
-  { id: "framing", label: "Framing", description: "Ceiling battens, wall studs" },
-  { id: "cladding", label: "Cladding", description: "External panels, weatherboards" },
-  { id: "cornices", label: "Cornices", description: "Cove and decorative profiles" },
-  { id: "ceilings", label: "Ceilings", description: "Suspended, bulkheads, soffits" },
-  { id: "venetian", label: "Venetian", description: "Polished plaster, decorative render" },
-  { id: "acoustic", label: "Acoustic", description: "Sound insulation, panels" },
-  { id: "fire_rating", label: "Fire Rating", description: "Fire-rated systems, compliance" },
+  { id: "acoustic", label: "Acoustic", description: "Acoustic treatment and soundproofing" },
+  { id: "venetian", label: "Venetian / Microcement", description: "Decorative polished finishes" },
+  { id: "fire_rating", label: "Fire Rating", description: "Fire-rated systems and compliance" },
 ] as const;
 
 export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {

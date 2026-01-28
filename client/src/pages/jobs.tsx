@@ -1220,8 +1220,8 @@ export default function JobsPage() {
             </div>
             
             <div className="space-y-3">
-              <Label>Scope of Works</Label>
-              <p className="text-xs text-muted-foreground">Select what types of work are involved in this job. This helps AI generate more accurate scope analysis.</p>
+              <Label>Work Types</Label>
+              <p className="text-xs text-muted-foreground">What work is included in this job? Select all that apply.</p>
               <div className="grid grid-cols-2 gap-2">
                 {availableScopeTypes.map((scope) => (
                   <div 

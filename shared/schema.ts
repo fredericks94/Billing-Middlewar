@@ -5252,17 +5252,15 @@ export const insertBusinessSettingsSchema = createInsertSchema(businessSettings)
 export type BusinessSettings = typeof businessSettings.$inferSelect;
 export type InsertBusinessSettings = z.infer<typeof insertBusinessSettingsSchema>;
 
-// Available scope types constant for use across the app
+// Available work types for plastering jobs - these are the specific types of work that can be included
 export const SCOPE_TYPES = [
-  { value: "plastering", label: "Plastering", description: "Plasterboard installation and finishing" },
-  { value: "insulation", label: "Insulation", description: "Thermal and acoustic insulation" },
-  { value: "framing", label: "Framing", description: "Steel or timber wall framing" },
-  { value: "cladding", label: "Cladding", description: "External wall cladding systems" },
+  { value: "walls", label: "Walls", description: "Plasterboard hanging and finishing" },
+  { value: "ceilings", label: "Ceilings", description: "Ceiling systems, bulkheads, soffits" },
   { value: "cornices", label: "Cornices", description: "Cornice installation and finishing" },
-  { value: "ceilings", label: "Ceilings", description: "Ceiling systems and bulkheads" },
-  { value: "venetian", label: "Venetian / Microcement", description: "Decorative Venetian and microcement finishes" },
+  { value: "insulation", label: "Insulation", description: "Thermal and acoustic batts" },
   { value: "acoustic", label: "Acoustic", description: "Acoustic treatment and soundproofing" },
-  { value: "fire_rating", label: "Fire Rating", description: "Fire-rated wall and ceiling systems" },
+  { value: "venetian", label: "Venetian / Microcement", description: "Decorative polished finishes" },
+  { value: "fire_rating", label: "Fire Rating", description: "Fire-rated systems and compliance" },
 ] as const;
 
 export type ScopeType = typeof SCOPE_TYPES[number]["value"];
