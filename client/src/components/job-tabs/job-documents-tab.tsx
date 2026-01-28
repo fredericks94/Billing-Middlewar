@@ -37,7 +37,6 @@ import { z } from "zod";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { CreateInvoiceDialog } from "@/components/create-invoice-dialog";
-import { QuoteDetailSheet } from "@/components/job-tabs/QuoteDetailSheet";
 import { PurchaseOrderDrawer } from "@/components/job-workflows/purchase-order-drawer";
 import { WorkOrderDrawer } from "@/components/job-workflows/work-order-drawer";
 
@@ -90,8 +89,6 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
   const [, setLocation] = useLocation();
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [invoiceDialogOpen, setInvoiceDialogOpen] = useState(false);
-  const [quoteSheetOpen, setQuoteSheetOpen] = useState(false);
-  const [selectedQuoteId, setSelectedQuoteId] = useState<number | null>(null);
   const [poDrawerOpen, setPoDrawerOpen] = useState(false);
   const [woDrawerOpen, setWoDrawerOpen] = useState(false);
   const { toast } = useToast();
@@ -554,13 +551,6 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
         jobId={jobId}
         jobName={job.name}
         customerName={job.customerName || ""}
-      />
-
-      <QuoteDetailSheet
-        open={quoteSheetOpen}
-        onOpenChange={setQuoteSheetOpen}
-        quoteId={selectedQuoteId}
-        jobId={jobId}
       />
 
       <PurchaseOrderDrawer
