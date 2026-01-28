@@ -8,8 +8,8 @@ import { eq, and, or, sql, desc, isNull, inArray, ne } from "drizzle-orm";
 import OpenAI from "openai";
 import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertBuilderSchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, updateCompanyBrandingSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffLineSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, insertActivityEventSchema, insertLaborRateSchema, jobScopeAnalysis, scopeAnalysisResultSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffLine, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation, type ScopeAnalysisResult, type ImportItem } from "@shared/schema";
 import { z } from "zod";
-import { insertCatalogItemSchema, insertQuoteTakeoffParamSchema, insertQuoteParamValueSchema, insertQuoteScopeSectionSchema, catalogItems, quoteTakeoffParams, quoteParamValues, quoteScopeSections } from "@shared/schema";
-import { evaluateFormula } from "@shared/formula";
+import { insertCatalogItemSchema, insertQuoteTakeoffParamSchema, insertQuoteParamValueSchema, insertQuoteScopeSectionSchema, catalogItems, quoteTakeoffParams, quoteParamValues, quoteScopeSections, takeoffParameters, takeoffMeasurements, insertTakeoffParameterSchema, costGroups, type BudgetItem } from "@shared/schema";
+import { evaluateFormula, evaluateBudgetFormula, validateBudgetFormula, calculateBudgetItem, type BudgetFormulaContext, type ParameterValues } from "@shared/formula";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
 import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
@@ -18148,6 +18148,305 @@ Generate the scope text only, without any additional commentary.`;
     } catch (error) {
       console.error("Error deleting budget item:", error);
       res.status(500).json({ error: "Failed to delete budget item" });
+    }
+  });
+
+  // ==================== TAKEOFF PARAMETERS API (Jobtread-style) ====================
+  
+  // Get all takeoff parameters for a job
+  app.get("/api/jobs/:jobId/takeoff-parameters", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const params = await db.select().from(takeoffParameters).where(eq(takeoffParameters.jobId, jobId));
+      res.json(params);
+    } catch (error) {
+      console.error("Error fetching takeoff parameters:", error);
+      res.status(500).json({ error: "Failed to fetch takeoff parameters" });
+    }
+  });
+  
+  // Create a takeoff parameter
+  app.post("/api/jobs/:jobId/takeoff-parameters", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const parsed = insertTakeoffParameterSchema.parse({ ...req.body, jobId });
+      const [param] = await db.insert(takeoffParameters).values(parsed).returning();
+      res.status(201).json(param);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating takeoff parameter:", error);
+      res.status(500).json({ error: "Failed to create takeoff parameter" });
+    }
+  });
+  
+  // Update a takeoff parameter
+  app.patch("/api/takeoff-parameters/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid parameter ID" });
+      }
+      
+      const updateSchema = z.object({
+        name: z.string().optional(),
+        value: z.number().optional(),
+        unit: z.string().optional(),
+        category: z.string().optional(),
+        tradeColor: z.string().optional(),
+        formula: z.string().nullable().optional(),
+      });
+      
+      const validated = updateSchema.parse(req.body);
+      
+      const [updated] = await db.update(takeoffParameters).set({
+        ...validated,
+        updatedAt: new Date(),
+      }).where(eq(takeoffParameters.id, id)).returning();
+      
+      if (!updated) {
+        return res.status(404).json({ error: "Takeoff parameter not found" });
+      }
+      res.json(updated);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error updating takeoff parameter:", error);
+      res.status(500).json({ error: "Failed to update takeoff parameter" });
+    }
+  });
+  
+  // Delete a takeoff parameter
+  app.delete("/api/takeoff-parameters/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid parameter ID" });
+      }
+      
+      const [existing] = await db.select().from(takeoffParameters).where(eq(takeoffParameters.id, id));
+      if (!existing) {
+        return res.status(404).json({ error: "Takeoff parameter not found" });
+      }
+      
+      await db.delete(takeoffParameters).where(eq(takeoffParameters.id, id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting takeoff parameter:", error);
+      res.status(500).json({ error: "Failed to delete takeoff parameter" });
+    }
+  });
+  
+  // Create parameter from takeoff measurement(s)
+  app.post("/api/jobs/:jobId/takeoff-parameters/from-measurements", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      
+      const bodySchema = z.object({
+        name: z.string().min(1, "Name is required"),
+        measurementIds: z.array(z.number()).min(1, "At least one measurement ID required"),
+        category: z.string().optional(),
+        tradeColor: z.string().optional(),
+      });
+      
+      const { name, measurementIds, category, tradeColor } = bodySchema.parse(req.body);
+      
+      // Get the measurements and verify they belong to this job
+      const measurements = await db.select().from(takeoffMeasurements)
+        .where(inArray(takeoffMeasurements.id, measurementIds));
+      
+      if (measurements.length === 0) {
+        return res.status(404).json({ error: "No measurements found" });
+      }
+      
+      // Verify all measurements belong to this job via their takeoff
+      const invalidMeasurements = measurements.filter(m => m.jobId !== jobId);
+      if (invalidMeasurements.length > 0) {
+        return res.status(400).json({ 
+          error: "Some measurements do not belong to this job",
+          invalidIds: invalidMeasurements.map(m => m.id)
+        });
+      }
+      
+      // Sum up the values
+      const totalValue = measurements.reduce((sum, m) => sum + (m.value || 0), 0);
+      const unit = measurements[0].unit || "sqm";
+      const paramType = measurements[0].measurementType === "count" ? "count" : 
+                        measurements[0].measurementType === "length" ? "linear" : "area";
+      
+      const [param] = await db.insert(takeoffParameters).values({
+        jobId,
+        name,
+        paramType,
+        value: totalValue,
+        unit,
+        measurementIds,
+        category: category || measurements[0].category,
+        tradeColor: tradeColor || measurements[0].color || "#6B7280",
+      }).returning();
+      
+      res.status(201).json(param);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating parameter from measurements:", error);
+      res.status(500).json({ error: "Failed to create parameter from measurements" });
+    }
+  });
+  
+  // ==================== FORMULA EVALUATION API ====================
+  
+  // Evaluate a formula with given parameters
+  app.post("/api/formulas/evaluate", async (req, res) => {
+    try {
+      const bodySchema = z.object({
+        formula: z.string().min(1, "Formula is required"),
+        parameters: z.record(z.union([z.number(), z.string(), z.null()])).optional(),
+        parentQuantity: z.number().optional(),
+        itemFields: z.object({
+          quantity: z.number().optional(),
+          unitCost: z.number().optional(),
+          unitPrice: z.number().optional(),
+          marginPercent: z.number().optional(),
+        }).optional(),
+      });
+      
+      const { formula, parameters, parentQuantity, itemFields } = bodySchema.parse(req.body);
+      
+      const context: BudgetFormulaContext = {
+        parameters: parameters || {},
+        parentQuantity,
+        itemFields,
+      };
+      
+      const result = evaluateBudgetFormula(formula, context);
+      const validation = validateBudgetFormula(formula);
+      
+      res.json({
+        success: true,
+        value: result,
+        validation,
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error evaluating formula:", error);
+      res.status(500).json({ error: "Failed to evaluate formula" });
+    }
+  });
+  
+  // Validate a formula syntax
+  app.post("/api/formulas/validate", async (req, res) => {
+    try {
+      const bodySchema = z.object({
+        formula: z.string(),
+      });
+      
+      const { formula } = bodySchema.parse(req.body);
+      const validation = validateBudgetFormula(formula);
+      res.json(validation);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error validating formula:", error);
+      res.status(500).json({ error: "Failed to validate formula" });
+    }
+  });
+  
+  // Recalculate all budget items with formulas
+  app.post("/api/budgets/:budgetId/recalculate-formulas", async (req, res) => {
+    try {
+      const budgetId = parseInt(req.params.budgetId);
+      if (isNaN(budgetId)) {
+        return res.status(400).json({ error: "Invalid budget ID" });
+      }
+      
+      // Get budget and items
+      const [budget] = await db.select().from(budgets).where(eq(budgets.id, budgetId));
+      if (!budget) {
+        return res.status(404).json({ error: "Budget not found" });
+      }
+      
+      const items = await db.select().from(budgetItems).where(eq(budgetItems.budgetId, budgetId));
+      
+      // Get takeoff parameters for this job
+      const params = budget.jobId 
+        ? await db.select().from(takeoffParameters).where(eq(takeoffParameters.jobId, budget.jobId))
+        : [];
+      
+      // Build parameter values map
+      const parameterValues: ParameterValues = {};
+      for (const p of params) {
+        if (p.name && p.value !== null) {
+          parameterValues[p.name] = p.value;
+        }
+      }
+      
+      // Get cost groups for parent quantity lookup
+      const groups = budget.jobId
+        ? await db.select().from(costGroups).where(eq(costGroups.budgetId, budgetId))
+        : [];
+      
+      const groupQuantities: Record<number, number> = {};
+      for (const g of groups) {
+        if (g.quantity !== null) {
+          groupQuantities[g.id] = g.quantity;
+        }
+      }
+      
+      // Recalculate each item with formulas
+      const defaultMargin = budget.marginPercent ?? 30;
+      const updatedItems: BudgetItem[] = [];
+      
+      for (const item of items) {
+        if (!item.quantityFormula && !item.unitCostFormula && !item.unitPriceFormula) {
+          updatedItems.push(item);
+          continue;
+        }
+        
+        const parentQuantity = item.costGroupId ? groupQuantities[item.costGroupId] : undefined;
+        
+        const context: BudgetFormulaContext = {
+          parameters: parameterValues,
+          parentQuantity,
+          itemFields: {
+            quantity: item.quantity ?? undefined,
+            unitCost: item.unitCost ?? undefined,
+            unitPrice: item.unitPrice ?? undefined,
+            marginPercent: item.marginPercent ?? defaultMargin,
+          },
+        };
+        
+        const calc = calculateBudgetItem(item, context, defaultMargin);
+        
+        // Update the item
+        const [updated] = await db.update(budgetItems).set({
+          quantity: calc.quantity,
+          unitCost: calc.unitCost,
+          unitPrice: calc.unitPrice,
+          plannedCost: calc.extendedCost,
+          plannedRevenue: calc.extendedPrice,
+        }).where(eq(budgetItems.id, item.id)).returning();
+        
+        updatedItems.push(updated);
+      }
+      
+      // Recalculate budget totals
+      await recalculateBudgetTotals(budgetId);
+      
+      res.json({ 
+        success: true, 
+        itemsUpdated: updatedItems.length,
+        items: updatedItems,
+      });
+    } catch (error) {
+      console.error("Error recalculating budget formulas:", error);
+      res.status(500).json({ error: "Failed to recalculate budget formulas" });
     }
   });
 

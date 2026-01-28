@@ -1586,6 +1586,56 @@ export const insertTakeoffMeasurementSchema = createInsertSchema(takeoffMeasurem
 export type TakeoffMeasurement = typeof takeoffMeasurements.$inferSelect;
 export type InsertTakeoffMeasurement = z.infer<typeof insertTakeoffMeasurementSchema>;
 
+// Takeoff Parameters - Named reusable parameters from takeoff measurements (Jobtread-style)
+// These become references like {Living Room} or {Deck Area} in budget formulas
+export const takeoffParameters = pgTable("takeoff_parameters", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(), // Link to job for scoping
+  takeoffId: integer("takeoff_id"), // Optional link to specific takeoff
+  
+  // Parameter identity
+  name: text("name").notNull(), // Display name used in formulas, e.g., "Living Room", "Deck Area"
+  
+  // Parameter type (matches Jobtread types)
+  paramType: text("param_type").notNull().default("number"), // number, area, linear, count, formula, picklist
+  
+  // Value storage
+  value: real("value"), // Numeric value (for number, area, linear, count types)
+  unit: text("unit"), // sqm, lm, each, etc.
+  
+  // For formula type - expression referencing other parameters
+  formula: text("formula"), // e.g., "{Deck Area} - {Pool Area}"
+  
+  // For picklist type - available options
+  picklistOptions: jsonb("picklist_options").$type<string[]>(),
+  selectedOption: text("selected_option"),
+  
+  // Source tracking - which measurements contribute to this parameter
+  measurementIds: jsonb("measurement_ids").$type<number[]>(), // Array of takeoff_measurement IDs
+  
+  // Category/trade for organization and color coding
+  category: text("category"), // walls, ceilings, floors, labour, materials, etc.
+  tradeColor: text("trade_color").default("#6B7280"), // Hex color for visual grouping
+  
+  // Metadata
+  description: text("description"),
+  isFromCatalog: boolean("is_from_catalog").default(false), // True if imported from parameter catalog
+  catalogParameterId: integer("catalog_parameter_id"), // Link to catalog if applicable
+  
+  sortOrder: integer("sort_order").default(0),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertTakeoffParameterSchema = createInsertSchema(takeoffParameters).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type TakeoffParameter = typeof takeoffParameters.$inferSelect;
+export type InsertTakeoffParameter = z.infer<typeof insertTakeoffParameterSchema>;
+
 // Takeoff AI Jobs - Track AI analysis jobs for takeoffs
 export const takeoffAiJobs = pgTable("takeoff_ai_jobs", {
   id: serial("id").primaryKey(),
@@ -1953,6 +2003,9 @@ export const purchaseOrderItems = pgTable("purchase_order_items", {
   unit: text("unit"), // sqm, lm, each, kg, etc.
   unitPrice: real("unit_price").notNull().default(0),
   amount: real("amount").notNull().default(0),
+  
+  // Jobtread-style budget linkage for usage tracking
+  budgetItemId: integer("budget_item_id"), // Link to budget item for audit trail
   
   // Link to parameter (if quantity calculated from formula)
   parameterId: integer("parameter_id"),
@@ -3358,10 +3411,14 @@ export const insertQuotingParameterSchema = createInsertSchema(quotingParameters
 export type QuotingParameter = typeof quotingParameters.$inferSelect;
 export type InsertQuotingParameter = z.infer<typeof insertQuotingParameterSchema>;
 
-// Cost Groups - Hierarchical organization for quote items
+// Cost Groups - Hierarchical organization for quote items (Jobtread-style)
 // e.g., "Plaster Price > Labour > Hangers" or "Plaster Price > Materials > Beads"
 export const costGroups = pgTable("cost_groups", {
   id: serial("id").primaryKey(),
+  
+  // Job linkage (cost groups can be job-specific or templates)
+  jobId: text("job_id"), // If set, this is a job-specific cost group
+  budgetId: integer("budget_id"), // Link to specific budget
   
   // Full path for reference (e.g., "Plaster Price; Labour; Hangers")
   path: text("path").notNull(),
@@ -3371,6 +3428,11 @@ export const costGroups = pgTable("cost_groups", {
   
   // Parent group ID for hierarchy
   parentId: integer("parent_id"),
+  
+  // Jobtread-style: Cost group can have a quantity (used by {Parent Quantity} in formulas)
+  quantity: real("quantity"),
+  quantityFormula: text("quantity_formula"), // Formula for cost group quantity
+  unit: text("unit"), // sqm, lm, each, etc.
   
   // Template ID if this is from a cost group template
   templateId: text("template_id"),
@@ -3867,6 +3929,7 @@ export const budgetItems = pgTable("budget_items", {
   id: serial("id").primaryKey(),
   budgetId: integer("budget_id").notNull().references(() => budgets.id),
   costCodeId: integer("cost_code_id").references(() => costCodes.id),
+  costGroupId: integer("cost_group_id"), // Link to cost group for hierarchy
   description: text("description").notNull(),
   
   // Takeoff linkage for automated quantity
@@ -3875,6 +3938,11 @@ export const budgetItems = pgTable("budget_items", {
   unit: text("unit"), // sqm, lm, each, hours, etc.
   unitCost: real("unit_cost").default(0),
   quantitySource: text("quantity_source").default("manual"), // manual, takeoff, formula
+  
+  // Jobtread-style Formula columns - formulas using {Reference} syntax
+  quantityFormula: text("quantity_formula"), // e.g., "{Living Room} + {Bedroom 1}" or "{Parent Quantity} * 1.1"
+  unitCostFormula: text("unit_cost_formula"), // e.g., "{quantity} * 15.50"
+  unitPriceFormula: text("unit_price_formula"), // e.g., "{unitCost} / (1 - 0.30)"
   
   // Pricing and margin
   marginPercent: real("margin_percent"), // Override margin % for this item (null = use budget default)
@@ -3888,6 +3956,9 @@ export const budgetItems = pgTable("budget_items", {
   
   // Category for grouping
   category: text("category"), // labor, materials, equipment, subcontractor, overhead
+  
+  // Sort order within cost group
+  sortOrder: integer("sort_order").default(0),
   
   notes: text("notes"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
@@ -4128,6 +4199,7 @@ export const poItems = pgTable("po_items", {
   id: serial("id").primaryKey(),
   purchaseOrderId: integer("purchase_order_id").notNull().references(() => purchaseOrders.id),
   costCodeId: integer("cost_code_id"),
+  budgetItemId: integer("budget_item_id"), // Link to budget item for audit trail
   description: text("description").notNull(),
   qty: real("qty").notNull().default(1),
   unit: text("unit"),

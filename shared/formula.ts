@@ -267,3 +267,246 @@ export function calculateQuoteTotals(
   
   return { subtotal, gst, total };
 }
+
+// ==================== JOBTREAD-STYLE BUDGET FORMULA SYSTEM ====================
+
+/**
+ * Budget item context for formula evaluation
+ * Supports {Parent Quantity}, {quantity}, {unitCost}, {unitPrice} references
+ */
+export interface BudgetFormulaContext {
+  // Named parameters from takeoff (e.g., { "Living Room": 45.5, "Deck Area": 120 })
+  parameters: ParameterValues;
+  
+  // Parent cost group quantity (for {Parent Quantity} reference)
+  parentQuantity?: number;
+  
+  // Current item fields (for self-referential formulas)
+  itemFields?: {
+    quantity?: number;
+    unitCost?: number;
+    unitPrice?: number;
+    marginPercent?: number;
+  };
+}
+
+/**
+ * Reserved item field references (case insensitive)
+ */
+const BUDGET_ITEM_FIELD_REFS: Record<string, keyof NonNullable<BudgetFormulaContext['itemFields']>> = {
+  'quantity': 'quantity',
+  'unitcost': 'unitCost',
+  'unit cost': 'unitCost',
+  'unitprice': 'unitPrice', 
+  'unit price': 'unitPrice',
+  'marginpercent': 'marginPercent',
+  'margin percent': 'marginPercent',
+  'margin': 'marginPercent',
+};
+
+/**
+ * Evaluate a budget formula with Jobtread-style context
+ * Supports: {Parameter}, {Parent Quantity}, {quantity}, {unitCost}, {unitPrice}
+ */
+export function evaluateBudgetFormula(
+  formula: string | null | undefined,
+  context: BudgetFormulaContext
+): number {
+  if (!formula || typeof formula !== 'string') {
+    return 0;
+  }
+  
+  // Build complete parameter values including special references
+  const params: ParameterValues = { ...context.parameters };
+  
+  // Add parent quantity reference
+  if (context.parentQuantity !== undefined) {
+    params['Parent Quantity'] = context.parentQuantity;
+    params['ParentQuantity'] = context.parentQuantity;
+  }
+  
+  // Add item field references
+  if (context.itemFields) {
+    for (const [key, field] of Object.entries(BUDGET_ITEM_FIELD_REFS)) {
+      const value = context.itemFields[field];
+      if (value !== undefined) {
+        params[key] = value;
+        // Also add camelCase version
+        params[field] = value;
+      }
+    }
+  }
+  
+  return evaluateFormula(formula, params);
+}
+
+/**
+ * Validate a budget formula and return referenced parameters
+ */
+export function validateBudgetFormula(formula: string | null | undefined): {
+  valid: boolean;
+  error?: string;
+  references: string[];
+  parameterRefs: string[]; // Only non-reserved parameter references
+} {
+  if (!formula || typeof formula !== 'string') {
+    return { valid: false, error: 'Empty formula', references: [], parameterRefs: [] };
+  }
+  
+  const references = extractParameterNames(formula);
+  
+  // Filter out reserved references to get just parameter refs
+  const reservedLower = new Set([
+    'parent quantity', 'parentquantity',
+    ...Object.keys(BUDGET_ITEM_FIELD_REFS)
+  ]);
+  
+  const parameterRefs = references.filter(
+    ref => !reservedLower.has(ref.toLowerCase())
+  );
+  
+  // Check for balanced braces
+  let braceCount = 0;
+  for (const char of formula) {
+    if (char === '{') braceCount++;
+    if (char === '}') braceCount--;
+    if (braceCount < 0) {
+      return { valid: false, error: 'Unmatched closing brace', references, parameterRefs };
+    }
+  }
+  if (braceCount !== 0) {
+    return { valid: false, error: 'Unmatched opening brace', references, parameterRefs };
+  }
+  
+  // Check for balanced parentheses
+  let parenCount = 0;
+  for (const char of formula) {
+    if (char === '(') parenCount++;
+    if (char === ')') parenCount--;
+    if (parenCount < 0) {
+      return { valid: false, error: 'Unmatched closing parenthesis', references, parameterRefs };
+    }
+  }
+  if (parenCount !== 0) {
+    return { valid: false, error: 'Unmatched opening parenthesis', references, parameterRefs };
+  }
+  
+  return { valid: true, references, parameterRefs };
+}
+
+/**
+ * Recalculate a budget item's values based on formulas
+ */
+export interface BudgetItemCalculation {
+  quantity: number;
+  unitCost: number;
+  unitPrice: number;
+  extendedCost: number;
+  extendedPrice: number;
+  profit: number;
+  marginPercent: number;
+}
+
+export function calculateBudgetItem(
+  item: {
+    quantity?: number | null;
+    quantityFormula?: string | null;
+    unitCost?: number | null;
+    unitCostFormula?: string | null;
+    unitPrice?: number | null;
+    unitPriceFormula?: string | null;
+    marginPercent?: number | null;
+    quantitySource?: string | null;
+  },
+  context: BudgetFormulaContext,
+  defaultMarginPercent: number = 30
+): BudgetItemCalculation {
+  // Calculate quantity
+  let quantity = item.quantity ?? 1;
+  if (item.quantityFormula && item.quantitySource === 'formula') {
+    quantity = evaluateBudgetFormula(item.quantityFormula, context);
+  }
+  quantity = Math.max(0, quantity);
+  
+  // Update context with calculated quantity for subsequent formulas
+  const updatedContext: BudgetFormulaContext = {
+    ...context,
+    itemFields: {
+      ...context.itemFields,
+      quantity,
+    }
+  };
+  
+  // Calculate unit cost
+  let unitCost = item.unitCost ?? 0;
+  if (item.unitCostFormula) {
+    unitCost = evaluateBudgetFormula(item.unitCostFormula, updatedContext);
+  }
+  unitCost = Math.max(0, unitCost);
+  
+  // Update context with unit cost
+  updatedContext.itemFields = {
+    ...updatedContext.itemFields,
+    unitCost,
+  };
+  
+  // Get margin percent
+  const marginPercent = item.marginPercent ?? defaultMarginPercent;
+  updatedContext.itemFields!.marginPercent = marginPercent;
+  
+  // Calculate unit price
+  let unitPrice = item.unitPrice ?? 0;
+  if (item.unitPriceFormula) {
+    unitPrice = evaluateBudgetFormula(item.unitPriceFormula, updatedContext);
+  } else if (marginPercent > 0 && marginPercent < 100) {
+    // Default margin calculation: Price = Cost / (1 - Margin%)
+    unitPrice = unitCost / (1 - marginPercent / 100);
+  } else {
+    unitPrice = unitCost;
+  }
+  unitPrice = Math.max(0, unitPrice);
+  
+  // Calculate extended values
+  const extendedCost = quantity * unitCost;
+  const extendedPrice = quantity * unitPrice;
+  const profit = extendedPrice - extendedCost;
+  
+  // Calculate actual margin percent
+  const actualMargin = extendedPrice > 0 
+    ? ((extendedPrice - extendedCost) / extendedPrice) * 100 
+    : 0;
+  
+  return {
+    quantity: Math.round(quantity * 100) / 100,
+    unitCost: Math.round(unitCost * 100) / 100,
+    unitPrice: Math.round(unitPrice * 100) / 100,
+    extendedCost: Math.round(extendedCost * 100) / 100,
+    extendedPrice: Math.round(extendedPrice * 100) / 100,
+    profit: Math.round(profit * 100) / 100,
+    marginPercent: Math.round(actualMargin * 100) / 100,
+  };
+}
+
+/**
+ * Convert area to linear measurement (perimeter approximation)
+ * Assumes roughly square proportions
+ */
+export function areaToLinear(area: number): number {
+  return Math.sqrt(area) * 4;
+}
+
+/**
+ * Convert linear to area (enclosed rectangle approximation)
+ * Assumes perimeter of a square
+ */
+export function linearToArea(perimeter: number): number {
+  const side = perimeter / 4;
+  return side * side;
+}
+
+/**
+ * Apply waste factor to a quantity
+ */
+export function applyWasteFactor(quantity: number, wastePercent: number): number {
+  return quantity * (1 + wastePercent / 100);
+}
