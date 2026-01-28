@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useLocation } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -86,6 +87,7 @@ function formatDate(date: string | Date | null | undefined): string {
 }
 
 export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
+  const [, setLocation] = useLocation();
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [invoiceDialogOpen, setInvoiceDialogOpen] = useState(false);
   const [quoteSheetOpen, setQuoteSheetOpen] = useState(false);
@@ -94,9 +96,9 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
   const [woDrawerOpen, setWoDrawerOpen] = useState(false);
   const { toast } = useToast();
 
-  const openQuoteSheet = (quoteId: number) => {
-    setSelectedQuoteId(quoteId);
-    setQuoteSheetOpen(true);
+  // Navigate to quote details page for better mobile experience
+  const openQuote = (quoteId: number) => {
+    setLocation(`/quotes/${quoteId}`);
   };
 
   const form = useForm<DocumentFormData>({
@@ -253,7 +255,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                       <Card 
                         key={quote.id}
                         className="hover-elevate cursor-pointer"
-                        onClick={() => openQuoteSheet(quote.id)}
+                        onClick={() => openQuote(quote.id)}
                         data-testid={`doc-quote-${quote.id}`}
                       >
                         <CardContent className="p-4">
@@ -286,7 +288,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                               variant="outline"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                openQuoteSheet(quote.id);
+                                openQuote(quote.id);
                               }}
                               data-testid={`button-view-doc-quote-${quote.id}`}
                             >
@@ -309,7 +311,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                       <Card 
                         key={quote.id}
                         className="hover-elevate cursor-pointer"
-                        onClick={() => openQuoteSheet(quote.id)}
+                        onClick={() => openQuote(quote.id)}
                         data-testid={`doc-quote-${quote.id}`}
                       >
                         <CardContent className="p-4">
@@ -342,7 +344,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                               variant="outline"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                openQuoteSheet(quote.id);
+                                openQuote(quote.id);
                               }}
                               data-testid={`button-view-doc-quote-${quote.id}`}
                             >
@@ -365,7 +367,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                       <Card 
                         key={quote.id}
                         className="hover-elevate cursor-pointer"
-                        onClick={() => openQuoteSheet(quote.id)}
+                        onClick={() => openQuote(quote.id)}
                         data-testid={`doc-quote-${quote.id}`}
                       >
                         <CardContent className="p-4">
@@ -398,7 +400,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
                               variant="outline"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                openQuoteSheet(quote.id);
+                                openQuote(quote.id);
                               }}
                               data-testid={`button-view-doc-quote-${quote.id}`}
                             >

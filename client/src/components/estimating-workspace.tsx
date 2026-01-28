@@ -1679,14 +1679,11 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                             )}
                           </div>
                           <Button
-                            onClick={() => {
-                              setCurrentStep("quote");
-                              setExpandedSteps((prev) => new Set([...prev, "quote"]));
-                            }}
+                            onClick={() => setLocation(`/jobs/${jobId}/documents`)}
                             disabled={acceptedLines.length === 0}
                             data-testid="button-continue-to-quote"
                           >
-                            Continue to Quote ({acceptedLines.length})
+                            Go to Quotes ({acceptedLines.length})
                             <ArrowRight className="h-4 w-4 ml-2" />
                           </Button>
                         </div>
@@ -1987,13 +1984,10 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                               )}
                             </Button>
                             <Button
-                              onClick={() => {
-                                setCurrentStep("budget");
-                                setExpandedSteps((prev) => new Set([...prev, "budget"]));
-                              }}
+                              onClick={() => setLocation(`/jobs/${jobId}/budget`)}
                               data-testid="button-continue-to-budget"
                             >
-                              Continue to Budget
+                              Go to Budget
                               <ArrowRight className="h-4 w-4 ml-2" />
                             </Button>
                           </div>
