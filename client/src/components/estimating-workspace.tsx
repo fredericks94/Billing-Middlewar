@@ -567,7 +567,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
       const planFile = planFiles[0];
       const response = await apiRequest("POST", "/api/takeoffs/from-file", {
         jobId: jobId,
-        jobFileId: planFile.id,
+        fileId: planFile.id,
         name: `Takeoff - ${job.name}`,
       });
       return response.json();
