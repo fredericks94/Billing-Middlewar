@@ -185,8 +185,8 @@ export function CreateDocumentFromBudgetDialog({
           jobId,
           number: documentNumber,
           status: "draft",
-          date: formData.documentDate,
-          dueDate: formData.dueDate || null,
+          date: formData.documentDate ? new Date(formData.documentDate) : new Date(),
+          dueDate: formData.dueDate ? new Date(formData.dueDate) : null,
           notes: formData.notes || null,
           subtotal: totals.totalPrice,
           tax: totals.tax,
@@ -212,7 +212,7 @@ export function CreateDocumentFromBudgetDialog({
 
         return invoice;
       } else if (documentType === "purchase_order") {
-        // Purchase order requires vendor info
+        // Purchase order requires vendor info - convert date string to Date object
         payload = {
           jobId,
           jobName,
@@ -221,7 +221,7 @@ export function CreateDocumentFromBudgetDialog({
           gst: totals.totalCost * 0.1,
           total: totals.totalCost * 1.1,
           status: "draft",
-          issueDate: formData.documentDate,
+          issueDate: formData.documentDate ? new Date(formData.documentDate) : new Date(),
           deliveryNotes: formData.notes || null,
         };
         
@@ -255,7 +255,7 @@ export function CreateDocumentFromBudgetDialog({
         const response = await apiRequest("POST", `/api/jobs/${jobId}/work-orders`, payload);
         return response.json();
       } else if (documentType === "quote") {
-        // Quote requires specific schema fields
+        // Quote requires specific schema fields - convert date strings to Date objects
         payload = {
           customerName: customerName || "Customer",
           customerEmail: customerEmail || null,
@@ -269,8 +269,8 @@ export function CreateDocumentFromBudgetDialog({
           gst: totals.tax,
           total: totals.grandTotal,
           status: "draft",
-          issueDate: formData.documentDate,
-          expiryDate: formData.dueDate || null,
+          issueDate: formData.documentDate ? new Date(formData.documentDate) : null,
+          expiryDate: formData.dueDate ? new Date(formData.dueDate) : null,
         };
         
         // Create quote first
