@@ -207,14 +207,14 @@ export default function JobTimeTab({ jobId, job }: JobTimeTabProps) {
             {totalHours.toFixed(1)} hours logged
           </p>
         </div>
-        <Button className="neon-glow" data-testid="button-log-time" onClick={handleOpenDrawer}>
+        <Button data-testid="button-log-time" onClick={handleOpenDrawer}>
           <Plus className="h-4 w-4 mr-2" />
           Log Time
         </Button>
       </div>
 
       {timeEntries?.length === 0 ? (
-        <Card className="premium-card">
+        <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
             <div className="p-4 bg-primary/10 dark:bg-primary/20 rounded-full mb-4">
               <Clock className="h-12 w-12 text-primary" />
@@ -223,7 +223,7 @@ export default function JobTimeTab({ jobId, job }: JobTimeTabProps) {
             <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
               Time entries for this job will appear here.
             </p>
-            <Button className="neon-glow" data-testid="button-add-time" onClick={handleOpenDrawer}>
+            <Button data-testid="button-add-time" onClick={handleOpenDrawer}>
               <Clock className="h-4 w-4 mr-2" />
               Add Time Entry
             </Button>
@@ -232,7 +232,7 @@ export default function JobTimeTab({ jobId, job }: JobTimeTabProps) {
       ) : (
         <div className="space-y-3">
           {timeEntries?.map((entry) => (
-            <Card key={entry.id} className="premium-card" data-testid={`time-entry-${entry.id}`}>
+            <Card key={entry.id} data-testid={`time-entry-${entry.id}`}>
               <CardContent className="p-4">
                 <div className="flex items-center justify-between gap-4">
                   <div className="flex items-center gap-3">

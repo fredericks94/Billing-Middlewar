@@ -50,7 +50,7 @@ function MetricCard({
   testId: string;
 }) {
   return (
-    <Card data-testid={testId} className="premium-card">
+    <Card data-testid={testId}>
       <CardContent className="p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
@@ -207,7 +207,7 @@ export default function JobOverviewTab({ jobId, job }: JobOverviewTabProps) {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card className="premium-card">
+        <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Job Details</CardTitle>
           </CardHeader>
@@ -233,7 +233,7 @@ export default function JobOverviewTab({ jobId, job }: JobOverviewTabProps) {
           </CardContent>
         </Card>
 
-        <Card className="premium-card">
+        <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Recent Activity</CardTitle>
           </CardHeader>
@@ -247,7 +247,7 @@ export default function JobOverviewTab({ jobId, job }: JobOverviewTabProps) {
       </div>
 
       {/* SWMS Section */}
-      <Card className="premium-card">
+      <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between gap-4">
             <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">

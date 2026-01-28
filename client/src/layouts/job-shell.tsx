@@ -50,36 +50,33 @@ function TabLoadingFallback() {
 
 type JobTab = "overview" | "estimating" | "takeoffs" | "budget" | "orders" | "documents" | "files" | "time" | "schedule" | "logs" | "messages" | "settings";
 
+// Streamlined tab configuration - consolidated from 12 to 7 main tabs
 const tabConfig: { id: JobTab; label: string; icon: ComponentType<{ className?: string }> }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "estimating", label: "Estimating", icon: Calculator },
-  { id: "takeoffs", label: "Takeoffs", icon: Ruler },
   { id: "budget", label: "Budget", icon: DollarSign },
-  { id: "orders", label: "Orders", icon: ClipboardList },
   { id: "documents", label: "Documents", icon: FileText },
   { id: "files", label: "Files", icon: FolderOpen },
   { id: "time", label: "Time", icon: Clock },
-  { id: "schedule", label: "Schedule", icon: Calendar },
-  { id: "logs", label: "Job Logs", icon: ClipboardCheck },
-  { id: "messages", label: "Messages", icon: MessageSquare },
   { id: "settings", label: "Settings", icon: Settings },
 ];
 
-const FIELD_WORKER_ALLOWED_TABS: JobTab[] = ["overview", "files", "time", "schedule", "logs", "messages"];
+const FIELD_WORKER_ALLOWED_TABS: JobTab[] = ["overview", "files", "time"];
 
 function getTabFromPath(pathname: string): JobTab {
-  if (pathname.includes("/takeoffs")) return "takeoffs";
-  if (pathname.includes("/scope")) return "estimating"; // Redirect AI Scope to Estimating (now unified)
+  // Redirect consolidated tabs to their new homes
+  if (pathname.includes("/takeoffs")) return "estimating"; // Takeoffs merged into Estimating
+  if (pathname.includes("/scope")) return "estimating";
   if (pathname.includes("/estimating")) return "estimating";
   if (pathname.includes("/budget")) return "budget";
-  if (pathname.includes("/orders")) return "orders";
+  if (pathname.includes("/orders")) return "documents"; // Orders merged into Documents
   if (pathname.includes("/documents")) return "documents";
   if (pathname.includes("/files")) return "files";
-  if (pathname.includes("/schedule")) return "schedule";
-  if (pathname.includes("/logs")) return "logs";
+  if (pathname.includes("/schedule")) return "time"; // Schedule merged into Time
+  if (pathname.includes("/logs")) return "overview"; // Logs accessible from Overview
   if (pathname.includes("/time")) return "time";
   if (pathname.includes("/tasks")) return "overview";
-  if (pathname.includes("/messages")) return "messages";
+  if (pathname.includes("/messages")) return "overview"; // Messages accessible from Overview
   if (pathname.includes("/settings")) return "settings";
   return "overview";
 }
@@ -182,19 +179,19 @@ export default function JobShell({ jobId }: JobShellProps) {
 
   if (jobLoading) {
     return (
-      <div className="h-full flex flex-col overflow-hidden gradient-mesh">
-        <div className="glass-panel border-b px-4 py-3">
+      <div className="h-full flex flex-col overflow-hidden bg-background">
+        <div className="bg-card border-b px-4 py-3">
           <div className="flex items-center gap-3 mb-3">
-            <Skeleton className="h-9 w-9" />
+            <Skeleton className="h-9 w-9 rounded-md" />
             <div className="space-y-2">
               <Skeleton className="h-5 w-48" />
               <Skeleton className="h-4 w-32" />
             </div>
           </div>
-          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full rounded-lg" />
         </div>
         <div className="flex-1 flex items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
         </div>
       </div>
     );
@@ -213,15 +210,14 @@ export default function JobShell({ jobId }: JobShellProps) {
   }
 
   return (
-    <div className="h-full flex flex-col overflow-hidden gradient-mesh">
-      <div className="glass-panel border-b px-4 py-3 sticky top-0 z-10">
+    <div className="h-full flex flex-col overflow-hidden bg-background">
+      <div className="bg-card border-b px-4 py-3 sticky top-0 z-10">
         <div className="flex items-center gap-3 mb-3">
           <Button 
             variant="ghost" 
             size="icon" 
             onClick={() => setLocation("/jobs")}
             data-testid="button-back-to-jobs"
-            className="hover-glow"
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
@@ -231,25 +227,22 @@ export default function JobShell({ jobId }: JobShellProps) {
                 {job.name}
               </h1>
               {job.number && (
-                <span className="text-sm font-mono font-semibold">#{job.number}</span>
+                <Badge variant="outline" className="font-mono text-xs">#{job.number}</Badge>
               )}
-              <span 
-                className={getStatusBadgeClass(job.status)}
-                data-testid="job-shell-status"
-              >
+              <Badge className={getStatusBadgeClass(job.status)} data-testid="job-shell-status">
                 {mapJobStatus(job.status)}
-              </span>
+              </Badge>
             </div>
             <div className="flex items-center gap-4 text-sm text-muted-foreground mt-1">
               {job.customerName && (
                 <span className="flex items-center gap-1.5">
-                  <Building2 className="h-3.5 w-3.5 text-primary" />
+                  <Building2 className="h-3.5 w-3.5" />
                   {job.customerName}
                 </span>
               )}
               {job.address && (
                 <span className="flex items-center gap-1.5 truncate">
-                  <MapPin className="h-3.5 w-3.5 text-primary" />
+                  <MapPin className="h-3.5 w-3.5" />
                   {job.address}
                 </span>
               )}
@@ -258,20 +251,15 @@ export default function JobShell({ jobId }: JobShellProps) {
         </div>
 
         <Tabs value={activeTab} onValueChange={handleTabChange}>
-          <TabsList className="h-auto flex-wrap gap-1 glass-card p-1.5 rounded-lg">
+          <TabsList className="h-auto flex-wrap gap-1 bg-muted/50 p-1 rounded-lg">
             {filteredTabConfig.map((tab) => {
               const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
               return (
                 <TabsTrigger
                   key={tab.id}
                   value={tab.id}
                   data-testid={`tab-job-${tab.id}`}
-                  className={`gap-1.5 px-3 py-1.5 text-sm rounded-md transition-all hover-glow ${
-                    isActive 
-                      ? "bg-primary text-primary-foreground shadow-sm" 
-                      : "data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
-                  }`}
+                  className="gap-1.5 px-3 py-1.5 text-sm rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm"
                 >
                   <Icon className="h-4 w-4" />
                   <span className="hidden sm:inline">{tab.label}</span>

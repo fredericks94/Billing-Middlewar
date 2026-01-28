@@ -558,7 +558,7 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
   if (!hasAnyPlans && !analysis) {
     return (
       <div className="p-4">
-        <Card className="premium-card">
+        <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
             <div className="p-4 bg-primary/10 dark:bg-primary/20 rounded-full mb-4">
               <FolderOpen className="h-12 w-12 text-primary" />
@@ -569,7 +569,7 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
             </p>
             <div className="flex gap-2">
               <Link href={`/jobs/${jobId}/takeoffs`}>
-                <Button className="neon-glow" data-testid="button-go-to-takeoffs">
+                <Button data-testid="button-go-to-takeoffs">
                   <Ruler className="h-4 w-4 mr-2" />
                   Go to Takeoffs
                 </Button>
@@ -624,7 +624,6 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
             )}
           </Button>
           <Button
-            className="neon-glow"
             onClick={() => analyzesMutation.mutate()}
             disabled={analyzesMutation.isPending || isProcessing}
             data-testid="button-analyze-plans"
@@ -650,7 +649,7 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
       </div>
 
       {showScopeSettings && (
-        <Card className="premium-card">
+        <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium flex items-center gap-2">
               <Settings2 className="h-4 w-4 text-primary" />
@@ -701,7 +700,7 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="gradient-mesh rounded-lg p-6"
+          className="rounded-lg p-6"
         >
           <div className="flex flex-col items-center justify-center text-center">
             <div className="relative">
@@ -752,7 +751,7 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
             className="space-y-6"
           >
             <motion.div variants={fadeInUp} className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <Card className="premium-card">
+              <Card>
                 <CardContent className="p-4">
                   <div className="flex items-center justify-between gap-3">
                     <div>
@@ -770,7 +769,7 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
                 </CardContent>
               </Card>
 
-              <Card className="premium-card">
+              <Card>
                 <CardContent className="p-4">
                   <div className="flex items-center justify-between gap-3">
                     <div>
@@ -788,7 +787,7 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
                 </CardContent>
               </Card>
 
-              <Card className="premium-card">
+              <Card>
                 <CardContent className="p-4">
                   <div className="flex items-center justify-between gap-3">
                     <div>
@@ -806,7 +805,7 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
                 </CardContent>
               </Card>
 
-              <Card className="premium-card">
+              <Card>
                 <CardContent className="p-4">
                   <div className="flex items-center justify-between gap-3">
                     <div>
@@ -827,7 +826,7 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
 
             {analysis.rooms && analysis.rooms.length > 0 && (
               <motion.div variants={fadeInUp}>
-                <Card className="premium-card">
+                <Card>
                   <CardHeader className="pb-3">
                     <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
                       <Home className="h-4 w-4 text-primary" />
@@ -840,7 +839,7 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
                         <motion.div
                           key={`room-${idx}`}
                           variants={listItemVariant}
-                          className="glass-panel p-3 rounded-lg"
+                          className="p-3 rounded-lg"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-medium text-sm truncate">{room.name}</span>
@@ -872,7 +871,7 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
             {/* Facts Extracted from Specs/Notes/Schedules */}
             {(analysis as ExtendedScopeAnalysis).projectModel?.facts && (analysis as ExtendedScopeAnalysis).projectModel!.facts!.length > 0 && (
               <motion.div variants={fadeInUp}>
-                <Card className="premium-card" data-testid="card-specification-facts">
+                <Card data-testid="card-specification-facts">
                   <CardHeader className="pb-3">
                     <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
                       <Lightbulb className="h-4 w-4 text-amber-500" />
@@ -926,7 +925,7 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
             {/* Trade Packs - Per-Trade Scope Items */}
             {(analysis as ExtendedScopeAnalysis).tradePacks && Object.keys((analysis as ExtendedScopeAnalysis).tradePacks!).length > 0 && (
               <motion.div variants={fadeInUp}>
-                <Card className="premium-card" data-testid="card-trade-scope-summary">
+                <Card data-testid="card-trade-scope-summary">
                   <CardHeader className="pb-3">
                     <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
                       <Layers className="h-4 w-4 text-cyan-500" />
@@ -1044,7 +1043,7 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
             )}
 
             <motion.div variants={fadeInUp}>
-              <Card className="premium-card">
+              <Card>
                 <CardHeader className="pb-3">
                   <div className="flex items-center justify-between gap-4">
                     <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
@@ -1221,7 +1220,7 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
             </motion.div>
 
             <motion.div variants={fadeInUp}>
-              <Card className="premium-card">
+              <Card>
                 <CardHeader className="pb-3">
                   <div className="flex items-center justify-between gap-4">
                     <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
@@ -1264,7 +1263,7 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <div className="glass-panel rounded-lg p-4">
+                  <div className="rounded-lg p-4">
                     {editingScopeText ? (
                       <Textarea
                         value={scopeTextDraft}
@@ -1302,7 +1301,6 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
                 Generate Budget
               </Button>
               <Button
-                className="neon-glow"
                 size="lg"
                 onClick={() => createQuoteMutation.mutate()}
                 disabled={createQuoteMutation.isPending || editableLineItems.length === 0}
@@ -1321,9 +1319,9 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
       )}
 
       {!analysis && !isProcessing && hasAnyPlans && (
-        <Card className="premium-card">
+        <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
-            <div className="gradient-mesh p-6 rounded-full mb-4">
+            <div className="p-6 rounded-full mb-4">
               <Sparkles className="h-12 w-12 text-primary" />
             </div>
             <h3 className="text-lg font-medium mb-2">Ready to Analyze</h3>

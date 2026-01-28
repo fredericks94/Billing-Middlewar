@@ -92,7 +92,7 @@ export default function JobFilesTab({ jobId, job }: JobFilesTabProps) {
   const totalBillsCount = billFilesFromJobs.length + uniqueVendorBills.length;
 
   const FileCard = ({ file }: { file: JobFile }) => (
-    <Card className="premium-card hover-elevate transition-all" data-testid={`file-card-${file.id}`}>
+    <Card className="hover-elevate transition-all" data-testid={`file-card-${file.id}`}>
       <CardContent className="p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0 flex-1">
@@ -135,7 +135,7 @@ export default function JobFilesTab({ jobId, job }: JobFilesTabProps) {
       : null;
 
     return (
-      <Card className="premium-card hover-elevate transition-all" data-testid={`bill-card-${bill.id}`}>
+      <Card className="hover-elevate transition-all" data-testid={`bill-card-${bill.id}`}>
         <CardContent className="p-4">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-3 min-w-0 flex-1">
@@ -184,7 +184,7 @@ export default function JobFilesTab({ jobId, job }: JobFilesTabProps) {
   };
 
   const EmptyState = ({ icon: Icon, title, description }: { icon: React.ElementType, title: string, description: string }) => (
-    <Card className="premium-card">
+    <Card>
       <CardContent className="flex flex-col items-center justify-center py-12">
         <div className="p-4 bg-primary/10 dark:bg-primary/20 rounded-full mb-4">
           <Icon className="h-12 w-12 text-primary" />
@@ -281,27 +281,27 @@ export default function JobFilesTab({ jobId, job }: JobFilesTabProps) {
     <div className="p-4 space-y-4">
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-sm font-semibold uppercase tracking-wider text-primary">Files</h2>
-        <Button className="neon-glow" onClick={() => setDrawerOpen(true)} data-testid="button-upload-file">
+        <Button onClick={() => setDrawerOpen(true)} data-testid="button-upload-file">
           <Upload className="h-4 w-4 mr-2" />
           Upload
         </Button>
       </div>
 
       <Tabs defaultValue="all">
-        <TabsList className="glass-card">
-          <TabsTrigger value="all" data-testid="tab-files-all" className="hover-glow data-[state=active]:neon-glow-sm">
+        <TabsList>
+          <TabsTrigger value="all" data-testid="tab-files-all">
             <FolderOpen className="h-4 w-4 mr-2" />
             All Files {allFiles.length > 0 && `(${allFiles.length})`}
           </TabsTrigger>
-          <TabsTrigger value="photos" data-testid="tab-files-photos" className="hover-glow data-[state=active]:neon-glow-sm">
+          <TabsTrigger value="photos" data-testid="tab-files-photos">
             <Image className="h-4 w-4 mr-2" />
             Photos {photoFiles.length > 0 && `(${photoFiles.length})`}
           </TabsTrigger>
-          <TabsTrigger value="plans" data-testid="tab-files-plans" className="hover-glow data-[state=active]:neon-glow-sm">
+          <TabsTrigger value="plans" data-testid="tab-files-plans">
             <FileText className="h-4 w-4 mr-2" />
             Plans {planFiles.length > 0 && `(${planFiles.length})`}
           </TabsTrigger>
-          <TabsTrigger value="bills" data-testid="tab-files-bills" className="hover-glow data-[state=active]:neon-glow-sm">
+          <TabsTrigger value="bills" data-testid="tab-files-bills">
             <Receipt className="h-4 w-4 mr-2" />
             Bills {totalBillsCount > 0 && `(${totalBillsCount})`}
           </TabsTrigger>

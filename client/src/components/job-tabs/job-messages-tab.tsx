@@ -141,7 +141,7 @@ export default function JobMessagesTab({ jobId, job }: JobMessagesTabProps) {
 
     if (channelMessages.length === 0) {
       return (
-        <Card className="premium-card">
+        <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
             <div className="p-4 bg-primary/10 dark:bg-primary/20 rounded-full mb-4">
               {channel === "internal" && <Users className="h-12 w-12 text-primary" />}
@@ -153,7 +153,6 @@ export default function JobMessagesTab({ jobId, job }: JobMessagesTabProps) {
               {emptyState.description}
             </p>
             <Button 
-              className="neon-glow" 
               onClick={() => openComposer(channel)}
               data-testid={`button-start-${channel}`}
             >
@@ -166,7 +165,7 @@ export default function JobMessagesTab({ jobId, job }: JobMessagesTabProps) {
     }
 
     return (
-      <Card className="premium-card">
+      <Card>
         <CardContent className="p-4">
           <ScrollArea className="h-[400px]">
             <div className="space-y-4">
@@ -191,7 +190,7 @@ export default function JobMessagesTab({ jobId, job }: JobMessagesTabProps) {
             </div>
           </ScrollArea>
           <div className="mt-4 pt-4 border-t">
-            <Button className="neon-glow" onClick={() => openComposer(channel)} data-testid={`button-reply-${channel}`}>
+            <Button onClick={() => openComposer(channel)} data-testid={`button-reply-${channel}`}>
               <MessageSquare className="h-4 w-4 mr-2" />
               Reply
             </Button>
@@ -205,7 +204,7 @@ export default function JobMessagesTab({ jobId, job }: JobMessagesTabProps) {
     <div className="p-4 space-y-4">
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-sm font-semibold uppercase tracking-wider text-primary">Messages</h2>
-        <Button className="neon-glow" onClick={() => openComposer(activeChannel)} data-testid="button-new-message">
+        <Button onClick={() => openComposer(activeChannel)} data-testid="button-new-message">
           <Plus className="h-4 w-4 mr-2" />
           New Message
         </Button>
@@ -215,16 +214,16 @@ export default function JobMessagesTab({ jobId, job }: JobMessagesTabProps) {
         value={activeChannel} 
         onValueChange={(v) => setActiveChannel(v as Channel)}
       >
-        <TabsList className="glass-card">
-          <TabsTrigger value="internal" data-testid="tab-msg-internal" className="hover-glow data-[state=active]:neon-glow-sm">
+        <TabsList>
+          <TabsTrigger value="internal" data-testid="tab-msg-internal">
             <Users className="h-4 w-4 mr-2" />
             Internal
           </TabsTrigger>
-          <TabsTrigger value="client" data-testid="tab-msg-client" className="hover-glow data-[state=active]:neon-glow-sm">
+          <TabsTrigger value="client" data-testid="tab-msg-client">
             <Building2 className="h-4 w-4 mr-2" />
             Client
           </TabsTrigger>
-          <TabsTrigger value="vendor" data-testid="tab-msg-vendor" className="hover-glow data-[state=active]:neon-glow-sm">
+          <TabsTrigger value="vendor" data-testid="tab-msg-vendor">
             <Truck className="h-4 w-4 mr-2" />
             Vendor
           </TabsTrigger>

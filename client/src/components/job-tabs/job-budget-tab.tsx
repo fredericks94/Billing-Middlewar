@@ -701,7 +701,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-sm font-semibold uppercase tracking-wider text-primary">Budget</h2>
         {!budget && !showBudgetForm && (
-          <Button className="neon-glow" onClick={() => setShowBudgetForm(true)} data-testid="button-create-budget">
+          <Button onClick={() => setShowBudgetForm(true)} data-testid="button-create-budget">
             <Plus className="h-4 w-4 mr-2" />
             Create Budget
           </Button>
@@ -733,7 +733,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
       </div>
 
       {!budget && !showBudgetForm ? (
-        <Card className="premium-card">
+        <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
             <div className="p-4 bg-primary/10 dark:bg-primary/20 rounded-full mb-4">
               <DollarSign className="h-12 w-12 text-primary" />
@@ -742,14 +742,14 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
             <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
               Create a budget to track labor, materials, and overhead costs for this job.
             </p>
-            <Button className="neon-glow" onClick={() => setShowBudgetForm(true)} data-testid="button-setup-budget">
+            <Button onClick={() => setShowBudgetForm(true)} data-testid="button-setup-budget">
               <Wallet className="h-4 w-4 mr-2" />
               Set Up Budget
             </Button>
           </CardContent>
         </Card>
       ) : !budget && showBudgetForm ? (
-        <Card className="premium-card">
+        <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-md bg-primary/10 flex items-center justify-center">
@@ -787,7 +787,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
         </Card>
       ) : budget && (
         <>
-          <Card className="premium-card">
+          <Card>
             <CardContent className="p-4">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
@@ -834,7 +834,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
           </Card>
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <Card className="premium-card">
+            <Card>
               <CardContent className="p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div>
@@ -848,7 +848,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
               </CardContent>
             </Card>
 
-            <Card className="premium-card">
+            <Card>
               <CardContent className="p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div>
@@ -864,7 +864,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
               </CardContent>
             </Card>
 
-            <Card className="premium-card">
+            <Card>
               <CardContent className="p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div>
@@ -888,7 +888,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
               </CardContent>
             </Card>
 
-            <Card className="premium-card">
+            <Card>
               <CardContent className="p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div>
@@ -907,7 +907,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
 
           <Collapsible open={expandedBudget} onOpenChange={setExpandedBudget}>
             <CollapsibleTrigger asChild>
-              <Card className="premium-card cursor-pointer hover-elevate">
+              <Card className="cursor-pointer hover-elevate">
                 <CardContent className="p-4">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
@@ -939,7 +939,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                 </TabsList>
 
                 <TabsContent value="summary" className="mt-4 space-y-4">
-                  <Card className="premium-card">
+                  <Card>
                     <CardHeader className="pb-2">
                       <CardTitle className="text-sm font-medium">Cost by Category</CardTitle>
                     </CardHeader>
@@ -975,7 +975,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                     </CardContent>
                   </Card>
 
-                  <Card className="premium-card">
+                  <Card>
                     <CardHeader className="pb-2">
                       <CardTitle className="text-sm font-medium">Budget Status</CardTitle>
                     </CardHeader>
@@ -1042,7 +1042,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                   </div>
 
                   {items.length === 0 ? (
-                    <Card className="premium-card">
+                    <Card>
                       <CardContent className="py-8 text-center">
                         <p className="text-muted-foreground">No budget items yet</p>
                         {!isLocked && (
@@ -1054,7 +1054,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                       </CardContent>
                     </Card>
                   ) : (
-                    <Card className="premium-card overflow-hidden">
+                    <Card className="overflow-hidden">
                       <ScrollArea className="w-full">
                         <Table>
                           <TableHeader>
@@ -1283,7 +1283,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                 </TabsContent>
 
                 <TabsContent value="actuals" className="mt-4 space-y-4">
-                  <Card className="premium-card">
+                  <Card>
                     <CardHeader className="flex flex-row items-center justify-between gap-4 pb-2">
                       <CardTitle className="text-sm font-medium">Labor Actuals (from Timesheets)</CardTitle>
                       <Button
@@ -1397,7 +1397,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                     </CardContent>
                   </Card>
 
-                  <Card className="premium-card">
+                  <Card>
                     <CardHeader>
                       <CardTitle className="text-sm font-medium">Vendor Bills (Approved Invoices)</CardTitle>
                     </CardHeader>
@@ -1482,7 +1482,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                     </CardContent>
                   </Card>
 
-                  <Card className="premium-card">
+                  <Card>
                     <CardHeader>
                       <CardTitle className="text-sm font-medium">Budget Summary</CardTitle>
                     </CardHeader>

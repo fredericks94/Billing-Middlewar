@@ -96,14 +96,14 @@ export default function JobLogsTab({ jobId, job }: JobLogsTabProps) {
             {sortedLogs.length} log{sortedLogs.length !== 1 ? "s" : ""} recorded
           </p>
         </div>
-        <Button className="neon-glow" data-testid="button-add-log" onClick={() => setDrawerOpen(true)}>
+        <Button data-testid="button-add-log" onClick={() => setDrawerOpen(true)}>
           <Plus className="h-4 w-4 mr-2" />
           Add Log
         </Button>
       </div>
 
       {sortedLogs.length === 0 ? (
-        <Card className="premium-card">
+        <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
             <div className="p-4 bg-primary/10 dark:bg-primary/20 rounded-full mb-4">
               <ClipboardCheck className="h-12 w-12 text-primary" />
@@ -112,7 +112,7 @@ export default function JobLogsTab({ jobId, job }: JobLogsTabProps) {
             <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
               Job logs help track work performed, materials used, and issues encountered on this job.
             </p>
-            <Button className="neon-glow" data-testid="button-create-first-log" onClick={() => setDrawerOpen(true)}>
+            <Button data-testid="button-create-first-log" onClick={() => setDrawerOpen(true)}>
               <Plus className="h-4 w-4 mr-2" />
               Create First Log
             </Button>
@@ -121,7 +121,7 @@ export default function JobLogsTab({ jobId, job }: JobLogsTabProps) {
       ) : (
         <div className="space-y-3">
           {sortedLogs.map((log) => (
-            <Card key={log.id} className="premium-card hover-glow cursor-pointer" data-testid={`log-card-${log.id}`}>
+            <Card key={log.id} className="cursor-pointer" data-testid={`log-card-${log.id}`}>
               <CardHeader className="pb-2">
                 <div className="flex items-start justify-between gap-4 flex-wrap">
                   <div className="flex items-center gap-3">
