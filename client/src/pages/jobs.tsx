@@ -1350,11 +1350,11 @@ export default function JobsPage() {
                     variant="outline" 
                     size="sm" 
                     className="justify-start gap-2"
-                    onClick={() => navigate(`/jobs/${previewJob.jobtreadId}/takeoffs`)}
-                    data-testid="button-view-takeoffs"
+                    onClick={() => navigate(`/jobs/${previewJob.jobtreadId}/estimating`)}
+                    data-testid="button-view-estimating"
                   >
                     <FileText className="h-4 w-4" />
-                    Takeoffs
+                    Estimating
                   </Button>
                 </div>
               </div>

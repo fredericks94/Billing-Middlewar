@@ -565,13 +565,13 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
             </div>
             <h3 className="text-lg font-medium mb-2">No Plans Uploaded</h3>
             <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
-              Upload construction plans (PDFs) in the Takeoffs or Files tab to enable AI scope analysis.
+              Upload construction plans (PDFs) in the Estimating or Files tab to enable AI scope analysis.
             </p>
             <div className="flex gap-2">
-              <Link href={`/jobs/${jobId}/takeoffs`}>
-                <Button data-testid="button-go-to-takeoffs">
+              <Link href={`/jobs/${jobId}/estimating`}>
+                <Button data-testid="button-go-to-estimating">
                   <Ruler className="h-4 w-4 mr-2" />
-                  Go to Takeoffs
+                  Go to Estimating
                 </Button>
               </Link>
               <Link href={`/jobs/${jobId}/files`}>

@@ -1088,7 +1088,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                         <div className="flex items-center gap-2 p-3 rounded-lg bg-blue-500/10 border border-blue-500/20 text-sm">
                           <Link2 className="h-4 w-4 text-blue-400 shrink-0" />
                           <span className="text-muted-foreground">
-                            Plans are shared with the <button onClick={() => setLocation(`/jobs/${jobId}/takeoffs`)} className="text-blue-400 hover:underline font-medium">Takeoffs tab</button> - upload once, use everywhere.
+                            Plans are shared across jobs - upload once, use everywhere.
                           </span>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -1506,11 +1506,11 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                             {existingTakeoff ? (
                               <Button
                                 variant="default"
-                                onClick={() => setLocation(`/jobs/${jobId}/takeoffs`)}
+                                onClick={() => window.open(`/takeoffs/${existingTakeoff.id}`, "_blank")}
                                 data-testid="button-open-takeoff-editor"
                               >
                                 <Ruler className="h-4 w-4 mr-2" />
-                                Open Takeoffs Tab
+                                Open Takeoff Editor
                               </Button>
                             ) : planFiles.length > 0 ? (
                               <Button
