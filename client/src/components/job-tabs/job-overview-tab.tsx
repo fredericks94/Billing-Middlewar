@@ -1,7 +1,9 @@
+import { lazy, Suspense } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { 
@@ -17,10 +19,16 @@ import {
   Download,
   Mail,
   Eye,
-  ExternalLink
+  ExternalLink,
+  ClipboardCheck,
+  MessageSquare,
+  LayoutDashboard
 } from "lucide-react";
 import type { JobtreadJob, JobSwmsDocument, SwmsSignature } from "@shared/schema";
 import { useViewAsRole } from "@/contexts/view-as-role-context";
+
+const JobLogsTab = lazy(() => import("./job-logs-tab"));
+const JobMessagesTab = lazy(() => import("./job-messages-tab"));
 
 interface JobOverviewTabProps {
   jobId: string;
@@ -170,8 +178,25 @@ export default function JobOverviewTab({ jobId, job }: JobOverviewTabProps) {
   };
 
   return (
-    <div className="p-4 space-y-6">
-      <div className={`grid grid-cols-1 md:grid-cols-2 ${isFieldWorker ? "lg:grid-cols-2" : "lg:grid-cols-4"} gap-4`}>
+    <div className="p-4 space-y-4">
+      <Tabs defaultValue="summary">
+        <TabsList>
+          <TabsTrigger value="summary" data-testid="tab-overview-summary">
+            <LayoutDashboard className="h-4 w-4 mr-2" />
+            Summary
+          </TabsTrigger>
+          <TabsTrigger value="logs" data-testid="tab-overview-logs">
+            <ClipboardCheck className="h-4 w-4 mr-2" />
+            Daily Logs
+          </TabsTrigger>
+          <TabsTrigger value="messages" data-testid="tab-overview-messages">
+            <MessageSquare className="h-4 w-4 mr-2" />
+            Messages
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="summary" className="mt-4 space-y-6">
+          <div className={`grid grid-cols-1 md:grid-cols-2 ${isFieldWorker ? "lg:grid-cols-2" : "lg:grid-cols-4"} gap-4`}>
         {!isFieldWorker && (
           <MetricCard
             title="Budget"
@@ -327,6 +352,30 @@ export default function JobOverviewTab({ jobId, job }: JobOverviewTabProps) {
           )}
         </CardContent>
       </Card>
+        </TabsContent>
+
+        <TabsContent value="logs" className="mt-4">
+          <Suspense fallback={
+            <div className="space-y-4">
+              <Skeleton className="h-8 w-1/4" />
+              <Skeleton className="h-32 w-full" />
+            </div>
+          }>
+            <JobLogsTab jobId={jobId} job={job} />
+          </Suspense>
+        </TabsContent>
+
+        <TabsContent value="messages" className="mt-4">
+          <Suspense fallback={
+            <div className="space-y-4">
+              <Skeleton className="h-8 w-1/4" />
+              <Skeleton className="h-32 w-full" />
+            </div>
+          }>
+            <JobMessagesTab jobId={jobId} job={job} />
+          </Suspense>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

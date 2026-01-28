@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, lazy, Suspense } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -8,11 +8,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Clock, Play, User, X, Save, Loader2 } from "lucide-react";
+import { Plus, Clock, Play, User, X, Save, Loader2, Calendar } from "lucide-react";
 import type { JobtreadJob, TimeEntry, Employee } from "@shared/schema";
+
+const JobScheduleTab = lazy(() => import("./job-schedule-tab"));
 
 interface JobTimeTabProps {
   jobId: string;
@@ -200,20 +204,33 @@ export default function JobTimeTab({ jobId, job }: JobTimeTabProps) {
 
   return (
     <div className="p-4 space-y-4">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-primary">Time Tracking</h2>
-          <p className="text-sm text-muted-foreground">
-            {totalHours.toFixed(1)} hours logged
-          </p>
-        </div>
-        <Button data-testid="button-log-time" onClick={handleOpenDrawer}>
-          <Plus className="h-4 w-4 mr-2" />
-          Log Time
-        </Button>
-      </div>
+      <Tabs defaultValue="time-entries">
+        <TabsList>
+          <TabsTrigger value="time-entries" data-testid="tab-time-entries">
+            <Clock className="h-4 w-4 mr-2" />
+            Time Entries
+          </TabsTrigger>
+          <TabsTrigger value="schedule" data-testid="tab-schedule">
+            <Calendar className="h-4 w-4 mr-2" />
+            Schedule
+          </TabsTrigger>
+        </TabsList>
 
-      {timeEntries?.length === 0 ? (
+        <TabsContent value="time-entries" className="mt-4 space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-primary">Time Tracking</h2>
+              <p className="text-sm text-muted-foreground">
+                {totalHours.toFixed(1)} hours logged
+              </p>
+            </div>
+            <Button data-testid="button-log-time" onClick={handleOpenDrawer}>
+              <Plus className="h-4 w-4 mr-2" />
+              Log Time
+            </Button>
+          </div>
+
+          {timeEntries?.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
             <div className="p-4 bg-primary/10 dark:bg-primary/20 rounded-full mb-4">
@@ -270,6 +287,19 @@ export default function JobTimeTab({ jobId, job }: JobTimeTabProps) {
           ))}
         </div>
       )}
+        </TabsContent>
+
+        <TabsContent value="schedule" className="mt-4">
+          <Suspense fallback={
+            <div className="space-y-4">
+              <Skeleton className="h-8 w-1/4" />
+              <Skeleton className="h-64 w-full" />
+            </div>
+          }>
+            <JobScheduleTab jobId={jobId} job={job} />
+          </Suspense>
+        </TabsContent>
+      </Tabs>
 
       <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
         <SheetContent side="right" className="w-full sm:max-w-md p-0 flex flex-col">

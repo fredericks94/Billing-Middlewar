@@ -28,7 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Receipt, FileSpreadsheet, AlertTriangle, DollarSign, Clock, CheckCircle, Send, Eye, FileText } from "lucide-react";
+import { Plus, Receipt, FileSpreadsheet, AlertTriangle, DollarSign, Clock, CheckCircle, Send, Eye, FileText, Package, ClipboardList, Truck } from "lucide-react";
 import type { JobtreadJob, Quote } from "@shared/schema";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -37,6 +37,8 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { CreateInvoiceDialog } from "@/components/create-invoice-dialog";
 import { QuoteDetailSheet } from "@/components/job-tabs/QuoteDetailSheet";
+import { PurchaseOrderDrawer } from "@/components/job-workflows/purchase-order-drawer";
+import { WorkOrderDrawer } from "@/components/job-workflows/work-order-drawer";
 
 interface JobDocumentsTabProps {
   jobId: string;
@@ -88,6 +90,8 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
   const [invoiceDialogOpen, setInvoiceDialogOpen] = useState(false);
   const [quoteSheetOpen, setQuoteSheetOpen] = useState(false);
   const [selectedQuoteId, setSelectedQuoteId] = useState<number | null>(null);
+  const [poDrawerOpen, setPoDrawerOpen] = useState(false);
+  const [woDrawerOpen, setWoDrawerOpen] = useState(false);
   const { toast } = useToast();
 
   const openQuoteSheet = (quoteId: number) => {
@@ -192,7 +196,7 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
       </div>
 
       <Tabs defaultValue="quotes">
-        <TabsList>
+        <TabsList className="flex-wrap h-auto gap-1">
           <TabsTrigger value="quotes" data-testid="tab-doc-quotes">
             <FileSpreadsheet className="h-4 w-4 mr-2" />
             Quotes {jobQuotes.length > 0 && `(${jobQuotes.length})`}
@@ -204,6 +208,14 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
           <TabsTrigger value="variations" data-testid="tab-doc-variations">
             <AlertTriangle className="h-4 w-4 mr-2" />
             Variations
+          </TabsTrigger>
+          <TabsTrigger value="purchase-orders" data-testid="tab-doc-purchase-orders">
+            <Package className="h-4 w-4 mr-2" />
+            Purchase Orders
+          </TabsTrigger>
+          <TabsTrigger value="work-orders" data-testid="tab-doc-work-orders">
+            <ClipboardList className="h-4 w-4 mr-2" />
+            Work Orders
           </TabsTrigger>
         </TabsList>
 
@@ -435,6 +447,42 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
             </CardContent>
           </Card>
         </TabsContent>
+
+        <TabsContent value="purchase-orders" className="mt-4">
+          <Card>
+            <CardContent className="flex flex-col items-center justify-center py-12">
+              <div className="p-4 bg-primary/10 dark:bg-primary/20 rounded-full mb-4">
+                <Package className="h-12 w-12 text-primary" />
+              </div>
+              <h3 className="text-lg font-medium mb-2">No Purchase Orders</h3>
+              <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
+                Create purchase orders to track materials and supplies for this job.
+              </p>
+              <Button onClick={() => setPoDrawerOpen(true)} data-testid="button-create-po">
+                <Truck className="h-4 w-4 mr-2" />
+                Create Purchase Order
+              </Button>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="work-orders" className="mt-4">
+          <Card>
+            <CardContent className="flex flex-col items-center justify-center py-12">
+              <div className="p-4 bg-primary/10 dark:bg-primary/20 rounded-full mb-4">
+                <ClipboardList className="h-12 w-12 text-primary" />
+              </div>
+              <h3 className="text-lg font-medium mb-2">No Work Orders</h3>
+              <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
+                Create work orders to assign tasks to subcontractors.
+              </p>
+              <Button onClick={() => setWoDrawerOpen(true)} data-testid="button-create-wo">
+                <ClipboardList className="h-4 w-4 mr-2" />
+                Create Work Order
+              </Button>
+            </CardContent>
+          </Card>
+        </TabsContent>
       </Tabs>
 
       <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
@@ -511,6 +559,20 @@ export default function JobDocumentsTab({ jobId, job }: JobDocumentsTabProps) {
         onOpenChange={setQuoteSheetOpen}
         quoteId={selectedQuoteId}
         jobId={jobId}
+      />
+
+      <PurchaseOrderDrawer
+        open={poDrawerOpen}
+        onOpenChange={setPoDrawerOpen}
+        jobId={job.id}
+        jobName={job.name}
+      />
+
+      <WorkOrderDrawer
+        open={woDrawerOpen}
+        onOpenChange={setWoDrawerOpen}
+        jobId={job.id}
+        jobName={job.name}
       />
     </div>
   );

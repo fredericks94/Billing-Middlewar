@@ -9,35 +9,25 @@ import { useViewAsRole } from "@/contexts/view-as-role-context";
 import { 
   Loader2, 
   ArrowLeft, 
-  Star, 
   MapPin, 
   Building2,
   LayoutDashboard,
-  Ruler,
   Calculator,
   DollarSign,
-  ClipboardList,
   FileText,
   FolderOpen,
   Clock,
-  Calendar,
-  MessageSquare,
-  Settings,
-  ClipboardCheck
+  Settings
 } from "lucide-react";
 import type { JobtreadJob } from "@shared/client-schema";
 
+// Consolidated tab components - reduced from 12 to 7 main tabs
 const JobOverviewTab = lazy(() => import("@/components/job-tabs/job-overview-tab"));
 const JobEstimatingTab = lazy(() => import("@/components/job-tabs/job-estimating-tab"));
-const JobTakeoffsTab = lazy(() => import("@/components/job-tabs/job-takeoffs-tab"));
 const JobBudgetTab = lazy(() => import("@/components/job-tabs/job-budget-tab"));
-const JobOrdersTab = lazy(() => import("@/components/job-tabs/job-orders-tab"));
-const JobDocumentsTab = lazy(() => import("@/components/job-tabs/job-documents-tab"));
+const JobDocumentsTab = lazy(() => import("@/components/job-tabs/job-documents-tab")); // Includes Orders
 const JobFilesTab = lazy(() => import("@/components/job-tabs/job-files-tab"));
-const JobTimeTab = lazy(() => import("@/components/job-tabs/job-time-tab"));
-const JobScheduleTab = lazy(() => import("@/components/job-tabs/job-schedule-tab"));
-const JobMessagesTab = lazy(() => import("@/components/job-tabs/job-messages-tab"));
-const JobLogsTab = lazy(() => import("@/components/job-tabs/job-logs-tab"));
+const JobTimeTab = lazy(() => import("@/components/job-tabs/job-time-tab")); // Includes Schedule
 const JobSettingsTab = lazy(() => import("@/components/job-tabs/job-settings-tab"));
 
 function TabLoadingFallback() {
@@ -48,9 +38,9 @@ function TabLoadingFallback() {
   );
 }
 
-type JobTab = "overview" | "estimating" | "takeoffs" | "budget" | "orders" | "documents" | "files" | "time" | "schedule" | "logs" | "messages" | "settings";
+// Canonical tab IDs - consolidated from 12 to 7 main tabs
+type JobTab = "overview" | "estimating" | "budget" | "documents" | "files" | "time" | "settings";
 
-// Streamlined tab configuration - consolidated from 12 to 7 main tabs
 const tabConfig: { id: JobTab; label: string; icon: ComponentType<{ className?: string }> }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "estimating", label: "Estimating", icon: Calculator },
@@ -63,22 +53,36 @@ const tabConfig: { id: JobTab; label: string; icon: ComponentType<{ className?: 
 
 const FIELD_WORKER_ALLOWED_TABS: JobTab[] = ["overview", "files", "time"];
 
+// Legacy path mappings for URL normalization
+const LEGACY_PATH_MAPPINGS: Record<string, JobTab> = {
+  "/takeoffs": "estimating",
+  "/orders": "documents",
+  "/schedule": "time",
+  "/logs": "overview",
+  "/messages": "overview",
+  "/scope": "estimating",
+  "/tasks": "overview",
+};
+
 function getTabFromPath(pathname: string): JobTab {
-  // Redirect consolidated tabs to their new homes
-  if (pathname.includes("/takeoffs")) return "estimating"; // Takeoffs merged into Estimating
-  if (pathname.includes("/scope")) return "estimating";
+  // Check for legacy paths first and map to canonical tabs
+  for (const [legacyPath, canonicalTab] of Object.entries(LEGACY_PATH_MAPPINGS)) {
+    if (pathname.includes(legacyPath)) return canonicalTab;
+  }
+  
+  // Match canonical tab paths
   if (pathname.includes("/estimating")) return "estimating";
   if (pathname.includes("/budget")) return "budget";
-  if (pathname.includes("/orders")) return "documents"; // Orders merged into Documents
   if (pathname.includes("/documents")) return "documents";
   if (pathname.includes("/files")) return "files";
-  if (pathname.includes("/schedule")) return "time"; // Schedule merged into Time
-  if (pathname.includes("/logs")) return "overview"; // Logs accessible from Overview
   if (pathname.includes("/time")) return "time";
-  if (pathname.includes("/tasks")) return "overview";
-  if (pathname.includes("/messages")) return "overview"; // Messages accessible from Overview
   if (pathname.includes("/settings")) return "settings";
   return "overview";
+}
+
+// Check if a path is a legacy path that needs URL normalization
+function isLegacyPath(pathname: string): boolean {
+  return Object.keys(LEGACY_PATH_MAPPINGS).some(legacyPath => pathname.includes(legacyPath));
 }
 
 const CONSTRUCTION_STATUSES = [
@@ -159,6 +163,14 @@ export default function JobShell({ jobId }: JobShellProps) {
   useEffect(() => {
     const newTab = getTabFromPath(location);
     
+    // Normalize legacy URLs to canonical paths (replace URL without adding to history)
+    if (isLegacyPath(location)) {
+      setActiveTab(newTab);
+      setLocation(`/jobs/${jobId}/${newTab}`, { replace: true });
+      return;
+    }
+    
+    // Field workers can only access certain tabs
     if (viewAsRole === "field_worker" && !FIELD_WORKER_ALLOWED_TABS.includes(newTab)) {
       const defaultTab = FIELD_WORKER_ALLOWED_TABS[0];
       setActiveTab(defaultTab);
@@ -274,15 +286,10 @@ export default function JobShell({ jobId }: JobShellProps) {
         <Suspense fallback={<TabLoadingFallback />}>
           {activeTab === "overview" && <JobOverviewTab jobId={jobId} job={job} />}
           {activeTab === "estimating" && <JobEstimatingTab jobId={jobId} job={job} />}
-          {activeTab === "takeoffs" && <JobTakeoffsTab jobId={jobId} job={job} />}
           {activeTab === "budget" && <JobBudgetTab jobId={jobId} job={job} />}
-          {activeTab === "orders" && <JobOrdersTab jobId={jobId} job={job} />}
           {activeTab === "documents" && <JobDocumentsTab jobId={jobId} job={job} />}
           {activeTab === "files" && <JobFilesTab jobId={jobId} job={job} />}
           {activeTab === "time" && <JobTimeTab jobId={jobId} job={job} />}
-          {activeTab === "schedule" && <JobScheduleTab jobId={jobId} job={job} />}
-          {activeTab === "logs" && <JobLogsTab jobId={jobId} job={job} />}
-          {activeTab === "messages" && <JobMessagesTab jobId={jobId} job={job} />}
           {activeTab === "settings" && <JobSettingsTab jobId={jobId} job={job} />}
         </Suspense>
       </div>
