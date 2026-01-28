@@ -1,6 +1,8 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { Stage, Layer, Image as KonvaImage, Line, Circle, Group, Text, Rect } from "react-konva";
 import Konva from "konva";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -8,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -66,6 +69,10 @@ import {
   PanelLeftOpen,
   ChevronsUpDown,
   PlusCircle,
+  Sliders,
+  ChevronDown,
+  ChevronUp,
+  Loader2,
 } from "lucide-react";
 import type { TakeoffMeasurement, InsertTakeoffMeasurement } from "@shared/client-schema";
 import { TAKEOFF_ITEM_TYPES, TAKEOFF_CATEGORIES } from "@shared/client-schema";
@@ -146,6 +153,29 @@ interface MeasurementGroup {
   total: number;
   unit: string;
 }
+
+interface TakeoffParameter {
+  id: number;
+  jobId: string;
+  name: string;
+  paramType: string;
+  value: number;
+  unit: string;
+  category?: string;
+  tradeColor?: string;
+  measurementIds?: number[];
+}
+
+const TRADE_COLORS = [
+  { label: "Blue", value: "#3B82F6" },
+  { label: "Green", value: "#10B981" },
+  { label: "Purple", value: "#8B5CF6" },
+  { label: "Orange", value: "#F97316" },
+  { label: "Pink", value: "#EC4899" },
+  { label: "Cyan", value: "#06B6D4" },
+  { label: "Red", value: "#EF4444" },
+  { label: "Yellow", value: "#EAB308" },
+];
 
 const MEASUREMENT_TYPE_CONFIG: Record<string, { id: MeasurementTypeFilter; label: string; color: string; icon: typeof MousePointer2; unit: string }> = {
   walls: { id: "walls", label: "WALLS", color: "#8B5CF6", icon: Square, unit: "sqm" },
@@ -261,6 +291,55 @@ export default function TakeoffPdfViewer({
   
   const [editMeasurementValue, setEditMeasurementValue] = useState("");
   const [editMeasurementWallHeight, setEditMeasurementWallHeight] = useState("");
+
+  const [parametersPanelExpanded, setParametersPanelExpanded] = useState(true);
+  const [createParameterDialogOpen, setCreateParameterDialogOpen] = useState(false);
+  const [newParameterName, setNewParameterName] = useState("");
+  const [newParameterCategory, setNewParameterCategory] = useState("");
+  const [newParameterTradeColor, setNewParameterTradeColor] = useState("#3B82F6");
+  const [selectedMeasurementIdsForParam, setSelectedMeasurementIdsForParam] = useState<number[]>([]);
+
+  const { data: takeoffParameters = [], isLoading: isLoadingParameters } = useQuery<TakeoffParameter[]>({
+    queryKey: ['/api/jobs', jobId, 'takeoff-parameters'],
+  });
+
+  const createParameterMutation = useMutation({
+    mutationFn: async (data: { name: string; category?: string; tradeColor?: string; measurementIds: number[] }) => {
+      const res = await apiRequest("POST", `/api/jobs/${jobId}/takeoff-parameters/from-measurements`, data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/jobs', jobId, 'takeoff-parameters'] });
+      setCreateParameterDialogOpen(false);
+      setNewParameterName("");
+      setNewParameterCategory("");
+      setNewParameterTradeColor("#3B82F6");
+      setSelectedMeasurementIdsForParam([]);
+    },
+  });
+
+  const deleteParameterMutation = useMutation({
+    mutationFn: async (parameterId: number) => {
+      await apiRequest("DELETE", `/api/takeoff-parameters/${parameterId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/jobs', jobId, 'takeoff-parameters'] });
+    },
+  });
+
+  const handleCreateParameter = useCallback(() => {
+    if (!newParameterName.trim() || selectedMeasurementIdsForParam.length === 0) return;
+    createParameterMutation.mutate({
+      name: newParameterName.trim(),
+      category: newParameterCategory || undefined,
+      tradeColor: newParameterTradeColor,
+      measurementIds: selectedMeasurementIdsForParam,
+    });
+  }, [newParameterName, newParameterCategory, newParameterTradeColor, selectedMeasurementIdsForParam, createParameterMutation]);
+
+  const handleDeleteParameter = useCallback((parameterId: number) => {
+    deleteParameterMutation.mutate(parameterId);
+  }, [deleteParameterMutation]);
 
   const currentPageMeasurements = useMemo(() => {
     return measurements.filter((m) => m.pageId === currentPage);
@@ -1360,6 +1439,93 @@ export default function TakeoffPdfViewer({
                   )}
                 </div>
               </ScrollArea>
+              
+              <Separator />
+              
+              <div className="p-2">
+                <div
+                  className="flex items-center justify-between cursor-pointer py-1"
+                  onClick={() => setParametersPanelExpanded(!parametersPanelExpanded)}
+                  data-testid="button-toggle-parameters-panel"
+                >
+                  <div className="flex items-center gap-2">
+                    <Sliders className="h-4 w-4 text-muted-foreground" />
+                    <span className="text-sm font-semibold">Parameters</span>
+                    <Badge variant="secondary" className="text-xs">
+                      {takeoffParameters.length}
+                    </Badge>
+                  </div>
+                  {parametersPanelExpanded ? (
+                    <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                  )}
+                </div>
+                
+                {parametersPanelExpanded && (
+                  <div className="mt-2 space-y-2">
+                    <Button
+                      data-testid="button-create-parameter"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setCreateParameterDialogOpen(true)}
+                      className="w-full gap-1"
+                      disabled={measurements.length === 0}
+                    >
+                      <PlusCircle className="h-4 w-4" />
+                      Create Parameter
+                    </Button>
+                    
+                    {isLoadingParameters ? (
+                      <div className="flex items-center justify-center py-4">
+                        <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                      </div>
+                    ) : takeoffParameters.length === 0 ? (
+                      <div className="text-center py-4 text-muted-foreground text-xs">
+                        No parameters created yet.
+                        <br />
+                        <span className="text-xs">
+                          Create parameters from measurements to use in quotes.
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="space-y-1 max-h-48 overflow-y-auto">
+                        {takeoffParameters.map((param) => (
+                          <div
+                            key={param.id}
+                            data-testid={`parameter-item-${param.id}`}
+                            className="flex items-center gap-2 px-2 py-1.5 rounded-md hover-elevate group"
+                          >
+                            <span
+                              className="w-2 h-2 rounded-full flex-shrink-0"
+                              style={{ backgroundColor: param.tradeColor || "#6B7280" }}
+                            />
+                            <span className="text-sm truncate flex-1" data-testid={`parameter-name-${param.id}`}>
+                              {param.name}
+                            </span>
+                            <span className="text-xs text-muted-foreground whitespace-nowrap" data-testid={`parameter-value-${param.id}`}>
+                              {param.value.toFixed(2)} {param.unit}
+                            </span>
+                            <Button
+                              data-testid={`button-delete-parameter-${param.id}`}
+                              size="icon"
+                              variant="ghost"
+                              className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteParameter(param.id);
+                              }}
+                              disabled={deleteParameterMutation.isPending}
+                            >
+                              <Trash2 className="h-3 w-3 text-destructive" />
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </>
           )}
         </Card>
@@ -1904,6 +2070,152 @@ export default function TakeoffPdfViewer({
               disabled={!manualMeasurementName || !manualMeasurementValue || parseFloat(manualMeasurementValue) < 0}
             >
               Save Measurement
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={createParameterDialogOpen} onOpenChange={setCreateParameterDialogOpen}>
+        <DialogContent data-testid="dialog-create-parameter">
+          <DialogHeader>
+            <DialogTitle>Create Parameter</DialogTitle>
+            <DialogDescription>
+              Create a new parameter from selected measurements. This parameter can be used in quotes and estimates.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Parameter Name</Label>
+              <Input
+                data-testid="input-parameter-name"
+                value={newParameterName}
+                onChange={(e) => setNewParameterName(e.target.value)}
+                placeholder="e.g., Total Wall Area, Ground Floor Ceilings"
+                autoFocus
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label>Select Measurements</Label>
+              <ScrollArea className="h-48 border rounded-md p-2">
+                {measurements.length === 0 ? (
+                  <div className="text-center py-4 text-muted-foreground text-sm">
+                    No measurements available.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {measurements.map((m) => (
+                      <div
+                        key={m.id}
+                        className="flex items-center gap-2 py-1"
+                      >
+                        <Checkbox
+                          id={`measurement-checkbox-${m.id}`}
+                          data-testid={`checkbox-measurement-${m.id}`}
+                          checked={selectedMeasurementIdsForParam.includes(m.id)}
+                          onCheckedChange={(checked) => {
+                            if (checked) {
+                              setSelectedMeasurementIdsForParam(prev => [...prev, m.id]);
+                            } else {
+                              setSelectedMeasurementIdsForParam(prev => prev.filter(id => id !== m.id));
+                            }
+                          }}
+                        />
+                        <label
+                          htmlFor={`measurement-checkbox-${m.id}`}
+                          className="flex-1 flex items-center gap-2 cursor-pointer text-sm"
+                        >
+                          <span
+                            className="w-2 h-2 rounded-full flex-shrink-0"
+                            style={{ backgroundColor: m.color || "#6B7280" }}
+                          />
+                          <span className="truncate">{m.name}</span>
+                          <span className="text-xs text-muted-foreground ml-auto">
+                            {formatMeasurement(m.value, m.unit)}
+                          </span>
+                        </label>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </ScrollArea>
+              {selectedMeasurementIdsForParam.length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {selectedMeasurementIdsForParam.length} measurement(s) selected
+                </p>
+              )}
+            </div>
+            
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <Label>Category (optional)</Label>
+                <Input
+                  data-testid="input-parameter-category"
+                  value={newParameterCategory}
+                  onChange={(e) => setNewParameterCategory(e.target.value)}
+                  placeholder="e.g., Walls, Ceilings"
+                />
+              </div>
+              
+              <div className="space-y-2">
+                <Label>Trade Color</Label>
+                <Select
+                  value={newParameterTradeColor}
+                  onValueChange={setNewParameterTradeColor}
+                >
+                  <SelectTrigger data-testid="select-parameter-trade-color">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="w-3 h-3 rounded-full"
+                        style={{ backgroundColor: newParameterTradeColor }}
+                      />
+                      <SelectValue placeholder="Select color" />
+                    </div>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {TRADE_COLORS.map((color) => (
+                      <SelectItem key={color.value} value={color.value}>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="w-3 h-3 rounded-full"
+                            style={{ backgroundColor: color.value }}
+                          />
+                          {color.label}
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              data-testid="button-cancel-create-parameter"
+              variant="outline"
+              onClick={() => {
+                setCreateParameterDialogOpen(false);
+                setNewParameterName("");
+                setNewParameterCategory("");
+                setNewParameterTradeColor("#3B82F6");
+                setSelectedMeasurementIdsForParam([]);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              data-testid="button-submit-create-parameter"
+              onClick={handleCreateParameter}
+              disabled={!newParameterName.trim() || selectedMeasurementIdsForParam.length === 0 || createParameterMutation.isPending}
+            >
+              {createParameterMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Creating...
+                </>
+              ) : (
+                "Create Parameter"
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -40,12 +40,17 @@ import {
   FileText,
   Receipt,
   ShoppingCart,
-  X
+  X,
+  FunctionSquare,
+  Calculator
 } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import type { JobtreadJob, Budget, BudgetItem, TakeoffMeasurement, MaterialCatalogItem, LaborRate } from "@shared/schema";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { CreateDocumentFromBudgetDialog, type DocumentType } from "@/components/create-document-from-budget-dialog";
+import { ParameterPicker } from "@/components/parameter-picker";
 
 interface JobBudgetTabProps {
   jobId: string;
@@ -108,6 +113,10 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
   const [selectedItemIds, setSelectedItemIds] = useState<Set<number>>(new Set());
   const [createDocumentDialogOpen, setCreateDocumentDialogOpen] = useState(false);
   const [selectedDocumentType, setSelectedDocumentType] = useState<DocumentType>("quote");
+  const [showFormulaColumns, setShowFormulaColumns] = useState(false);
+  const [editingFormulaItemId, setEditingFormulaItemId] = useState<number | null>(null);
+  const [editingFormulaType, setEditingFormulaType] = useState<'quantity' | 'unitCost' | 'unitPrice' | null>(null);
+  const [formulaInputValue, setFormulaInputValue] = useState("");
 
   const numericJobId = String(job.id);
 
@@ -121,6 +130,10 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     notes: "",
     laborRateId: null as number | null,
     marginPercent: null as number | null,
+    quantitySource: "manual" as "manual" | "formula",
+    quantityFormula: "" as string,
+    unitCostFormula: "" as string,
+    unitPriceFormula: "" as string,
   });
 
   const { data: budgets = [], isLoading } = useQuery<Budget[]>({
@@ -386,6 +399,55 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     },
   });
 
+  const recalculateFormulasMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("POST", `/api/budgets/${budget!.id}/recalculate-formulas`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/budgets", budget?.id] });
+      toast({ title: "Success", description: "Formulas recalculated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to recalculate formulas", variant: "destructive" });
+    },
+  });
+
+  const handleInlineFormulaEdit = (itemId: number, formulaType: 'quantity' | 'unitCost' | 'unitPrice', currentFormula: string | null) => {
+    setEditingFormulaItemId(itemId);
+    setEditingFormulaType(formulaType);
+    setFormulaInputValue(currentFormula || "");
+  };
+
+  const saveInlineFormula = () => {
+    if (!editingFormulaItemId || !editingFormulaType) return;
+    
+    const item = items.find(i => i.id === editingFormulaItemId);
+    if (!item) return;
+
+    const dataUpdate: Partial<BudgetItem> = {};
+    const formulaValue = formulaInputValue.trim() || null;
+    
+    if (editingFormulaType === 'quantity') {
+      dataUpdate.quantityFormula = formulaValue;
+      dataUpdate.quantitySource = formulaValue ? "formula" : "manual";
+    } else if (editingFormulaType === 'unitCost') {
+      dataUpdate.unitCostFormula = formulaValue;
+    } else if (editingFormulaType === 'unitPrice') {
+      dataUpdate.unitPriceFormula = formulaValue;
+    }
+    
+    inlineUpdateMutation.mutate({ id: editingFormulaItemId, data: dataUpdate });
+    setEditingFormulaItemId(null);
+    setEditingFormulaType(null);
+    setFormulaInputValue("");
+  };
+
+  const cancelInlineFormulaEdit = () => {
+    setEditingFormulaItemId(null);
+    setEditingFormulaType(null);
+    setFormulaInputValue("");
+  };
+
   const resetItemForm = () => {
     setItemForm({
       description: "",
@@ -397,6 +459,10 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
       notes: "",
       laborRateId: null,
       marginPercent: null,
+      quantitySource: "manual",
+      quantityFormula: "",
+      unitCostFormula: "",
+      unitPriceFormula: "",
     });
   };
 
@@ -418,6 +484,10 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
       notes: item.notes || "",
       laborRateId: item.laborRateId || null,
       marginPercent: item.marginPercent || null,
+      quantitySource: (item.quantitySource === "formula" ? "formula" : "manual") as "manual" | "formula",
+      quantityFormula: item.quantityFormula || "",
+      unitCostFormula: item.unitCostFormula || "",
+      unitPriceFormula: item.unitPriceFormula || "",
     });
     setItemDialogOpen(true);
   };
@@ -440,7 +510,10 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
       marginPercent: itemForm.marginPercent,
       laborRateId: itemForm.laborRateId,
       notes: itemForm.notes,
-      quantitySource: "manual" as const,
+      quantitySource: itemForm.quantitySource,
+      quantityFormula: itemForm.quantityFormula || null,
+      unitCostFormula: itemForm.unitCostFormula || null,
+      unitPriceFormula: itemForm.unitPriceFormula || null,
     };
 
     if (saveToMasterCatalog && !editingItem) {
@@ -812,6 +885,40 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                       <span className="text-sm text-muted-foreground">%</span>
                     </div>
                   </div>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" size="sm" data-testid="button-budget-settings">
+                        <Settings className="h-4 w-4 mr-2" />
+                        Settings
+                        <ChevronDown className="h-4 w-4 ml-2" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      <DropdownMenuLabel>View Options</DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem 
+                        onClick={() => setShowFormulaColumns(!showFormulaColumns)}
+                        data-testid="menu-toggle-formula-columns"
+                      >
+                        <FunctionSquare className="h-4 w-4 mr-2" />
+                        {showFormulaColumns ? "Hide" : "Show"} Formula Columns
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                      <DropdownMenuItem 
+                        onClick={() => recalculateFormulasMutation.mutate()}
+                        disabled={recalculateFormulasMutation.isPending || !budget}
+                        data-testid="button-recalculate-formulas"
+                      >
+                        {recalculateFormulasMutation.isPending ? (
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        ) : (
+                          <Calculator className="h-4 w-4 mr-2" />
+                        )}
+                        Recalculate Formulas
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
                 <div className="flex flex-wrap items-center gap-6">
                   <div className="text-center">
@@ -1081,8 +1188,32 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                               <TableHead className="min-w-[180px]">Description</TableHead>
                               <TableHead className="min-w-[100px]">Category</TableHead>
                               <TableHead className="text-right min-w-[80px]">Qty</TableHead>
+                              {showFormulaColumns && (
+                                <TableHead className="text-center min-w-[120px]">
+                                  <div className="flex items-center justify-center gap-1">
+                                    <FunctionSquare className="h-3 w-3" />
+                                    Qty Formula
+                                  </div>
+                                </TableHead>
+                              )}
                               <TableHead className="text-right min-w-[100px]">Unit Cost</TableHead>
+                              {showFormulaColumns && (
+                                <TableHead className="text-center min-w-[120px]">
+                                  <div className="flex items-center justify-center gap-1">
+                                    <FunctionSquare className="h-3 w-3" />
+                                    Cost Formula
+                                  </div>
+                                </TableHead>
+                              )}
                               <TableHead className="text-right min-w-[100px]">Unit Price</TableHead>
+                              {showFormulaColumns && (
+                                <TableHead className="text-center min-w-[120px]">
+                                  <div className="flex items-center justify-center gap-1">
+                                    <FunctionSquare className="h-3 w-3" />
+                                    Price Formula
+                                  </div>
+                                </TableHead>
+                              )}
                               <TableHead className="text-right min-w-[110px]">Ext. Cost</TableHead>
                               <TableHead className="text-right min-w-[110px]">Ext. Price</TableHead>
                               <TableHead className="text-right min-w-[100px]">Profit</TableHead>
@@ -1133,61 +1264,300 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                                   </TableCell>
                                   <TableCell className="text-right">
                                     {!isLocked ? (
-                                      <Input
-                                        type="number"
-                                        step="0.01"
-                                        value={qty}
-                                        onChange={(e) => {
-                                          const newQty = parseFloat(e.target.value) || 0;
-                                          const newExtCost = newQty * unitCost;
-                                          const newExtPrice = newQty * unitPrice;
-                                          inlineUpdateMutation.mutate({
-                                            id: item.id,
-                                            data: { 
-                                              quantity: newQty, 
-                                              plannedCost: newExtCost,
-                                              plannedRevenue: newExtPrice,
-                                            }
-                                          });
-                                        }}
-                                        className="w-16 h-7 text-right text-sm"
-                                        data-testid={`input-qty-${item.id}`}
-                                      />
+                                      <div className="flex items-center justify-end gap-1">
+                                        {item.quantitySource === "formula" && item.quantityFormula && (
+                                          <FunctionSquare className="h-3 w-3 text-blue-500 shrink-0" />
+                                        )}
+                                        <Input
+                                          type="number"
+                                          step="0.01"
+                                          value={qty}
+                                          onChange={(e) => {
+                                            const newQty = parseFloat(e.target.value) || 0;
+                                            const newExtCost = newQty * unitCost;
+                                            const newExtPrice = newQty * unitPrice;
+                                            inlineUpdateMutation.mutate({
+                                              id: item.id,
+                                              data: { 
+                                                quantity: newQty, 
+                                                plannedCost: newExtCost,
+                                                plannedRevenue: newExtPrice,
+                                                quantitySource: "manual",
+                                              }
+                                            });
+                                          }}
+                                          className="w-16 h-7 text-right text-sm"
+                                          data-testid={`input-qty-${item.id}`}
+                                        />
+                                      </div>
                                     ) : (
                                       <span>{qty} {item.unit}</span>
                                     )}
                                   </TableCell>
+                                  {showFormulaColumns && (
+                                    <TableCell className="text-center">
+                                      <Popover 
+                                        open={editingFormulaItemId === item.id && editingFormulaType === 'quantity'} 
+                                        onOpenChange={(open) => {
+                                          if (!open) cancelInlineFormulaEdit();
+                                        }}
+                                      >
+                                        <PopoverTrigger asChild>
+                                          <Button 
+                                            variant="ghost" 
+                                            size="sm"
+                                            className="h-7 px-2 text-xs font-mono"
+                                            onClick={() => handleInlineFormulaEdit(item.id, 'quantity', item.quantityFormula || null)}
+                                            disabled={isLocked}
+                                            data-testid={`button-qty-formula-${item.id}`}
+                                          >
+                                            {item.quantityFormula ? (
+                                              <Badge variant="outline" className="text-xs font-mono">
+                                                <FunctionSquare className="h-3 w-3 mr-1" />
+                                                {item.quantityFormula}
+                                              </Badge>
+                                            ) : (
+                                              <span className="text-muted-foreground">+ Add</span>
+                                            )}
+                                          </Button>
+                                        </PopoverTrigger>
+                                        <PopoverContent className="w-64 p-3" align="center">
+                                          <div className="space-y-2">
+                                            <Label className="text-xs font-medium">Quantity Formula</Label>
+                                            <div className="flex items-center gap-1">
+                                              <Input
+                                                value={formulaInputValue}
+                                                onChange={(e) => setFormulaInputValue(e.target.value)}
+                                                placeholder="e.g., {Living Room}"
+                                                className="h-8 text-sm font-mono"
+                                                data-testid={`input-qty-formula-${item.id}`}
+                                                onKeyDown={(e) => {
+                                                  if (e.key === 'Enter') saveInlineFormula();
+                                                  if (e.key === 'Escape') cancelInlineFormulaEdit();
+                                                }}
+                                                autoFocus
+                                              />
+                                              <ParameterPicker
+                                                jobId={numericJobId}
+                                                onSelect={(ref) => setFormulaInputValue(prev => prev + ref)}
+                                                triggerClassName="h-8 w-8"
+                                              />
+                                            </div>
+                                            <p className="text-xs text-muted-foreground">
+                                              Use {"{Reference}"} syntax to link to measurements
+                                            </p>
+                                            <div className="flex gap-2 justify-end">
+                                              <Button 
+                                                variant="outline" 
+                                                size="sm" 
+                                                onClick={cancelInlineFormulaEdit}
+                                                data-testid={`button-cancel-qty-formula-${item.id}`}
+                                              >
+                                                Cancel
+                                              </Button>
+                                              <Button 
+                                                size="sm" 
+                                                onClick={saveInlineFormula}
+                                                data-testid={`button-save-qty-formula-${item.id}`}
+                                              >
+                                                Save
+                                              </Button>
+                                            </div>
+                                          </div>
+                                        </PopoverContent>
+                                      </Popover>
+                                    </TableCell>
+                                  )}
                                   <TableCell className="text-right">
                                     {!isLocked ? (
-                                      <Input
-                                        type="number"
-                                        step="0.01"
-                                        value={unitCost}
-                                        onChange={(e) => {
-                                          const newUnitCost = parseFloat(e.target.value) || 0;
-                                          const newUnitPrice = calculateUnitPrice(newUnitCost, effectiveMargin);
-                                          const newExtCost = qty * newUnitCost;
-                                          const newExtPrice = qty * newUnitPrice;
-                                          inlineUpdateMutation.mutate({
-                                            id: item.id,
-                                            data: { 
-                                              unitCost: newUnitCost, 
-                                              unitPrice: newUnitPrice,
-                                              plannedCost: newExtCost,
-                                              plannedRevenue: newExtPrice,
-                                            }
-                                          });
-                                        }}
-                                        className="w-20 h-7 text-right text-sm"
-                                        data-testid={`input-unit-cost-${item.id}`}
-                                      />
+                                      <div className="flex items-center justify-end gap-1">
+                                        {item.unitCostFormula && (
+                                          <FunctionSquare className="h-3 w-3 text-blue-500 shrink-0" />
+                                        )}
+                                        <Input
+                                          type="number"
+                                          step="0.01"
+                                          value={unitCost}
+                                          onChange={(e) => {
+                                            const newUnitCost = parseFloat(e.target.value) || 0;
+                                            const newUnitPrice = calculateUnitPrice(newUnitCost, effectiveMargin);
+                                            const newExtCost = qty * newUnitCost;
+                                            const newExtPrice = qty * newUnitPrice;
+                                            inlineUpdateMutation.mutate({
+                                              id: item.id,
+                                              data: { 
+                                                unitCost: newUnitCost, 
+                                                unitPrice: newUnitPrice,
+                                                plannedCost: newExtCost,
+                                                plannedRevenue: newExtPrice,
+                                                unitCostFormula: null,
+                                              }
+                                            });
+                                          }}
+                                          className="w-20 h-7 text-right text-sm"
+                                          data-testid={`input-unit-cost-${item.id}`}
+                                        />
+                                      </div>
                                     ) : (
                                       formatCurrency(unitCost)
                                     )}
                                   </TableCell>
+                                  {showFormulaColumns && (
+                                    <TableCell className="text-center">
+                                      <Popover 
+                                        open={editingFormulaItemId === item.id && editingFormulaType === 'unitCost'} 
+                                        onOpenChange={(open) => {
+                                          if (!open) cancelInlineFormulaEdit();
+                                        }}
+                                      >
+                                        <PopoverTrigger asChild>
+                                          <Button 
+                                            variant="ghost" 
+                                            size="sm"
+                                            className="h-7 px-2 text-xs font-mono"
+                                            onClick={() => handleInlineFormulaEdit(item.id, 'unitCost', item.unitCostFormula || null)}
+                                            disabled={isLocked}
+                                            data-testid={`button-cost-formula-${item.id}`}
+                                          >
+                                            {item.unitCostFormula ? (
+                                              <Badge variant="outline" className="text-xs font-mono">
+                                                <FunctionSquare className="h-3 w-3 mr-1" />
+                                                {item.unitCostFormula}
+                                              </Badge>
+                                            ) : (
+                                              <span className="text-muted-foreground">+ Add</span>
+                                            )}
+                                          </Button>
+                                        </PopoverTrigger>
+                                        <PopoverContent className="w-64 p-3" align="center">
+                                          <div className="space-y-2">
+                                            <Label className="text-xs font-medium">Unit Cost Formula</Label>
+                                            <div className="flex items-center gap-1">
+                                              <Input
+                                                value={formulaInputValue}
+                                                onChange={(e) => setFormulaInputValue(e.target.value)}
+                                                placeholder="e.g., {Base Rate} * 1.1"
+                                                className="h-8 text-sm font-mono"
+                                                data-testid={`input-cost-formula-${item.id}`}
+                                                onKeyDown={(e) => {
+                                                  if (e.key === 'Enter') saveInlineFormula();
+                                                  if (e.key === 'Escape') cancelInlineFormulaEdit();
+                                                }}
+                                                autoFocus
+                                              />
+                                              <ParameterPicker
+                                                jobId={numericJobId}
+                                                onSelect={(ref) => setFormulaInputValue(prev => prev + ref)}
+                                                triggerClassName="h-8 w-8"
+                                              />
+                                            </div>
+                                            <p className="text-xs text-muted-foreground">
+                                              Use {"{Reference}"} syntax for dynamic values
+                                            </p>
+                                            <div className="flex gap-2 justify-end">
+                                              <Button 
+                                                variant="outline" 
+                                                size="sm" 
+                                                onClick={cancelInlineFormulaEdit}
+                                                data-testid={`button-cancel-cost-formula-${item.id}`}
+                                              >
+                                                Cancel
+                                              </Button>
+                                              <Button 
+                                                size="sm" 
+                                                onClick={saveInlineFormula}
+                                                data-testid={`button-save-cost-formula-${item.id}`}
+                                              >
+                                                Save
+                                              </Button>
+                                            </div>
+                                          </div>
+                                        </PopoverContent>
+                                      </Popover>
+                                    </TableCell>
+                                  )}
                                   <TableCell className="text-right">
-                                    {formatCurrency(unitPrice)}
+                                    <div className="flex items-center justify-end gap-1">
+                                      {item.unitPriceFormula && (
+                                        <FunctionSquare className="h-3 w-3 text-blue-500 shrink-0" />
+                                      )}
+                                      {formatCurrency(unitPrice)}
+                                    </div>
                                   </TableCell>
+                                  {showFormulaColumns && (
+                                    <TableCell className="text-center">
+                                      <Popover 
+                                        open={editingFormulaItemId === item.id && editingFormulaType === 'unitPrice'} 
+                                        onOpenChange={(open) => {
+                                          if (!open) cancelInlineFormulaEdit();
+                                        }}
+                                      >
+                                        <PopoverTrigger asChild>
+                                          <Button 
+                                            variant="ghost" 
+                                            size="sm"
+                                            className="h-7 px-2 text-xs font-mono"
+                                            onClick={() => handleInlineFormulaEdit(item.id, 'unitPrice', item.unitPriceFormula || null)}
+                                            disabled={isLocked}
+                                            data-testid={`button-price-formula-${item.id}`}
+                                          >
+                                            {item.unitPriceFormula ? (
+                                              <Badge variant="outline" className="text-xs font-mono">
+                                                <FunctionSquare className="h-3 w-3 mr-1" />
+                                                {item.unitPriceFormula}
+                                              </Badge>
+                                            ) : (
+                                              <span className="text-muted-foreground">+ Add</span>
+                                            )}
+                                          </Button>
+                                        </PopoverTrigger>
+                                        <PopoverContent className="w-64 p-3" align="center">
+                                          <div className="space-y-2">
+                                            <Label className="text-xs font-medium">Unit Price Formula</Label>
+                                            <div className="flex items-center gap-1">
+                                              <Input
+                                                value={formulaInputValue}
+                                                onChange={(e) => setFormulaInputValue(e.target.value)}
+                                                placeholder="e.g., {Cost} * 1.3"
+                                                className="h-8 text-sm font-mono"
+                                                data-testid={`input-price-formula-${item.id}`}
+                                                onKeyDown={(e) => {
+                                                  if (e.key === 'Enter') saveInlineFormula();
+                                                  if (e.key === 'Escape') cancelInlineFormulaEdit();
+                                                }}
+                                                autoFocus
+                                              />
+                                              <ParameterPicker
+                                                jobId={numericJobId}
+                                                onSelect={(ref) => setFormulaInputValue(prev => prev + ref)}
+                                                triggerClassName="h-8 w-8"
+                                              />
+                                            </div>
+                                            <p className="text-xs text-muted-foreground">
+                                              Use {"{Reference}"} syntax for dynamic values
+                                            </p>
+                                            <div className="flex gap-2 justify-end">
+                                              <Button 
+                                                variant="outline" 
+                                                size="sm" 
+                                                onClick={cancelInlineFormulaEdit}
+                                                data-testid={`button-cancel-price-formula-${item.id}`}
+                                              >
+                                                Cancel
+                                              </Button>
+                                              <Button 
+                                                size="sm" 
+                                                onClick={saveInlineFormula}
+                                                data-testid={`button-save-price-formula-${item.id}`}
+                                              >
+                                                Save
+                                              </Button>
+                                            </div>
+                                          </div>
+                                        </PopoverContent>
+                                      </Popover>
+                                    </TableCell>
+                                  )}
                                   <TableCell className="text-right font-medium">
                                     {formatCurrency(extendedCost)}
                                   </TableCell>
@@ -1607,28 +1977,119 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-3">
               <div className="space-y-2">
-                <Label htmlFor="quantity">Quantity</Label>
-                <Input
-                  id="quantity"
-                  type="number"
-                  step="0.01"
-                  value={itemForm.quantity}
-                  onChange={(e) => setItemForm({ ...itemForm, quantity: parseFloat(e.target.value) || 0 })}
-                  data-testid="input-item-quantity"
-                />
+                <Label className="text-sm font-medium">Quantity Source</Label>
+                <RadioGroup
+                  value={itemForm.quantitySource}
+                  onValueChange={(v) => setItemForm({ ...itemForm, quantitySource: v as "manual" | "formula" })}
+                  className="flex gap-4"
+                  data-testid="radio-quantity-source"
+                >
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="manual" id="qty-manual" data-testid="radio-qty-manual" />
+                    <Label htmlFor="qty-manual" className="text-sm font-normal cursor-pointer">Manual</Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="formula" id="qty-formula" data-testid="radio-qty-formula" />
+                    <Label htmlFor="qty-formula" className="text-sm font-normal cursor-pointer">Formula</Label>
+                  </div>
+                </RadioGroup>
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="unitCost">Unit Cost ($)</Label>
-                <Input
-                  id="unitCost"
-                  type="number"
-                  step="0.01"
-                  value={itemForm.unitCost}
-                  onChange={(e) => setItemForm({ ...itemForm, unitCost: parseFloat(e.target.value) || 0 })}
-                  data-testid="input-item-unit-cost"
-                />
+              
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="quantity">Quantity</Label>
+                  <Input
+                    id="quantity"
+                    type="number"
+                    step="0.01"
+                    value={itemForm.quantity}
+                    onChange={(e) => setItemForm({ ...itemForm, quantity: parseFloat(e.target.value) || 0 })}
+                    disabled={itemForm.quantitySource === "formula"}
+                    data-testid="input-item-quantity"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="unitCost">Unit Cost ($)</Label>
+                  <Input
+                    id="unitCost"
+                    type="number"
+                    step="0.01"
+                    value={itemForm.unitCost}
+                    onChange={(e) => setItemForm({ ...itemForm, unitCost: parseFloat(e.target.value) || 0 })}
+                    data-testid="input-item-unit-cost"
+                  />
+                </div>
+              </div>
+
+              {itemForm.quantitySource === "formula" && (
+                <div className="space-y-2">
+                  <Label htmlFor="quantityFormula" className="flex items-center gap-1">
+                    <FunctionSquare className="h-3 w-3" />
+                    Quantity Formula
+                  </Label>
+                  <div className="flex items-center gap-1">
+                    <Input
+                      id="quantityFormula"
+                      value={itemForm.quantityFormula}
+                      onChange={(e) => setItemForm({ ...itemForm, quantityFormula: e.target.value })}
+                      placeholder="e.g., {Living Room} or {Total Area} * 1.1"
+                      className="font-mono text-sm"
+                      data-testid="input-item-qty-formula"
+                    />
+                    <ParameterPicker
+                      jobId={numericJobId}
+                      onSelect={(ref) => setItemForm({ ...itemForm, quantityFormula: itemForm.quantityFormula + ref })}
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground">Use {"{Reference}"} syntax to link to measurements or variables</p>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-3 border-t pt-3">
+              <Label className="text-sm font-medium flex items-center gap-1">
+                <FunctionSquare className="h-3 w-3" />
+                Optional Formula Fields
+              </Label>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="unitCostFormula" className="text-xs">Unit Cost Formula</Label>
+                  <div className="flex items-center gap-1">
+                    <Input
+                      id="unitCostFormula"
+                      value={itemForm.unitCostFormula}
+                      onChange={(e) => setItemForm({ ...itemForm, unitCostFormula: e.target.value })}
+                      placeholder="e.g., {Base Rate}"
+                      className="font-mono text-sm h-8"
+                      data-testid="input-item-cost-formula"
+                    />
+                    <ParameterPicker
+                      jobId={numericJobId}
+                      onSelect={(ref) => setItemForm({ ...itemForm, unitCostFormula: itemForm.unitCostFormula + ref })}
+                      triggerClassName="h-8 w-8"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="unitPriceFormula" className="text-xs">Unit Price Formula</Label>
+                  <div className="flex items-center gap-1">
+                    <Input
+                      id="unitPriceFormula"
+                      value={itemForm.unitPriceFormula}
+                      onChange={(e) => setItemForm({ ...itemForm, unitPriceFormula: e.target.value })}
+                      placeholder="e.g., {Cost} * 1.3"
+                      className="font-mono text-sm h-8"
+                      data-testid="input-item-price-formula"
+                    />
+                    <ParameterPicker
+                      jobId={numericJobId}
+                      onSelect={(ref) => setItemForm({ ...itemForm, unitPriceFormula: itemForm.unitPriceFormula + ref })}
+                      triggerClassName="h-8 w-8"
+                    />
+                  </div>
+                </div>
               </div>
             </div>
 
