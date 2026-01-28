@@ -1005,7 +1005,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
 
       <div className="space-y-4">
         <Collapsible open={expandedSteps.has("plans")} onOpenChange={() => toggleStep("plans")}>
-          <Card className="premium-card overflow-visible">
+          <Card className="overflow-visible">
             <CollapsibleTrigger asChild>
               <CardHeader className="cursor-pointer hover-elevate rounded-t-lg">
                 <div className="flex items-center justify-between gap-4">
@@ -1096,7 +1096,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                             <motion.div
                               key={file.id}
                               variants={listItemVariant}
-                              className="glass-panel p-3 rounded-lg flex items-center gap-3"
+                              className="bg-muted/50 border rounded-lg p-3 flex items-center gap-3"
                             >
                               <div className="p-2 bg-red-500/10 rounded-lg shrink-0">
                                 <FileText className="h-5 w-5 text-red-400" />
@@ -1158,7 +1158,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
         </Collapsible>
 
         <Collapsible open={expandedSteps.has("scope")} onOpenChange={() => toggleStep("scope")}>
-          <Card className="premium-card overflow-visible">
+          <Card className="overflow-visible">
             <CollapsibleTrigger asChild>
               <CardHeader className="cursor-pointer hover-elevate rounded-t-lg">
                 <div className="flex items-center justify-between gap-4">
@@ -1215,7 +1215,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                         <p className="text-sm">Upload construction plans first to enable AI analysis</p>
                       </div>
                     ) : isProcessing ? (
-                      <div className="gradient-mesh rounded-lg p-8">
+                      <div className="bg-muted rounded-lg p-8">
                         <div className="flex flex-col items-center justify-center text-center">
                           <div className="relative">
                             <div className="absolute inset-0 bg-primary/20 rounded-full animate-ping" />
@@ -1250,7 +1250,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                     ) : isCompleted && analysis ? (
                       <div className="space-y-4">
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                          <div className="glass-panel p-3 rounded-lg">
+                          <div className="bg-muted/50 border rounded-lg p-3">
                             <p className="text-xs text-muted-foreground uppercase tracking-wider">Total Area</p>
                             <p className="text-xl font-bold mt-1">
                               {analysis.totalAreaSqm != null && analysis.totalAreaSqm > 0 ? (
@@ -1260,7 +1260,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                               )}
                             </p>
                           </div>
-                          <div className="glass-panel p-3 rounded-lg">
+                          <div className="bg-muted/50 border rounded-lg p-3">
                             <p className="text-xs text-muted-foreground uppercase tracking-wider">
                               {/* Use server flag to determine label */}
                               {(analysis as any).roomsDerivedFromCostGroups ? "Scope Groups" : "Rooms"}
@@ -1285,11 +1285,11 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                               })()}
                             </p>
                           </div>
-                          <div className="glass-panel p-3 rounded-lg">
+                          <div className="bg-muted/50 border rounded-lg p-3">
                             <p className="text-xs text-muted-foreground uppercase tracking-wider">Est. Hours</p>
                             <p className="text-xl font-bold mt-1">{formatNumber(analysis.estimatedHours)}</p>
                           </div>
-                          <div className="glass-panel p-3 rounded-lg">
+                          <div className="bg-muted/50 border rounded-lg p-3">
                             <p className="text-xs text-muted-foreground uppercase tracking-wider">Confidence</p>
                             <p className="text-xl font-bold mt-1">{Math.round((analysis.confidence || 0) * 100)}%</p>
                           </div>
@@ -1304,7 +1304,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                             </p>
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                               {analysis.rooms.map((room: RoomAnalysis, idx: number) => (
-                                <div key={idx} className="glass-panel p-2.5 rounded-lg flex items-center justify-between gap-2">
+                                <div key={idx} className="bg-muted/50 border rounded-lg p-2.5 flex items-center justify-between gap-2">
                                   <span className="text-sm font-medium truncate">{room.name}</span>
                                   {room.areaSqm != null && room.areaSqm > 0 ? (
                                     <Badge variant="outline" className="text-xs">{formatNumber(room.areaSqm)} sqm</Badge>
@@ -1318,7 +1318,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                         {/* Progress indicator during re-analysis */}
                         {(analyzeMutation.isPending || analysisProgress) && (
                           <div className="mb-4" data-testid="reanalysis-progress">
-                            <div className="glass-panel p-4 rounded-lg">
+                            <div className="bg-muted/50 border rounded-lg p-4">
                               <div className="flex items-center gap-3 mb-3">
                                 {analysisProgress?.stage === "complete" ? (
                                   <CheckCircle className="h-5 w-5 text-green-400" />
@@ -1393,7 +1393,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                         {/* Progress indicator during analysis */}
                         {(analyzeMutation.isPending || analysisProgress) && (
                           <div className="mb-6 max-w-md mx-auto" data-testid="analysis-progress">
-                            <div className="glass-panel p-4 rounded-lg">
+                            <div className="bg-muted/50 border rounded-lg p-4">
                               <div className="flex items-center gap-3 mb-3">
                                 {analysisProgress?.stage === "complete" ? (
                                   <CheckCircle className="h-5 w-5 text-green-400" />
@@ -1425,7 +1425,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                         )}
                         
                         <Button
-                          className="neon-glow"
                           onClick={() => analyzeMutation.mutate()}
                           disabled={analyzeMutation.isPending}
                           data-testid="button-analyze-plans"
@@ -1452,7 +1451,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
         </Collapsible>
 
         <Collapsible open={expandedSteps.has("takeoffs")} onOpenChange={() => toggleStep("takeoffs")}>
-          <Card ref={takeoffsRef} className="premium-card overflow-visible">
+          <Card ref={takeoffsRef} className="overflow-visible">
             <CollapsibleTrigger asChild>
               <CardHeader className="cursor-pointer hover-elevate rounded-t-lg">
                 <div className="flex items-center justify-between gap-4">
@@ -1701,7 +1700,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
         </Collapsible>
 
         <Collapsible open={expandedSteps.has("quote")} onOpenChange={() => toggleStep("quote")}>
-          <Card className="premium-card overflow-visible">
+          <Card className="overflow-visible">
             <CollapsibleTrigger asChild>
               <CardHeader className="cursor-pointer hover-elevate rounded-t-lg">
                 <div className="flex items-center justify-between gap-4">
@@ -2009,7 +2008,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
         </Collapsible>
 
         <Collapsible open={expandedSteps.has("budget")} onOpenChange={() => toggleStep("budget")}>
-          <Card className="premium-card overflow-visible">
+          <Card className="overflow-visible">
             <CollapsibleTrigger asChild>
               <CardHeader className="cursor-pointer hover-elevate rounded-t-lg">
                 <div className="flex items-center justify-between gap-4">
@@ -2053,7 +2052,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                     ) : (
                       <>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                          <Card className="glass-panel">
+                          <Card className="bg-muted/50 border">
                             <CardContent className="p-4">
                               <div className="flex items-center justify-between gap-3">
                                 <div>
@@ -2067,7 +2066,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                             </CardContent>
                           </Card>
 
-                          <Card className="glass-panel">
+                          <Card className="bg-muted/50 border">
                             <CardContent className="p-4">
                               <div className="flex items-center justify-between gap-3">
                                 <div>
@@ -2081,7 +2080,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                             </CardContent>
                           </Card>
 
-                          <Card className="glass-panel">
+                          <Card className="bg-muted/50 border">
                             <CardContent className="p-4">
                               <div className="flex items-center justify-between gap-3">
                                 <div>
@@ -2104,7 +2103,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                             {Object.entries(budgetCategories).map(([category, data]) => (
                               <div
                                 key={category}
-                                className="glass-panel p-3 rounded-lg flex items-center justify-between gap-4"
+                                className="bg-muted/50 border rounded-lg p-3 flex items-center justify-between gap-4"
                               >
                                 <div className="flex items-center gap-3">
                                   <Badge variant="outline" className={getCategoryColor(category)}>
@@ -2124,7 +2123,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
 
                         <div className="flex items-center justify-end gap-3 pt-3 border-t">
                           <Button
-                            className="neon-glow"
                             onClick={() => createBudgetMutation.mutate()}
                             disabled={createBudgetMutation.isPending}
                             data-testid="button-create-budget"

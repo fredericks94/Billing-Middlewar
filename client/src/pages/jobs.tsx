@@ -188,7 +188,7 @@ const JobCard = memo(function JobCard({ job, isFavorite, onToggleFavorite, isTog
       draggable
       onDragStart={(e) => onDragStart(e as unknown as React.DragEvent, job)}
       onClick={() => onNavigate(job.jobtreadId)}
-      className={`group cursor-pointer premium-card p-3 border-l-4 ${getStatusBorderClass(job.status)}`}
+      className={`group cursor-pointer p-3 border-l-4 ${getStatusBorderClass(job.status)}`}
       data-testid={`job-card-${job.id}`}
     >
       <div className="flex items-start justify-between gap-2 mb-2">
@@ -268,7 +268,7 @@ const KanbanColumn = memo(function KanbanColumn({
       onDrop={(e) => onDrop(e, status.key)}
       data-testid={`kanban-column-${status.key.replace(/\s+/g, '-').toLowerCase()}`}
     >
-      <div className={`p-3 rounded-t-lg border-b glass-panel flex-shrink-0 ${getColumnHeaderClass(status.color)}`}>
+      <div className={`p-3 rounded-t-lg border-b bg-muted/50 border flex-shrink-0 ${getColumnHeaderClass(status.color)}`}>
         <div className="flex items-center justify-between gap-2">
           <h3 className="font-semibold text-sm">{status.label}</h3>
           <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${getColumnCountClass(status.color)}`} data-testid={`column-count-${status.key.replace(/\s+/g, '-').toLowerCase()}`}>
