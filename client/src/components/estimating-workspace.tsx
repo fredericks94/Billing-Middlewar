@@ -1395,11 +1395,11 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                           )}
                                           
                                           {/* Ceiling Height - show if available */}
-                                          {(room as any).ceilingHeight ? (
+                                          {((room as any).ceilingHeightM || (room as any).ceilingHeight) ? (
                                             <div className="flex items-start gap-2 text-sm">
                                               <ArrowUpDown className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                                               <span className="text-muted-foreground min-w-[100px]">Ceiling Height</span>
-                                              <span className="flex-1">{(room as any).ceilingHeight}m</span>
+                                              <span className="flex-1">{((room as any).ceilingHeightM || (room as any).ceilingHeight)}m</span>
                                             </div>
                                           ) : (
                                             <div className="flex items-start gap-2 text-sm">
