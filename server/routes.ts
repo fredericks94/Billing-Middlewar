@@ -24542,13 +24542,13 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
 
       // Convert PDF to images with higher resolution for better dimension reading
       const base64Content = fileBuffer.toString('base64');
-      const images = await convertPdfToImages(base64Content, { dpi: 150, maxPages: 10 });
+      const images = await convertPdfToImages(base64Content, { dpi: 200, maxPages: 10 });
 
       if (images.length === 0) {
         return res.status(400).json({ error: "Failed to convert PDF to images for analysis" });
       }
 
-      console.log(`Converted PDF to ${images.length} images for analysis at 150 DPI`);
+      console.log(`Converted PDF to ${images.length} images for analysis at 200 DPI`);
 
       // Extract text from PDF and parse dimensions
       let pdfText = '';
@@ -25002,7 +25002,7 @@ Job ID: ${jobId}`,
           
           // Convert PDF to images - use 150 DPI for 50-page support
           // Lower DPI allows more pages while still being readable for construction plans
-          const images = await convertPdfToImages(base64Content, { dpi: 150, maxPages: 50 });
+          const images = await convertPdfToImages(base64Content, { dpi: 200, maxPages: 50 });
           allImages.push(...images);
           
           console.log(`Converted file ${file.filename} to ${images.length} images (150 DPI)`);
