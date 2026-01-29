@@ -113,7 +113,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
   const [selectedItemIds, setSelectedItemIds] = useState<Set<number>>(new Set());
   const [createDocumentDialogOpen, setCreateDocumentDialogOpen] = useState(false);
   const [selectedDocumentType, setSelectedDocumentType] = useState<DocumentType>("quote");
-  const [showFormulaColumns, setShowFormulaColumns] = useState(false);
+  const [showFormulaColumns, setShowFormulaColumns] = useState(true);
   const [editingFormulaItemId, setEditingFormulaItemId] = useState<number | null>(null);
   const [editingFormulaType, setEditingFormulaType] = useState<'quantity' | 'unitCost' | 'unitPrice' | null>(null);
   const [formulaInputValue, setFormulaInputValue] = useState("");
