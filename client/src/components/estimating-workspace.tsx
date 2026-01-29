@@ -1508,25 +1508,18 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                           </div>
                         )}
 
-                        <div className="flex items-center gap-3">
-                          <Button
-                            variant="outline"
-                            onClick={() => analyzeMutation.mutate()}
-                            disabled={analyzeMutation.isPending}
-                          >
-                            {analyzeMutation.isPending ? (
-                              <>
-                                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                                Analyzing...
-                              </>
-                            ) : (
-                              <>
-                                <RefreshCw className="h-4 w-4 mr-2" />
-                                Re-analyze Plans
-                              </>
-                            )}
-                          </Button>
-                        </div>
+                        {/* Hide button while analysis is in progress - progress card shows status */}
+                        {!analyzeMutation.isPending && !analysisProgress && (
+                          <div className="flex items-center gap-3">
+                            <Button
+                              variant="outline"
+                              onClick={() => analyzeMutation.mutate()}
+                            >
+                              <RefreshCw className="h-4 w-4 mr-2" />
+                              Re-analyze Plans
+                            </Button>
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <div className="text-center py-12">
