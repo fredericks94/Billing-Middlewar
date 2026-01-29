@@ -40,6 +40,15 @@ Preferred communication style: Simple, everyday language.
 - **Bill-to-Budget Allocations**: When bills are approved with a job assigned, they auto-create job file entries (category: 'bills'). Line items can be allocated to budget items via the `processedEmailAllocations` junction table. Budget actualCost is automatically recalculated from approved bill allocations using the `recalculateBudgetActuals` helper.
 - **GPS Time Tracking**: Mobile-optimized time clock with GPS, timesheets, approval workflows, payroll export, and separate travel time/mileage tracking with automatic geocoding of job addresses.
 - **Job Management**: Features include detailed job pages, financial dashboards, digital takeoffs with on-screen measurement tools, and AI Scope of Works generation (using GPT-4o vision for plastering, insulation, ceiling, and cornices).
+- **Linked Estimating Pipeline**: Single source of truth architecture where scope items flow through the entire estimating process:
+  - **Plans → AI Analysis**: POST /api/jobs/:jobId/analyze-plans uses GPT-4o Vision to generate structured scope items from uploaded construction plans
+  - **Scope Items → Takeoff**: AI-identified scope items appear as pre-defined measurement prompts with AI quantities displayed alongside manual takeoff quantities for variance tracking
+  - **Takeoff → Validation**: Link measurements to scope items, validate quantities, finish takeoff to lock values
+  - **Scope Items → Budget**: Import validated scope items to budget (POST /api/jobs/:jobId/scope-items/import-to-budget), budget items reference scope items directly via scopeItemId
+  - **Scope Items → Scope of Works**: Auto-generate professional scope documents (POST /api/jobs/:jobId/generate-scope-of-works) with AI-enhanced text from scope item descriptions
+  - **Budget → Quote**: Create quotes directly from budget totals + scope text (POST /api/jobs/:jobId/create-quote-from-budget)
+  - Database: scopeItems table with aiQuantity, validatedQuantity, finalQuantity, status (proposed/in_takeoff/validated/budgeted/locked), hierarchical parentId
+  - Zero double entry: data entered once flows through the entire pipeline without re-typing
 - **Interactive Scope Builder**: A configurable, branching checkbox tree for creating detailed quotes, with AI-generated scope text based on selections.
 - **Job Budgets**: Comprehensive budgeting with Excel-like spreadsheet interface. Features include:
   - Editable budget-level margin % (default 30%) with per-item override
