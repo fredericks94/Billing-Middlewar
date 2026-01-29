@@ -65,7 +65,7 @@ import {
 import type { JobtreadJob, JobScopeAnalysis, ScopeLineItemAnalysis, TakeoffMeasurementItem, RoomAnalysis, TakeoffLine } from "@shared/client-schema";
 import { TAKEOFF_ITEM_TYPES } from "@shared/client-schema";
 import type { MaterialCatalogItem } from "@shared/schema";
-import { ExternalLink, Zap, CheckCircle2, Link2, Layers, Square, CornerUpRight, Triangle, Box, DoorOpen, Maximize2, AlertTriangle, Minus } from "lucide-react";
+import { ExternalLink, Zap, CheckCircle2, Link2, Layers, Square, CornerUpRight, Triangle, Box, DoorOpen, Maximize2, AlertTriangle, Minus, ArrowUpDown } from "lucide-react";
 import { ScopeBuilderWizard } from "@/components/scope-builder-wizard";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -398,11 +398,12 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   }, [materialCatalog, effectiveChargeOutRate, isInitialized, editableLineItems.length]);
 
   useEffect(() => {
+    // Only auto-navigate to scope when plans are uploaded but not yet analyzed
+    // Do NOT auto-navigate after analysis completes - let user review results first
     if (planFiles.length > 0 && !analysis) {
       setCurrentStep("scope");
-    } else if (analysis?.status === "completed") {
-      setCurrentStep("takeoffs");
     }
+    // Removed: auto-navigation to takeoffs after analysis completes
   }, [planFiles.length, analysis]);
 
   const analyzeMutation = useMutation({
@@ -1389,7 +1390,22 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                             <div className="flex items-start gap-2 text-sm">
                                               <Layers className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                                               <span className="text-muted-foreground min-w-[100px]">Ceilings</span>
-                                              <span className="flex-1 text-muted-foreground">-</span>
+                                              <span className="flex-1 text-amber-600 dark:text-amber-400 italic">Not found in plans</span>
+                                            </div>
+                                          )}
+                                          
+                                          {/* Ceiling Height - show if available */}
+                                          {(room as any).ceilingHeight ? (
+                                            <div className="flex items-start gap-2 text-sm">
+                                              <ArrowUpDown className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                                              <span className="text-muted-foreground min-w-[100px]">Ceiling Height</span>
+                                              <span className="flex-1">{(room as any).ceilingHeight}m</span>
+                                            </div>
+                                          ) : (
+                                            <div className="flex items-start gap-2 text-sm">
+                                              <ArrowUpDown className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                                              <span className="text-muted-foreground min-w-[100px]">Ceiling Height</span>
+                                              <span className="flex-1 text-amber-600 dark:text-amber-400 italic">Not found in plans</span>
                                             </div>
                                           )}
                                           
@@ -1409,7 +1425,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                             <div className="flex items-start gap-2 text-sm">
                                               <Square className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                                               <span className="text-muted-foreground min-w-[100px]">Walls</span>
-                                              <span className="flex-1 text-muted-foreground">-</span>
+                                              <span className="flex-1 text-amber-600 dark:text-amber-400 italic">Not found in plans</span>
                                             </div>
                                           )}
                                           
@@ -1417,7 +1433,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                             <CornerUpRight className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                                             <span className="text-muted-foreground min-w-[100px]">Cornice</span>
                                             <span className="flex-1">
-                                              {scope?.corniceFinish?.type || <span className="text-muted-foreground">-</span>}
+                                              {scope?.corniceFinish?.type || <span className="text-amber-600 dark:text-amber-400 italic">Not found in plans</span>}
                                             </span>
                                           </div>
                                           
@@ -1430,7 +1446,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                                   ? `${scope.externalAngles.count}${scope.externalAngles.height ? ` at ${scope.externalAngles.height} high` : ""}`
                                                   : "None counted"
                                               ) : (
-                                                <span className="text-muted-foreground">-</span>
+                                                <span className="text-amber-600 dark:text-amber-400 italic">Not found in plans</span>
                                               )}
                                             </span>
                                           </div>
@@ -1439,7 +1455,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                             <Box className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                                             <span className="text-muted-foreground min-w-[100px]">Bulkheads</span>
                                             <span className="flex-1">
-                                              {scope?.bulkheads?.description || (scope?.bulkheads?.count === 0 ? "None counted" : <span className="text-muted-foreground">-</span>)}
+                                              {scope?.bulkheads?.description || (scope?.bulkheads?.count === 0 ? "None counted" : <span className="text-amber-600 dark:text-amber-400 italic">Not found in plans</span>)}
                                             </span>
                                           </div>
                                           
@@ -1447,7 +1463,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                             <DoorOpen className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                                             <span className="text-muted-foreground min-w-[100px]">Door Finish</span>
                                             <span className="flex-1">
-                                              {scope?.doorFinish?.type || <span className="text-muted-foreground">-</span>}
+                                              {scope?.doorFinish?.type || <span className="text-amber-600 dark:text-amber-400 italic">Not found in plans</span>}
                                             </span>
                                           </div>
                                           
@@ -1455,7 +1471,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                             <Maximize2 className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                                             <span className="text-muted-foreground min-w-[100px]">Windows</span>
                                             <span className="flex-1">
-                                              {scope?.windowFinish?.type || <span className="text-muted-foreground">-</span>}
+                                              {scope?.windowFinish?.type || <span className="text-amber-600 dark:text-amber-400 italic">Not found in plans</span>}
                                             </span>
                                           </div>
                                           
@@ -1463,7 +1479,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                             <Minus className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                                             <span className="text-muted-foreground min-w-[100px]">Skirting</span>
                                             <span className="flex-1">
-                                              {scope?.skirting?.type || <span className="text-muted-foreground">-</span>}
+                                              {scope?.skirting?.type || <span className="text-amber-600 dark:text-amber-400 italic">Not found in plans</span>}
                                             </span>
                                           </div>
                                           
