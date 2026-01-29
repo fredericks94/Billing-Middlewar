@@ -67,7 +67,6 @@
   --chart-5: 262 83% 58%;
   
   /* Focus glow - navy blue */
-  --neon-teal: 59 130 246;
   --neon-glow-sm: 0 0 0 3px rgba(59, 130, 246, 0.15);
   --neon-glow-md: 0 0 0 4px rgba(59, 130, 246, 0.2);
   --neon-glow-lg: 0 0 0 5px rgba(59, 130, 246, 0.25);

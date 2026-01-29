@@ -207,7 +207,7 @@ function KPICard({
   if (href) {
     return (
       <Link href={href} className="block">
-        <motion.div variants={cardVariant} whileHover={{ scale: 1.02, y: -2 }} transition={{ type: "spring", stiffness: 400 }}>
+        <motion.div variants={cardVariant} className="hover-elevate">
           {content}
         </motion.div>
       </Link>
@@ -215,7 +215,7 @@ function KPICard({
   }
 
   return (
-    <motion.div variants={cardVariant} whileHover={{ scale: 1.01 }} transition={{ type: "spring", stiffness: 400 }}>
+    <motion.div variants={cardVariant} className="hover-elevate">
       {content}
     </motion.div>
   );
