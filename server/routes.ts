@@ -23683,12 +23683,23 @@ For multi-storey houses, you MUST extract rooms from EACH level:
 - First Floor: Master Bedroom, Ensuite, Bedrooms, Bathroom, Study, WIR, Hallway, etc.
 - Second Floor: Additional bedrooms, bathrooms, loft, etc.
 
-**VALIDATION CHECK BEFORE SUBMITTING:** 
+**VALIDATION CHECK - MANDATORY BEFORE SUBMITTING:** 
 - A typical 3-bedroom house has 10-12 rooms minimum
 - A 4-bedroom house has 12-16 rooms minimum
 - A 3-storey house with 3+ bedrooms should have 15-20+ rooms
-- If you extracted fewer than 8 rooms from a full house, GO BACK and re-check each floor plan page!
-- Count: Living + Kitchen + Dining + Entry + Hallways + Bathrooms + Laundry + All Bedrooms + WIRs + Study + Garage = typically 12+ rooms
+- If you extracted fewer than 8 rooms from a full house, YOU ARE MISSING ROOMS!
+
+**FLOOR-BY-FLOOR CHECKLIST (check each floor plan page):**
+- BASEMENT: Garage, Store, Cellar, WC, Laundry, Rumpus, Media, Guest Bed?
+- GROUND FLOOR: Entry, Hall, Living, Kitchen, Dining, Pantry, Laundry, WC, Bed, Study?
+- FIRST FLOOR: Master Bed, Ensuite, Bed 2, Bed 3, Bed 4, Bathroom, WIR, Hall, Linen?
+- Count ALL labeled spaces - even small ones like WC, Linen, Powder Room
+
+**EXAMPLE - 3 Level House Should Have 12-20 Rooms:**
+Basement: Garage, Store, Rumpus = 3 rooms
+Ground: Entry, Living, Kitchen, Dining, Laundry, WC = 6 rooms  
+First: Bed 1, Ensuite, Bed 2, Bed 3, Bathroom, WIR, Hall = 7 rooms
+TOTAL = 16 rooms - this is normal!
 
 **Common rooms to look for (extract ALL that appear on plans):**
 - Living, Lounge, Family, Sitting, Rumpus, Theatre
@@ -24421,6 +24432,53 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
     }
     
     // Convert project model rooms to legacy format - PRESERVE scopeBreakdown from AI
+    // Helper to generate default scopeBreakdown based on room type when AI doesn't provide one
+    function generateDefaultScopeBreakdown(roomName: string, roomType?: string): any {
+      const name = (roomName || "").toLowerCase();
+      const isWetArea = roomType === 'wet_area' || 
+        ['bathroom', 'ensuite', 'wc', 'toilet', 'powder', 'laundry', 'mud room'].some(w => name.includes(w));
+      const isGarage = roomType === 'garage' || name.includes('garage') || name.includes('carport');
+      
+      if (isWetArea) {
+        return {
+          ceilings: { material: "Aquachek 10mm", finish: "Level 4", notes: "Wet area - water resistant" },
+          walls: [{ location: "All walls", material: "Aquachek 10mm", notes: "Water resistant" }],
+          corniceFinish: { type: "Squareset", notes: "Wet area finish" },
+          externalAngles: { count: 4, height: "2.4m", notes: "" },
+          bulkheads: { count: 0, description: "", notes: "" },
+          doorFinish: { type: "Square set", notes: "" },
+          windowFinish: { type: "Tearaway against jams", notes: "" },
+          skirting: { type: "None", notes: "Tiled floor" },
+          notes: "Wet area - using water resistant materials"
+        };
+      } else if (isGarage) {
+        return {
+          ceilings: { material: "Plasterboard 10mm", finish: "Level 4", notes: "If lined" },
+          walls: [{ location: "All walls", material: "Plasterboard 10mm", notes: "If lined" }],
+          corniceFinish: { type: "None", notes: "Garage typically no cornice" },
+          externalAngles: { count: 4, height: "2.7m", notes: "" },
+          bulkheads: { count: 0, description: "", notes: "" },
+          doorFinish: { type: "Square set", notes: "" },
+          windowFinish: { type: "Tearaway against jams", notes: "" },
+          skirting: { type: "None", notes: "" },
+          notes: "Garage - if lined"
+        };
+      } else {
+        // Standard living/bedroom/circulation areas
+        return {
+          ceilings: { material: "Plasterboard 10mm", finish: "Level 4", notes: "" },
+          walls: [{ location: "All walls", material: "Plasterboard 10mm", notes: "" }],
+          corniceFinish: { type: "Cove 55mm", notes: "" },
+          externalAngles: { count: 4, height: "2.4m", notes: "" },
+          bulkheads: { count: 0, description: "", notes: "" },
+          doorFinish: { type: "70mm arcs", notes: "" },
+          windowFinish: { type: "Tearaway against jams", notes: "" },
+          skirting: { type: "P50 bead to timber skirting", notes: "" },
+          notes: ""
+        };
+      }
+    }
+
     const projectRooms = analysis.projectModel?.rooms || [];
     let legacyRooms = projectRooms.map((r: any) => ({
       name: r.name || "Unknown Room",
@@ -24432,8 +24490,8 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
         ceilingAreaSqm: r.areaSqm || 0,
         wallAreaSqm: (r.areaSqm || 0) * 1.5, // Estimate wall area as 1.5x floor area
       },
-      // CRITICAL: Preserve AI-extracted scope breakdown for each room
-      scopeBreakdown: r.scopeBreakdown || null
+      // CRITICAL: Preserve AI-extracted scope breakdown OR generate default based on room type
+      scopeBreakdown: r.scopeBreakdown || generateDefaultScopeBreakdown(r.name || "", r.roomType)
     }));
 
 
@@ -24735,6 +24793,27 @@ Job ID: ${jobId}`,
         // Build room-level scope breakdowns for takeoff display
         buildRoomScopesFromRooms(analysisResult);
         
+        // POST-PROCESSING: Validate room count and add uncertainty notes
+        const floorPlanPages = (analysisResult.projectModel?.pages || []).filter((p: any) => p.type === 'floor_plan');
+        const numFloors = floorPlanPages.length;
+        const expectedMinRooms = numFloors >= 3 ? 12 : (numFloors >= 2 ? 8 : 5);
+        
+        if (analysisResult.rooms.length < expectedMinRooms && numFloors >= 2) {
+          // Add uncertainty note about potentially missing rooms
+          analysisResult.notes = analysisResult.notes || [];
+          analysisResult.notes.push({
+            type: 'uncertainty',
+            severity: 'warning',
+            message: `AI extracted ${analysisResult.rooms.length} rooms from ${numFloors} floor plans. A typical ${numFloors}-level house has ${expectedMinRooms}+ rooms. Please manually verify all rooms are captured and add any missing rooms.`
+          });
+          
+          // Lower confidence when room count seems low
+          if (analysisResult.confidence && analysisResult.confidence > 0.6) {
+            analysisResult.confidence = 0.55;
+            console.log(`[Plan Analysis] Lowered confidence to 0.55 due to low room count (${analysisResult.rooms.length} rooms for ${numFloors} floors)`);
+          }
+        }
+
         console.log(`[Plan Analysis] Parsed successfully: ${analysisResult.rooms.length} rooms, ${analysisResult.lineItems.length} line items`);
       } catch (parseError: any) {
         console.error("[Plan Analysis] Failed to parse AI response:", parseError?.message || parseError);
