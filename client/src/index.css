@@ -4,8 +4,8 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ===== CREWIQ 2024 DESIGN REFRESH ===== */
-/* Inspired by Linear, Vercel, Notion - Clean, Sophisticated, Premium */
+/* ===== CREWIQ 2025 CONSTRUCTION DESIGN SYSTEM ===== */
+/* Professional Construction Platform - Deep Navy, Steel, Safety Amber */
 
 /* ===== LIGHT MODE ===== */
 :root {
@@ -15,72 +15,72 @@
   --elevate-1: rgba(0,0,0, .02);
   --elevate-2: rgba(0,0,0, .04);
   
-  /* Clean light backgrounds - subtle warm tint */
-  --background: 0 0% 99%;
-  --foreground: 224 71% 4%;
-  --border: 220 13% 91%;
+  /* Clean light backgrounds - steel gray tint */
+  --background: 210 20% 98%;
+  --foreground: 222 47% 11%;
+  --border: 214 14% 88%;
   --card: 0 0% 100%;
-  --card-foreground: 224 71% 4%;
-  --card-border: 220 13% 91%;
+  --card-foreground: 222 47% 11%;
+  --card-border: 214 14% 88%;
   
-  /* Sidebar - Refined dark with subtle gradient feel */
-  --sidebar: 224 71% 4%;
-  --sidebar-foreground: 210 20% 98%;
-  --sidebar-border: 220 13% 15%;
-  --sidebar-primary: 160 84% 39%;
-  --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 220 13% 12%;
-  --sidebar-accent-foreground: 210 20% 98%;
-  --sidebar-ring: 160 84% 39%;
+  /* Sidebar - Deep Navy Professional */
+  --sidebar: 222 47% 11%;
+  --sidebar-foreground: 210 40% 98%;
+  --sidebar-border: 217 33% 17%;
+  --sidebar-primary: 38 92% 50%;
+  --sidebar-primary-foreground: 222 47% 11%;
+  --sidebar-accent: 217 33% 17%;
+  --sidebar-accent-foreground: 210 40% 98%;
+  --sidebar-ring: 38 92% 50%;
   
   --popover: 0 0% 100%;
-  --popover-foreground: 224 71% 4%;
-  --popover-border: 220 13% 91%;
+  --popover-foreground: 222 47% 11%;
+  --popover-border: 214 14% 88%;
   
-  /* CrewIQ Emerald Primary - #10B981 refined */
-  --primary: 160 84% 39%;
+  /* Primary - Deep Navy Blue */
+  --primary: 217 91% 45%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 220 14% 96%;
-  --secondary-foreground: 224 71% 4%;
-  --muted: 220 14% 96%;
-  --muted-foreground: 220 9% 46%;
+  --secondary: 214 14% 95%;
+  --secondary-foreground: 222 47% 11%;
+  --muted: 214 14% 95%;
+  --muted-foreground: 215 16% 47%;
   
-  /* Accent - Emerald */
-  --accent: 160 84% 39%;
-  --accent-foreground: 0 0% 100%;
+  /* Accent - Safety Amber */
+  --accent: 38 92% 50%;
+  --accent-foreground: 222 47% 11%;
   --destructive: 0 72% 51%;
   --destructive-foreground: 0 0% 100%;
-  --input: 220 13% 91%;
-  --ring: 160 84% 39%;
+  --input: 214 14% 88%;
+  --ring: 217 91% 45%;
   
-  /* Status colors - refined */
+  /* Status colors - construction safety */
   --success: 142 71% 45%;
   --success-foreground: 0 0% 100%;
   --warning: 38 92% 50%;
-  --warning-foreground: 26 83% 14%;
+  --warning-foreground: 222 47% 11%;
   
-  /* Chart colors - balanced palette */
-  --chart-1: 160 84% 39%;
-  --chart-2: 217 91% 60%;
-  --chart-3: 271 81% 56%;
-  --chart-4: 38 92% 50%;
-  --chart-5: 346 77% 50%;
+  /* Chart colors - construction palette */
+  --chart-1: 217 91% 45%;
+  --chart-2: 38 92% 50%;
+  --chart-3: 142 71% 45%;
+  --chart-4: 0 72% 51%;
+  --chart-5: 262 83% 58%;
   
-  /* Subtle focus glow */
-  --neon-teal: 16 185 129;
-  --neon-glow-sm: 0 0 0 3px rgba(16, 185, 129, 0.15);
-  --neon-glow-md: 0 0 0 4px rgba(16, 185, 129, 0.2);
-  --neon-glow-lg: 0 0 0 5px rgba(16, 185, 129, 0.25);
+  /* Focus glow - navy blue */
+  --neon-teal: 59 130 246;
+  --neon-glow-sm: 0 0 0 3px rgba(59, 130, 246, 0.15);
+  --neon-glow-md: 0 0 0 4px rgba(59, 130, 246, 0.2);
+  --neon-glow-lg: 0 0 0 5px rgba(59, 130, 246, 0.25);
   
   /* Accent colors */
   --coral: 0 72% 51%;
   --coral-foreground: 0 0% 100%;
-  --orange: 25 95% 53%;
-  --orange-foreground: 0 0% 100%;
-  --cyan: 192 91% 36%;
+  --orange: 38 92% 50%;
+  --orange-foreground: 222 47% 11%;
+  --cyan: 199 89% 48%;
   --cyan-foreground: 0 0% 100%;
   
-  /* Subtle focus states */
+  /* Focus states */
   --coral-glow-sm: 0 0 0 3px rgba(239, 68, 68, 0.15);
   --coral-glow-md: 0 0 0 4px rgba(239, 68, 68, 0.2);
   --coral-glow-lg: 0 0 0 5px rgba(239, 68, 68, 0.25);
@@ -88,7 +88,7 @@
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-serif: Georgia, serif;
   --font-mono: 'JetBrains Mono', 'SF Mono', Monaco, monospace;
-  --radius: 0.5rem;
+  --radius: 0.375rem;
   --shadow-2xs: 0 1px 2px 0 rgba(0,0,0,0.03);
   --shadow-xs: 0 1px 2px 0 rgba(0,0,0,0.04);
   --shadow-sm: 0 1px 3px 0 rgba(0,0,0,0.06), 0 1px 2px -1px rgba(0,0,0,0.06);
@@ -112,11 +112,11 @@
   --measurement-primary: 217 91% 60%;
   --measurement-secondary: 142 71% 45%;
   --measurement-accent: 38 92% 50%;
-  --measurement-calibration: 271 81% 56%;
-  --measurement-selected: 160 84% 39%;
+  --measurement-calibration: 262 83% 58%;
+  --measurement-selected: 217 91% 45%;
 }
 
-/* ===== DARK MODE - REFINED ===== */
+/* ===== DARK MODE - CONSTRUCTION PROFESSIONAL ===== */
 .dark {
   --button-outline: rgba(255,255,255, .08);
   --badge-outline: rgba(255,255,255, .05);
@@ -124,75 +124,75 @@
   --elevate-1: rgba(255,255,255, .03);
   --elevate-2: rgba(255,255,255, .06);
   
-  /* True dark backgrounds - Linear/Vercel/Notion style */
-  --background: 240 6% 7%;
-  --foreground: 0 0% 98%;
-  --border: 240 4% 18%;
-  --card: 240 5% 13%;
-  --card-foreground: 0 0% 98%;
-  --card-border: 240 4% 20%;
+  /* Deep navy-tinted dark backgrounds */
+  --background: 222 47% 6%;
+  --foreground: 210 40% 98%;
+  --border: 217 33% 17%;
+  --card: 222 47% 10%;
+  --card-foreground: 210 40% 98%;
+  --card-border: 217 33% 17%;
   
-  /* Sidebar - elevated from background for clear separation */
-  --sidebar: 240 5% 10%;
-  --sidebar-foreground: 0 0% 96%;
-  --sidebar-border: 240 4% 16%;
-  --sidebar-primary: 160 84% 45%;
-  --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 240 4% 16%;
-  --sidebar-accent-foreground: 0 0% 98%;
-  --sidebar-ring: 160 84% 45%;
+  /* Sidebar - even deeper navy */
+  --sidebar: 222 47% 5%;
+  --sidebar-foreground: 210 40% 98%;
+  --sidebar-border: 217 33% 12%;
+  --sidebar-primary: 38 92% 55%;
+  --sidebar-primary-foreground: 222 47% 6%;
+  --sidebar-accent: 217 33% 12%;
+  --sidebar-accent-foreground: 210 40% 98%;
+  --sidebar-ring: 38 92% 55%;
   
-  --popover: 240 5% 13%;
-  --popover-foreground: 0 0% 98%;
-  --popover-border: 240 4% 20%;
+  --popover: 222 47% 10%;
+  --popover-foreground: 210 40% 98%;
+  --popover-border: 217 33% 17%;
   
-  /* CrewIQ Emerald Primary - brighter in dark */
-  --primary: 160 84% 45%;
+  /* Primary - Brighter Navy Blue in dark */
+  --primary: 217 91% 55%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 240 4% 18%;
-  --secondary-foreground: 0 0% 98%;
-  --muted: 240 4% 18%;
-  --muted-foreground: 240 5% 60%;
+  --secondary: 217 33% 17%;
+  --secondary-foreground: 210 40% 98%;
+  --muted: 217 33% 17%;
+  --muted-foreground: 215 20% 55%;
   
-  /* Accent - Emerald */
-  --accent: 160 84% 45%;
-  --accent-foreground: 0 0% 100%;
-  --destructive: 0 72% 51%;
+  /* Accent - Brighter Safety Amber in dark */
+  --accent: 38 92% 55%;
+  --accent-foreground: 222 47% 6%;
+  --destructive: 0 72% 55%;
   --destructive-foreground: 0 0% 100%;
-  --input: 240 4% 18%;
-  --ring: 160 84% 45%;
+  --input: 217 33% 17%;
+  --ring: 217 91% 55%;
   
-  /* Status colors */
+  /* Status colors - brighter for dark */
   --success: 142 71% 50%;
   --success-foreground: 0 0% 100%;
   --warning: 38 92% 55%;
-  --warning-foreground: 26 83% 14%;
+  --warning-foreground: 222 47% 6%;
   
   /* Chart colors - brighter for dark mode */
-  --chart-1: 160 84% 50%;
-  --chart-2: 217 91% 65%;
-  --chart-3: 271 81% 60%;
-  --chart-4: 38 92% 55%;
-  --chart-5: 346 77% 55%;
+  --chart-1: 217 91% 60%;
+  --chart-2: 38 92% 55%;
+  --chart-3: 142 71% 50%;
+  --chart-4: 0 72% 55%;
+  --chart-5: 262 83% 62%;
   
-  /* Refined glow for dark mode */
-  --neon-glow-sm: 0 0 0 3px rgba(16, 185, 129, 0.2);
-  --neon-glow-md: 0 0 0 4px rgba(16, 185, 129, 0.25);
-  --neon-glow-lg: 0 0 0 5px rgba(16, 185, 129, 0.3);
+  /* Focus glow for dark mode */
+  --neon-glow-sm: 0 0 0 3px rgba(59, 130, 246, 0.25);
+  --neon-glow-md: 0 0 0 4px rgba(59, 130, 246, 0.3);
+  --neon-glow-lg: 0 0 0 5px rgba(59, 130, 246, 0.35);
   
-  /* Refined coral glow */
-  --coral-glow-sm: 0 0 0 3px rgba(239, 68, 68, 0.2);
-  --coral-glow-md: 0 0 0 4px rgba(239, 68, 68, 0.25);
-  --coral-glow-lg: 0 0 0 5px rgba(239, 68, 68, 0.3);
+  /* Coral glow */
+  --coral-glow-sm: 0 0 0 3px rgba(239, 68, 68, 0.25);
+  --coral-glow-md: 0 0 0 4px rgba(239, 68, 68, 0.3);
+  --coral-glow-lg: 0 0 0 5px rgba(239, 68, 68, 0.35);
   
-  --shadow-2xs: 0 1px 2px 0 rgba(0,0,0,0.2);
-  --shadow-xs: 0 1px 2px 0 rgba(0,0,0,0.25);
-  --shadow-sm: 0 1px 3px 0 rgba(0,0,0,0.3), 0 1px 2px -1px rgba(0,0,0,0.25);
-  --shadow: 0 2px 4px -1px rgba(0,0,0,0.3), 0 1px 2px -1px rgba(0,0,0,0.25);
-  --shadow-md: 0 4px 6px -1px rgba(0,0,0,0.35), 0 2px 4px -2px rgba(0,0,0,0.3);
-  --shadow-lg: 0 10px 15px -3px rgba(0,0,0,0.4), 0 4px 6px -4px rgba(0,0,0,0.3);
-  --shadow-xl: 0 20px 25px -5px rgba(0,0,0,0.45), 0 8px 10px -6px rgba(0,0,0,0.35);
-  --shadow-2xl: 0 25px 50px -12px rgba(0,0,0,0.5);
+  --shadow-2xs: 0 1px 2px 0 rgba(0,0,0,0.3);
+  --shadow-xs: 0 1px 2px 0 rgba(0,0,0,0.35);
+  --shadow-sm: 0 1px 3px 0 rgba(0,0,0,0.4), 0 1px 2px -1px rgba(0,0,0,0.35);
+  --shadow: 0 2px 4px -1px rgba(0,0,0,0.4), 0 1px 2px -1px rgba(0,0,0,0.35);
+  --shadow-md: 0 4px 6px -1px rgba(0,0,0,0.45), 0 2px 4px -2px rgba(0,0,0,0.4);
+  --shadow-lg: 0 10px 15px -3px rgba(0,0,0,0.5), 0 4px 6px -4px rgba(0,0,0,0.4);
+  --shadow-xl: 0 20px 25px -5px rgba(0,0,0,0.55), 0 8px 10px -6px rgba(0,0,0,0.45);
+  --shadow-2xl: 0 25px 50px -12px rgba(0,0,0,0.6);
 
   /* Measurement Colors (dark mode) */
   --measurement-primary: 217 91% 65%;
