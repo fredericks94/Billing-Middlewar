@@ -73,7 +73,23 @@ import {
   ChevronDown,
   ChevronUp,
   Loader2,
+  Brain,
+  Link,
+  CheckCircle2,
+  AlertTriangle,
+  Lock,
 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { useToast } from "@/hooks/use-toast";
 import type { TakeoffMeasurement, InsertTakeoffMeasurement } from "@shared/client-schema";
 import { TAKEOFF_ITEM_TYPES, TAKEOFF_CATEGORIES } from "@shared/client-schema";
 
@@ -165,6 +181,41 @@ interface TakeoffParameter {
   tradeColor?: string;
   measurementIds?: number[];
 }
+
+interface ScopeItem {
+  id: number;
+  jobId: string;
+  parentId?: number | null;
+  sortOrder?: number;
+  code?: string | null;
+  name: string;
+  trade?: string | null;
+  category?: string | null;
+  tradeColor?: string | null;
+  unit?: string | null;
+  aiQuantity?: number | null;
+  aiConfidence?: number | null;
+  validatedQuantity?: number | null;
+  finalQuantity?: number | null;
+  scopeDescription?: string | null;
+  scopeNotes?: string | null;
+  defaultUnitCost?: number | null;
+  defaultMarginPercent?: number | null;
+  status: "proposed" | "in_takeoff" | "validated" | "budgeted" | "locked";
+  isFromAi?: boolean;
+  isManuallyAdded?: boolean;
+  isDeleted?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const SCOPE_STATUS_CONFIG: Record<string, { label: string; color: string; icon: typeof CheckCircle2 }> = {
+  proposed: { label: "Proposed", color: "#6B7280", icon: Brain },
+  in_takeoff: { label: "In Takeoff", color: "#F59E0B", icon: Ruler },
+  validated: { label: "Validated", color: "#10B981", icon: CheckCircle2 },
+  budgeted: { label: "Budgeted", color: "#3B82F6", icon: CheckCircle2 },
+  locked: { label: "Locked", color: "#8B5CF6", icon: Lock },
+};
 
 const TRADE_COLORS = [
   { label: "Blue", value: "#3B82F6" },
@@ -299,9 +350,135 @@ export default function TakeoffPdfViewer({
   const [newParameterTradeColor, setNewParameterTradeColor] = useState("#3B82F6");
   const [selectedMeasurementIdsForParam, setSelectedMeasurementIdsForParam] = useState<number[]>([]);
 
+  const [scopeItemsPanelExpanded, setScopeItemsPanelExpanded] = useState(true);
+  const [isAnalyzingPlans, setIsAnalyzingPlans] = useState(false);
+  const [finishTakeoffDialogOpen, setFinishTakeoffDialogOpen] = useState(false);
+  const [linkMeasurementDialogOpen, setLinkMeasurementDialogOpen] = useState(false);
+  const [selectedScopeItemForLink, setSelectedScopeItemForLink] = useState<number | null>(null);
+  const [measurementToLink, setMeasurementToLink] = useState<TakeoffMeasurement | null>(null);
+
+  const { toast } = useToast();
+
   const { data: takeoffParameters = [], isLoading: isLoadingParameters } = useQuery<TakeoffParameter[]>({
     queryKey: ['/api/jobs', jobId, 'takeoff-parameters'],
   });
+
+  const { data: scopeItems = [], isLoading: isLoadingScopeItems, refetch: refetchScopeItems } = useQuery<ScopeItem[]>({
+    queryKey: ['/api/jobs', jobId, 'scope-items'],
+  });
+
+  const analyzePlansMutation = useMutation({
+    mutationFn: async () => {
+      setIsAnalyzingPlans(true);
+      const res = await apiRequest("POST", `/api/jobs/${jobId}/analyze-plans`);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/jobs', jobId, 'scope-items'] });
+      toast({
+        title: "Analysis Complete",
+        description: "AI has analyzed the plans and generated scope items.",
+      });
+      setIsAnalyzingPlans(false);
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Analysis Failed",
+        description: error.message || "Failed to analyze plans. Please try again.",
+        variant: "destructive",
+      });
+      setIsAnalyzingPlans(false);
+    },
+  });
+
+  const linkMeasurementsMutation = useMutation({
+    mutationFn: async ({ scopeItemId, measurementIds }: { scopeItemId: number; measurementIds: number[] }) => {
+      const res = await apiRequest("POST", `/api/jobs/${jobId}/scope-items/${scopeItemId}/link-measurements`, {
+        measurementIds,
+      });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/jobs', jobId, 'scope-items'] });
+      setLinkMeasurementDialogOpen(false);
+      setSelectedScopeItemForLink(null);
+      setMeasurementToLink(null);
+      toast({
+        title: "Measurement Linked",
+        description: "The measurement has been linked to the scope item.",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Link Failed",
+        description: error.message || "Failed to link measurement.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const validateScopeItemMutation = useMutation({
+    mutationFn: async ({ scopeItemId, quantity }: { scopeItemId: number; quantity: number }) => {
+      const res = await apiRequest("POST", `/api/jobs/${jobId}/scope-items/${scopeItemId}/validate`, {
+        validatedQuantity: quantity,
+      });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/jobs', jobId, 'scope-items'] });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Validation Failed",
+        description: error.message || "Failed to validate scope item.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleAnalyzePlans = useCallback(() => {
+    analyzePlansMutation.mutate();
+  }, [analyzePlansMutation]);
+
+  const handleLinkMeasurement = useCallback((measurement: TakeoffMeasurement) => {
+    setMeasurementToLink(measurement);
+    setLinkMeasurementDialogOpen(true);
+  }, []);
+
+  const handleConfirmLinkMeasurement = useCallback(() => {
+    if (!selectedScopeItemForLink || !measurementToLink) return;
+    linkMeasurementsMutation.mutate({
+      scopeItemId: selectedScopeItemForLink,
+      measurementIds: [measurementToLink.id],
+    });
+  }, [selectedScopeItemForLink, measurementToLink, linkMeasurementsMutation]);
+
+  const handleFinishTakeoff = useCallback(async () => {
+    const itemsToValidate = scopeItems.filter(
+      (item) => item.status !== "validated" && item.status !== "locked" && !item.isDeleted
+    );
+    
+    for (const item of itemsToValidate) {
+      const quantity = item.validatedQuantity ?? item.aiQuantity ?? 0;
+      await validateScopeItemMutation.mutateAsync({
+        scopeItemId: item.id,
+        quantity,
+      });
+    }
+
+    setFinishTakeoffDialogOpen(false);
+    toast({
+      title: "Takeoff Complete",
+      description: `${itemsToValidate.length} scope items have been validated.`,
+    });
+  }, [scopeItems, validateScopeItemMutation, toast]);
+
+  const calculateVariance = useCallback((aiQty: number | null | undefined, validatedQty: number | null | undefined): { value: number; percent: number } | null => {
+    if (aiQty == null || validatedQty == null) return null;
+    const diff = validatedQty - aiQty;
+    const percent = aiQty !== 0 ? (diff / aiQty) * 100 : 0;
+    return { value: diff, percent };
+  }, []);
 
   const createParameterMutation = useMutation({
     mutationFn: async (data: { name: string; category?: string; tradeColor?: string; measurementIds: number[] }) => {
@@ -1414,7 +1591,7 @@ export default function TakeoffPdfViewer({
                                     key={m.id}
                                     data-testid={`measurement-item-${m.id}`}
                                     onClick={() => handleMeasurementClick(m.id)}
-                                    className={`flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer transition-colors ${
+                                    className={`flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer transition-colors group ${
                                       selectedMeasurementId === m.id
                                         ? "bg-primary/10 ring-1 ring-primary"
                                         : "hover-elevate"
@@ -1428,6 +1605,23 @@ export default function TakeoffPdfViewer({
                                     <span className="text-xs text-muted-foreground whitespace-nowrap">
                                       {formatMeasurement(m.value, m.unit)}
                                     </span>
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <Button
+                                          data-testid={`button-link-measurement-${m.id}`}
+                                          size="icon"
+                                          variant="ghost"
+                                          className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleLinkMeasurement(m);
+                                          }}
+                                        >
+                                          <Link className="h-3 w-3" />
+                                        </Button>
+                                      </TooltipTrigger>
+                                      <TooltipContent>Link to scope item</TooltipContent>
+                                    </Tooltip>
                                   </div>
                                 ))}
                               </div>
@@ -1522,6 +1716,156 @@ export default function TakeoffPdfViewer({
                           </div>
                         ))}
                       </div>
+                    )}
+                  </div>
+                )}
+              </div>
+              
+              <Separator />
+              
+              <div className="p-2" data-testid="scope-items-panel">
+                <div
+                  className="flex items-center justify-between cursor-pointer py-1"
+                  onClick={() => setScopeItemsPanelExpanded(!scopeItemsPanelExpanded)}
+                  data-testid="button-toggle-scope-items-panel"
+                >
+                  <div className="flex items-center gap-2">
+                    <Brain className="h-4 w-4 text-muted-foreground" />
+                    <span className="text-sm font-semibold">Scope Items</span>
+                    <Badge variant="secondary" className="text-xs">
+                      {scopeItems.filter(s => !s.isDeleted).length}
+                    </Badge>
+                  </div>
+                  {scopeItemsPanelExpanded ? (
+                    <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                  )}
+                </div>
+                
+                {scopeItemsPanelExpanded && (
+                  <div className="mt-2 space-y-2">
+                    <div className="flex gap-1">
+                      <Button
+                        data-testid="button-analyze-plans"
+                        size="sm"
+                        variant="outline"
+                        onClick={handleAnalyzePlans}
+                        className="flex-1 gap-1"
+                        disabled={isAnalyzingPlans || analyzePlansMutation.isPending}
+                      >
+                        {isAnalyzingPlans ? (
+                          <>
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                            Analyzing...
+                          </>
+                        ) : (
+                          <>
+                            <Brain className="h-4 w-4" />
+                            Analyze Plans
+                          </>
+                        )}
+                      </Button>
+                      <Button
+                        data-testid="button-finish-takeoff"
+                        size="sm"
+                        variant="default"
+                        onClick={() => setFinishTakeoffDialogOpen(true)}
+                        className="gap-1"
+                        disabled={scopeItems.filter(s => !s.isDeleted).length === 0}
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        Finish
+                      </Button>
+                    </div>
+                    
+                    {isLoadingScopeItems ? (
+                      <div className="flex items-center justify-center py-4">
+                        <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                      </div>
+                    ) : scopeItems.filter(s => !s.isDeleted).length === 0 ? (
+                      <div className="text-center py-4 text-muted-foreground text-xs">
+                        No scope items yet.
+                        <br />
+                        <span className="text-xs">
+                          Click "Analyze Plans" to generate scope items from AI.
+                        </span>
+                      </div>
+                    ) : (
+                      <ScrollArea className="max-h-64">
+                        <div className="space-y-1">
+                          {scopeItems
+                            .filter(item => !item.isDeleted)
+                            .map((item) => {
+                              const statusConfig = SCOPE_STATUS_CONFIG[item.status] || SCOPE_STATUS_CONFIG.proposed;
+                              const StatusIcon = statusConfig.icon;
+                              const variance = calculateVariance(item.aiQuantity, item.validatedQuantity);
+                              
+                              return (
+                                <div
+                                  key={item.id}
+                                  data-testid={`scope-item-${item.id}`}
+                                  className="px-2 py-2 rounded-md hover-elevate border border-border/50"
+                                >
+                                  <div className="flex items-center gap-2 mb-1">
+                                    <span
+                                      className="w-2 h-2 rounded-full flex-shrink-0"
+                                      style={{ backgroundColor: item.tradeColor || "#6B7280" }}
+                                    />
+                                    <span className="text-sm font-medium truncate flex-1">
+                                      {item.name}
+                                    </span>
+                                    <Badge
+                                      variant="secondary"
+                                      className="text-xs gap-1"
+                                      style={{ color: statusConfig.color }}
+                                    >
+                                      <StatusIcon className="h-3 w-3" />
+                                      {statusConfig.label}
+                                    </Badge>
+                                  </div>
+                                  
+                                  {item.trade && (
+                                    <div className="text-xs text-muted-foreground mb-1">
+                                      Trade: {item.trade}
+                                    </div>
+                                  )}
+                                  
+                                  <div className="flex items-center gap-3 text-xs">
+                                    <div className="flex items-center gap-1">
+                                      <Brain className="h-3 w-3 text-muted-foreground" />
+                                      <span className="text-muted-foreground">AI:</span>
+                                      <span className="font-medium">
+                                        {item.aiQuantity != null ? `${item.aiQuantity.toFixed(2)} ${item.unit || 'sqm'}` : '—'}
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-1">
+                                      <Ruler className="h-3 w-3 text-muted-foreground" />
+                                      <span className="text-muted-foreground">Validated:</span>
+                                      <span className="font-medium">
+                                        {item.validatedQuantity != null ? `${item.validatedQuantity.toFixed(2)} ${item.unit || 'sqm'}` : '—'}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  
+                                  {variance && (
+                                    <div
+                                      data-testid={`variance-${item.id}`}
+                                      className={`flex items-center gap-1 mt-1 text-xs ${
+                                        variance.value > 0 ? 'text-amber-500' : variance.value < 0 ? 'text-red-500' : 'text-green-500'
+                                      }`}
+                                    >
+                                      <AlertTriangle className="h-3 w-3" />
+                                      <span>
+                                        Variance: {variance.value > 0 ? '+' : ''}{variance.value.toFixed(2)} ({variance.percent > 0 ? '+' : ''}{variance.percent.toFixed(1)}%)
+                                      </span>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                        </div>
+                      </ScrollArea>
                     )}
                   </div>
                 )}
@@ -2220,6 +2564,127 @@ export default function TakeoffPdfViewer({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <Dialog open={linkMeasurementDialogOpen} onOpenChange={setLinkMeasurementDialogOpen}>
+        <DialogContent data-testid="dialog-link-measurement">
+          <DialogHeader>
+            <DialogTitle>Link Measurement to Scope Item</DialogTitle>
+            <DialogDescription>
+              Select a scope item to link this measurement to. The measurement value will be added to the scope item's validated quantity.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            {measurementToLink && (
+              <div className="p-3 bg-muted rounded-md">
+                <div className="flex items-center gap-2">
+                  <span
+                    className="w-3 h-3 rounded-full"
+                    style={{ backgroundColor: measurementToLink.color || "#6B7280" }}
+                  />
+                  <span className="font-medium">{measurementToLink.name}</span>
+                </div>
+                <div className="text-sm text-muted-foreground mt-1">
+                  Value: {formatMeasurement(measurementToLink.value, measurementToLink.unit)}
+                </div>
+              </div>
+            )}
+            
+            <div className="space-y-2">
+              <Label>Select Scope Item</Label>
+              <Select
+                value={selectedScopeItemForLink?.toString() || ""}
+                onValueChange={(val) => setSelectedScopeItemForLink(parseInt(val))}
+              >
+                <SelectTrigger data-testid="select-scope-item-for-link">
+                  <SelectValue placeholder="Choose a scope item..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {scopeItems
+                    .filter(item => !item.isDeleted && item.status !== "locked")
+                    .map((item) => (
+                      <SelectItem key={item.id} value={item.id.toString()}>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="w-2 h-2 rounded-full"
+                            style={{ backgroundColor: item.tradeColor || "#6B7280" }}
+                          />
+                          <span>{item.name}</span>
+                          {item.trade && (
+                            <span className="text-xs text-muted-foreground">({item.trade})</span>
+                          )}
+                        </div>
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              data-testid="button-cancel-link-measurement"
+              variant="outline"
+              onClick={() => {
+                setLinkMeasurementDialogOpen(false);
+                setSelectedScopeItemForLink(null);
+                setMeasurementToLink(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              data-testid="button-confirm-link-measurement"
+              onClick={handleConfirmLinkMeasurement}
+              disabled={!selectedScopeItemForLink || linkMeasurementsMutation.isPending}
+            >
+              {linkMeasurementsMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Linking...
+                </>
+              ) : (
+                <>
+                  <Link className="h-4 w-4 mr-2" />
+                  Link Measurement
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={finishTakeoffDialogOpen} onOpenChange={setFinishTakeoffDialogOpen}>
+        <AlertDialogContent data-testid="dialog-finish-takeoff">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Finish Takeoff?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will validate all scope items with their current quantities. 
+              {scopeItems.filter(s => !s.isDeleted && s.status !== "validated" && s.status !== "locked").length} items will be marked as validated.
+              <br /><br />
+              Items without validated quantities will use their AI quantities. You can still edit quantities after validation.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-cancel-finish-takeoff">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              data-testid="button-confirm-finish-takeoff"
+              onClick={handleFinishTakeoff}
+              disabled={validateScopeItemMutation.isPending}
+            >
+              {validateScopeItemMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Validating...
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="h-4 w-4 mr-2" />
+                  Finish Takeoff
+                </>
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {!mmPerPx && activeTool !== "calibrate" && (
         <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-amber-500/90 text-amber-950 px-4 py-2 rounded-md text-sm font-medium">
