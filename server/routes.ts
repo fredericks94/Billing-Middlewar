@@ -23674,7 +23674,21 @@ Scan ALL pages for:
 ### C) ROOM LIST EXTRACTION - EXTRACT ALL ROOMS
 **CRITICAL: Extract EVERY room from the floor plans. Do not skip any rooms!**
 
-Typical residential projects include 8-15+ rooms. If you only find 3-5 rooms, you are missing rooms!
+Typical residential projects include 8-15+ rooms. If you only find 3-5 rooms, you are MISSING rooms!
+
+**⚠️ MULTI-LEVEL HOUSES - EXTRACT ROOMS FROM EVERY FLOOR:**
+For multi-storey houses, you MUST extract rooms from EACH level:
+- Basement/Lower: Garage, Rumpus, Storage, Laundry, WC, Cellar, etc.
+- Ground Floor: Entry, Living, Kitchen, Dining, Bathroom, Bedroom, Hallway, etc.
+- First Floor: Master Bedroom, Ensuite, Bedrooms, Bathroom, Study, WIR, Hallway, etc.
+- Second Floor: Additional bedrooms, bathrooms, loft, etc.
+
+**VALIDATION CHECK BEFORE SUBMITTING:** 
+- A typical 3-bedroom house has 10-12 rooms minimum
+- A 4-bedroom house has 12-16 rooms minimum
+- A 3-storey house with 3+ bedrooms should have 15-20+ rooms
+- If you extracted fewer than 8 rooms from a full house, GO BACK and re-check each floor plan page!
+- Count: Living + Kitchen + Dining + Entry + Hallways + Bathrooms + Laundry + All Bedrooms + WIRs + Study + Garage = typically 12+ rooms
 
 **Common rooms to look for (extract ALL that appear on plans):**
 - Living, Lounge, Family, Sitting, Rumpus, Theatre
