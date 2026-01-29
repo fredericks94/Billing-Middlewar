@@ -23927,23 +23927,19 @@ These are for reference only - never apply unless explicitly stated in the drawi
       { "page": 1, "type": "floor_plan", "title": "Ground Floor Plan", "confidence": 0.95 }
     ],
     "rooms": [
-      { 
-        "name": "Living", 
-        "level": "Ground", 
-        "areaSqm": 35.5, 
-        "roomType": "living",
-        "scopeBreakdown": {
-          "ceilings": { "material": "Plasterboard 10mm", "finish": "Level 4", "notes": "" },
-          "walls": [{ "location": "All walls", "material": "Plasterboard 10mm", "notes": "" }],
-          "corniceFinish": { "type": "Cove 55mm", "notes": "" },
-          "externalAngles": { "count": 2, "height": "2.7m", "notes": "" },
-          "bulkheads": { "count": 0, "description": "", "notes": "None visible" },
-          "doorFinish": { "type": "70mm arcs", "notes": "" },
-          "windowFinish": { "type": "Tearaway against jams", "notes": "" },
-          "skirting": { "type": "P50 bead to timber skirting", "notes": "" },
-          "notes": ""
-        }
-      }
+      { "name": "Living", "level": "Ground", "areaSqm": 24, "roomType": "living", "scopeBreakdown": { "ceilings": { "material": "Plasterboard 10mm", "finish": "Level 4" }, "walls": [{ "location": "All walls", "material": "Plasterboard 10mm" }], "corniceFinish": { "type": "Cove 55mm" }, "externalAngles": { "count": 4, "height": "2.7m" }, "bulkheads": { "count": 0 }, "doorFinish": { "type": "70mm arcs" }, "windowFinish": { "type": "Tearaway" }, "skirting": { "type": "P50 bead" }, "notes": "" } },
+      { "name": "Kitchen", "level": "Ground", "areaSqm": 18, "roomType": "living", "scopeBreakdown": { "ceilings": { "material": "Plasterboard 10mm", "finish": "Level 4" }, "walls": [{ "location": "All walls", "material": "Plasterboard 10mm" }], "corniceFinish": { "type": "Cove 55mm" }, "externalAngles": { "count": 2 }, "bulkheads": { "count": 1, "description": "Over cabinets" }, "notes": "" } },
+      { "name": "Master Bedroom", "level": "Ground", "areaSqm": 16, "roomType": "bedroom", "scopeBreakdown": { "ceilings": { "material": "Plasterboard 10mm", "finish": "Level 4" }, "walls": [{ "location": "All walls", "material": "Plasterboard 10mm" }], "corniceFinish": { "type": "Cove 55mm" }, "externalAngles": { "count": 4, "height": "2.7m" }, "notes": "" } },
+      { "name": "Bedroom 2", "level": "Ground", "areaSqm": 12, "roomType": "bedroom", "scopeBreakdown": { "ceilings": { "material": "Plasterboard 10mm", "finish": "Level 4" }, "walls": [{ "location": "All walls", "material": "Plasterboard 10mm" }], "corniceFinish": { "type": "Cove 55mm" }, "notes": "" } },
+      { "name": "Bedroom 3", "level": "Ground", "areaSqm": 10, "roomType": "bedroom", "scopeBreakdown": { "ceilings": { "material": "Plasterboard 10mm", "finish": "Level 4" }, "corniceFinish": { "type": "Cove 55mm" }, "notes": "" } },
+      { "name": "Ensuite", "level": "Ground", "areaSqm": 6, "roomType": "wet_area", "scopeBreakdown": { "ceilings": { "material": "Aquachek 10mm", "finish": "Level 4", "notes": "Wet area" }, "walls": [{ "location": "All walls", "material": "Aquachek 10mm", "notes": "Water resistant" }], "corniceFinish": { "type": "Squareset" }, "bulkheads": { "count": 1, "description": "Shower" }, "skirting": { "type": "None", "notes": "Tiled" }, "notes": "Wet area" } },
+      { "name": "Bathroom", "level": "Ground", "areaSqm": 5, "roomType": "wet_area", "scopeBreakdown": { "ceilings": { "material": "Aquachek 10mm" }, "walls": [{ "location": "All walls", "material": "Aquachek 10mm" }], "corniceFinish": { "type": "Squareset" }, "notes": "Wet area" } },
+      { "name": "WC", "level": "Ground", "areaSqm": 2, "roomType": "wet_area", "scopeBreakdown": { "ceilings": { "material": "Aquachek 10mm" }, "walls": [{ "location": "All walls", "material": "Aquachek 10mm" }], "notes": "Wet area" } },
+      { "name": "Laundry", "level": "Ground", "areaSqm": 6, "roomType": "wet_area", "scopeBreakdown": { "ceilings": { "material": "Aquachek 10mm" }, "walls": [{ "location": "All walls", "material": "Aquachek 10mm" }], "notes": "Wet area" } },
+      { "name": "Entry", "level": "Ground", "areaSqm": 4, "roomType": "circulation", "scopeBreakdown": { "ceilings": { "material": "Plasterboard 10mm" }, "corniceFinish": { "type": "Cove 55mm" }, "notes": "" } },
+      { "name": "Hallway", "level": "Ground", "areaSqm": 8, "roomType": "circulation", "scopeBreakdown": { "ceilings": { "material": "Plasterboard 10mm" }, "corniceFinish": { "type": "Cove 55mm" }, "notes": "" } },
+      { "name": "Walk-in Robe", "level": "Ground", "areaSqm": 4, "roomType": "storage", "scopeBreakdown": { "ceilings": { "material": "Plasterboard 10mm" }, "notes": "" } },
+      { "name": "Garage", "level": "Ground", "areaSqm": 36, "roomType": "garage", "scopeBreakdown": { "ceilings": { "material": "Plasterboard 10mm" }, "corniceFinish": { "type": "None" }, "notes": "If lined" } }
     ],
     "facts": [
       { 
