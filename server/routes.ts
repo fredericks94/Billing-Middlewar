@@ -23906,7 +23906,23 @@ These are for reference only - never apply unless explicitly stated in the drawi
       { "page": 1, "type": "floor_plan", "title": "Ground Floor Plan", "confidence": 0.95 }
     ],
     "rooms": [
-      { "name": "Living", "level": "Ground", "areaSqm": 35.5, "roomType": "living" }
+      { 
+        "name": "Living", 
+        "level": "Ground", 
+        "areaSqm": 35.5, 
+        "roomType": "living",
+        "scopeBreakdown": {
+          "ceilings": { "material": "Plasterboard 10mm", "finish": "Level 4", "notes": "" },
+          "walls": [{ "location": "All walls", "material": "Plasterboard 10mm", "notes": "" }],
+          "corniceFinish": { "type": "Cove 55mm", "notes": "" },
+          "externalAngles": { "count": 2, "height": "2.7m", "notes": "" },
+          "bulkheads": { "count": 0, "description": "", "notes": "None visible" },
+          "doorFinish": { "type": "70mm arcs", "notes": "" },
+          "windowFinish": { "type": "Tearaway against jams", "notes": "" },
+          "skirting": { "type": "P50 bead to timber skirting", "notes": "" },
+          "notes": ""
+        }
+      }
     ],
     "facts": [
       { 
@@ -24373,16 +24389,40 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
       }
     }
     
-    // Convert project model rooms to legacy format
+    // Convert project model rooms to legacy format - PRESERVE scopeBreakdown from AI
     const projectRooms = analysis.projectModel?.rooms || [];
     let legacyRooms = projectRooms.map((r: any) => ({
       name: r.name || "Unknown Room",
       areaSqm: r.areaSqm || 0,
       measurements: {
+        length: r.length || r.measurements?.length || null,
+        width: r.width || r.measurements?.width || null,
+        height: r.ceilingHeight || r.height || r.measurements?.height || null,
         ceilingAreaSqm: r.areaSqm || 0,
         wallAreaSqm: (r.areaSqm || 0) * 1.5, // Estimate wall area as 1.5x floor area
-      }
+      },
+      // CRITICAL: Preserve AI-extracted scope breakdown for each room
+      scopeBreakdown: r.scopeBreakdown || null
     }));
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     
     // Track if rooms are derived from cost groups
     let roomsDerivedFromCostGroups = false;
