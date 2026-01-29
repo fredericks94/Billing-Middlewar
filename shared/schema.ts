@@ -4778,6 +4778,47 @@ export const roomAnalysisSchema = z.object({
     wallAreaSqm: z.number().nullable().optional(),
     ceilingAreaSqm: z.number().nullable().optional(),
   }).optional(),
+  
+  // Detailed scope breakdown per room for plastering work
+  scopeBreakdown: z.object({
+    ceilings: z.object({
+      material: z.string().optional(), // e.g., "Plasterboard 10mm"
+      finish: z.string().optional(), // e.g., "Level 4"
+      notes: z.string().optional(),
+    }).optional(),
+    walls: z.array(z.object({
+      location: z.string().optional(), // e.g., "North wall", "All walls"
+      material: z.string().optional(), // e.g., "Plasterboard 10mm", "Water resistant 10mm"
+      notes: z.string().optional(),
+    })).optional(),
+    corniceFinish: z.object({
+      type: z.string().optional(), // e.g., "Squareset", "Cove 55mm", "Sydney Cornice"
+      notes: z.string().optional(),
+    }).optional(),
+    externalAngles: z.object({
+      count: z.number().optional(),
+      height: z.string().optional(), // e.g., "2.7m"
+      notes: z.string().optional(),
+    }).optional(),
+    bulkheads: z.object({
+      count: z.number().optional(), // 0 = "none counted"
+      description: z.string().optional(),
+      notes: z.string().optional(),
+    }).optional(),
+    doorFinish: z.object({
+      type: z.string().optional(), // e.g., "70mm arcs", "Square set"
+      notes: z.string().optional(),
+    }).optional(),
+    windowFinish: z.object({
+      type: z.string().optional(), // e.g., "Tearaway against jams", "Reveals"
+      notes: z.string().optional(),
+    }).optional(),
+    skirting: z.object({
+      type: z.string().optional(), // e.g., "P50 bead to timber skirting"
+      notes: z.string().optional(),
+    }).optional(),
+    notes: z.string().optional(), // General notes/uncertainties for this room
+  }).optional(),
 });
 
 // Scope line item schema

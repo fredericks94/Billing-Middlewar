@@ -65,9 +65,10 @@ import {
 import type { JobtreadJob, JobScopeAnalysis, ScopeLineItemAnalysis, TakeoffMeasurementItem, RoomAnalysis, TakeoffLine } from "@shared/client-schema";
 import { TAKEOFF_ITEM_TYPES } from "@shared/client-schema";
 import type { MaterialCatalogItem } from "@shared/schema";
-import { ExternalLink, Zap, CheckCircle2, Link2, Layers } from "lucide-react";
+import { ExternalLink, Zap, CheckCircle2, Link2, Layers, Square, CornerUpRight, Triangle, Box, DoorOpen, Maximize2, AlertTriangle, Minus } from "lucide-react";
 import { ScopeBuilderWizard } from "@/components/scope-builder-wizard";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
 interface EstimatingWorkspaceProps {
   jobId: string;
@@ -236,6 +237,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   const [showRefreshConfirmation, setShowRefreshConfirmation] = useState(false);
   const [showScopeBuilder, setShowScopeBuilder] = useState(false);
   const [scopeSelections, setScopeSelections] = useState<string[]>(job.scopeSelections || []);
+  const [expandedRooms, setExpandedRooms] = useState<Set<number>>(new Set());
   const [jobMargin, setJobMargin] = useState<number>(job.targetMarginPct ?? 20);
   const [jobMarginInitialized, setJobMarginInitialized] = useState(job.targetMarginPct != null);
   
@@ -1274,15 +1276,163 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                               <Home className="h-4 w-4" />
                               {(analysis as any).roomsDerivedFromCostGroups ? "Scope Categories" : "Extracted Rooms"}
                             </p>
-                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-                              {analysis.rooms.map((room: RoomAnalysis, idx: number) => (
-                                <div key={idx} className="bg-muted/50 border rounded-lg p-3 flex items-center justify-between gap-2">
-                                  <span className="text-sm font-medium truncate">{room.name}</span>
-                                  {room.areaSqm != null && room.areaSqm > 0 ? (
-                                    <Badge variant="outline" className="text-xs shrink-0">{formatNumber(room.areaSqm)} sqm</Badge>
-                                  ) : null}
-                                </div>
-                              ))}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              {analysis.rooms.map((room: RoomAnalysis, idx: number) => {
+                                const isExpanded = expandedRooms.has(idx);
+                                const scope = room.scopeBreakdown;
+                                const hasDetails = scope && (
+                                  scope.ceilings?.material || scope.ceilings?.finish ||
+                                  (scope.walls && scope.walls.length > 0) ||
+                                  scope.corniceFinish?.type ||
+                                  scope.externalAngles?.count !== undefined ||
+                                  scope.bulkheads?.description ||
+                                  scope.doorFinish?.type ||
+                                  scope.windowFinish?.type ||
+                                  scope.skirting?.type ||
+                                  scope.notes
+                                );
+                                
+                                return (
+                                  <Collapsible
+                                    key={idx}
+                                    open={isExpanded}
+                                    onOpenChange={(open) => {
+                                      setExpandedRooms(prev => {
+                                        const next = new Set(prev);
+                                        if (open) next.add(idx);
+                                        else next.delete(idx);
+                                        return next;
+                                      });
+                                    }}
+                                  >
+                                    <div className="bg-muted/50 border rounded-lg overflow-hidden">
+                                      <CollapsibleTrigger asChild>
+                                        <button
+                                          className="w-full p-3 flex items-center justify-between gap-2 text-left hover-elevate"
+                                          data-testid={`room-card-${idx}`}
+                                        >
+                                          <div className="flex items-center gap-2 min-w-0">
+                                            {isExpanded ? (
+                                              <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
+                                            ) : (
+                                              <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                                            )}
+                                            <span className="text-sm font-medium truncate">{room.name}</span>
+                                            {hasDetails && (
+                                              <Badge variant="secondary" className="text-xs shrink-0">Details</Badge>
+                                            )}
+                                          </div>
+                                          {room.areaSqm != null && room.areaSqm > 0 ? (
+                                            <Badge variant="outline" className="text-xs shrink-0">{formatNumber(room.areaSqm)} sqm</Badge>
+                                          ) : null}
+                                        </button>
+                                      </CollapsibleTrigger>
+                                      
+                                      <CollapsibleContent>
+                                        <div className="border-t px-3 py-3 space-y-2 bg-background/50">
+                                          {scope?.ceilings && (scope.ceilings.material || scope.ceilings.finish) && (
+                                            <div className="flex items-start gap-2 text-sm">
+                                              <Layers className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                                              <span className="text-muted-foreground min-w-[100px]">Ceilings</span>
+                                              <span className="flex-1">
+                                                {[scope.ceilings.material, scope.ceilings.finish].filter(Boolean).join(" - ") || "Not specified"}
+                                              </span>
+                                            </div>
+                                          )}
+                                          {!scope?.ceilings?.material && !scope?.ceilings?.finish && (
+                                            <div className="flex items-start gap-2 text-sm">
+                                              <Layers className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                                              <span className="text-muted-foreground min-w-[100px]">Ceilings</span>
+                                              <span className="flex-1 text-muted-foreground">-</span>
+                                            </div>
+                                          )}
+                                          
+                                          {scope?.walls && scope.walls.length > 0 ? (
+                                            <div className="flex items-start gap-2 text-sm">
+                                              <Square className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                                              <span className="text-muted-foreground min-w-[100px]">Walls</span>
+                                              <div className="flex-1 space-y-1">
+                                                {scope.walls.map((wall, wIdx) => (
+                                                  <div key={wIdx}>
+                                                    {[wall.location, wall.material].filter(Boolean).join(" - ") || "Not specified"}
+                                                  </div>
+                                                ))}
+                                              </div>
+                                            </div>
+                                          ) : (
+                                            <div className="flex items-start gap-2 text-sm">
+                                              <Square className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                                              <span className="text-muted-foreground min-w-[100px]">Walls</span>
+                                              <span className="flex-1 text-muted-foreground">-</span>
+                                            </div>
+                                          )}
+                                          
+                                          <div className="flex items-start gap-2 text-sm">
+                                            <CornerUpRight className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                                            <span className="text-muted-foreground min-w-[100px]">Cornice</span>
+                                            <span className="flex-1">
+                                              {scope?.corniceFinish?.type || <span className="text-muted-foreground">-</span>}
+                                            </span>
+                                          </div>
+                                          
+                                          <div className="flex items-start gap-2 text-sm">
+                                            <Triangle className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                                            <span className="text-muted-foreground min-w-[100px]">Ext. Angles</span>
+                                            <span className="flex-1">
+                                              {scope?.externalAngles?.count != null ? (
+                                                scope.externalAngles.count > 0 
+                                                  ? `${scope.externalAngles.count}${scope.externalAngles.height ? ` at ${scope.externalAngles.height} high` : ""}`
+                                                  : "None counted"
+                                              ) : (
+                                                <span className="text-muted-foreground">-</span>
+                                              )}
+                                            </span>
+                                          </div>
+                                          
+                                          <div className="flex items-start gap-2 text-sm">
+                                            <Box className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                                            <span className="text-muted-foreground min-w-[100px]">Bulkheads</span>
+                                            <span className="flex-1">
+                                              {scope?.bulkheads?.description || (scope?.bulkheads?.count === 0 ? "None counted" : <span className="text-muted-foreground">-</span>)}
+                                            </span>
+                                          </div>
+                                          
+                                          <div className="flex items-start gap-2 text-sm">
+                                            <DoorOpen className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                                            <span className="text-muted-foreground min-w-[100px]">Door Finish</span>
+                                            <span className="flex-1">
+                                              {scope?.doorFinish?.type || <span className="text-muted-foreground">-</span>}
+                                            </span>
+                                          </div>
+                                          
+                                          <div className="flex items-start gap-2 text-sm">
+                                            <Maximize2 className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                                            <span className="text-muted-foreground min-w-[100px]">Windows</span>
+                                            <span className="flex-1">
+                                              {scope?.windowFinish?.type || <span className="text-muted-foreground">-</span>}
+                                            </span>
+                                          </div>
+                                          
+                                          <div className="flex items-start gap-2 text-sm">
+                                            <Minus className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                                            <span className="text-muted-foreground min-w-[100px]">Skirting</span>
+                                            <span className="flex-1">
+                                              {scope?.skirting?.type || <span className="text-muted-foreground">-</span>}
+                                            </span>
+                                          </div>
+                                          
+                                          {scope?.notes && (
+                                            <div className="flex items-start gap-2 text-sm mt-2 p-2 bg-amber-500/10 border border-amber-500/20 rounded">
+                                              <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+                                              <span className="text-amber-600 dark:text-amber-400 text-xs">{scope.notes}</span>
+                                            </div>
+                                          )}
+                                        </div>
+                                      </CollapsibleContent>
+                                    </div>
+                                  </Collapsible>
+                                );
+                              })}
                             </div>
                           </div>
                         )}

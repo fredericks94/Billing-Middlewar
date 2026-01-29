@@ -23678,6 +23678,85 @@ From floor plans:
 - Area in sqm
 - Room type (wet_area, living, bedroom, garage, external)
 
+### C.1) PER-ROOM SCOPE BREAKDOWN (PLASTERING DETAILS)
+For EACH room, extract detailed plastering scope as "scopeBreakdown" object:
+
+**MANDATORY FIELDS TO EXTRACT:**
+1. **ceilings** - { material: "Plasterboard 10mm", finish: "Level 4", notes: "" }
+   - Material: Standard 10mm, Aquachek for wet areas, Soundchek for acoustic
+   - Finish: Level 4, Level 5, or as specified
+   
+2. **walls** - Array of { location: "All walls", material: "Plasterboard 10mm", notes: "" }
+   - Location: "All walls", "North wall", "External walls", "Party wall"
+   - Material: Standard, Water resistant (Aquachek), Fire-rated (Fyrcheck), Soundchek
+   - If wet area (bathroom, ensuite, laundry): assume Aquachek unless stated otherwise
+   
+3. **corniceFinish** - { type: "Cove 55mm", notes: "" }
+   - Type: "Squareset", "Cove 55mm", "Cove 90mm", "Sydney Cornice", "Shadow Line"
+   - Default to standard cornice if not specified, note "[TBC - type not specified]"
+   
+4. **externalAngles** - { count: 4, height: "2.7m", notes: "" }
+   - Count external corners/angles in each room where plasterboard meets
+   - Height from ceiling height specification
+   
+5. **bulkheads** - { count: 0, description: "", notes: "" }
+   - Count: 0 if none counted, or actual count
+   - Description: "Kitchen overhead bulkhead", "Bathroom soffit"
+   
+6. **doorFinish** - { type: "70mm arcs", notes: "" }
+   - Type: "70mm arcs", "Square set", "Standard reveals"
+   
+7. **windowFinish** - { type: "Tearaway against jams", notes: "" }
+   - Type: "Tearaway against jams", "Reveals", "Square set"
+   
+8. **skirting** - { type: "P50 bead to timber skirting", notes: "" }
+   - Type: "P50 bead to timber skirting", "None", "Direct fix"
+   
+9. **notes** - General room notes/uncertainties
+   - ALWAYS add notes when uncertain, e.g.:
+     - "Unclear if ceiling needs battening, please check with client"
+     - "Wall type not specified on plans - assumed standard 10mm"
+     - "Cornice type TBC - no schedule found"
+     - "Party wall acoustic requirements to be confirmed"
+
+**EXAMPLE ROOM WITH SCOPE BREAKDOWN:**
+{
+  "name": "Bedroom 1",
+  "level": "Ground",
+  "areaSqm": 16.5,
+  "type": "bedroom",
+  "scopeBreakdown": {
+    "ceilings": { "material": "Plasterboard 10mm", "finish": "Level 4", "notes": "" },
+    "walls": [{ "location": "All walls", "material": "Plasterboard 10mm", "notes": "" }],
+    "corniceFinish": { "type": "Cove 55mm", "notes": "Assumed - cornice schedule not found on plans" },
+    "externalAngles": { "count": 2, "height": "2.7m", "notes": "" },
+    "bulkheads": { "count": 0, "description": "", "notes": "None visible" },
+    "doorFinish": { "type": "70mm arcs", "notes": "" },
+    "windowFinish": { "type": "Tearaway against jams", "notes": "" },
+    "skirting": { "type": "P50 bead to timber skirting", "notes": "" },
+    "notes": ""
+  }
+}
+
+**WET AREA EXAMPLE:**
+{
+  "name": "Ensuite",
+  "level": "Ground",
+  "areaSqm": 6.2,
+  "type": "wet_area",
+  "scopeBreakdown": {
+    "ceilings": { "material": "Aquachek Plasterboard 10mm", "finish": "Level 4", "notes": "Water resistant for wet area" },
+    "walls": [{ "location": "All walls", "material": "Aquachek Plasterboard 10mm", "notes": "Water resistant" }],
+    "corniceFinish": { "type": "Squareset", "notes": "" },
+    "externalAngles": { "count": 4, "height": "2.4m", "notes": "" },
+    "bulkheads": { "count": 1, "description": "Shower soffit", "notes": "" },
+    "doorFinish": { "type": "Square set", "notes": "" },
+    "windowFinish": { "type": "Tearaway against jams", "notes": "If window present" },
+    "skirting": { "type": "None", "notes": "Tiled floor" },
+    "notes": "Wet area - all plasterboard water resistant grade"
+  }
+}
+
 === TRADE PACK FORMAT FIREWALL ===
 IGNORE all room-based guidance from project model extraction above. Trade packs are cost-group ONLY.
 Trade packs must NEVER use per-room breakdown. They use cost-group hierarchy (Trade > Category > Sub-category).
