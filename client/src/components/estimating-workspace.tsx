@@ -240,6 +240,8 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   const [expandedRooms, setExpandedRooms] = useState<Set<number>>(new Set());
   const [jobMargin, setJobMargin] = useState<number>(job.targetMarginPct ?? 20);
   const [jobMarginInitialized, setJobMarginInitialized] = useState(job.targetMarginPct != null);
+  const [localUserQtys, setLocalUserQtys] = useState<Record<number, number>>({});
+  const [localNotes, setLocalNotes] = useState<Record<number, string>>({});
   
   const [analysisProgress, setAnalysisProgress] = useState<{
     stage: string;
@@ -334,6 +336,15 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   const { data: jobQuote, isLoading: isLoadingQuote } = useQuery<{ id: number; quoteNumber: string }>({
     queryKey: ["/api/jobs", jobId, "quote"],
     enabled: showScopeBuilder,
+  });
+
+  const { data: existingBudgets = [] } = useQuery<Array<{ id: number; status: string }>>({
+    queryKey: ["/api/jobs", jobId, "budgets"],
+    queryFn: async () => {
+      const res = await fetch(`/api/jobs/${jobId}/budgets`);
+      if (!res.ok) return [];
+      return res.json();
+    },
   });
 
   useEffect(() => {
@@ -525,7 +536,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
       return budget;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/jobs", numericJobId, "budgets"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "budgets"] });
       toast({
         title: "Budget created",
         description: "A new budget has been generated from the scope analysis.",
@@ -551,13 +562,12 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
       });
       return response.json();
     },
-    onSuccess: (data) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", { jobId }] });
       toast({
         title: "Takeoff created",
-        description: "Opening the takeoff editor...",
+        description: "Takeoff has been created successfully.",
       });
-      window.open(`/takeoffs/${data.id}`, "_blank");
     },
     onError: (error) => {
       toast({
@@ -609,24 +619,47 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   });
 
   const acceptLineMutation = useMutation({
-    mutationFn: async ({ lineIds, source }: { lineIds: number[]; source: "ai" | "user" }) => {
+    mutationFn: async ({ ids, qtySource, manualQty }: { ids: number[]; qtySource: "ai" | "user" | "manual"; manualQty?: number }) => {
       const response = await apiRequest("POST", "/api/takeoff-lines/accept", {
-        lineIds,
-        source,
+        ids,
+        qtySource,
+        manualQty,
       });
       return response.json();
     },
-    onSuccess: () => {
+    onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "takeoff-lines"] });
       toast({
-        title: "Line accepted",
-        description: "Takeoff line quantity has been accepted.",
+        title: variables.ids.length > 1 ? "Lines accepted" : "Line accepted",
+        description: variables.ids.length > 1 
+          ? `${variables.ids.length} takeoff lines have been accepted.`
+          : "Takeoff line quantity has been accepted.",
       });
     },
     onError: (error) => {
       toast({
         title: "Accept failed",
         description: error.message || "Could not accept line",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const updateLineMutation = useMutation({
+    mutationFn: async ({ id, userQty, notes }: { id: number; userQty?: number; notes?: string }) => {
+      const response = await apiRequest("PATCH", `/api/takeoff-lines/${id}`, {
+        userQty,
+        notes,
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "takeoff-lines"] });
+    },
+    onError: (error) => {
+      toast({
+        title: "Update failed",
+        description: error.message || "Could not update line",
         variant: "destructive",
       });
     },
@@ -871,7 +904,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
       ((analysis?.rooms?.length ?? 0) > 0 || (analysis?.lineItems?.length ?? 0) > 0 || 
        (analysis?.scopeText && analysis.scopeText.length > 50));
     if (step === "scope" && scopeHasValidResults) return "complete";
-    if (step === "takeoffs" && analysis?.takeoffMeasurements?.length) return "complete";
+    if (step === "takeoffs" && (acceptedLines.length > 0 || (analysis?.takeoffMeasurements?.length ?? 0) > 0)) return "complete";
     if (stepIndex < currentStepIndex) return "complete";
     if (stepIndex === currentStepIndex) return "current";
     return "pending";
@@ -879,15 +912,28 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
 
   const progressPercent = useMemo(() => {
     let completed = 0;
+    
+    // Step 1: Plans
     if (planFiles.length > 0) completed++;
+    
+    // Step 2: AI Scope
     const scopeHasValidResults = analysis?.status === "completed" && 
       ((analysis?.rooms?.length ?? 0) > 0 || (analysis?.lineItems?.length ?? 0) > 0 || 
        (analysis?.scopeText && analysis.scopeText.length > 50));
     if (scopeHasValidResults) completed++;
-    if (analysis?.takeoffMeasurements?.length) completed++;
+    
+    // Step 3: Takeoffs
+    const hasTakeoffLines = acceptedLines.length > 0 || (analysis?.takeoffMeasurements?.length ?? 0) > 0;
+    if (hasTakeoffLines) completed++;
+    
+    // Step 4: Quote
     if (editableLineItems.length > 0) completed++;
+    
+    // Step 5: Budget
+    if (existingBudgets.length > 0) completed++;
+    
     return (completed / STEPS.length) * 100;
-  }, [planFiles, analysis, editableLineItems]);
+  }, [planFiles, analysis, editableLineItems, acceptedLines, existingBudgets]);
 
   const isProcessing = analysis?.status === "processing" || analysis?.status === "pending";
   const hasValidResults = (analysis?.rooms?.length ?? 0) > 0 || 
@@ -1518,200 +1564,263 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
 
                 {currentStep === "takeoffs" && (
                   <div className="space-y-4" ref={takeoffsRef}>
-                    {!existingTakeoff && planFiles.length > 0 && (
-                      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 bg-muted/50 border rounded-lg">
-                        <div className="flex items-center gap-3">
-                          <div className="p-2 bg-cyan-500/10 rounded-lg">
-                            <Ruler className="h-5 w-5 text-cyan-400" />
-                          </div>
-                          <div>
-                            <p className="font-medium text-sm">Create Manual Takeoff</p>
-                            <p className="text-xs text-muted-foreground">
-                              Open PDF viewer to manually measure and mark up plans
-                            </p>
-                          </div>
-                        </div>
-                        <Button
-                          variant="outline"
-                          onClick={() => createTakeoffMutation.mutate()}
-                          disabled={createTakeoffMutation.isPending}
-                          data-testid="button-create-takeoff"
-                        >
-                          {createTakeoffMutation.isPending ? (
-                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                          ) : (
-                            <ExternalLink className="h-4 w-4 mr-2" />
-                          )}
-                          Open Takeoff Editor
-                        </Button>
-                      </div>
-                    )}
+                    {(() => {
+                      const pendingLines = takeoffLines.filter(l => !l.isAccepted);
+                      const pendingWithAi = pendingLines.filter(l => l.aiQty != null);
+                      
+                      const linesGroupedByRoom = takeoffLines.reduce((acc, line) => {
+                        const roomKey = line.room || "General";
+                        if (!acc[roomKey]) acc[roomKey] = [];
+                        acc[roomKey].push(line);
+                        return acc;
+                      }, {} as Record<string, TakeoffLine[]>);
+                      
+                      const handleAcceptAll = () => {
+                        const lineIds = pendingWithAi.map(l => l.id);
+                        if (lineIds.length > 0) {
+                          acceptLineMutation.mutate({ ids: lineIds, qtySource: "ai" });
+                        }
+                      };
+                      
+                      const handleAcceptLine = (lineId: number, qtySource: "ai" | "user" | "manual", manualQty?: number) => {
+                        acceptLineMutation.mutate({ ids: [lineId], qtySource, manualQty });
+                      };
+                      
+                      const handleUserQtyChange = (lineId: number, value: string) => {
+                        const numVal = parseFloat(value);
+                        if (!isNaN(numVal)) {
+                          setLocalUserQtys(prev => ({ ...prev, [lineId]: numVal }));
+                        } else if (value === "") {
+                          setLocalUserQtys(prev => {
+                            const newState = { ...prev };
+                            delete newState[lineId];
+                            return newState;
+                          });
+                        }
+                      };
+                      
+                      const handleNotesChange = (lineId: number, value: string) => {
+                        setLocalNotes(prev => ({ ...prev, [lineId]: value }));
+                      };
+                      
+                      const handleSaveUserQty = (lineId: number) => {
+                        const userQty = localUserQtys[lineId];
+                        const notes = localNotes[lineId];
+                        if (userQty !== undefined || notes !== undefined) {
+                          updateLineMutation.mutate({ id: lineId, userQty, notes });
+                        }
+                      };
 
-                    {existingTakeoff && (
-                      <div className="flex items-center justify-between gap-4 p-4 bg-cyan-500/10 border border-cyan-500/20 rounded-lg">
-                        <div className="flex items-center gap-3">
-                          <CheckCircle2 className="h-5 w-5 text-cyan-400" />
-                          <div>
-                            <p className="font-medium text-sm">{existingTakeoff.name}</p>
-                            <p className="text-xs text-muted-foreground">
-                              Takeoff already exists for this job
-                            </p>
-                          </div>
-                        </div>
-                        <Button
-                          variant="outline"
-                          asChild
-                          data-testid="button-open-takeoff"
-                        >
-                          <a href={`/takeoffs/${existingTakeoff.id}`} target="_blank" rel="noopener noreferrer">
-                            <ExternalLink className="h-4 w-4 mr-2" />
-                            Open Takeoff
-                          </a>
-                        </Button>
-                      </div>
-                    )}
-
-                    {analysis?.takeoffMeasurements && analysis.takeoffMeasurements.length > 0 && (
-                      <div className="border rounded-lg overflow-hidden">
-                        <div className="p-4 bg-muted/50 border-b flex items-center justify-between gap-4">
-                          <div className="flex items-center gap-3">
-                            <Zap className="h-5 w-5 text-purple-400" />
-                            <div>
-                              <p className="font-medium text-sm">AI Extracted Measurements</p>
-                              <p className="text-xs text-muted-foreground">
-                                {analysis.takeoffMeasurements.length} measurement{analysis.takeoffMeasurements.length !== 1 ? "s" : ""} found
-                              </p>
+                      return (
+                        <>
+                          {analysis?.takeoffMeasurements && analysis.takeoffMeasurements.length > 0 && takeoffLines.length === 0 && (
+                            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 bg-purple-500/10 border border-purple-500/20 rounded-lg">
+                              <div className="flex items-center gap-3">
+                                <Zap className="h-5 w-5 text-purple-400" />
+                                <div>
+                                  <p className="font-medium text-sm">AI Extracted Measurements</p>
+                                  <p className="text-xs text-muted-foreground">
+                                    {analysis.takeoffMeasurements.length} measurement{analysis.takeoffMeasurements.length !== 1 ? "s" : ""} ready to import
+                                  </p>
+                                </div>
+                              </div>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => syncAiQuantitiesMutation.mutate()}
+                                disabled={syncAiQuantitiesMutation.isPending}
+                                data-testid="button-sync-ai-quantities"
+                              >
+                                {syncAiQuantitiesMutation.isPending ? (
+                                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                                ) : (
+                                  <Layers className="h-4 w-4 mr-2" />
+                                )}
+                                Import AI Measurements
+                              </Button>
                             </div>
-                          </div>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => syncAiQuantitiesMutation.mutate()}
-                            disabled={syncAiQuantitiesMutation.isPending}
-                            data-testid="button-sync-ai-quantities"
-                          >
-                            {syncAiQuantitiesMutation.isPending ? (
-                              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                            ) : (
-                              <Layers className="h-4 w-4 mr-2" />
-                            )}
-                            Sync to Takeoff Lines
-                          </Button>
-                        </div>
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead>Area</TableHead>
-                              <TableHead>Type</TableHead>
-                              <TableHead className="text-right">Value</TableHead>
-                              <TableHead>Unit</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {analysis.takeoffMeasurements.map((m: TakeoffMeasurementItem, idx: number) => (
-                              <TableRow key={idx}>
-                                <TableCell className="font-medium">{m.area}</TableCell>
-                                <TableCell>{m.measurementType}</TableCell>
-                                <TableCell className="text-right tabular-nums">{formatNumber(m.value)}</TableCell>
-                                <TableCell>{m.unit}</TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
-                      </div>
-                    )}
+                          )}
 
-                    {takeoffLines.length > 0 && (
-                      <div className="border rounded-lg overflow-hidden">
-                        <div className="p-4 bg-muted/50 border-b">
-                          <p className="font-medium text-sm">Takeoff Lines ({takeoffLines.length})</p>
-                          <p className="text-xs text-muted-foreground">
-                            {acceptedLines.length} accepted, {takeoffLines.length - acceptedLines.length} pending
-                          </p>
-                        </div>
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead>Level</TableHead>
-                              <TableHead>Room</TableHead>
-                              <TableHead>Item Type</TableHead>
-                              <TableHead className="text-right">AI Qty</TableHead>
-                              <TableHead className="text-right">User Qty</TableHead>
-                              <TableHead>Status</TableHead>
-                              <TableHead className="text-right">Actions</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {takeoffLines.slice(0, 10).map((line) => {
-                              const itemType = TAKEOFF_ITEM_TYPES.find(t => t.id === line.itemType);
-                              return (
-                                <TableRow key={line.id}>
-                                  <TableCell>{line.level || "—"}</TableCell>
-                                  <TableCell>{line.room || "—"}</TableCell>
-                                  <TableCell>{itemType?.label || line.itemType}</TableCell>
-                                  <TableCell className="text-right tabular-nums">
-                                    {line.aiQty != null ? formatNumber(line.aiQty) : "—"}
-                                  </TableCell>
-                                  <TableCell className="text-right tabular-nums">
-                                    {line.userQty != null ? formatNumber(line.userQty) : "—"}
-                                  </TableCell>
-                                  <TableCell>
-                                    {line.isAccepted ? (
-                                      <Badge className="bg-green-500/20 text-green-400 border-green-500/30">
-                                        Accepted
-                                      </Badge>
+                          {takeoffLines.length > 0 && (
+                            <>
+                              <div className="flex items-center justify-between gap-4 flex-wrap">
+                                <div className="flex items-center gap-2">
+                                  <Badge variant="outline" className="text-sm">
+                                    {takeoffLines.length} total lines
+                                  </Badge>
+                                  <Badge className="bg-green-500/20 text-green-400 border-green-500/30 text-sm">
+                                    {acceptedLines.length} accepted
+                                  </Badge>
+                                  {pendingLines.length > 0 && (
+                                    <Badge variant="outline" className="text-sm">
+                                      {pendingLines.length} pending
+                                    </Badge>
+                                  )}
+                                </div>
+                                {pendingWithAi.length > 0 && (
+                                  <Button
+                                    variant="default"
+                                    size="sm"
+                                    onClick={handleAcceptAll}
+                                    disabled={acceptLineMutation.isPending}
+                                    data-testid="button-accept-all-ai"
+                                  >
+                                    {acceptLineMutation.isPending ? (
+                                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                                     ) : (
-                                      <Badge variant="outline">Pending</Badge>
+                                      <CheckCircle2 className="h-4 w-4 mr-2" />
                                     )}
-                                  </TableCell>
-                                  <TableCell className="text-right">
-                                    {!line.isAccepted && (
-                                      <div className="flex items-center justify-end gap-1">
-                                        {line.aiQty != null && (
-                                          <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            onClick={() => acceptLineMutation.mutate({ lineIds: [line.id], source: "ai" })}
-                                            disabled={acceptLineMutation.isPending}
-                                          >
-                                            Accept AI
-                                          </Button>
-                                        )}
-                                        {line.userQty != null && (
-                                          <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            onClick={() => acceptLineMutation.mutate({ lineIds: [line.id], source: "user" })}
-                                            disabled={acceptLineMutation.isPending}
-                                          >
-                                            Accept User
-                                          </Button>
-                                        )}
-                                      </div>
-                                    )}
-                                  </TableCell>
-                                </TableRow>
-                              );
-                            })}
-                          </TableBody>
-                        </Table>
-                        {takeoffLines.length > 10 && (
-                          <div className="p-3 text-center text-sm text-muted-foreground border-t">
-                            Showing 10 of {takeoffLines.length} lines
-                          </div>
-                        )}
-                      </div>
-                    )}
+                                    Accept All AI Measurements ({pendingWithAi.length})
+                                  </Button>
+                                )}
+                              </div>
 
-                    {!existingTakeoff && (!analysis?.takeoffMeasurements || analysis.takeoffMeasurements.length === 0) && takeoffLines.length === 0 && (
-                      <div className="text-center py-12 text-muted-foreground">
-                        <Ruler className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                        <h3 className="text-lg font-medium mb-2">No Takeoff Data Yet</h3>
-                        <p className="text-sm max-w-md mx-auto">
-                          Create a manual takeoff or run AI analysis to extract measurements from your plans.
-                        </p>
-                      </div>
-                    )}
+                              <div className="border rounded-lg overflow-hidden">
+                                <Table>
+                                  <TableHeader>
+                                    <TableRow>
+                                      <TableHead>Room/Area</TableHead>
+                                      <TableHead>Item Type</TableHead>
+                                      <TableHead className="text-right">AI Qty</TableHead>
+                                      <TableHead className="text-right w-[120px]">Your Qty</TableHead>
+                                      <TableHead className="text-center w-[100px]">Accept</TableHead>
+                                      <TableHead className="w-[150px]">Notes</TableHead>
+                                    </TableRow>
+                                  </TableHeader>
+                                  <TableBody>
+                                    {Object.entries(linesGroupedByRoom).map(([room, lines]) => (
+                                      lines.map((line, idx) => {
+                                        const itemType = TAKEOFF_ITEM_TYPES.find(t => t.id === line.itemType);
+                                        const localQty = localUserQtys[line.id];
+                                        const localNote = localNotes[line.id];
+                                        const displayUserQty = localQty !== undefined ? localQty : line.userQty;
+                                        const displayNotes = localNote !== undefined ? localNote : (line.notes || "");
+                                        
+                                        return (
+                                          <TableRow 
+                                            key={line.id}
+                                            className={line.isAccepted ? "bg-green-500/5" : ""}
+                                          >
+                                            <TableCell className="font-medium">
+                                              {idx === 0 && (
+                                                <div className="flex items-center gap-2">
+                                                  <Home className="h-4 w-4 text-muted-foreground" />
+                                                  {room}
+                                                </div>
+                                              )}
+                                            </TableCell>
+                                            <TableCell>
+                                              <div className="flex items-center gap-2">
+                                                {itemType?.label || line.itemType}
+                                                <span className="text-xs text-muted-foreground">({line.unit})</span>
+                                              </div>
+                                            </TableCell>
+                                            <TableCell className="text-right tabular-nums font-medium">
+                                              {line.aiQty != null ? (
+                                                <span className="text-purple-400">{formatNumber(line.aiQty)}</span>
+                                              ) : (
+                                                <span className="text-muted-foreground">—</span>
+                                              )}
+                                            </TableCell>
+                                            <TableCell className="text-right">
+                                              {line.isAccepted ? (
+                                                <span className="tabular-nums text-green-400 font-medium">
+                                                  {formatNumber(line.acceptedQty)}
+                                                </span>
+                                              ) : (
+                                                <Input
+                                                  type="number"
+                                                  step="0.01"
+                                                  placeholder={line.aiQty != null ? formatNumber(line.aiQty) : "0"}
+                                                  value={displayUserQty ?? ""}
+                                                  onChange={(e) => handleUserQtyChange(line.id, e.target.value)}
+                                                  onBlur={() => handleSaveUserQty(line.id)}
+                                                  className="h-8 text-sm text-right w-24"
+                                                  data-testid={`input-user-qty-${line.id}`}
+                                                />
+                                              )}
+                                            </TableCell>
+                                            <TableCell className="text-center">
+                                              {line.isAccepted ? (
+                                                <div className="flex items-center justify-center">
+                                                  <CheckCircle2 className="h-5 w-5 text-green-500" />
+                                                </div>
+                                              ) : (
+                                                <div className="flex items-center justify-center gap-1">
+                                                  {displayUserQty != null && displayUserQty > 0 ? (
+                                                    <Button
+                                                      size="sm"
+                                                      variant="ghost"
+                                                      onClick={() => handleAcceptLine(line.id, "manual", displayUserQty)}
+                                                      disabled={acceptLineMutation.isPending}
+                                                      className="h-8 px-2"
+                                                      data-testid={`button-accept-user-${line.id}`}
+                                                    >
+                                                      <Check className="h-4 w-4 mr-1" />
+                                                      Your Qty
+                                                    </Button>
+                                                  ) : line.aiQty != null ? (
+                                                    <Button
+                                                      size="sm"
+                                                      variant="ghost"
+                                                      onClick={() => handleAcceptLine(line.id, "ai")}
+                                                      disabled={acceptLineMutation.isPending}
+                                                      className="h-8 px-2"
+                                                      data-testid={`button-accept-ai-${line.id}`}
+                                                    >
+                                                      <Check className="h-4 w-4 mr-1" />
+                                                      AI
+                                                    </Button>
+                                                  ) : (
+                                                    <span className="text-xs text-muted-foreground">Enter qty</span>
+                                                  )}
+                                                </div>
+                                              )}
+                                            </TableCell>
+                                            <TableCell>
+                                              {line.isAccepted ? (
+                                                <span className="text-sm text-muted-foreground">{line.notes || "—"}</span>
+                                              ) : (
+                                                <Input
+                                                  type="text"
+                                                  placeholder="Notes..."
+                                                  value={displayNotes}
+                                                  onChange={(e) => handleNotesChange(line.id, e.target.value)}
+                                                  onBlur={() => handleSaveUserQty(line.id)}
+                                                  className="h-8 text-sm"
+                                                  data-testid={`input-notes-${line.id}`}
+                                                />
+                                              )}
+                                            </TableCell>
+                                          </TableRow>
+                                        );
+                                      })
+                                    ))}
+                                  </TableBody>
+                                </Table>
+                              </div>
+                            </>
+                          )}
+
+                          {takeoffLines.length === 0 && (!analysis?.takeoffMeasurements || analysis.takeoffMeasurements.length === 0) && (
+                            <div className="text-center py-12 text-muted-foreground">
+                              <Ruler className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                              <h3 className="text-lg font-medium mb-2">No Takeoff Data Yet</h3>
+                              <p className="text-sm max-w-md mx-auto mb-4">
+                                Run AI analysis on the plans to extract measurements, or go back to the previous step.
+                              </p>
+                              <Button
+                                variant="outline"
+                                onClick={() => setCurrentStep("scope")}
+                              >
+                                <ArrowLeft className="h-4 w-4 mr-2" />
+                                Back to AI Scope
+                              </Button>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                 )}
 
