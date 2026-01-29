@@ -24671,10 +24671,133 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
         },
       }));
 
+      // Focused prompt for extracting rooms from a single floor plan page
+      const FLOOR_PLAN_ROOM_EXTRACTION_PROMPT = `You are analyzing a SINGLE floor plan page from construction drawings.
+
+CRITICAL TASK: Extract EVERY SINGLE ROOM visible on this floor plan page. Do NOT skip any labeled room.
+
+Return JSON:
+{
+  "rooms": [
+    {
+      "name": "<exact room name from plan>",
+      "level": "<floor level>",
+      "areaSqm": <number or null>,
+      "dimensions": "<LxW or null>",
+      "roomType": "<living|bedroom|wet_area|garage|circulation|storage|external>",
+      "scopeBreakdown": {
+        "ceilings": { "material": "Plasterboard 10mm", "finish": "Level 4", "notes": "" },
+        "walls": [{ "location": "All walls", "material": "Plasterboard 10mm", "notes": "" }],
+        "corniceFinish": { "type": "Cove 55mm", "notes": "" },
+        "externalAngles": { "count": 4, "height": "2.4m", "notes": "" },
+        "bulkheads": { "count": 0, "description": "", "notes": "" },
+        "doorFinish": { "type": "70mm arcs", "notes": "" },
+        "windowFinish": { "type": "Tearaway against jams", "notes": "" },
+        "skirting": { "type": "P50 bead to timber skirting", "notes": "" },
+        "notes": ""
+      },
+      "confidence": 0.8
+    }
+  ],
+  "roomCount": <total rooms>
+}
+
+RULES:
+1. Extract EVERY labeled room: Living, Dining, Kitchen, Entry, Hall, ALL Bedrooms, Master, Ensuite, Bathroom, WC, Laundry, Pantry, Study, WIR, Linen, Garage, Rumpus, Store
+2. Do NOT skip small rooms (WC, Linen, Powder Room) - they need plastering!
+3. Do NOT skip circulation (Entry, Hall, Corridor) - they need plastering!
+4. For wet areas: use Aquachek material, Squareset cornice
+5. For garages: use None for cornice/skirting
+6. A typical floor has 4-8 rooms. If you find fewer, LOOK AGAIN!`;
+
+      // TWO-PASS EXTRACTION: First identify page types, then extract rooms from each floor plan
+      
+      // PASS 1: Quick page type identification
+      console.log(`[Plan Analysis] Pass 1: Identifying page types from ${images.length} images...`);
+      
+      const pageTypePrompt = `Analyze these construction plan pages and identify each page type.
+Return JSON: { "pages": [{ "page": <1-indexed>, "type": "<cover_page|site_plan|floor_plan|roof_plan|elevation|section|detail|schedule>", "title": "<page title>", "level": "<Basement|Ground|First|Second|null if not floor plan>" }] }
+Focus on identifying which pages are FLOOR PLANS - these show room layouts.`;
+
+      const pageTypeResponse = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [
+          { role: "system", content: pageTypePrompt },
+          { role: "user", content: [
+            { type: "text", text: "Identify the type of each page in these construction drawings:" },
+            ...images.map(img => ({
+              type: "image_url" as const,
+              image_url: { url: `data:${img.mimeType};base64,${img.base64}`, detail: "low" as const }
+            }))
+          ]}
+        ],
+        max_tokens: 2000,
+        temperature: 0.1,
+        response_format: { type: "json_object" }
+      });
+
+      const pageTypesRaw = pageTypeResponse.choices?.[0]?.message?.content || "{}";
+      let pageTypes: { pages: Array<{ page: number; type: string; title: string; level?: string }> };
+      try {
+        pageTypes = JSON.parse(pageTypesRaw);
+      } catch {
+        pageTypes = { pages: [] };
+      }
+      
+      const floorPlanPages = (pageTypes.pages || []).filter(p => p.type === 'floor_plan');
+      console.log(`[Plan Analysis] Found ${floorPlanPages.length} floor plan pages: ${floorPlanPages.map(p => `Page ${p.page} (${p.level || p.title})`).join(', ')}`);
+
+      // PASS 2: Extract rooms from each floor plan page individually
+      let allRooms: any[] = [];
+      
+      if (floorPlanPages.length > 0) {
+        console.log(`[Plan Analysis] Pass 2: Extracting rooms from each floor plan page...`);
+        
+        for (const floorPage of floorPlanPages) {
+          const pageIndex = floorPage.page - 1; // 0-indexed
+          if (pageIndex >= 0 && pageIndex < images.length) {
+            const pageImage = images[pageIndex];
+            console.log(`[Plan Analysis] Extracting rooms from page ${floorPage.page} (${floorPage.level || floorPage.title})...`);
+            
+            try {
+              const roomResponse = await openai.chat.completions.create({
+                model: "gpt-4o",
+                messages: [
+                  { role: "system", content: FLOOR_PLAN_ROOM_EXTRACTION_PROMPT },
+                  { role: "user", content: [
+                    { type: "text", text: `Extract ALL rooms from this ${floorPage.level || 'floor'} plan. Page: ${floorPage.page}, Title: ${floorPage.title || 'Floor Plan'}. Count every labeled space!` },
+                    { type: "image_url", image_url: { url: `data:${pageImage.mimeType};base64,${pageImage.base64}`, detail: "high" } }
+                  ]}
+                ],
+                max_tokens: 4000,
+                temperature: 0.1,
+                response_format: { type: "json_object" }
+              });
+
+              const roomsRaw = roomResponse.choices?.[0]?.message?.content || "{}";
+              const roomsData = JSON.parse(roomsRaw);
+              const pageRooms = roomsData.rooms || [];
+              console.log(`[Plan Analysis] Page ${floorPage.page}: Extracted ${pageRooms.length} rooms`);
+              
+              // Add level info to each room if not present
+              for (const room of pageRooms) {
+                if (!room.level) room.level = floorPage.level || "Ground";
+                allRooms.push(room);
+              }
+            } catch (roomErr: any) {
+              console.error(`[Plan Analysis] Error extracting rooms from page ${floorPage.page}:`, roomErr?.message);
+            }
+          }
+        }
+        
+        console.log(`[Plan Analysis] Total rooms extracted from all floor plans: ${allRooms.length}`);
+      }
+
+      // PASS 3: Full analysis with all images for tradePacks, facts, etc.
       // Call GPT-4o vision for enhanced scope analysis
       let response;
       try {
-        console.log(`[Plan Analysis] Calling OpenAI with ${images.length} images...`);
+        console.log(`[Plan Analysis] Pass 3: Full analysis with ${images.length} images...`);
         response = await openai.chat.completions.create({
           model: "gpt-4o",
           messages: [
@@ -24791,6 +24914,42 @@ Job ID: ${jobId}`,
         (analysisResult as any).tradePacks = rawParsed.tradePacks;
         
         // Build room-level scope breakdowns for takeoff display
+        
+        // Merge per-page extracted rooms with AI result if we have more from per-page extraction
+        if (allRooms && allRooms.length > 0) {
+          const existingRoomCount = analysisResult.rooms?.length || 0;
+          if (allRooms.length > existingRoomCount) {
+            console.log(`[Plan Analysis] Using per-page extraction: ${allRooms.length} rooms (vs ${existingRoomCount} from full analysis)`);
+            
+            // Process allRooms to match expected format
+            analysisResult.rooms = allRooms.map((r: any) => ({
+              name: r.name || "Unknown Room",
+              areaSqm: r.areaSqm || 0,
+              measurements: {
+                length: null,
+                width: null,
+                height: null,
+                ceilingAreaSqm: r.areaSqm || 0,
+                wallAreaSqm: (r.areaSqm || 0) * 1.5,
+              },
+              scopeBreakdown: r.scopeBreakdown || generateDefaultScopeBreakdown(r.name, r.roomType),
+            }));
+            
+            // Also update projectModel.rooms
+            if (analysisResult.projectModel) {
+              analysisResult.projectModel.rooms = allRooms.map((r: any) => ({
+                name: r.name || "Unknown Room",
+                level: r.level || "Ground",
+                areaSqm: r.areaSqm || 0,
+                roomType: r.roomType || "living",
+                scopeBreakdown: r.scopeBreakdown || generateDefaultScopeBreakdown(r.name, r.roomType),
+              }));
+            }
+          } else {
+            console.log(`[Plan Analysis] Using full analysis: ${existingRoomCount} rooms (per-page had ${allRooms.length})`);
+          }
+        }
+
         buildRoomScopesFromRooms(analysisResult);
         
         // POST-PROCESSING: Validate room count and add uncertainty notes
