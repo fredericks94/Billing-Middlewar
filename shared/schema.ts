@@ -1636,6 +1636,89 @@ export const insertTakeoffParameterSchema = createInsertSchema(takeoffParameters
 export type TakeoffParameter = typeof takeoffParameters.$inferSelect;
 export type InsertTakeoffParameter = z.infer<typeof insertTakeoffParameterSchema>;
 
+// Scope Items - Single source of truth for the linked estimating pipeline
+// Plans → AI Analysis → Scope Items → Takeoff → Budget → Quote
+export const SCOPE_ITEM_STATUS = ["proposed", "in_takeoff", "validated", "budgeted", "locked"] as const;
+export type ScopeItemStatus = typeof SCOPE_ITEM_STATUS[number];
+
+export const scopeItems = pgTable("scope_items", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull(),
+  
+  // Hierarchy for nested scope structure
+  parentId: integer("parent_id"), // Self-referential for tree structure
+  sortOrder: integer("sort_order").default(0),
+  
+  // Identification
+  code: text("code"), // e.g., "1.1", "2.3.1" - hierarchical numbering
+  name: text("name").notNull(), // Short name for display
+  
+  // Trade and categorization
+  trade: text("trade"), // plaster, insulation, electrical, plumbing, etc.
+  category: text("category"), // walls, ceilings, floors, labor, materials
+  tradeColor: text("trade_color").default("#6B7280"),
+  
+  // Quantities - AI vs Human validated
+  unit: text("unit").default("sqm"), // sqm, lm, each, hours
+  aiQuantity: real("ai_quantity"), // AI-estimated quantity from plan analysis
+  aiConfidence: real("ai_confidence"), // 0-1 confidence score
+  validatedQuantity: real("validated_quantity"), // Human-verified quantity from takeoff
+  finalQuantity: real("final_quantity"), // Final quantity to use (validated or AI)
+  
+  // Scope description for Scope of Works document
+  scopeDescription: text("scope_description"), // Professional scope text for quoting
+  scopeNotes: text("scope_notes"), // Internal notes
+  
+  // Pricing (can be overridden in budget)
+  defaultUnitCost: real("default_unit_cost"),
+  defaultMarginPercent: real("default_margin_percent"),
+  
+  // Status tracking through the pipeline
+  status: text("status").notNull().default("proposed"), // proposed, in_takeoff, validated, budgeted, locked
+  
+  // Source tracking
+  aiJobId: integer("ai_job_id"), // Which AI analysis created this
+  planPageNumber: integer("plan_page_number"), // Which page of plans
+  
+  // Flags
+  isFromAi: boolean("is_from_ai").default(false),
+  isManuallyAdded: boolean("is_manually_added").default(false),
+  isDeleted: boolean("is_deleted").default(false), // Soft delete for audit
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertScopeItemSchema = createInsertSchema(scopeItems).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type JobScopeItem = typeof scopeItems.$inferSelect;
+export type InsertJobScopeItem = z.infer<typeof insertScopeItemSchema>;
+
+// Scope Item Measurements - Links scope items to takeoff measurements (many-to-many)
+// Allows multiple measurements to contribute to one scope item's validated quantity
+export const scopeItemMeasurements = pgTable("scope_item_measurements", {
+  id: serial("id").primaryKey(),
+  scopeItemId: integer("scope_item_id").notNull(),
+  measurementId: integer("measurement_id").notNull(),
+  
+  // Contribution tracking
+  contributionType: text("contribution_type").default("add"), // add, subtract
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertScopeItemMeasurementSchema = createInsertSchema(scopeItemMeasurements).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type ScopeItemMeasurement = typeof scopeItemMeasurements.$inferSelect;
+export type InsertScopeItemMeasurement = z.infer<typeof insertScopeItemMeasurementSchema>;
+
 // Takeoff AI Jobs - Track AI analysis jobs for takeoffs
 export const takeoffAiJobs = pgTable("takeoff_ai_jobs", {
   id: serial("id").primaryKey(),
@@ -3932,7 +4015,10 @@ export const budgetItems = pgTable("budget_items", {
   costGroupId: integer("cost_group_id"), // Link to cost group for hierarchy
   description: text("description").notNull(),
   
-  // Takeoff linkage for automated quantity
+  // Scope Item linkage - single source of truth for linked estimating pipeline
+  scopeItemId: integer("scope_item_id"), // Links to scope_items table - when set, derives quantity from scope item
+  
+  // Takeoff linkage for automated quantity (legacy - use scopeItemId for new items)
   takeoffMeasurementId: integer("takeoff_measurement_id"),
   quantity: real("quantity").default(1),
   unit: text("unit"), // sqm, lm, each, hours, etc.

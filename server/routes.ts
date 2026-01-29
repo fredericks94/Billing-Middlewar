@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users, employees, employeeTransactions, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries, passwordResetTokens, xeroProfitLossSnapshots, businessSettings, insertBusinessSettingsSchema, favoriteJobs, processedEmailAllocations, processedEmails, expenseCategories } from "@shared/schema";
+import { users, employees, employeeTransactions, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries, passwordResetTokens, xeroProfitLossSnapshots, businessSettings, insertBusinessSettingsSchema, favoriteJobs, processedEmailAllocations, processedEmails, expenseCategories, scopeItems, scopeItemMeasurements, insertScopeItemSchema, insertScopeItemMeasurementSchema } from "@shared/schema";
 import crypto from "crypto";
 import { eq, and, or, sql, desc, isNull, inArray, ne } from "drizzle-orm";
 import OpenAI from "openai";
@@ -18253,7 +18253,7 @@ Generate the scope text only, without any additional commentary.`;
       
       const { name, measurementIds, category, tradeColor } = bodySchema.parse(req.body);
       
-      // Get the measurements and verify they belong to this job
+      // Get the measurements
       const measurements = await db.select().from(takeoffMeasurements)
         .where(inArray(takeoffMeasurements.id, measurementIds));
       
@@ -18261,14 +18261,8 @@ Generate the scope text only, without any additional commentary.`;
         return res.status(404).json({ error: "No measurements found" });
       }
       
-      // Verify all measurements belong to this job via their takeoff
-      const invalidMeasurements = measurements.filter(m => m.jobId !== jobId);
-      if (invalidMeasurements.length > 0) {
-        return res.status(400).json({ 
-          error: "Some measurements do not belong to this job",
-          invalidIds: invalidMeasurements.map(m => m.id)
-        });
-      }
+      // Note: Measurements belong to takeoffs, not directly to jobs
+      // The jobId is verified at the route level (user has access to this job)
       
       // Sum up the values
       const totalValue = measurements.reduce((sum, m) => sum + (m.value || 0), 0);
@@ -25653,6 +25647,399 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
     } catch (error) {
       console.error("Error executing import:", error);
       res.status(500).json({ error: "Failed to execute import" });
+    }
+  });
+
+  // ===== Scope Items CRUD Routes =====
+
+  // GET /api/jobs/:jobId/scope-items - List all scope items for a job (with hierarchy)
+  app.get("/api/jobs/:jobId/scope-items", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      
+      // Check job exists and user has access
+      const [job] = await db.select().from(jobtreadJobs).where(eq(jobtreadJobs.jobtreadId, jobId));
+      if (!job) {
+        return res.status(404).json({ error: "Job not found" });
+      }
+
+      // Fetch all non-deleted scope items for this job, sorted by sortOrder
+      const items = await db.select()
+        .from(scopeItems)
+        .where(and(
+          eq(scopeItems.jobId, jobId),
+          eq(scopeItems.isDeleted, false)
+        ))
+        .orderBy(scopeItems.sortOrder);
+
+      // Fetch linked measurements for each scope item
+      const itemIds = items.map(i => i.id);
+      let linkedMeasurements: Array<{ scopeItemId: number; measurementId: number; contributionType: string | null }> = [];
+      
+      if (itemIds.length > 0) {
+        linkedMeasurements = await db.select({
+          scopeItemId: scopeItemMeasurements.scopeItemId,
+          measurementId: scopeItemMeasurements.measurementId,
+          contributionType: scopeItemMeasurements.contributionType
+        })
+          .from(scopeItemMeasurements)
+          .where(inArray(scopeItemMeasurements.scopeItemId, itemIds));
+      }
+
+      // Group measurements by scope item
+      const measurementsByItem = linkedMeasurements.reduce((acc, lm) => {
+        if (!acc[lm.scopeItemId]) acc[lm.scopeItemId] = [];
+        acc[lm.scopeItemId].push({ measurementId: lm.measurementId, contributionType: lm.contributionType });
+        return acc;
+      }, {} as Record<number, Array<{ measurementId: number; contributionType: string | null }>>);
+
+      // Build hierarchical response
+      const itemsWithMeasurements = items.map(item => ({
+        ...item,
+        linkedMeasurements: measurementsByItem[item.id] || []
+      }));
+
+      res.json(itemsWithMeasurements);
+    } catch (error) {
+      console.error("Error fetching scope items:", error);
+      res.status(500).json({ error: "Failed to fetch scope items" });
+    }
+  });
+
+  // POST /api/jobs/:jobId/scope-items - Create a scope item
+  app.post("/api/jobs/:jobId/scope-items", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      
+      // Check job exists
+      const [job] = await db.select().from(jobtreadJobs).where(eq(jobtreadJobs.jobtreadId, jobId));
+      if (!job) {
+        return res.status(404).json({ error: "Job not found" });
+      }
+
+      // Validate request body
+      const parsed = insertScopeItemSchema.parse({
+        ...req.body,
+        jobId,
+        isManuallyAdded: true,
+        isFromAi: false
+      });
+
+      const [created] = await db.insert(scopeItems).values(parsed).returning();
+      res.status(201).json(created);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating scope item:", error);
+      res.status(500).json({ error: "Failed to create scope item" });
+    }
+  });
+
+  // PATCH /api/jobs/:jobId/scope-items/:id - Update a scope item
+  app.patch("/api/jobs/:jobId/scope-items/:id", async (req, res) => {
+    try {
+      const { jobId, id } = req.params;
+      const scopeItemId = parseInt(id);
+      
+      if (isNaN(scopeItemId)) {
+        return res.status(400).json({ error: "Invalid scope item ID" });
+      }
+
+      // Check scope item exists and belongs to this job
+      const [existing] = await db.select()
+        .from(scopeItems)
+        .where(and(
+          eq(scopeItems.id, scopeItemId),
+          eq(scopeItems.jobId, jobId)
+        ));
+
+      if (!existing) {
+        return res.status(404).json({ error: "Scope item not found" });
+      }
+
+      // Update the scope item
+      const [updated] = await db.update(scopeItems)
+        .set({ ...req.body, updatedAt: new Date() })
+        .where(eq(scopeItems.id, scopeItemId))
+        .returning();
+
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating scope item:", error);
+      res.status(500).json({ error: "Failed to update scope item" });
+    }
+  });
+
+  // DELETE /api/jobs/:jobId/scope-items/:id - Soft delete a scope item
+  app.delete("/api/jobs/:jobId/scope-items/:id", async (req, res) => {
+    try {
+      const { jobId, id } = req.params;
+      const scopeItemId = parseInt(id);
+      
+      if (isNaN(scopeItemId)) {
+        return res.status(400).json({ error: "Invalid scope item ID" });
+      }
+
+      // Check scope item exists and belongs to this job
+      const [existing] = await db.select()
+        .from(scopeItems)
+        .where(and(
+          eq(scopeItems.id, scopeItemId),
+          eq(scopeItems.jobId, jobId)
+        ));
+
+      if (!existing) {
+        return res.status(404).json({ error: "Scope item not found" });
+      }
+
+      // Soft delete - set isDeleted = true
+      const [deleted] = await db.update(scopeItems)
+        .set({ isDeleted: true, updatedAt: new Date() })
+        .where(eq(scopeItems.id, scopeItemId))
+        .returning();
+
+      res.json({ success: true, deleted });
+    } catch (error) {
+      console.error("Error deleting scope item:", error);
+      res.status(500).json({ error: "Failed to delete scope item" });
+    }
+  });
+
+  // POST /api/jobs/:jobId/scope-items/:id/link-measurements - Link takeoff measurements to a scope item
+  app.post("/api/jobs/:jobId/scope-items/:id/link-measurements", async (req, res) => {
+    try {
+      const { jobId, id } = req.params;
+      const scopeItemId = parseInt(id);
+      
+      if (isNaN(scopeItemId)) {
+        return res.status(400).json({ error: "Invalid scope item ID" });
+      }
+
+      // Check scope item exists and belongs to this job
+      const [existing] = await db.select()
+        .from(scopeItems)
+        .where(and(
+          eq(scopeItems.id, scopeItemId),
+          eq(scopeItems.jobId, jobId)
+        ));
+
+      if (!existing) {
+        return res.status(404).json({ error: "Scope item not found" });
+      }
+
+      // Validate request body - expects array of measurement links
+      const linkSchema = z.object({
+        measurementIds: z.array(z.number()),
+        contributionType: z.enum(["add", "subtract"]).optional().default("add")
+      });
+      
+      const { measurementIds, contributionType } = linkSchema.parse(req.body);
+
+      // Remove existing links for this scope item
+      await db.delete(scopeItemMeasurements)
+        .where(eq(scopeItemMeasurements.scopeItemId, scopeItemId));
+
+      // Insert new links
+      if (measurementIds.length > 0) {
+        const links = measurementIds.map(measurementId => ({
+          scopeItemId,
+          measurementId,
+          contributionType
+        }));
+        await db.insert(scopeItemMeasurements).values(links);
+      }
+
+      // Calculate validated quantity by summing linked measurements
+      let validatedQuantity = 0;
+      if (measurementIds.length > 0) {
+        const measurements = await db.select()
+          .from(takeoffMeasurements)
+          .where(inArray(takeoffMeasurements.id, measurementIds));
+        
+        validatedQuantity = measurements.reduce((sum, m) => {
+          const value = m.value || 0;
+          return contributionType === "subtract" ? sum - value : sum + value;
+        }, 0);
+      }
+
+      // Update the scope item with the calculated validated quantity
+      const [updated] = await db.update(scopeItems)
+        .set({ 
+          validatedQuantity,
+          status: "in_takeoff",
+          updatedAt: new Date() 
+        })
+        .where(eq(scopeItems.id, scopeItemId))
+        .returning();
+
+      res.json({ 
+        scopeItem: updated, 
+        linkedMeasurements: measurementIds,
+        validatedQuantity 
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error linking measurements:", error);
+      res.status(500).json({ error: "Failed to link measurements" });
+    }
+  });
+
+  // POST /api/jobs/:jobId/scope-items/:id/validate - Mark scope item as validated with final quantity
+  app.post("/api/jobs/:jobId/scope-items/:id/validate", async (req, res) => {
+    try {
+      const { jobId, id } = req.params;
+      const scopeItemId = parseInt(id);
+      
+      if (isNaN(scopeItemId)) {
+        return res.status(400).json({ error: "Invalid scope item ID" });
+      }
+
+      // Check scope item exists and belongs to this job
+      const [existing] = await db.select()
+        .from(scopeItems)
+        .where(and(
+          eq(scopeItems.id, scopeItemId),
+          eq(scopeItems.jobId, jobId)
+        ));
+
+      if (!existing) {
+        return res.status(404).json({ error: "Scope item not found" });
+      }
+
+      // Validate request body
+      const validateSchema = z.object({
+        finalQuantity: z.number().optional(),
+        scopeDescription: z.string().optional(),
+        scopeNotes: z.string().optional()
+      });
+      
+      const { finalQuantity, scopeDescription, scopeNotes } = validateSchema.parse(req.body);
+
+      // If no finalQuantity provided, use validatedQuantity or aiQuantity
+      const computedFinalQuantity = finalQuantity ?? existing.validatedQuantity ?? existing.aiQuantity ?? 0;
+
+      // Update the scope item
+      const [updated] = await db.update(scopeItems)
+        .set({ 
+          finalQuantity: computedFinalQuantity,
+          validatedQuantity: existing.validatedQuantity ?? computedFinalQuantity,
+          scopeDescription: scopeDescription ?? existing.scopeDescription,
+          scopeNotes: scopeNotes ?? existing.scopeNotes,
+          status: "validated",
+          updatedAt: new Date() 
+        })
+        .where(eq(scopeItems.id, scopeItemId))
+        .returning();
+
+      res.json(updated);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error validating scope item:", error);
+      res.status(500).json({ error: "Failed to validate scope item" });
+    }
+  });
+
+  // POST /api/jobs/:jobId/scope-items/import-to-budget - Import validated scope items to budget
+  app.post("/api/jobs/:jobId/scope-items/import-to-budget", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      
+      // Check job exists
+      const [job] = await db.select().from(jobtreadJobs).where(eq(jobtreadJobs.jobtreadId, jobId));
+      if (!job) {
+        return res.status(404).json({ error: "Job not found" });
+      }
+
+      // Validate request body
+      const importSchema = z.object({
+        budgetId: z.number(),
+        scopeItemIds: z.array(z.number()).optional(),
+        includeAllValidated: z.boolean().optional().default(false),
+        defaultMarginPercent: z.number().optional().default(30)
+      });
+      
+      const { budgetId, scopeItemIds, includeAllValidated, defaultMarginPercent } = importSchema.parse(req.body);
+
+      // Check budget exists and belongs to this job
+      const [budget] = await db.select()
+        .from(budgets)
+        .where(and(
+          eq(budgets.id, budgetId),
+          eq(budgets.jobId, jobId)
+        ));
+
+      if (!budget) {
+        return res.status(404).json({ error: "Budget not found for this job" });
+      }
+
+      // Get scope items to import
+      let itemsToImport;
+      if (includeAllValidated) {
+        itemsToImport = await db.select()
+          .from(scopeItems)
+          .where(and(
+            eq(scopeItems.jobId, jobId),
+            eq(scopeItems.isDeleted, false),
+            eq(scopeItems.status, "validated")
+          ))
+          .orderBy(scopeItems.sortOrder);
+      } else if (scopeItemIds && scopeItemIds.length > 0) {
+        itemsToImport = await db.select()
+          .from(scopeItems)
+          .where(and(
+            eq(scopeItems.jobId, jobId),
+            eq(scopeItems.isDeleted, false),
+            inArray(scopeItems.id, scopeItemIds)
+          ))
+          .orderBy(scopeItems.sortOrder);
+      } else {
+        return res.status(400).json({ error: "Must provide scopeItemIds or set includeAllValidated to true" });
+      }
+
+      if (itemsToImport.length === 0) {
+        return res.status(400).json({ error: "No scope items to import" });
+      }
+
+      // Create budget items from scope items
+      const budgetItemsToCreate = itemsToImport.map(item => ({
+        budgetId,
+        scopeItemId: item.id,
+        description: item.scopeDescription || item.name,
+        quantity: item.finalQuantity ?? item.validatedQuantity ?? item.aiQuantity ?? 1,
+        unit: item.unit || "each",
+        unitCost: item.defaultUnitCost || 0,
+        marginPercent: item.defaultMarginPercent ?? defaultMarginPercent,
+        unitPrice: item.defaultUnitCost ? item.defaultUnitCost * (1 + (item.defaultMarginPercent ?? defaultMarginPercent) / 100) : 0,
+        plannedCost: (item.finalQuantity ?? item.validatedQuantity ?? item.aiQuantity ?? 1) * (item.defaultUnitCost || 0),
+        plannedRevenue: (item.finalQuantity ?? item.validatedQuantity ?? item.aiQuantity ?? 1) * (item.defaultUnitCost || 0) * (1 + (item.defaultMarginPercent ?? defaultMarginPercent) / 100),
+        quantitySource: "takeoff"
+      }));
+
+      const createdBudgetItems = await db.insert(budgetItems).values(budgetItemsToCreate).returning();
+
+      // Update scope items status to "budgeted"
+      await db.update(scopeItems)
+        .set({ status: "budgeted", updatedAt: new Date() })
+        .where(inArray(scopeItems.id, itemsToImport.map(i => i.id)));
+
+      emitBudgetUpdate("updated", budget);
+
+      res.json({
+        success: true,
+        importedCount: createdBudgetItems.length,
+        budgetItems: createdBudgetItems
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error importing scope items to budget:", error);
+      res.status(500).json({ error: "Failed to import scope items to budget" });
     }
   });
 

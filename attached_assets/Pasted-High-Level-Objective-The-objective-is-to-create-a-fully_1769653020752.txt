@@ -1,0 +1,197 @@
+High-Level Objective
+
+The objective is to create a fully linked, AI-assisted estimating workflow where plans, takeoff, scope, budget, and quote are derived from a single source of truth, eliminating duplicate data entry and reducing scope omissions.
+
+This is not about replacing estimator control — it’s about augmenting estimator accuracy, speed, and consistency.
+
+End-to-End Estimating Workflow (Target State)
+1. Job Creation & Plan Upload
+
+User creates a new job.
+
+Construction plans are uploaded once.
+
+These plans become the root dataset for estimating, takeoff, scope, and budget.
+
+2. AI Plan Analysis (Pre-Takeoff Intelligence Layer)
+
+User clicks Analyze Plans.
+
+AI performs a high-detail analysis and produces:
+
+A structured list of scope items (trade-specific, measurable, hierarchical).
+
+Associated scope descriptions suitable for quoting.
+
+Preliminary AI-generated quantities per scope item.
+
+Key point:
+This output is reviewable, not final — the estimator remains in control.
+
+3. AI → Takeoff Bridge (Learning + Validation Loop)
+
+User clicks Import to Takeoff.
+
+The AI-identified scope items are pushed into the takeoff screen as:
+
+Pre-defined measurement prompts.
+
+Reference quantities (AI values).
+
+In the takeoff interface:
+
+The estimator completes their manual takeoff.
+
+Manual quantities are displayed side-by-side with AI quantities.
+
+Variance between AI vs human takeoff is visible.
+
+This achieves two things:
+
+Estimator confidence — nothing is missed because scope items are pre-listed.
+
+AI learning — the system captures corrections and improves future accuracy.
+
+4. Takeoff Finalisation
+
+User clicks Finish Takeoff.
+
+Takeoff is locked.
+
+System returns to the Estimating / Budget view.
+
+At this point:
+
+Quantities are final.
+
+Scope structure is already defined.
+
+No re-entry is required.
+
+5. Scope Builder → Budget Automation
+
+The system uses the same scope tree (from AI + validated takeoff) to:
+
+Auto-generate budget line items.
+
+Apply predefined cost assemblies (labour, materials, subcontract, overhead, margin).
+
+Estimator can:
+
+Edit quantities
+
+Adjust rates
+
+Delete or add scope items
+
+Override AI assumptions
+
+Critically:
+
+Scope → Takeoff → Budget are the same objects, not copies.
+
+6. Scope of Works Generation (Quote-Ready)
+
+From the finalized scope tree, the system generates a:
+
+Structured
+
+Trade-specific
+
+Professionally written Scope of Works summary
+
+This scope text:
+
+Is derived directly from the scope hierarchy.
+
+Automatically reflects any edits made earlier.
+
+Requires no manual rewriting.
+
+7. Quote Assembly
+
+User clicks Import to Quote.
+
+The quote is built automatically using:
+
+Budget totals
+
+Generated scope text
+
+Optional inclusions / exclusions
+
+At no point is the user re-entering:
+
+Scope descriptions
+
+Quantities
+
+Line items
+
+Pricing logic
+
+Core Design Principles (Non-Negotiables)
+
+If JobTread builds this, these principles must hold:
+
+Single Source of Truth
+
+Scope items exist once and flow downstream.
+
+No duplication between takeoff, budget, scope, and quote.
+
+Bidirectional Intelligence
+
+AI proposes.
+
+Human validates.
+
+System learns.
+
+Estimator Control
+
+Everything AI generates must be editable, deletable, or overridable.
+
+No black-box decisions.
+
+Traceability
+
+Any quote line can be traced back to:
+
+Scope item
+
+Takeoff quantity
+
+Plan reference
+
+Zero Double Entry
+
+If data is entered once, it should never be retyped elsewhere.
+
+How I’d Position This to Them (Strong Opinion)
+
+This isn’t “AI estimating.”
+This is linked estimating architecture with AI as an accelerant.
+
+Most estimating software fails because:
+
+Takeoff is disconnected from scope.
+
+Scope is disconnected from budget.
+
+Budget is disconnected from the quote.
+
+You’re describing a system where:
+
+Plans → Scope → Takeoff → Budget → Quote
+is one continuous, auditable pipeline.
+
+That’s enterprise-grade thinking — and frankly, where the market is heading whether vendors like it or not.
+
+If you want, next step I can:
+
+Convert this into a 1-page product requirements doc, or
+
+Rewrite it as a direct message / email to JobTread’s product team, or
+
+Map this cleanly against what JobTread already has vs what’s missing.
