@@ -219,10 +219,6 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     return scopeItems.filter(item => item.status === "validated" && !item.isDeleted);
   }, [scopeItems]);
 
-  const importableScopeItems = useMemo(() => {
-    const linkedScopeItemIds = new Set(items.filter(i => i.scopeItemId).map(i => i.scopeItemId));
-    return validatedScopeItems.filter(item => !linkedScopeItemIds.has(item.id));
-  }, [validatedScopeItems, items]);
 
   interface LaborActualsData {
     jobId: string;
@@ -459,11 +455,12 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
 
   const importScopeItemsMutation = useMutation({
     mutationFn: async () => {
-      return apiRequest("POST", `/api/jobs/${encodeURIComponent(jobId)}/scope-items/import-to-budget`, {
+      const response = await apiRequest("POST", `/api/jobs/${encodeURIComponent(jobId)}/scope-items/import-to-budget`, {
         budgetId: budget!.id,
         includeAllValidated: true,
         defaultMarginPercent: budgetMarginPercent,
       });
+      return response.json();
     },
     onSuccess: (data: { importedCount: number }) => {
       queryClient.invalidateQueries({ queryKey: ["/api/budgets", budget?.id] });
@@ -551,7 +548,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
         unit: scopeItem.unit || "each",
         unitCost: scopeItem.defaultUnitCost || itemForm.unitCost,
         marginPercent: scopeItem.defaultMarginPercent ?? itemForm.marginPercent,
-        quantitySource: "takeoff",
+        quantitySource: "manual",
       });
     } else {
       setItemForm({ ...itemForm, scopeItemId: null });
@@ -700,7 +697,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
         takeoffMeasurementId: measurement.id,
         quantity,
         unit,
-        quantitySource: "takeoff",
+        quantitySource: "manual",
         plannedCost,
         plannedRevenue,
         unitPrice,
@@ -739,6 +736,11 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
   };
 
   const items = budgetWithItems?.items || [];
+
+  const importableScopeItems = useMemo(() => {
+    const linkedScopeItemIds = new Set(items.filter(i => i.scopeItemId).map(i => i.scopeItemId));
+    return validatedScopeItems.filter(item => !linkedScopeItemIds.has(item.id));
+  }, [validatedScopeItems, items]);
   
   const summary = useMemo(() => {
     let totalPlannedCost = 0;
