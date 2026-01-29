@@ -42,11 +42,18 @@ import {
   ShoppingCart,
   X,
   FunctionSquare,
-  Calculator
+  Calculator,
+  Download,
+  Sparkles,
+  PenLine,
+  LinkIcon,
+  Unlink,
+  CircleMinus
 } from "lucide-react";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import type { JobtreadJob, Budget, BudgetItem, TakeoffMeasurement, MaterialCatalogItem, LaborRate } from "@shared/schema";
+import type { JobtreadJob, Budget, BudgetItem, TakeoffMeasurement, MaterialCatalogItem, LaborRate, JobScopeItem } from "@shared/schema";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { CreateDocumentFromBudgetDialog, type DocumentType } from "@/components/create-document-from-budget-dialog";
@@ -117,6 +124,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
   const [editingFormulaItemId, setEditingFormulaItemId] = useState<number | null>(null);
   const [editingFormulaType, setEditingFormulaType] = useState<'quantity' | 'unitCost' | 'unitPrice' | null>(null);
   const [formulaInputValue, setFormulaInputValue] = useState("");
+  const [importScopeDialogOpen, setImportScopeDialogOpen] = useState(false);
 
   const numericJobId = String(job.id);
 
@@ -134,6 +142,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     quantityFormula: "" as string,
     unitCostFormula: "" as string,
     unitPriceFormula: "" as string,
+    scopeItemId: null as number | null,
   });
 
   const { data: budgets = [], isLoading } = useQuery<Budget[]>({
@@ -196,6 +205,24 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     queryKey: ["/api/materials"],
     enabled: catalogDialogOpen,
   });
+
+  const { data: scopeItems = [] } = useQuery<JobScopeItem[]>({
+    queryKey: ["/api/jobs", jobId, "scope-items"],
+    queryFn: async () => {
+      const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/scope-items`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+  });
+
+  const validatedScopeItems = useMemo(() => {
+    return scopeItems.filter(item => item.status === "validated" && !item.isDeleted);
+  }, [scopeItems]);
+
+  const importableScopeItems = useMemo(() => {
+    const linkedScopeItemIds = new Set(items.filter(i => i.scopeItemId).map(i => i.scopeItemId));
+    return validatedScopeItems.filter(item => !linkedScopeItemIds.has(item.id));
+  }, [validatedScopeItems, items]);
 
   interface LaborActualsData {
     jobId: string;
@@ -412,6 +439,28 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     },
   });
 
+  const importScopeItemsMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("POST", `/api/jobs/${encodeURIComponent(jobId)}/scope-items/import-to-budget`, {
+        budgetId: budget!.id,
+        includeAllValidated: true,
+        defaultMarginPercent: budgetMarginPercent,
+      });
+    },
+    onSuccess: (data: { importedCount: number }) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/budgets", budget?.id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "scope-items"] });
+      setImportScopeDialogOpen(false);
+      toast({ 
+        title: "Scope Items Imported", 
+        description: `Successfully imported ${data.importedCount || 0} scope items to budget.` 
+      });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to import scope items", variant: "destructive" });
+    },
+  });
+
   const handleInlineFormulaEdit = (itemId: number, formulaType: 'quantity' | 'unitCost' | 'unitPrice', currentFormula: string | null) => {
     setEditingFormulaItemId(itemId);
     setEditingFormulaType(formulaType);
@@ -463,7 +512,32 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
       quantityFormula: "",
       unitCostFormula: "",
       unitPriceFormula: "",
+      scopeItemId: null,
     });
+  };
+
+  const getScopeItemById = (id: number | null) => {
+    if (!id) return null;
+    return scopeItems.find(s => s.id === id) || null;
+  };
+
+  const handleScopeItemSelect = (scopeItemIdStr: string) => {
+    const id = scopeItemIdStr === "none" ? null : parseInt(scopeItemIdStr);
+    const scopeItem = getScopeItemById(id);
+    if (scopeItem) {
+      setItemForm({
+        ...itemForm,
+        scopeItemId: id,
+        description: scopeItem.scopeDescription || scopeItem.name,
+        quantity: scopeItem.finalQuantity ?? scopeItem.validatedQuantity ?? scopeItem.aiQuantity ?? 1,
+        unit: scopeItem.unit || "each",
+        unitCost: scopeItem.defaultUnitCost || itemForm.unitCost,
+        marginPercent: scopeItem.defaultMarginPercent ?? itemForm.marginPercent,
+        quantitySource: "takeoff",
+      });
+    } else {
+      setItemForm({ ...itemForm, scopeItemId: null });
+    }
   };
 
   const openAddDialog = () => {
@@ -488,6 +562,7 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
       quantityFormula: item.quantityFormula || "",
       unitCostFormula: item.unitCostFormula || "",
       unitPriceFormula: item.unitPriceFormula || "",
+      scopeItemId: item.scopeItemId || null,
     });
     setItemDialogOpen(true);
   };
@@ -510,10 +585,11 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
       marginPercent: itemForm.marginPercent,
       laborRateId: itemForm.laborRateId,
       notes: itemForm.notes,
-      quantitySource: itemForm.quantitySource,
+      quantitySource: itemForm.scopeItemId ? "takeoff" : itemForm.quantitySource,
       quantityFormula: itemForm.quantityFormula || null,
       unitCostFormula: itemForm.unitCostFormula || null,
       unitPriceFormula: itemForm.unitPriceFormula || null,
+      scopeItemId: itemForm.scopeItemId,
     };
 
     if (saveToMasterCatalog && !editingItem) {
@@ -1132,6 +1208,17 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                     <h3 className="font-medium">Budget Line Items</h3>
                     {!isLocked && (
                       <div className="flex items-center gap-2">
+                        {importableScopeItems.length > 0 && (
+                          <Button 
+                            variant="outline" 
+                            onClick={() => setImportScopeDialogOpen(true)} 
+                            data-testid="button-import-scope-items"
+                          >
+                            <Download className="h-4 w-4 mr-2" />
+                            Import Scope Items
+                            <Badge variant="secondary" className="ml-2">{importableScopeItems.length}</Badge>
+                          </Button>
+                        )}
                         <Button 
                           variant="outline" 
                           onClick={() => setCatalogDialogOpen(true)} 
@@ -1248,11 +1335,33 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                                   </TableCell>
                                   <TableCell>
                                     <div className="flex items-center gap-2">
-                                      <span className="truncate max-w-[160px]">{item.description}</span>
-                                      {item.takeoffMeasurementId && (
+                                      {item.scopeItemId ? (
+                                        <CheckCircle2 className="h-4 w-4 text-green-600 dark:text-green-400 shrink-0" data-testid={`linked-scope-${item.scopeItemId}`} />
+                                      ) : item.takeoffMeasurementId ? (
+                                        <Link2 className="h-4 w-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                                      ) : (
+                                        <CircleMinus className="h-4 w-4 text-muted-foreground shrink-0" />
+                                      )}
+                                      <span className="truncate max-w-[140px]">{item.description}</span>
+                                      {item.scopeItemId && (
+                                        (() => {
+                                          const linkedScope = getScopeItemById(item.scopeItemId);
+                                          return linkedScope ? (
+                                            <Badge variant="outline" className="text-xs shrink-0">
+                                              {linkedScope.isFromAi ? (
+                                                <Sparkles className="h-3 w-3 mr-1 text-purple-500" />
+                                              ) : (
+                                                <PenLine className="h-3 w-3 mr-1" />
+                                              )}
+                                              {linkedScope.isFromAi ? "AI" : "Manual"}
+                                            </Badge>
+                                          ) : null;
+                                        })()
+                                      )}
+                                      {!item.scopeItemId && item.takeoffMeasurementId && (
                                         <Badge variant="outline" className="text-xs shrink-0">
                                           <Link2 className="h-3 w-3 mr-1" />
-                                          Linked
+                                          Takeoff
                                         </Badge>
                                       )}
                                     </div>
@@ -1892,6 +2001,58 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
+              <Label htmlFor="scopeItem">Link to Scope Item (Optional)</Label>
+              <Select 
+                value={itemForm.scopeItemId ? String(itemForm.scopeItemId) : "none"}
+                onValueChange={handleScopeItemSelect}
+              >
+                <SelectTrigger id="scopeItem" data-testid="select-scope-item">
+                  <SelectValue placeholder="Select a scope item to link" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">
+                    <div className="flex items-center gap-2">
+                      <Unlink className="h-4 w-4" />
+                      No scope item link
+                    </div>
+                  </SelectItem>
+                  {scopeItems.filter(s => !s.isDeleted).map(scopeItem => {
+                    const isLinkedToOther = items.some(i => i.scopeItemId === scopeItem.id && i.id !== editingItem?.id);
+                    return (
+                      <SelectItem 
+                        key={scopeItem.id} 
+                        value={String(scopeItem.id)}
+                        disabled={isLinkedToOther}
+                      >
+                        <div className="flex items-center gap-2">
+                          {scopeItem.isFromAi ? (
+                            <Sparkles className="h-4 w-4 text-purple-500" />
+                          ) : (
+                            <PenLine className="h-4 w-4" />
+                          )}
+                          <span className={isLinkedToOther ? "text-muted-foreground" : ""}>
+                            {scopeItem.name}
+                          </span>
+                          {scopeItem.status === "validated" && (
+                            <Badge variant="outline" className="text-xs ml-1">Validated</Badge>
+                          )}
+                          {isLinkedToOther && (
+                            <Badge variant="secondary" className="text-xs ml-1">Already linked</Badge>
+                          )}
+                        </div>
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
+              {itemForm.scopeItemId && (
+                <p className="text-xs text-muted-foreground">
+                  Quantity derived from scope item. You can override values below.
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-2">
               <Label htmlFor="description">Description</Label>
               <Input
                 id="description"
@@ -2349,6 +2510,58 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
           </div>
         </div>
       )}
+
+      <AlertDialog open={importScopeDialogOpen} onOpenChange={setImportScopeDialogOpen}>
+        <AlertDialogContent data-testid="dialog-import-scope">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Import Scope Items to Budget</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will create budget items from {importableScopeItems.length} validated scope item{importableScopeItems.length !== 1 ? "s" : ""}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          
+          {importableScopeItems.length > 0 && (
+            <div className="max-h-60 overflow-y-auto border rounded-md p-2">
+              <div className="space-y-2">
+                {importableScopeItems.map(scopeItem => (
+                  <div key={scopeItem.id} className="flex items-center gap-2 text-sm py-1">
+                    {scopeItem.isFromAi ? (
+                      <Sparkles className="h-4 w-4 text-purple-500 shrink-0" />
+                    ) : (
+                      <PenLine className="h-4 w-4 text-muted-foreground shrink-0" />
+                    )}
+                    <span className="flex-1 truncate">{scopeItem.name}</span>
+                    <Badge variant="outline" className="text-xs shrink-0">
+                      {scopeItem.finalQuantity ?? scopeItem.validatedQuantity ?? scopeItem.aiQuantity ?? 0} {scopeItem.unit}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-cancel-import">Cancel</AlertDialogCancel>
+            <AlertDialogAction 
+              onClick={() => importScopeItemsMutation.mutate()}
+              disabled={importScopeItemsMutation.isPending || importableScopeItems.length === 0}
+              data-testid="button-confirm-import"
+            >
+              {importScopeItemsMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Importing...
+                </>
+              ) : (
+                <>
+                  <Download className="h-4 w-4 mr-2" />
+                  Import {importableScopeItems.length} Item{importableScopeItems.length !== 1 ? "s" : ""}
+                </>
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <CreateDocumentFromBudgetDialog
         open={createDocumentDialogOpen}
