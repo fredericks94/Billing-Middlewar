@@ -24615,7 +24615,7 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
 
       // Convert PDF to images with higher resolution for better dimension reading
       const base64Content = fileBuffer.toString('base64');
-      const images = await convertPdfToImages(base64Content, { dpi: 200, maxPages: 10 });
+      const images = await convertPdfToImages(base64Content, { dpi: 200, maxPages: 50 });
 
       if (images.length === 0) {
         return res.status(400).json({ error: "Failed to convert PDF to images for analysis" });
@@ -24748,9 +24748,31 @@ ACCURACY RULES:
       // PASS 1: Quick page type identification
       console.log(`[Plan Analysis] Pass 1: Identifying page types from ${images.length} images...`);
       
-      const pageTypePrompt = `Analyze these construction plan pages and identify each page type.
-Return JSON: { "pages": [{ "page": <1-indexed>, "type": "<cover_page|site_plan|floor_plan|roof_plan|elevation|section|detail|schedule>", "title": "<page title>", "level": "<Basement|Ground|First|Second|null if not floor plan>" }] }
-Focus on identifying which pages are FLOOR PLANS - these show room layouts.`;
+      const pageTypePrompt = `You are analyzing construction plan pages. Your CRITICAL task is to identify EVERY floor plan page.
+
+FLOOR PLANS show:
+- Room layouts with labeled rooms (Living, Bedroom, Kitchen, etc.)
+- Internal walls dividing spaces
+- Doors and windows
+- Often titled "Ground Floor", "First Floor", "Level 1", "Upper Level", etc.
+
+NOT floor plans:
+- Site plans (show property boundaries, driveways)
+- Elevations (show front/side views of building exterior)
+- Sections (show cut-through views)
+- Roof plans (show roof from above)
+- Detail drawings (show small construction details)
+
+CRITICAL: Construction drawings often have MULTIPLE floor plan pages:
+- Ground Floor Plan
+- First Floor Plan  
+- Second Floor Plan
+- Basement Plan
+- Upper/Lower Level Plans
+
+Return JSON: { "pages": [{ "page": <1-indexed page number>, "type": "<cover_page|site_plan|floor_plan|roof_plan|elevation|section|detail|schedule>", "title": "<page title from drawing>", "level": "<Basement|Ground|First|Second|Third|Lower|Upper|null if not floor plan>" }] }
+
+List EVERY page. Do NOT skip any pages. If unsure, mark as floor_plan to be safe.`;
 
       const pageTypeResponse = await openai.chat.completions.create({
         model: "gpt-4o",
@@ -24760,7 +24782,7 @@ Focus on identifying which pages are FLOOR PLANS - these show room layouts.`;
             { type: "text", text: "Identify the type of each page in these construction drawings:" },
             ...images.map(img => ({
               type: "image_url" as const,
-              image_url: { url: `data:${img.mimeType};base64,${img.base64}`, detail: "low" as const }
+              image_url: { url: `data:${img.mimeType};base64,${img.base64}`, detail: "auto" as const }
             }))
           ]}
         ],
@@ -24777,8 +24799,20 @@ Focus on identifying which pages are FLOOR PLANS - these show room layouts.`;
         pageTypes = { pages: [] };
       }
       
-      const floorPlanPages = (pageTypes.pages || []).filter(p => p.type === 'floor_plan');
+      let floorPlanPages = (pageTypes.pages || []).filter(p => p.type === 'floor_plan');
       console.log(`[Plan Analysis] Found ${floorPlanPages.length} floor plan pages: ${floorPlanPages.map(p => `Page ${p.page} (${p.level || p.title})`).join(', ')}`);
+
+      // FALLBACK: If no floor plans detected, try ALL pages (excluding obvious non-plans)
+      if (floorPlanPages.length === 0) {
+        console.log('[Plan Analysis] WARNING: No floor plans detected by Pass 1. Analyzing ALL pages as fallback...');
+        // Create entries for all pages
+        floorPlanPages = images.map((_, idx) => ({
+          page: idx + 1,
+          type: 'floor_plan',
+          title: `Page ${idx + 1}`,
+          level: idx === 0 ? 'Ground' : idx === 1 ? 'First' : `Level ${idx}`
+        }));
+      }
 
       // PASS 2: Extract rooms from each floor plan page individually
       let allRooms: any[] = [];
