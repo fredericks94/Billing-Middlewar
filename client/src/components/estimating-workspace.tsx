@@ -18,11 +18,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -51,7 +46,9 @@ import {
   Upload,
   ChevronDown,
   ChevronRight,
+  ChevronLeft,
   ArrowRight,
+  ArrowLeft,
   Plus,
   Trash2,
   Eye,
@@ -59,6 +56,11 @@ import {
   Wallet,
   Check,
   Home,
+  Building2,
+  User,
+  Files,
+  ListChecks,
+  Gauge,
 } from "lucide-react";
 import type { JobtreadJob, JobScopeAnalysis, ScopeLineItemAnalysis, TakeoffMeasurementItem, RoomAnalysis, TakeoffLine } from "@shared/client-schema";
 import { TAKEOFF_ITEM_TYPES } from "@shared/client-schema";
@@ -124,7 +126,6 @@ function applyPricingToLineItem(
   const costGroupPath = item.costGroupPath || '';
   const costCode = item.costCode || '';
 
-  // For labor items, use the single charge-out rate from the Costing Calculator
   const isLabor = category === 'labour' || category === 'labor' || costType === 'labor';
 
   if (isLabor && chargeOutRate != null && chargeOutRate > 0) {
@@ -136,7 +137,6 @@ function applyPricingToLineItem(
     };
   }
 
-  // Only apply material pricing when costType === 'Materials' or 'Delivery' or category === 'materials'
   const isMaterial = category === 'materials' || costType === 'materials' || costType === 'delivery';
 
   if (isMaterial && materials.length > 0) {
@@ -173,7 +173,6 @@ function applyPricingToLineItem(
     }
   }
 
-  // Return item unchanged (with pricingSource: 'none') for equipment/other categories
   return {
     ...item,
     pricingSource: 'none',
@@ -231,7 +230,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   const { toast } = useToast();
   const [, setLocation] = useLocation();
   const [currentStep, setCurrentStep] = useState<WorkspaceStep>("plans");
-  const [expandedSteps, setExpandedSteps] = useState<Set<WorkspaceStep>>(new Set(["plans"]));
   const [editableLineItems, setEditableLineItems] = useState<EditableLineItem[]>([]);
   const [isInitialized, setIsInitialized] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -241,7 +239,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   const [jobMargin, setJobMargin] = useState<number>(job.targetMarginPct ?? 20);
   const [jobMarginInitialized, setJobMarginInitialized] = useState(job.targetMarginPct != null);
   
-  // Progress tracking for scope analysis
   const [analysisProgress, setAnalysisProgress] = useState<{
     stage: string;
     percent: number;
@@ -251,7 +248,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   
   const takeoffsRef = useRef<HTMLDivElement>(null);
 
-  // Listen for scope analysis progress events via WebSocket
   const handleProgressEvent = useCallback((event: any) => {
     if (event.data?.jobId === jobId) {
       setAnalysisProgress({
@@ -261,7 +257,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
         details: event.data.details,
       });
       
-      // Clear progress after complete/failed
       if (event.data.stage === "complete" || event.data.stage === "failed") {
         setTimeout(() => setAnalysisProgress(null), 3000);
       }
@@ -304,7 +299,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
 
   const analysis = analysisData?.current;
 
-  // Query for existing takeoff for this job
   const { data: existingTakeoffs } = useQuery<Array<{ id: number; name: string; jobId: string }>>({
     queryKey: ["/api/takeoffs", { jobId }],
     queryFn: async () => {
@@ -316,7 +310,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
 
   const existingTakeoff = existingTakeoffs?.[0];
 
-  // Query for takeoff lines for this job
   const { data: takeoffLines = [], isLoading: linesLoading } = useQuery<TakeoffLine[]>({
     queryKey: ["/api/jobs", jobId, "takeoff-lines"],
     queryFn: async () => {
@@ -328,23 +321,19 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
 
   const acceptedLines = takeoffLines.filter(line => line.isAccepted);
 
-  // Fetch material catalog for pricing
   const { data: materialCatalog = [] } = useQuery<MaterialCatalogItem[]>({
     queryKey: ["/api/materials"],
   });
 
-  // Fetch charge-out rate from Costing Calculator for labor pricing
   const { data: costingData } = useQuery<ChargeOutRateResponse>({
     queryKey: ["/api/costing/charge-out-rate"],
   });
 
-  // Query to fetch/create job quote (only when scope builder is open)
   const { data: jobQuote, isLoading: isLoadingQuote } = useQuery<{ id: number; quoteNumber: string }>({
     queryKey: ["/api/jobs", jobId, "quote"],
     enabled: showScopeBuilder,
   });
 
-  // Initialize jobMargin from global settings if job doesn't have a saved margin
   useEffect(() => {
     if (!jobMarginInitialized && costingData?.targetMarginPct) {
       setJobMargin(costingData.targetMarginPct);
@@ -352,7 +341,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     }
   }, [costingData?.targetMarginPct, jobMarginInitialized]);
 
-  // Calculate effective charge-out rate for auto-apply pricing
   const effectiveChargeOutRate = costingData?.baseCostPerHour 
     ? costingData.baseCostPerHour / (1 - jobMargin / 100)
     : costingData?.chargeOutRate || 0;
@@ -364,7 +352,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
         id: `line-${idx}`,
       }));
       
-      // Auto-apply pricing if catalog data or charge-out rate is available
       if (materialCatalog.length > 0 || effectiveChargeOutRate > 0) {
         const pricedItems = initialItems.map((item) => 
           applyPricingToLineItem(item, materialCatalog, effectiveChargeOutRate)
@@ -377,18 +364,15 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     }
   }, [analysis, isInitialized, effectiveChargeOutRate]);
 
-  // Auto-apply pricing when materialCatalog or costingData become available
   useEffect(() => {
     if ((materialCatalog.length > 0 || effectiveChargeOutRate > 0) && editableLineItems.length > 0 && isInitialized) {
       const updatedItems = editableLineItems.map((item) => {
-        // Only apply pricing to items that have not been manually priced or don't have a pricing source
         if (!item.pricingSource || item.pricingSource === 'none') {
           return applyPricingToLineItem(item, materialCatalog, effectiveChargeOutRate);
         }
         return item;
       });
       
-      // Only update if pricing was actually applied to at least one item
       const hasChanges = updatedItems.some((item, idx) => 
         item.pricingSource !== editableLineItems[idx].pricingSource ||
         item.ratePerUnit !== editableLineItems[idx].ratePerUnit
@@ -403,10 +387,8 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   useEffect(() => {
     if (planFiles.length > 0 && !analysis) {
       setCurrentStep("scope");
-      setExpandedSteps(new Set(["plans", "scope"]));
     } else if (analysis?.status === "completed") {
       setCurrentStep("takeoffs");
-      setExpandedSteps(new Set(["plans", "scope", "takeoffs"]));
     }
   }, [planFiles.length, analysis]);
 
@@ -419,7 +401,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
       queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "scope-analysis"] });
       setIsInitialized(false);
       
-      // Check if the analysis returned any results
       const lineItemCount = data?.analysis?.lineItems?.length || 0;
       const roomCount = data?.analysis?.rooms?.length || 0;
       
@@ -437,7 +418,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
       }
     },
     onError: (error: any) => {
-      // Parse error response for more helpful messages
       let errorMessage = error.message || "Could not analyze plans";
       let hint = "";
       
@@ -503,7 +483,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
         description: "A new quote has been generated from the scope analysis.",
       });
       setCurrentStep("budget");
-      setExpandedSteps((prev) => new Set([...prev, "budget"]));
     },
     onError: (error) => {
       toast({
@@ -514,7 +493,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     },
   });
 
-  // Use numeric job.id for budget operations (database ID)
   const numericJobId = String(job.id);
   
   const createBudgetMutation = useMutation({
@@ -560,7 +538,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     },
   });
 
-  // Create takeoff from existing plan file
   const createTakeoffMutation = useMutation({
     mutationFn: async () => {
       if (!planFiles.length) throw new Error("No plan files available");
@@ -589,7 +566,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     },
   });
 
-  // Sync AI measurements to takeoff lines
   const syncAiQuantitiesMutation = useMutation({
     mutationFn: async () => {
       if (!analysis?.takeoffMeasurements?.length) {
@@ -630,7 +606,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     },
   });
 
-  // Accept takeoff line with chosen quantity
   const acceptLineMutation = useMutation({
     mutationFn: async ({ lineIds, source }: { lineIds: number[]; source: "ai" | "user" }) => {
       const response = await apiRequest("POST", "/api/takeoff-lines/accept", {
@@ -697,7 +672,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     },
   });
 
-  // Calculate job-specific charge-out rate using baseCostPerHour and jobMargin
   const jobChargeOutRate = costingData?.baseCostPerHour 
     ? costingData.baseCostPerHour / (1 - jobMargin / 100)
     : costingData?.chargeOutRate || 0;
@@ -706,7 +680,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     setJobMargin(newMargin);
     jobMarginMutation.mutate(newMargin);
     
-    // Re-apply pricing to labor items with new margin
     if (editableLineItems.length > 0) {
       const newChargeOutRate = costingData?.baseCostPerHour 
         ? costingData.baseCostPerHour / (1 - newMargin / 100)
@@ -757,7 +730,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
       await queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "files"] });
       toast({ title: "Plan uploaded", description: `${file.name} uploaded successfully. Click Analyze to extract scope.` });
       setCurrentStep("scope");
-      setExpandedSteps((prev) => new Set([...prev, "scope"]));
     } catch (error) {
       toast({ title: "Upload failed", description: "Could not upload the file", variant: "destructive" });
     } finally {
@@ -770,7 +742,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
       prev.map((item) => {
         if (item.id !== id) return item;
         const updatedItem = { ...item, [field]: value };
-        // Mark as manual if user edits the rate
         if (field === 'ratePerUnit') {
           updatedItem.pricingSource = 'manual';
           updatedItem.matchedItemId = undefined;
@@ -872,39 +843,41 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     });
   }, [toast]);
 
-  const toggleStep = (step: WorkspaceStep) => {
-    setExpandedSteps((prev) => {
-      const next = new Set(prev);
-      if (next.has(step)) {
-        next.delete(step);
-      } else {
-        next.add(step);
-      }
-      return next;
-    });
+  const currentStepIndex = STEPS.findIndex(s => s.id === currentStep);
+
+  const goToStep = (step: WorkspaceStep) => {
     setCurrentStep(step);
+  };
+
+  const goToPreviousStep = () => {
+    if (currentStepIndex > 0) {
+      setCurrentStep(STEPS[currentStepIndex - 1].id);
+    }
+  };
+
+  const goToNextStep = () => {
+    if (currentStepIndex < STEPS.length - 1) {
+      setCurrentStep(STEPS[currentStepIndex + 1].id);
+    }
   };
 
   const getStepStatus = (step: WorkspaceStep): "complete" | "current" | "pending" => {
     const stepIndex = STEPS.findIndex((s) => s.id === step);
-    const currentIndex = STEPS.findIndex((s) => s.id === currentStep);
 
     if (step === "plans" && planFiles.length > 0) return "complete";
-    // Scope is complete if we have valid analysis results (rooms, line items, OR meaningful scope text)
     const scopeHasValidResults = analysis?.status === "completed" && 
       ((analysis?.rooms?.length ?? 0) > 0 || (analysis?.lineItems?.length ?? 0) > 0 || 
        (analysis?.scopeText && analysis.scopeText.length > 50));
     if (step === "scope" && scopeHasValidResults) return "complete";
     if (step === "takeoffs" && analysis?.takeoffMeasurements?.length) return "complete";
-    if (stepIndex < currentIndex) return "complete";
-    if (stepIndex === currentIndex) return "current";
+    if (stepIndex < currentStepIndex) return "complete";
+    if (stepIndex === currentStepIndex) return "current";
     return "pending";
   };
 
   const progressPercent = useMemo(() => {
     let completed = 0;
     if (planFiles.length > 0) completed++;
-    // Count scope as complete if we have valid results (rooms, line items, OR meaningful scope text)
     const scopeHasValidResults = analysis?.status === "completed" && 
       ((analysis?.rooms?.length ?? 0) > 0 || (analysis?.lineItems?.length ?? 0) > 0 || 
        (analysis?.scopeText && analysis.scopeText.length > 50));
@@ -915,7 +888,6 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   }, [planFiles, analysis, editableLineItems]);
 
   const isProcessing = analysis?.status === "processing" || analysis?.status === "pending";
-  // Consider completed if we have rooms, line items, OR meaningful scope text
   const hasValidResults = (analysis?.rooms?.length ?? 0) > 0 || 
                           (analysis?.lineItems?.length ?? 0) > 0 || 
                           (analysis?.scopeText && analysis.scopeText.length > 50);
@@ -940,6 +912,61 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     return categories;
   }, [editableLineItems]);
 
+  const currentStepConfig = STEPS[currentStepIndex];
+
+  const getStepActionButton = () => {
+    switch (currentStep) {
+      case "plans":
+        if (planFiles.length > 0) {
+          return { label: "Continue to AI Scope", action: goToNextStep, icon: ArrowRight };
+        }
+        return null;
+      case "scope":
+        if (!analysis && planFiles.length > 0) {
+          return { 
+            label: analyzeMutation.isPending ? "Analyzing..." : "Analyze Plans", 
+            action: () => analyzeMutation.mutate(), 
+            icon: Sparkles,
+            disabled: analyzeMutation.isPending,
+            loading: analyzeMutation.isPending,
+          };
+        }
+        if (isCompleted) {
+          return { label: "Continue to Takeoffs", action: goToNextStep, icon: ArrowRight };
+        }
+        if (isFailed) {
+          return { label: "Retry Analysis", action: () => analyzeMutation.mutate(), icon: RefreshCw };
+        }
+        return null;
+      case "takeoffs":
+        return { label: "Continue to Quote", action: goToNextStep, icon: ArrowRight };
+      case "quote":
+        if (editableLineItems.length > 0) {
+          return { 
+            label: createQuoteMutation.isPending ? "Creating..." : "Create Quote", 
+            action: () => createQuoteMutation.mutate(), 
+            icon: Calculator,
+            disabled: createQuoteMutation.isPending,
+            loading: createQuoteMutation.isPending,
+          };
+        }
+        return { label: "Continue to Budget", action: goToNextStep, icon: ArrowRight };
+      case "budget":
+        if (editableLineItems.length > 0) {
+          return { 
+            label: createBudgetMutation.isPending ? "Creating..." : "Create Budget", 
+            action: () => createBudgetMutation.mutate(), 
+            icon: Wallet,
+            disabled: createBudgetMutation.isPending,
+            loading: createBudgetMutation.isPending,
+          };
+        }
+        return null;
+      default:
+        return null;
+    }
+  };
+
   if (filesLoading || isLoadingAnalysis) {
     return (
       <div className="p-4 space-y-4">
@@ -949,114 +976,120 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     );
   }
 
+  const stepAction = getStepActionButton();
+
   return (
-    <div className="p-4 space-y-6">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div>
-          <h2 className="text-lg font-semibold">Estimating Workspace</h2>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Follow the workflow to build your estimate
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="text-sm text-muted-foreground font-medium">
-            {Math.round(progressPercent)}% complete
+    <div className="flex flex-col lg:flex-row gap-6 p-4 min-h-[calc(100vh-200px)]">
+      <div className="flex-1 flex flex-col">
+        <div className="mb-6">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-xl font-semibold" data-testid="text-workspace-title">Estimating Workspace</h2>
+              <p className="text-sm text-muted-foreground mt-0.5">
+                {currentStepConfig.description}
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              <Badge variant="outline" className="text-sm font-medium" data-testid="badge-progress">
+                {Math.round(progressPercent)}% Complete
+              </Badge>
+            </div>
           </div>
-          <Progress value={progressPercent} className="w-24 h-2" />
-        </div>
-      </div>
-      
-      {/* Full-width progress bar */}
-      <div className="w-full">
-        <Progress 
-          value={progressPercent} 
-          className="h-3 w-full bg-muted/50" 
-          data-testid="progress-estimating"
-        />
-      </div>
 
-      <div className="flex items-center justify-between gap-2 overflow-x-auto pb-2">
-        {STEPS.map((step, index) => {
-          const status = getStepStatus(step.id);
-          const StepIcon = step.icon;
-          return (
-            <button
-              key={step.id}
-              onClick={() => toggleStep(step.id)}
-              className={`
-                flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-all min-w-fit
-                ${status === "current" ? "bg-primary text-primary-foreground" : ""}
-                ${status === "complete" ? "bg-green-500/20 text-green-400" : ""}
-                ${status === "pending" ? "bg-muted text-muted-foreground" : ""}
-              `}
-              data-testid={`step-${step.id}`}
-            >
-              {status === "complete" ? (
-                <Check className="h-4 w-4" />
-              ) : (
-                <StepIcon className="h-4 w-4" />
-              )}
-              <span className="hidden sm:inline">{step.label}</span>
-              <span className="sm:hidden">{index + 1}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="space-y-4">
-        <Collapsible open={expandedSteps.has("plans")} onOpenChange={() => toggleStep("plans")}>
-          <Card className="overflow-visible">
-            <CollapsibleTrigger asChild>
-              <CardHeader className="cursor-pointer hover-elevate rounded-t-lg">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    {getStepStatus("plans") === "complete" ? (
-                      <div className="p-2 bg-green-500/20 rounded-lg">
-                        <Check className="h-5 w-5 text-green-400" />
-                      </div>
-                    ) : (
-                      <div className="p-2 bg-primary/10 rounded-lg">
-                        <FileText className="h-5 w-5 text-primary" />
-                      </div>
-                    )}
-                    <div>
-                      <CardTitle className="text-base font-medium">Step 1: Construction Plans</CardTitle>
-                      <p className="text-sm text-muted-foreground mt-0.5">
-                        {planFiles.length > 0 ? `${planFiles.length} plan(s) uploaded` : "Upload PDF plans to begin"}
+          <div className="relative" data-testid="stepper-container">
+            <div className="absolute top-5 left-0 right-0 h-0.5 bg-muted mx-8" />
+            <div 
+              className="absolute top-5 left-0 h-0.5 bg-primary mx-8 transition-all duration-300" 
+              style={{ width: `calc(${(currentStepIndex / (STEPS.length - 1)) * 100}% - 4rem)` }}
+            />
+            
+            <div className="relative flex justify-between">
+              {STEPS.map((step, index) => {
+                const status = getStepStatus(step.id);
+                const StepIcon = step.icon;
+                const isClickable = index <= currentStepIndex || status === "complete";
+                
+                return (
+                  <button
+                    key={step.id}
+                    onClick={() => isClickable && goToStep(step.id)}
+                    disabled={!isClickable}
+                    className={`flex flex-col items-center gap-2 group ${isClickable ? 'cursor-pointer' : 'cursor-not-allowed'}`}
+                    data-testid={`stepper-step-${step.id}`}
+                  >
+                    <div 
+                      className={`
+                        w-10 h-10 rounded-full flex items-center justify-center border-2 transition-all z-10
+                        ${status === "complete" 
+                          ? "bg-green-500 border-green-500 text-white" 
+                          : status === "current" 
+                            ? "bg-primary border-primary text-primary-foreground" 
+                            : "bg-background border-muted-foreground/30 text-muted-foreground"
+                        }
+                        ${isClickable && status !== "current" ? "group-hover:scale-110" : ""}
+                      `}
+                    >
+                      {status === "complete" ? (
+                        <Check className="h-5 w-5" />
+                      ) : (
+                        <span className="text-sm font-semibold">{index + 1}</span>
+                      )}
+                    </div>
+                    <div className="text-center">
+                      <p className={`text-xs font-medium ${status === "current" ? "text-foreground" : "text-muted-foreground"}`}>
+                        {step.label}
                       </p>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {planFiles.length > 0 && (
-                      <Badge variant="outline" className="bg-green-500/10 text-green-400 border-green-500/30">
-                        {planFiles.length} file{planFiles.length !== 1 ? "s" : ""}
-                      </Badge>
-                    )}
-                    {expandedSteps.has("plans") ? (
-                      <ChevronDown className="h-5 w-5 text-muted-foreground" />
-                    ) : (
-                      <ChevronRight className="h-5 w-5 text-muted-foreground" />
-                    )}
-                  </div>
-                </div>
-              </CardHeader>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <CardContent className="pt-0 pb-4">
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key="plans-content"
-                    variants={fadeInUp}
-                    initial="initial"
-                    animate="animate"
-                    exit="exit"
-                    className="space-y-4"
-                  >
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <Card className="flex-1 overflow-visible">
+          <CardHeader className="border-b">
+            <div className="flex items-center gap-3">
+              <div className={`p-2.5 rounded-lg ${
+                currentStep === "plans" ? "bg-blue-500/10" :
+                currentStep === "scope" ? "bg-purple-500/10" :
+                currentStep === "takeoffs" ? "bg-cyan-500/10" :
+                currentStep === "quote" ? "bg-amber-500/10" :
+                "bg-green-500/10"
+              }`}>
+                <currentStepConfig.icon className={`h-5 w-5 ${
+                  currentStep === "plans" ? "text-blue-400" :
+                  currentStep === "scope" ? "text-purple-400" :
+                  currentStep === "takeoffs" ? "text-cyan-400" :
+                  currentStep === "quote" ? "text-amber-400" :
+                  "text-green-400"
+                }`} />
+              </div>
+              <div>
+                <CardTitle className="text-lg">
+                  Step {currentStepIndex + 1}: {currentStepConfig.label}
+                </CardTitle>
+                <p className="text-sm text-muted-foreground mt-0.5">{currentStepConfig.description}</p>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="p-6">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={currentStep}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.2 }}
+              >
+                {currentStep === "plans" && (
+                  <div className="space-y-4">
                     {planFiles.length === 0 ? (
-                      <div className="border-2 border-dashed border-muted-foreground/25 rounded-lg p-8 text-center">
-                        <Upload className="h-10 w-10 mx-auto text-muted-foreground mb-3" />
-                        <p className="text-sm text-muted-foreground mb-3">
-                          Drag and drop PDF files or click to browse
+                      <div className="border-2 border-dashed border-muted-foreground/25 rounded-lg p-12 text-center">
+                        <Upload className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+                        <h3 className="text-lg font-medium mb-2">Upload Construction Plans</h3>
+                        <p className="text-sm text-muted-foreground mb-4 max-w-md mx-auto">
+                          Drag and drop PDF files or click to browse. AI will extract rooms, measurements, and scope of work.
                         </p>
                         <label>
                           <input
@@ -1066,7 +1099,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                             className="hidden"
                             data-testid="input-upload-plan"
                           />
-                          <Button variant="outline" disabled={isUploading} asChild>
+                          <Button variant="default" size="lg" disabled={isUploading} asChild>
                             <span className="cursor-pointer">
                               {isUploading ? (
                                 <>
@@ -1076,7 +1109,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                               ) : (
                                 <>
                                   <Upload className="h-4 w-4 mr-2" />
-                                  Upload Plan
+                                  Upload Plans
                                 </>
                               )}
                             </span>
@@ -1122,137 +1155,80 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                             </motion.div>
                           ))}
                         </div>
-                        <div className="flex items-center justify-between gap-4 pt-2">
-                          <label>
-                            <input
-                              type="file"
-                              accept=".pdf"
-                              onChange={handlePdfUpload}
-                              className="hidden"
-                            />
-                            <Button variant="outline" size="sm" disabled={isUploading} asChild>
-                              <span className="cursor-pointer">
-                                <Plus className="h-4 w-4 mr-1" />
-                                Add More
-                              </span>
-                            </Button>
-                          </label>
-                          <Button
-                            onClick={() => {
-                              setCurrentStep("scope");
-                              setExpandedSteps((prev) => new Set([...prev, "scope"]));
-                            }}
-                            data-testid="button-continue-to-scope"
-                          >
-                            Continue to AI Scope
-                            <ArrowRight className="h-4 w-4 ml-2" />
+                        <label>
+                          <input
+                            type="file"
+                            accept=".pdf"
+                            onChange={handlePdfUpload}
+                            className="hidden"
+                          />
+                          <Button variant="outline" size="sm" disabled={isUploading} asChild>
+                            <span className="cursor-pointer">
+                              <Plus className="h-4 w-4 mr-1" />
+                              Add More Plans
+                            </span>
                           </Button>
-                        </div>
+                        </label>
                       </>
                     )}
-                  </motion.div>
-                </AnimatePresence>
-              </CardContent>
-            </CollapsibleContent>
-          </Card>
-        </Collapsible>
+                  </div>
+                )}
 
-        <Collapsible open={expandedSteps.has("scope")} onOpenChange={() => toggleStep("scope")}>
-          <Card className="overflow-visible">
-            <CollapsibleTrigger asChild>
-              <CardHeader className="cursor-pointer hover-elevate rounded-t-lg">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    {getStepStatus("scope") === "complete" ? (
-                      <div className="p-2 bg-green-500/20 rounded-lg">
-                        <Check className="h-5 w-5 text-green-400" />
-                      </div>
-                    ) : isProcessing ? (
-                      <div className="p-2 bg-blue-500/20 rounded-lg">
-                        <Loader2 className="h-5 w-5 text-blue-400 animate-spin" />
-                      </div>
-                    ) : (
-                      <div className="p-2 bg-purple-500/10 rounded-lg">
-                        <Sparkles className="h-5 w-5 text-purple-400" />
-                      </div>
-                    )}
-                    <div>
-                      <CardTitle className="text-base font-medium">Step 2: AI Scope Analysis</CardTitle>
-                      <p className="text-sm text-muted-foreground mt-0.5">
-                        {isProcessing ? "Analyzing plans..." : isCompleted ? "Scope extracted successfully" : "Extract scope from plans with AI"}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {isCompleted && analysis?.rooms && (
-                      <Badge variant="outline" className="bg-purple-500/10 text-purple-400 border-purple-500/30">
-                        {analysis.rooms.length} room{analysis.rooms.length !== 1 ? "s" : ""}
-                      </Badge>
-                    )}
-                    {expandedSteps.has("scope") ? (
-                      <ChevronDown className="h-5 w-5 text-muted-foreground" />
-                    ) : (
-                      <ChevronRight className="h-5 w-5 text-muted-foreground" />
-                    )}
-                  </div>
-                </div>
-              </CardHeader>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <CardContent className="pt-0 pb-4">
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key="scope-content"
-                    variants={fadeInUp}
-                    initial="initial"
-                    animate="animate"
-                    exit="exit"
-                    className="space-y-4"
-                  >
+                {currentStep === "scope" && (
+                  <div className="space-y-4">
                     {planFiles.length === 0 ? (
-                      <div className="text-center py-8 text-muted-foreground">
-                        <AlertCircle className="h-10 w-10 mx-auto mb-3 opacity-50" />
-                        <p className="text-sm">Upload construction plans first to enable AI analysis</p>
+                      <div className="text-center py-12 text-muted-foreground">
+                        <AlertCircle className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                        <h3 className="text-lg font-medium mb-2">No Plans Uploaded</h3>
+                        <p className="text-sm max-w-md mx-auto mb-4">Upload construction plans first to enable AI analysis</p>
+                        <Button variant="outline" onClick={() => setCurrentStep("plans")}>
+                          <ArrowLeft className="h-4 w-4 mr-2" />
+                          Go to Plans
+                        </Button>
                       </div>
                     ) : isProcessing ? (
-                      <div className="bg-muted rounded-lg p-8">
+                      <div className="bg-muted rounded-lg p-12">
                         <div className="flex flex-col items-center justify-center text-center">
                           <div className="relative">
                             <div className="absolute inset-0 bg-primary/20 rounded-full animate-ping" />
                             <div className="relative p-4 bg-primary/10 rounded-full">
-                              <Loader2 className="h-8 w-8 text-primary animate-spin" />
+                              <Loader2 className="h-10 w-10 text-primary animate-spin" />
                             </div>
                           </div>
-                          <h3 className="text-lg font-medium mt-4">Analyzing Construction Plans</h3>
+                          <h3 className="text-xl font-medium mt-6">Analyzing Construction Plans</h3>
                           <p className="text-sm text-muted-foreground mt-2 max-w-md">
                             AI is extracting rooms, measurements, and scope of work.
                             This typically takes 30-60 seconds.
                           </p>
+                          {analysisProgress && (
+                            <div className="mt-6 w-full max-w-md">
+                              <Progress value={analysisProgress.percent} className="h-2" />
+                              <p className="text-xs text-muted-foreground mt-2">
+                                {analysisProgress.message} ({analysisProgress.percent}%)
+                              </p>
+                            </div>
+                          )}
                         </div>
                       </div>
                     ) : isFailed ? (
-                      <div className="border border-red-500/30 bg-red-500/5 rounded-lg p-4 flex items-center gap-4">
-                        <AlertCircle className="h-8 w-8 text-red-400 shrink-0" />
-                        <div className="flex-1">
-                          <h3 className="font-medium text-red-400">Analysis Failed</h3>
-                          <p className="text-sm text-muted-foreground">
+                      <div className="border border-red-500/30 bg-red-500/5 rounded-lg p-6 flex flex-col items-center gap-4 text-center">
+                        <AlertCircle className="h-12 w-12 text-red-400" />
+                        <div>
+                          <h3 className="font-medium text-red-400 text-lg">Analysis Failed</h3>
+                          <p className="text-sm text-muted-foreground mt-2 max-w-md">
                             {analysis?.errorMessage || 
                              (analysis?.status === "completed" && !hasValidResults 
                                ? "No rooms or measurements could be extracted from the plans. The AI may need clearer floor plans with visible room labels and dimensions." 
                                : "An error occurred. Please try again.")}
                           </p>
                         </div>
-                        <Button variant="outline" onClick={() => analyzeMutation.mutate()} data-testid="button-retry-analysis">
-                          <RefreshCw className="h-4 w-4 mr-2" />
-                          Retry
-                        </Button>
                       </div>
                     ) : isCompleted && analysis ? (
-                      <div className="space-y-4">
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                          <div className="bg-muted/50 border rounded-lg p-3">
+                      <div className="space-y-6">
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                          <div className="bg-muted/50 border rounded-lg p-4">
                             <p className="text-xs text-muted-foreground uppercase tracking-wider">Total Area</p>
-                            <p className="text-xl font-bold mt-1">
+                            <p className="text-2xl font-bold mt-1">
                               {analysis.totalAreaSqm != null && analysis.totalAreaSqm > 0 ? (
                                 <>{formatNumber(analysis.totalAreaSqm)} <span className="text-sm font-normal text-muted-foreground">sqm</span></>
                               ) : (
@@ -1260,14 +1236,12 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                               )}
                             </p>
                           </div>
-                          <div className="bg-muted/50 border rounded-lg p-3">
+                          <div className="bg-muted/50 border rounded-lg p-4">
                             <p className="text-xs text-muted-foreground uppercase tracking-wider">
-                              {/* Use server flag to determine label */}
                               {(analysis as any).roomsDerivedFromCostGroups ? "Scope Groups" : "Rooms"}
                             </p>
-                            <p className="text-xl font-bold mt-1">
+                            <p className="text-2xl font-bold mt-1">
                               {(() => {
-                                // If rooms are from cost groups, count unique cost groups
                                 if ((analysis as any).roomsDerivedFromCostGroups) {
                                   const costGroups = new Set(
                                     (analysis.lineItems || [])
@@ -1280,34 +1254,32 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                   );
                                   return costGroups.size > 0 ? costGroups.size : (analysis.rooms?.length || 0);
                                 }
-                                // Otherwise show room count
                                 return analysis.rooms?.length || 0;
                               })()}
                             </p>
                           </div>
-                          <div className="bg-muted/50 border rounded-lg p-3">
+                          <div className="bg-muted/50 border rounded-lg p-4">
                             <p className="text-xs text-muted-foreground uppercase tracking-wider">Est. Hours</p>
-                            <p className="text-xl font-bold mt-1">{formatNumber(analysis.estimatedHours)}</p>
+                            <p className="text-2xl font-bold mt-1">{formatNumber(analysis.estimatedHours)}</p>
                           </div>
-                          <div className="bg-muted/50 border rounded-lg p-3">
+                          <div className="bg-muted/50 border rounded-lg p-4">
                             <p className="text-xs text-muted-foreground uppercase tracking-wider">Confidence</p>
-                            <p className="text-xl font-bold mt-1">{Math.round((analysis.confidence || 0) * 100)}%</p>
+                            <p className="text-2xl font-bold mt-1">{Math.round((analysis.confidence || 0) * 100)}%</p>
                           </div>
                         </div>
 
                         {analysis.rooms && analysis.rooms.length > 0 && (
                           <div>
-                            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2 flex items-center gap-2">
+                            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3 flex items-center gap-2">
                               <Home className="h-4 w-4" />
-                              {/* Use server flag to determine label */}
                               {(analysis as any).roomsDerivedFromCostGroups ? "Scope Categories" : "Extracted Rooms"}
                             </p>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
                               {analysis.rooms.map((room: RoomAnalysis, idx: number) => (
-                                <div key={idx} className="bg-muted/50 border rounded-lg p-2.5 flex items-center justify-between gap-2">
+                                <div key={idx} className="bg-muted/50 border rounded-lg p-3 flex items-center justify-between gap-2">
                                   <span className="text-sm font-medium truncate">{room.name}</span>
                                   {room.areaSqm != null && room.areaSqm > 0 ? (
-                                    <Badge variant="outline" className="text-xs">{formatNumber(room.areaSqm)} sqm</Badge>
+                                    <Badge variant="outline" className="text-xs shrink-0">{formatNumber(room.areaSqm)} sqm</Badge>
                                   ) : null}
                                 </div>
                               ))}
@@ -1315,41 +1287,32 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                           </div>
                         )}
 
-                        {/* Progress indicator during re-analysis */}
                         {(analyzeMutation.isPending || analysisProgress) && (
-                          <div className="mb-4" data-testid="reanalysis-progress">
-                            <div className="bg-muted/50 border rounded-lg p-4">
-                              <div className="flex items-center gap-3 mb-3">
-                                {analysisProgress?.stage === "complete" ? (
-                                  <CheckCircle className="h-5 w-5 text-green-400" />
-                                ) : analysisProgress?.stage === "failed" ? (
-                                  <AlertCircle className="h-5 w-5 text-red-400" />
-                                ) : (
-                                  <Loader2 className="h-5 w-5 animate-spin text-purple-400" />
-                                )}
-                                <div className="text-left flex-1">
-                                  <p className="font-medium text-sm">
-                                    {analysisProgress?.message || "Starting analysis..."}
+                          <div className="bg-muted/50 border rounded-lg p-4" data-testid="reanalysis-progress">
+                            <div className="flex items-center gap-3 mb-3">
+                              {analysisProgress?.stage === "complete" ? (
+                                <CheckCircle className="h-5 w-5 text-green-400" />
+                              ) : analysisProgress?.stage === "failed" ? (
+                                <AlertCircle className="h-5 w-5 text-red-400" />
+                              ) : (
+                                <Loader2 className="h-5 w-5 animate-spin text-purple-400" />
+                              )}
+                              <div className="text-left flex-1">
+                                <p className="font-medium text-sm">
+                                  {analysisProgress?.message || "Starting analysis..."}
+                                </p>
+                                {analysisProgress?.details && (
+                                  <p className="text-xs text-muted-foreground mt-0.5">
+                                    {analysisProgress.details}
                                   </p>
-                                  {analysisProgress?.details && (
-                                    <p className="text-xs text-muted-foreground mt-0.5">
-                                      {analysisProgress.details}
-                                    </p>
-                                  )}
-                                </div>
+                                )}
                               </div>
-                              <Progress 
-                                value={analysisProgress?.percent || 5} 
-                                className="h-2"
-                              />
-                              <p className="text-xs text-muted-foreground mt-2 text-center">
-                                {analysisProgress?.percent || 5}% complete
-                              </p>
                             </div>
+                            <Progress value={analysisProgress?.percent || 5} className="h-2" />
                           </div>
                         )}
 
-                        <div className="flex items-center justify-between gap-4 pt-2">
+                        <div className="flex items-center gap-3">
                           <Button
                             variant="outline"
                             onClick={() => analyzeMutation.mutate()}
@@ -1363,34 +1326,20 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                             ) : (
                               <>
                                 <RefreshCw className="h-4 w-4 mr-2" />
-                                Re-analyze
+                                Re-analyze Plans
                               </>
                             )}
-                          </Button>
-                          <Button
-                            onClick={() => {
-                              setCurrentStep("takeoffs");
-                              setExpandedSteps((prev) => new Set([...prev, "takeoffs"]));
-                              setTimeout(() => {
-                                takeoffsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-                              }, 100);
-                            }}
-                            data-testid="button-continue-to-takeoffs"
-                          >
-                            Continue to Takeoffs
-                            <ArrowRight className="h-4 w-4 ml-2" />
                           </Button>
                         </div>
                       </div>
                     ) : (
-                      <div className="text-center py-8">
-                        <Sparkles className="h-12 w-12 mx-auto text-purple-400 mb-4" />
-                        <h3 className="text-lg font-medium mb-2">Ready to Analyze</h3>
-                        <p className="text-sm text-muted-foreground max-w-md mx-auto mb-4">
-                          AI will extract rooms, measurements, and generate a detailed scope of work from your plans.
+                      <div className="text-center py-12">
+                        <Sparkles className="h-16 w-16 mx-auto text-purple-400 mb-6" />
+                        <h3 className="text-xl font-medium mb-3">Ready to Analyze</h3>
+                        <p className="text-sm text-muted-foreground max-w-md mx-auto mb-6">
+                          AI will extract rooms, measurements, and generate a detailed scope of work from your {planFiles.length} uploaded plan{planFiles.length !== 1 ? "s" : ""}.
                         </p>
                         
-                        {/* Progress indicator during analysis */}
                         {(analyzeMutation.isPending || analysisProgress) && (
                           <div className="mb-6 max-w-md mx-auto" data-testid="analysis-progress">
                             <div className="bg-muted/50 border rounded-lg p-4">
@@ -1406,642 +1355,368 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                   <p className="font-medium text-sm">
                                     {analysisProgress?.message || "Starting analysis..."}
                                   </p>
-                                  {analysisProgress?.details && (
-                                    <p className="text-xs text-muted-foreground mt-0.5">
-                                      {analysisProgress.details}
-                                    </p>
-                                  )}
                                 </div>
                               </div>
-                              <Progress 
-                                value={analysisProgress?.percent || 5} 
-                                className="h-2"
-                              />
-                              <p className="text-xs text-muted-foreground mt-2 text-center">
-                                {analysisProgress?.percent || 5}% complete
-                              </p>
+                              <Progress value={analysisProgress?.percent || 5} className="h-2" />
                             </div>
                           </div>
                         )}
-                        
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {currentStep === "takeoffs" && (
+                  <div className="space-y-4" ref={takeoffsRef}>
+                    {!existingTakeoff && planFiles.length > 0 && (
+                      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 bg-muted/50 border rounded-lg">
+                        <div className="flex items-center gap-3">
+                          <div className="p-2 bg-cyan-500/10 rounded-lg">
+                            <Ruler className="h-5 w-5 text-cyan-400" />
+                          </div>
+                          <div>
+                            <p className="font-medium text-sm">Create Manual Takeoff</p>
+                            <p className="text-xs text-muted-foreground">
+                              Open PDF viewer to manually measure and mark up plans
+                            </p>
+                          </div>
+                        </div>
                         <Button
-                          onClick={() => analyzeMutation.mutate()}
-                          disabled={analyzeMutation.isPending}
-                          data-testid="button-analyze-plans"
+                          variant="outline"
+                          onClick={() => createTakeoffMutation.mutate()}
+                          disabled={createTakeoffMutation.isPending}
+                          data-testid="button-create-takeoff"
                         >
-                          {analyzeMutation.isPending ? (
-                            <>
-                              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                              Analyzing...
-                            </>
+                          {createTakeoffMutation.isPending ? (
+                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                           ) : (
-                            <>
-                              <Sparkles className="h-4 w-4 mr-2" />
-                              Analyze Plans with AI
-                            </>
+                            <ExternalLink className="h-4 w-4 mr-2" />
                           )}
+                          Open Takeoff Editor
                         </Button>
                       </div>
                     )}
-                  </motion.div>
-                </AnimatePresence>
-              </CardContent>
-            </CollapsibleContent>
-          </Card>
-        </Collapsible>
 
-        <Collapsible open={expandedSteps.has("takeoffs")} onOpenChange={() => toggleStep("takeoffs")}>
-          <Card ref={takeoffsRef} className="overflow-visible">
-            <CollapsibleTrigger asChild>
-              <CardHeader className="cursor-pointer hover-elevate rounded-t-lg">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    {getStepStatus("takeoffs") === "complete" ? (
-                      <div className="p-2 bg-green-500/20 rounded-lg">
-                        <Check className="h-5 w-5 text-green-400" />
-                      </div>
-                    ) : (
-                      <div className="p-2 bg-cyan-500/10 rounded-lg">
-                        <Ruler className="h-5 w-5 text-cyan-400" />
-                      </div>
-                    )}
-                    <div>
-                      <CardTitle className="text-base font-medium">Step 3: Takeoff Measurements</CardTitle>
-                      <p className="text-sm text-muted-foreground mt-0.5">
-                        {analysis?.takeoffMeasurements?.length ? `${analysis.takeoffMeasurements.length} measurements detected` : "Review AI-suggested measurements"}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {expandedSteps.has("takeoffs") ? (
-                      <ChevronDown className="h-5 w-5 text-muted-foreground" />
-                    ) : (
-                      <ChevronRight className="h-5 w-5 text-muted-foreground" />
-                    )}
-                  </div>
-                </div>
-              </CardHeader>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <CardContent className="pt-0 pb-4">
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key="takeoffs-content"
-                    variants={fadeInUp}
-                    initial="initial"
-                    animate="animate"
-                    exit="exit"
-                    className="space-y-4"
-                  >
-                    {!isCompleted ? (
-                      <div className="text-center py-8 text-muted-foreground">
-                        <Ruler className="h-10 w-10 mx-auto mb-3 opacity-50" />
-                        <p className="text-sm">Complete AI scope analysis first to see measurements</p>
-                      </div>
-                    ) : (
-                      <>
-                        {/* Action buttons row */}
-                        <div className="flex items-center justify-between gap-4 flex-wrap pb-4 border-b border-muted/30">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            {existingTakeoff ? (
-                              <Button
-                                variant="default"
-                                onClick={() => window.open(`/takeoffs/${existingTakeoff.id}`, "_blank")}
-                                data-testid="button-open-takeoff-editor"
-                              >
-                                <Ruler className="h-4 w-4 mr-2" />
-                                Open Takeoff Editor
-                              </Button>
-                            ) : planFiles.length > 0 ? (
-                              <Button
-                                variant="outline"
-                                onClick={() => createTakeoffMutation.mutate()}
-                                disabled={createTakeoffMutation.isPending}
-                                data-testid="button-create-takeoff"
-                              >
-                                {createTakeoffMutation.isPending ? (
-                                  <>
-                                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                                    Creating...
-                                  </>
-                                ) : (
-                                  <>
-                                    <Plus className="h-4 w-4 mr-2" />
-                                    Create Takeoff
-                                  </>
-                                )}
-                              </Button>
-                            ) : null}
-
-                            {analysis?.takeoffMeasurements && analysis.takeoffMeasurements.length > 0 && (
-                              <Button
-                                variant="outline"
-                                onClick={() => syncAiQuantitiesMutation.mutate()}
-                                disabled={syncAiQuantitiesMutation.isPending}
-                                className="text-purple-400 border-purple-500/30"
-                                data-testid="button-sync-ai-quantities"
-                              >
-                                {syncAiQuantitiesMutation.isPending ? (
-                                  <>
-                                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                                    Syncing...
-                                  </>
-                                ) : (
-                                  <>
-                                    <Zap className="h-4 w-4 mr-2" />
-                                    Sync AI Quantities
-                                  </>
-                                )}
-                              </Button>
-                            )}
-                          </div>
-
-                          <div className="flex items-center gap-2">
-                            <Badge variant="outline" className="text-xs">
-                              {takeoffLines.length} line{takeoffLines.length !== 1 ? "s" : ""}
-                            </Badge>
-                            <Badge 
-                              variant="outline" 
-                              className={`text-xs ${acceptedLines.length > 0 ? "bg-green-500/20 text-green-400 border-green-500/30" : ""}`}
-                            >
-                              {acceptedLines.length} accepted
-                            </Badge>
+                    {existingTakeoff && (
+                      <div className="flex items-center justify-between gap-4 p-4 bg-cyan-500/10 border border-cyan-500/20 rounded-lg">
+                        <div className="flex items-center gap-3">
+                          <CheckCircle2 className="h-5 w-5 text-cyan-400" />
+                          <div>
+                            <p className="font-medium text-sm">{existingTakeoff.name}</p>
+                            <p className="text-xs text-muted-foreground">
+                              Takeoff already exists for this job
+                            </p>
                           </div>
                         </div>
+                        <Button
+                          variant="outline"
+                          asChild
+                          data-testid="button-open-takeoff"
+                        >
+                          <a href={`/takeoffs/${existingTakeoff.id}`} target="_blank" rel="noopener noreferrer">
+                            <ExternalLink className="h-4 w-4 mr-2" />
+                            Open Takeoff
+                          </a>
+                        </Button>
+                      </div>
+                    )}
 
-                        {/* Takeoff Lines Reconciliation Table */}
-                        {takeoffLines.length > 0 ? (
-                          <div className="overflow-x-auto">
-                            <Table>
-                              <TableHeader>
-                                <TableRow>
-                                  <TableHead>Level</TableHead>
-                                  <TableHead>Room</TableHead>
-                                  <TableHead>Item Type</TableHead>
-                                  <TableHead className="text-right">AI Qty</TableHead>
-                                  <TableHead className="text-right">User Qty</TableHead>
-                                  <TableHead className="text-right">Accepted</TableHead>
-                                  <TableHead>Unit</TableHead>
-                                  <TableHead>Status</TableHead>
-                                  <TableHead className="w-[100px]">Action</TableHead>
-                                </TableRow>
-                              </TableHeader>
-                              <TableBody>
-                                {takeoffLines.map((line) => {
-                                  const itemType = TAKEOFF_ITEM_TYPES.find(t => t.id === line.itemType);
-                                  const getStatusBadge = () => {
-                                    if (line.isAccepted) {
-                                      return <Badge className="bg-green-500/20 text-green-400 border-green-500/30 text-xs">Accepted</Badge>;
-                                    }
-                                    if (line.source === "ai") {
-                                      return <Badge className="bg-purple-500/20 text-purple-400 border-purple-500/30 text-xs">AI</Badge>;
-                                    }
-                                    return <Badge className="bg-cyan-500/20 text-cyan-400 border-cyan-500/30 text-xs">User</Badge>;
-                                  };
-
-                                  return (
-                                    <TableRow key={line.id} data-testid={`row-takeoff-line-${line.id}`}>
-                                      <TableCell className="text-sm">{line.level || "-"}</TableCell>
-                                      <TableCell className="text-sm">{line.room || "-"}</TableCell>
-                                      <TableCell className="text-sm font-medium">{itemType?.label || line.itemType}</TableCell>
-                                      <TableCell className="text-right tabular-nums text-purple-400">
-                                        {line.aiQty != null ? formatNumber(line.aiQty) : "-"}
-                                      </TableCell>
-                                      <TableCell className="text-right tabular-nums text-cyan-400">
-                                        {line.userQty != null ? formatNumber(line.userQty) : "-"}
-                                      </TableCell>
-                                      <TableCell className="text-right tabular-nums font-medium text-green-400">
-                                        {line.acceptedQty != null ? formatNumber(line.acceptedQty) : "-"}
-                                      </TableCell>
-                                      <TableCell className="text-sm">{line.unit}</TableCell>
-                                      <TableCell>{getStatusBadge()}</TableCell>
-                                      <TableCell>
-                                        {!line.isAccepted && (
-                                          <div className="flex items-center gap-1">
-                                            {line.aiQty != null && (
-                                              <Button
-                                                size="sm"
-                                                variant="ghost"
-                                                className="h-7 px-2 text-xs text-purple-400"
-                                                onClick={() => acceptLineMutation.mutate({ lineIds: [line.id], source: "ai" })}
-                                                disabled={acceptLineMutation.isPending}
-                                                data-testid={`button-accept-ai-${line.id}`}
-                                              >
-                                                <CheckCircle2 className="h-3 w-3 mr-1" />
-                                                AI
-                                              </Button>
-                                            )}
-                                            {line.userQty != null && (
-                                              <Button
-                                                size="sm"
-                                                variant="ghost"
-                                                className="h-7 px-2 text-xs text-cyan-400"
-                                                onClick={() => acceptLineMutation.mutate({ lineIds: [line.id], source: "user" })}
-                                                disabled={acceptLineMutation.isPending}
-                                                data-testid={`button-accept-user-${line.id}`}
-                                              >
-                                                <CheckCircle2 className="h-3 w-3 mr-1" />
-                                                User
-                                              </Button>
-                                            )}
-                                          </div>
-                                        )}
-                                      </TableCell>
-                                    </TableRow>
-                                  );
-                                })}
-                              </TableBody>
-                            </Table>
-                          </div>
-                        ) : analysis?.takeoffMeasurements && analysis.takeoffMeasurements.length > 0 ? (
-                          <div className="text-center py-6 text-muted-foreground">
-                            <Sparkles className="h-8 w-8 mx-auto mb-2 text-purple-400" />
-                            <p className="text-sm">AI detected {analysis.takeoffMeasurements.length} measurement(s)</p>
-                            <p className="text-xs mt-1">Click "Sync AI Quantities" to create takeoff lines</p>
-                          </div>
-                        ) : (
-                          <div className="text-center py-6 text-muted-foreground">
-                            <Ruler className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                            <p className="text-sm">No takeoff lines yet</p>
-                            <p className="text-xs mt-1">Use the takeoff editor to add measurements</p>
-                          </div>
-                        )}
-
-                        <div className="flex items-center justify-between gap-4 pt-4 border-t border-muted/30">
-                          <div className="text-sm text-muted-foreground">
-                            {acceptedLines.length > 0 ? (
-                              <span className="text-green-400">
-                                <CheckCircle className="h-4 w-4 inline mr-1" />
-                                {acceptedLines.length} accepted line{acceptedLines.length !== 1 ? "s" : ""} ready for quote
-                              </span>
-                            ) : (
-                              <span>Accept quantities to continue</span>
-                            )}
+                    {analysis?.takeoffMeasurements && analysis.takeoffMeasurements.length > 0 && (
+                      <div className="border rounded-lg overflow-hidden">
+                        <div className="p-4 bg-muted/50 border-b flex items-center justify-between gap-4">
+                          <div className="flex items-center gap-3">
+                            <Zap className="h-5 w-5 text-purple-400" />
+                            <div>
+                              <p className="font-medium text-sm">AI Extracted Measurements</p>
+                              <p className="text-xs text-muted-foreground">
+                                {analysis.takeoffMeasurements.length} measurement{analysis.takeoffMeasurements.length !== 1 ? "s" : ""} found
+                              </p>
+                            </div>
                           </div>
                           <Button
-                            onClick={() => setLocation(`/jobs/${jobId}/documents`)}
-                            disabled={acceptedLines.length === 0}
-                            data-testid="button-continue-to-quote"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => syncAiQuantitiesMutation.mutate()}
+                            disabled={syncAiQuantitiesMutation.isPending}
+                            data-testid="button-sync-ai-quantities"
                           >
-                            Go to Quotes ({acceptedLines.length})
-                            <ArrowRight className="h-4 w-4 ml-2" />
+                            {syncAiQuantitiesMutation.isPending ? (
+                              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                            ) : (
+                              <Layers className="h-4 w-4 mr-2" />
+                            )}
+                            Sync to Takeoff Lines
                           </Button>
                         </div>
-                      </>
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Area</TableHead>
+                              <TableHead>Type</TableHead>
+                              <TableHead className="text-right">Value</TableHead>
+                              <TableHead>Unit</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {analysis.takeoffMeasurements.map((m: TakeoffMeasurementItem, idx: number) => (
+                              <TableRow key={idx}>
+                                <TableCell className="font-medium">{m.area}</TableCell>
+                                <TableCell>{m.measurementType}</TableCell>
+                                <TableCell className="text-right tabular-nums">{formatNumber(m.value)}</TableCell>
+                                <TableCell>{m.unit}</TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
                     )}
-                  </motion.div>
-                </AnimatePresence>
-              </CardContent>
-            </CollapsibleContent>
-          </Card>
-        </Collapsible>
 
-        <Collapsible open={expandedSteps.has("quote")} onOpenChange={() => toggleStep("quote")}>
-          <Card className="overflow-visible">
-            <CollapsibleTrigger asChild>
-              <CardHeader className="cursor-pointer hover-elevate rounded-t-lg">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 bg-amber-500/10 rounded-lg">
-                      <Calculator className="h-5 w-5 text-amber-400" />
-                    </div>
-                    <div>
-                      <CardTitle className="text-base font-medium">Step 4: Quote Line Items</CardTitle>
-                      <p className="text-sm text-muted-foreground mt-0.5">
-                        {editableLineItems.length > 0 ? `${editableLineItems.length} items - ${formatCurrency(totalQuoteAmount)}` : "Assemble quote from scope items"}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {editableLineItems.length > 0 && (
-                      <Badge variant="outline" className="bg-amber-500/10 text-amber-400 border-amber-500/30 tabular-nums">
-                        {formatCurrency(totalQuoteAmount)}
-                      </Badge>
-                    )}
-                    {expandedSteps.has("quote") ? (
-                      <ChevronDown className="h-5 w-5 text-muted-foreground" />
-                    ) : (
-                      <ChevronRight className="h-5 w-5 text-muted-foreground" />
-                    )}
-                  </div>
-                </div>
-              </CardHeader>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <CardContent className="pt-0 pb-4">
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key="quote-content"
-                    variants={fadeInUp}
-                    initial="initial"
-                    animate="animate"
-                    exit="exit"
-                    className="space-y-4"
-                  >
-                    {editableLineItems.length === 0 ? (
-                      <div className="text-center py-8 text-muted-foreground">
-                        {acceptedLines.length > 0 ? (
-                          <>
-                            <Sparkles className="h-10 w-10 mx-auto mb-3 text-cyan-400" />
-                            <p className="text-sm font-medium text-foreground mb-4">
-                              Ready to generate quote line items!
-                            </p>
-                            <p className="text-xs mb-4">
-                              {acceptedLines.length} accepted takeoff line{acceptedLines.length !== 1 ? 's' : ''} available
-                            </p>
-                            <div className="flex items-center gap-2 justify-center">
-                              <Button
-                                onClick={generateLineItemsFromTakeoffs}
-                                className="bg-cyan-500/20 text-cyan-400 border border-cyan-500/30"
-                                data-testid="button-generate-from-takeoffs"
-                              >
-                                <Sparkles className="h-4 w-4 mr-2" />
-                                Generate from Takeoffs
-                              </Button>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={handleAddLineItem}
-                              >
-                                <Plus className="h-4 w-4 mr-1" />
-                                Add Manually
-                              </Button>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setShowScopeBuilder(true)}
-                                data-testid="button-use-scope-builder-empty"
-                              >
-                                <Layers className="h-4 w-4 mr-1" />
-                                Use Scope Builder
-                              </Button>
-                            </div>
-                          </>
-                        ) : (
-                          <>
-                            <FileSpreadsheet className="h-10 w-10 mx-auto mb-3 opacity-50" />
-                            <p className="text-sm">Complete AI scope analysis to generate line items</p>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="mt-3"
-                              onClick={handleAddLineItem}
-                            >
-                              <Plus className="h-4 w-4 mr-1" />
-                              Add Item Manually
-                            </Button>
-                          </>
+                    {takeoffLines.length > 0 && (
+                      <div className="border rounded-lg overflow-hidden">
+                        <div className="p-4 bg-muted/50 border-b">
+                          <p className="font-medium text-sm">Takeoff Lines ({takeoffLines.length})</p>
+                          <p className="text-xs text-muted-foreground">
+                            {acceptedLines.length} accepted, {takeoffLines.length - acceptedLines.length} pending
+                          </p>
+                        </div>
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Level</TableHead>
+                              <TableHead>Room</TableHead>
+                              <TableHead>Item Type</TableHead>
+                              <TableHead className="text-right">AI Qty</TableHead>
+                              <TableHead className="text-right">User Qty</TableHead>
+                              <TableHead>Status</TableHead>
+                              <TableHead className="text-right">Actions</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {takeoffLines.slice(0, 10).map((line) => {
+                              const itemType = TAKEOFF_ITEM_TYPES.find(t => t.id === line.itemType);
+                              return (
+                                <TableRow key={line.id}>
+                                  <TableCell>{line.level || "—"}</TableCell>
+                                  <TableCell>{line.room || "—"}</TableCell>
+                                  <TableCell>{itemType?.label || line.itemType}</TableCell>
+                                  <TableCell className="text-right tabular-nums">
+                                    {line.aiQty != null ? formatNumber(line.aiQty) : "—"}
+                                  </TableCell>
+                                  <TableCell className="text-right tabular-nums">
+                                    {line.userQty != null ? formatNumber(line.userQty) : "—"}
+                                  </TableCell>
+                                  <TableCell>
+                                    {line.isAccepted ? (
+                                      <Badge className="bg-green-500/20 text-green-400 border-green-500/30">
+                                        Accepted
+                                      </Badge>
+                                    ) : (
+                                      <Badge variant="outline">Pending</Badge>
+                                    )}
+                                  </TableCell>
+                                  <TableCell className="text-right">
+                                    {!line.isAccepted && (
+                                      <div className="flex items-center justify-end gap-1">
+                                        {line.aiQty != null && (
+                                          <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() => acceptLineMutation.mutate({ lineIds: [line.id], source: "ai" })}
+                                            disabled={acceptLineMutation.isPending}
+                                          >
+                                            Accept AI
+                                          </Button>
+                                        )}
+                                        {line.userQty != null && (
+                                          <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() => acceptLineMutation.mutate({ lineIds: [line.id], source: "user" })}
+                                            disabled={acceptLineMutation.isPending}
+                                          >
+                                            Accept User
+                                          </Button>
+                                        )}
+                                      </div>
+                                    )}
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            })}
+                          </TableBody>
+                        </Table>
+                        {takeoffLines.length > 10 && (
+                          <div className="p-3 text-center text-sm text-muted-foreground border-t">
+                            Showing 10 of {takeoffLines.length} lines
+                          </div>
                         )}
                       </div>
-                    ) : (
-                      <>
-                        <div className="flex items-center justify-between gap-4 flex-wrap pb-3 border-b border-muted/30">
-                          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                            Editable Line Items
-                          </p>
-                          <div className="flex items-center gap-2">
-                            <div className="flex items-center gap-1.5">
-                              <Label htmlFor="job-margin" className="text-xs text-muted-foreground whitespace-nowrap">
-                                Job Margin %
-                              </Label>
-                              <Input
-                                id="job-margin"
-                                type="number"
-                                value={jobMargin}
-                                onChange={(e) => handleJobMarginChange(parseFloat(e.target.value) || 0)}
-                                className="h-8 w-16 text-sm text-right"
-                                min={0}
-                                max={100}
-                                step={1}
-                                data-testid="input-job-margin"
-                              />
-                            </div>
-                            {(materialCatalog.length > 0 || effectiveChargeOutRate > 0) && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={handleApplyPricing}
-                                className="text-green-400 border-green-500/30"
-                                data-testid="button-apply-pricing"
-                              >
-                                <DollarSign className="h-4 w-4 mr-1" />
-                                Apply Pricing
-                              </Button>
-                            )}
-                            {acceptedLines.length > 0 && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => setShowRefreshConfirmation(true)}
-                                className="text-cyan-400 border-cyan-500/30"
-                                data-testid="button-refresh-from-takeoffs"
-                              >
-                                <RefreshCw className="h-4 w-4 mr-1" />
-                                Refresh from Takeoffs
-                              </Button>
-                            )}
-                            <Button size="sm" variant="outline" onClick={handleAddLineItem}>
-                              <Plus className="h-4 w-4 mr-1" />
-                              Add Item
+                    )}
+
+                    {!existingTakeoff && (!analysis?.takeoffMeasurements || analysis.takeoffMeasurements.length === 0) && takeoffLines.length === 0 && (
+                      <div className="text-center py-12 text-muted-foreground">
+                        <Ruler className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                        <h3 className="text-lg font-medium mb-2">No Takeoff Data Yet</h3>
+                        <p className="text-sm max-w-md mx-auto">
+                          Create a manual takeoff or run AI analysis to extract measurements from your plans.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {currentStep === "quote" && (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-4 flex-wrap">
+                      <div className="flex items-center gap-2">
+                        <Button variant="outline" size="sm" onClick={handleAddLineItem} data-testid="button-add-line-item">
+                          <Plus className="h-4 w-4 mr-1" />
+                          Add Line
+                        </Button>
+                        {acceptedLines.length > 0 && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setShowRefreshConfirmation(true)}
+                            data-testid="button-refresh-from-takeoffs"
+                          >
+                            <RefreshCw className="h-4 w-4 mr-1" />
+                            From Takeoffs ({acceptedLines.length})
+                          </Button>
+                        )}
+                        <Button variant="outline" size="sm" onClick={() => setShowScopeBuilder(true)} data-testid="button-scope-builder">
+                          <Layers className="h-4 w-4 mr-1" />
+                          Scope Builder
+                        </Button>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={handleApplyPricing}
+                          disabled={editableLineItems.length === 0}
+                          data-testid="button-apply-pricing"
+                        >
+                          <DollarSign className="h-4 w-4 mr-1" />
+                          Apply Pricing
+                        </Button>
+                      </div>
+                    </div>
+
+                    {editableLineItems.length === 0 ? (
+                      <div className="text-center py-12 text-muted-foreground">
+                        <FileSpreadsheet className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                        <h3 className="text-lg font-medium mb-2">No Quote Items Yet</h3>
+                        <p className="text-sm max-w-md mx-auto mb-4">
+                          Add line items manually, generate from AI scope analysis, or import from accepted takeoff measurements.
+                        </p>
+                        <div className="flex items-center justify-center gap-2">
+                          <Button variant="outline" onClick={handleAddLineItem}>
+                            <Plus className="h-4 w-4 mr-2" />
+                            Add Line Item
+                          </Button>
+                          {acceptedLines.length > 0 && (
+                            <Button variant="outline" onClick={() => generateLineItemsFromTakeoffs()}>
+                              <RefreshCw className="h-4 w-4 mr-2" />
+                              Generate from Takeoffs
                             </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => setShowScopeBuilder(true)}
-                              data-testid="button-use-scope-builder"
-                            >
-                              <Layers className="h-4 w-4 mr-1" />
-                              Use Scope Builder
-                            </Button>
-                          </div>
+                          )}
                         </div>
-                        <div className="overflow-x-auto -mx-4 px-4">
-                          <div className="w-full">
-                            <Table className="min-w-[800px]">
-                              <TableHeader>
-                                <TableRow>
-                                  <TableHead className="min-w-[180px]">Description</TableHead>
-                                  <TableHead className="text-right min-w-[80px]">Qty</TableHead>
-                                  <TableHead className="min-w-[60px]">Unit</TableHead>
-                                  <TableHead className="min-w-[90px]">Category</TableHead>
-                                  <TableHead className="text-right min-w-[90px]">Rate</TableHead>
-                                  <TableHead className="min-w-[80px]">Price Source</TableHead>
-                                  <TableHead className="text-right min-w-[90px]">Total</TableHead>
-                                  <TableHead className="w-10"></TableHead>
-                                </TableRow>
-                              </TableHeader>
-                            <TableBody>
-                              {editableLineItems.map((item) => (
-                                <TableRow key={item.id}>
-                                  <TableCell>
-                                    <Input
-                                      value={item.description}
-                                      onChange={(e) => handleLineItemChange(item.id, "description", e.target.value)}
-                                      className="h-8 text-sm"
-                                      data-testid={`input-description-${item.id}`}
-                                    />
-                                  </TableCell>
-                                  <TableCell>
-                                    <Input
-                                      type="number"
-                                      value={item.quantity || ""}
-                                      onChange={(e) => handleLineItemChange(item.id, "quantity", parseFloat(e.target.value) || 0)}
-                                      className="h-8 text-sm text-right w-20"
-                                      data-testid={`input-quantity-${item.id}`}
-                                    />
-                                  </TableCell>
-                                  <TableCell>
-                                    <Input
-                                      value={item.unit || ""}
-                                      onChange={(e) => handleLineItemChange(item.id, "unit", e.target.value)}
-                                      className="h-8 text-sm w-16"
-                                      data-testid={`input-unit-${item.id}`}
-                                    />
-                                  </TableCell>
-                                  <TableCell>
-                                    <Badge variant="outline" className={`text-xs ${getCategoryColor(item.category || "")}`}>
-                                      {item.category || "Other"}
-                                    </Badge>
-                                  </TableCell>
-                                  <TableCell>
+                      </div>
+                    ) : (
+                      <div className="border rounded-lg overflow-hidden">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead className="w-[40%]">Description</TableHead>
+                              <TableHead>Category</TableHead>
+                              <TableHead className="text-right">Qty</TableHead>
+                              <TableHead>Unit</TableHead>
+                              <TableHead className="text-right">Rate</TableHead>
+                              <TableHead className="text-right">Total</TableHead>
+                              <TableHead className="w-10"></TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {editableLineItems.map((item) => (
+                              <TableRow key={item.id}>
+                                <TableCell>
+                                  <Input
+                                    value={item.description}
+                                    onChange={(e) => handleLineItemChange(item.id, "description", e.target.value)}
+                                    className="h-8 text-sm"
+                                  />
+                                </TableCell>
+                                <TableCell>
+                                  <Badge variant="outline" className={getCategoryColor(item.category || "")}>
+                                    {item.category || "—"}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell className="text-right">
+                                  <Input
+                                    type="number"
+                                    value={item.quantity || 0}
+                                    onChange={(e) => handleLineItemChange(item.id, "quantity", parseFloat(e.target.value) || 0)}
+                                    className="h-8 text-sm text-right w-20 ml-auto"
+                                  />
+                                </TableCell>
+                                <TableCell className="text-muted-foreground text-sm">{item.unit}</TableCell>
+                                <TableCell className="text-right">
+                                  <div className="flex items-center justify-end gap-1">
                                     <Input
                                       type="number"
-                                      value={item.ratePerUnit || ""}
+                                      value={item.ratePerUnit || 0}
                                       onChange={(e) => handleLineItemChange(item.id, "ratePerUnit", parseFloat(e.target.value) || 0)}
                                       className="h-8 text-sm text-right w-24"
-                                      data-testid={`input-rate-${item.id}`}
                                     />
-                                  </TableCell>
-                                  <TableCell>
                                     {item.pricingSource === 'catalog' && (
-                                      <Badge className="bg-green-500/20 text-green-400 border-green-500/30 text-xs">
-                                        Catalog
-                                      </Badge>
+                                      <Badge variant="outline" className="text-xs bg-cyan-500/10 text-cyan-400 border-cyan-500/30">C</Badge>
                                     )}
                                     {item.pricingSource === 'costing-calculator' && (
-                                      <Badge className="bg-cyan-500/20 text-cyan-400 border-cyan-500/30 text-xs">
-                                        Charge-Out Rate
-                                      </Badge>
+                                      <Badge variant="outline" className="text-xs bg-purple-500/10 text-purple-400 border-purple-500/30">L</Badge>
                                     )}
-                                    {item.pricingSource === 'labor-rate' && (
-                                      <Badge className="bg-purple-500/20 text-purple-400 border-purple-500/30 text-xs">
-                                        Labor Rate
-                                      </Badge>
-                                    )}
-                                    {item.pricingSource === 'manual' && (
-                                      <Badge className="bg-blue-500/20 text-blue-400 border-blue-500/30 text-xs">
-                                        Manual
-                                      </Badge>
-                                    )}
-                                    {(!item.pricingSource || item.pricingSource === 'none') && (
-                                      <Badge variant="outline" className="text-xs text-muted-foreground">
-                                        None
-                                      </Badge>
-                                    )}
-                                  </TableCell>
-                                  <TableCell className="text-right tabular-nums font-medium">
-                                    {formatCurrency((item.quantity || 0) * (item.ratePerUnit || 0))}
-                                  </TableCell>
-                                  <TableCell>
-                                    <Button
-                                      size="icon"
-                                      variant="ghost"
-                                      onClick={() => handleDeleteLineItem(item.id)}
-                                      className="h-7 w-7"
-                                      data-testid={`button-delete-line-${item.id}`}
-                                    >
-                                      <Trash2 className="h-4 w-4 text-muted-foreground" />
-                                    </Button>
-                                  </TableCell>
-                                </TableRow>
-                              ))}
-                            </TableBody>
-                            </Table>
+                                  </div>
+                                </TableCell>
+                                <TableCell className="text-right font-medium tabular-nums">
+                                  {formatCurrency((item.quantity || 0) * (item.ratePerUnit || 0))}
+                                </TableCell>
+                                <TableCell>
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    onClick={() => handleDeleteLineItem(item.id)}
+                                    data-testid={`button-delete-line-${item.id}`}
+                                  >
+                                    <Trash2 className="h-4 w-4 text-destructive" />
+                                  </Button>
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                        <div className="p-4 bg-muted/50 border-t flex items-center justify-between">
+                          <span className="text-sm text-muted-foreground">{editableLineItems.length} line item{editableLineItems.length !== 1 ? "s" : ""}</span>
+                          <div className="text-right">
+                            <p className="text-sm text-muted-foreground">Total</p>
+                            <p className="text-xl font-bold">{formatCurrency(totalQuoteAmount)}</p>
                           </div>
                         </div>
-
-                        <div className="flex items-center justify-between gap-4 pt-3 border-t flex-wrap">
-                          <div className="text-lg font-semibold">
-                            Total: {formatCurrency(totalQuoteAmount)}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Button
-                              variant="outline"
-                              onClick={() => createQuoteMutation.mutate()}
-                              disabled={createQuoteMutation.isPending}
-                              data-testid="button-create-quote"
-                            >
-                              {createQuoteMutation.isPending ? (
-                                <>
-                                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                                  Creating...
-                                </>
-                              ) : (
-                                <>
-                                  <FileSpreadsheet className="h-4 w-4 mr-2" />
-                                  Create Quote
-                                </>
-                              )}
-                            </Button>
-                            <Button
-                              onClick={() => setLocation(`/jobs/${jobId}/budget`)}
-                              data-testid="button-continue-to-budget"
-                            >
-                              Go to Budget
-                              <ArrowRight className="h-4 w-4 ml-2" />
-                            </Button>
-                          </div>
-                        </div>
-                      </>
-                    )}
-                  </motion.div>
-                </AnimatePresence>
-              </CardContent>
-            </CollapsibleContent>
-          </Card>
-        </Collapsible>
-
-        <Collapsible open={expandedSteps.has("budget")} onOpenChange={() => toggleStep("budget")}>
-          <Card className="overflow-visible">
-            <CollapsibleTrigger asChild>
-              <CardHeader className="cursor-pointer hover-elevate rounded-t-lg">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 bg-green-500/10 rounded-lg">
-                      <Wallet className="h-5 w-5 text-green-400" />
-                    </div>
-                    <div>
-                      <CardTitle className="text-base font-medium">Step 5: Budget Preview</CardTitle>
-                      <p className="text-sm text-muted-foreground mt-0.5">
-                        Review how items will flow to budget categories
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {expandedSteps.has("budget") ? (
-                      <ChevronDown className="h-5 w-5 text-muted-foreground" />
-                    ) : (
-                      <ChevronRight className="h-5 w-5 text-muted-foreground" />
+                      </div>
                     )}
                   </div>
-                </div>
-              </CardHeader>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <CardContent className="pt-0 pb-4">
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key="budget-content"
-                    variants={fadeInUp}
-                    initial="initial"
-                    animate="animate"
-                    exit="exit"
-                    className="space-y-4"
-                  >
+                )}
+
+                {currentStep === "budget" && (
+                  <div className="space-y-6">
                     {editableLineItems.length === 0 ? (
-                      <div className="text-center py-8 text-muted-foreground">
-                        <DollarSign className="h-10 w-10 mx-auto mb-3 opacity-50" />
-                        <p className="text-sm">Add quote line items to preview budget allocation</p>
+                      <div className="text-center py-12 text-muted-foreground">
+                        <DollarSign className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                        <h3 className="text-lg font-medium mb-2">No Budget Data</h3>
+                        <p className="text-sm max-w-md mx-auto">Add quote line items to preview budget allocation</p>
+                        <Button variant="outline" className="mt-4" onClick={() => setCurrentStep("quote")}>
+                          <ArrowLeft className="h-4 w-4 mr-2" />
+                          Go to Quote
+                        </Button>
                       </div>
                     ) : (
                       <>
@@ -2097,7 +1772,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                             {Object.entries(budgetCategories).map(([category, data]) => (
                               <div
                                 key={category}
-                                className="bg-muted/50 border rounded-lg p-3 flex items-center justify-between gap-4"
+                                className="bg-muted/50 border rounded-lg p-4 flex items-center justify-between gap-4"
                               >
                                 <div className="flex items-center gap-3">
                                   <Badge variant="outline" className={getCategoryColor(category)}>
@@ -2114,34 +1789,128 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                             ))}
                           </div>
                         </div>
-
-                        <div className="flex items-center justify-end gap-3 pt-3 border-t">
-                          <Button
-                            onClick={() => createBudgetMutation.mutate()}
-                            disabled={createBudgetMutation.isPending}
-                            data-testid="button-create-budget"
-                          >
-                            {createBudgetMutation.isPending ? (
-                              <>
-                                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                                Creating Budget...
-                              </>
-                            ) : (
-                              <>
-                                <Wallet className="h-4 w-4 mr-2" />
-                                Create Budget
-                              </>
-                            )}
-                          </Button>
-                        </div>
                       </>
                     )}
-                  </motion.div>
-                </AnimatePresence>
-              </CardContent>
-            </CollapsibleContent>
-          </Card>
-        </Collapsible>
+                  </div>
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </CardContent>
+
+          <div className="border-t p-4 flex items-center justify-between gap-4">
+            <Button
+              variant="outline"
+              onClick={goToPreviousStep}
+              disabled={currentStepIndex === 0}
+              data-testid="button-previous-step"
+            >
+              <ChevronLeft className="h-4 w-4 mr-2" />
+              Previous
+            </Button>
+
+            <div className="flex items-center gap-2">
+              {stepAction && (
+                <Button
+                  onClick={stepAction.action}
+                  disabled={stepAction.disabled}
+                  data-testid="button-step-action"
+                >
+                  {stepAction.loading ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <stepAction.icon className="h-4 w-4 mr-2" />
+                  )}
+                  {stepAction.label}
+                </Button>
+              )}
+              {currentStepIndex < STEPS.length - 1 && !stepAction && (
+                <Button onClick={goToNextStep} data-testid="button-next-step">
+                  Next
+                  <ChevronRight className="h-4 w-4 ml-2" />
+                </Button>
+              )}
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      <div className="lg:w-72 xl:w-80 shrink-0">
+        <Card className="sticky top-4">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium flex items-center gap-2">
+              <Building2 className="h-4 w-4" />
+              Job Summary
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div>
+              <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">Job Name</p>
+              <p className="font-medium text-sm truncate" data-testid="text-job-name">{job.name}</p>
+            </div>
+            
+            {job.customerName && (
+              <div>
+                <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">Customer</p>
+                <div className="flex items-center gap-2">
+                  <User className="h-3.5 w-3.5 text-muted-foreground" />
+                  <p className="text-sm truncate" data-testid="text-customer-name">{job.customerName}</p>
+                </div>
+              </div>
+            )}
+
+            <div className="pt-2 border-t space-y-3">
+              <p className="text-xs text-muted-foreground uppercase tracking-wider">Quick Stats</p>
+              
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm">
+                  <Files className="h-3.5 w-3.5 text-blue-400" />
+                  <span className="text-muted-foreground">Plans</span>
+                </div>
+                <Badge variant="outline" className="text-xs" data-testid="stat-plans">
+                  {planFiles.length}
+                </Badge>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm">
+                  <ListChecks className="h-3.5 w-3.5 text-purple-400" />
+                  <span className="text-muted-foreground">Scope Items</span>
+                </div>
+                <Badge variant="outline" className="text-xs" data-testid="stat-scope-items">
+                  {analysis?.lineItems?.length || editableLineItems.length || 0}
+                </Badge>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm">
+                  <Ruler className="h-3.5 w-3.5 text-cyan-400" />
+                  <span className="text-muted-foreground">Measurements</span>
+                </div>
+                <Badge variant="outline" className="text-xs" data-testid="stat-measurements">
+                  {analysis?.takeoffMeasurements?.length || 0}
+                </Badge>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t">
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-2 text-sm">
+                  <Gauge className="h-3.5 w-3.5 text-green-400" />
+                  <span className="text-muted-foreground">Progress</span>
+                </div>
+                <span className="text-sm font-medium" data-testid="stat-progress">{Math.round(progressPercent)}%</span>
+              </div>
+              <Progress value={progressPercent} className="h-2" />
+            </div>
+
+            {totalQuoteAmount > 0 && (
+              <div className="pt-3 border-t">
+                <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">Quote Total</p>
+                <p className="text-xl font-bold" data-testid="stat-quote-total">{formatCurrency(totalQuoteAmount)}</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
 
       <AlertDialog open={showRefreshConfirmation} onOpenChange={setShowRefreshConfirmation}>
