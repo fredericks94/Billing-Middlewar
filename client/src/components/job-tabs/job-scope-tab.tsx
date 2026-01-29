@@ -51,6 +51,9 @@ import {
   Lightbulb,
   ArrowUpDown,
   Package,
+  FileOutput,
+  Copy,
+  Download,
 } from "lucide-react";
 import type { JobtreadJob, JobScopeAnalysis, ScopeLineItemAnalysis, RoomAnalysis } from "@shared/schema";
 import { QUOTE_GROUPS } from "@shared/schema";
@@ -480,6 +483,72 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
     },
   });
 
+  // Scope of Works Generation
+  interface ScopeOfWorksDocument {
+    id: number;
+    jobId: string;
+    jobName: string;
+    name: string;
+    status: string;
+    content: string;
+    createdAt: string;
+    aiModel?: string;
+    confidence?: number;
+  }
+
+  const [showScopeOfWorks, setShowScopeOfWorks] = useState(false);
+  const [generatedContent, setGeneratedContent] = useState<string | null>(null);
+
+  const { data: scopeOfWorksDocs, isLoading: isLoadingScopeDocs } = useQuery<ScopeOfWorksDocument[]>({
+    queryKey: ["/api/jobs", jobId, "scope-of-works"],
+    queryFn: async () => {
+      const res = await fetch(`/api/jobs/${jobId}/scope-of-works`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+  });
+
+  const generateScopeOfWorksMutation = useMutation({
+    mutationFn: async (options: { useAI?: boolean; includeAllStatus?: boolean }) => {
+      const response = await apiRequest("POST", `/api/jobs/${jobId}/generate-scope-of-works`, options);
+      return response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "scope-of-works"] });
+      setGeneratedContent(data.content);
+      setShowScopeOfWorks(true);
+      toast({
+        title: "Scope of Works Generated",
+        description: data.aiEnhanced 
+          ? "Professional scope document created with AI enhancement." 
+          : "Scope document created from your validated items.",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Generation Failed",
+        description: error.message || "Could not generate scope of works",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const copyToClipboard = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast({
+        title: "Copied to clipboard",
+        description: "Scope of works text copied successfully.",
+      });
+    } catch {
+      toast({
+        title: "Copy failed",
+        description: "Could not copy to clipboard",
+        variant: "destructive",
+      });
+    }
+  };
+
   const handleLineItemChange = (id: string, field: keyof ScopeLineItemAnalysis, value: string | number) => {
     setEditableLineItems((prev) =>
       prev.map((item) => (item.id === id ? { ...item, [field]: value } : item))
@@ -645,6 +714,24 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
               </>
             )}
           </Button>
+          <Button
+            variant="outline"
+            onClick={() => generateScopeOfWorksMutation.mutate({ useAI: true })}
+            disabled={generateScopeOfWorksMutation.isPending}
+            data-testid="button-generate-scope-of-works"
+          >
+            {generateScopeOfWorksMutation.isPending ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                Generating...
+              </>
+            ) : (
+              <>
+                <FileOutput className="h-4 w-4 mr-2" />
+                Generate Scope of Works
+              </>
+            )}
+          </Button>
         </div>
       </div>
 
@@ -692,6 +779,110 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
                 Saving...
               </div>
             )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Generated Scope of Works Display */}
+      {(showScopeOfWorks && generatedContent) && (
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <CardTitle className="text-sm font-medium flex items-center gap-2">
+                <FileOutput className="h-4 w-4 text-primary" />
+                Generated Scope of Works
+              </CardTitle>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => copyToClipboard(generatedContent)}
+                  data-testid="button-copy-scope"
+                >
+                  <Copy className="h-3.5 w-3.5 mr-1" />
+                  Copy
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowScopeOfWorks(false)}
+                  data-testid="button-close-scope"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <ScrollArea className="h-96 border rounded-lg p-4 bg-muted/30">
+              <div className="prose prose-sm dark:prose-invert max-w-none whitespace-pre-wrap font-mono text-xs">
+                {generatedContent}
+              </div>
+            </ScrollArea>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Saved Scope of Works Documents */}
+      {scopeOfWorksDocs && scopeOfWorksDocs.length > 0 && !showScopeOfWorks && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium flex items-center gap-2">
+              <FileText className="h-4 w-4 text-primary" />
+              Saved Scope Documents ({scopeOfWorksDocs.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {scopeOfWorksDocs.slice(0, 3).map((doc) => (
+                <div
+                  key={doc.id}
+                  className="flex items-center justify-between gap-4 p-3 rounded-lg border bg-card hover:bg-muted/50 transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    <FileOutput className="h-4 w-4 text-muted-foreground" />
+                    <div>
+                      <p className="text-sm font-medium">{doc.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {new Date(doc.createdAt).toLocaleDateString('en-AU', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit'
+                        })}
+                        {doc.aiModel && (
+                          <Badge variant="secondary" className="ml-2 text-xs">
+                            AI Enhanced
+                          </Badge>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setGeneratedContent(doc.content);
+                        setShowScopeOfWorks(true);
+                      }}
+                      data-testid={`button-view-scope-${doc.id}`}
+                    >
+                      View
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => copyToClipboard(doc.content)}
+                      data-testid={`button-copy-scope-${doc.id}`}
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
           </CardContent>
         </Card>
       )}

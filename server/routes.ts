@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
-import { users, employees, employeeTransactions, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries, passwordResetTokens, xeroProfitLossSnapshots, businessSettings, insertBusinessSettingsSchema, favoriteJobs, processedEmailAllocations, processedEmails, expenseCategories, scopeItems, scopeItemMeasurements, insertScopeItemSchema, insertScopeItemMeasurementSchema } from "@shared/schema";
+import { users, employees, employeeTransactions, contacts, portalUsers, jobMembers, estimates, estimateItems, contracts, insertContactSchema, insertPortalUserSchema, insertJobMemberSchema, insertEstimateSchema, insertEstimateItemSchema, insertContractSchema, budgets, budgetItems, changeOrders, changeOrderItems, taskTemplates, tasks, scheduleMilestones, approvals, jobtreadJobs, insertBudgetSchema, insertBudgetItemSchema, insertChangeOrderSchema, insertChangeOrderItemSchema, insertTaskTemplateSchema, insertTaskSchema, insertScheduleMilestoneSchema, insertApprovalSchema, vendorUsers, jobVendorAccess, workOrders, purchaseOrders, poItems, vendorBills, vendorBillItems, vendorComplianceDocs, insertVendorUserSchema, insertJobVendorAccessSchema, insertWorkOrderSchema, insertPoItemSchema, insertVendorBillSchema, insertVendorBillItemSchema, insertVendorComplianceDocSchema, vendorPayments, vendorPaymentAllocations, vendorRemittances, invoices, invoiceItems, payments, insertVendorPaymentSchema, insertVendorPaymentAllocationSchema, insertVendorRemittanceSchema, insertInvoiceSchema, insertInvoiceItemSchema, insertPaymentSchema, jobtreadVendors, jobMessages, insertJobMessageSchema, jobFiles, insertJobFileSchema, invoiceAttachments, fileFolders, generalFiles, insertFileFolderSchema, insertGeneralFileSchema, messageThreads, insertMessageThreadSchema, jobtreadCustomerInvoices, jobtreadVendorBills, jobtreadTimeEntries, passwordResetTokens, xeroProfitLossSnapshots, businessSettings, insertBusinessSettingsSchema, favoriteJobs, processedEmailAllocations, processedEmails, expenseCategories, scopeItems, scopeItemMeasurements, insertScopeItemSchema, insertScopeItemMeasurementSchema, scopeOfWorks, insertScopeOfWorksSchema, type ScopeItem } from "@shared/schema";
 import crypto from "crypto";
 import { eq, and, or, sql, desc, isNull, inArray, ne } from "drizzle-orm";
 import OpenAI from "openai";
@@ -26186,6 +26186,266 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
       }
       console.error("Error importing scope items to budget:", error);
       res.status(500).json({ error: "Failed to import scope items to budget" });
+    }
+  });
+
+  // ========================================
+  // SCOPE OF WORKS GENERATOR
+  // ========================================
+
+  // GET /api/jobs/:jobId/scope-of-works - Get saved scope of works documents for a job
+  app.get("/api/jobs/:jobId/scope-of-works", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      
+      const documents = await db.select()
+        .from(scopeOfWorks)
+        .where(eq(scopeOfWorks.jobId, jobId))
+        .orderBy(desc(scopeOfWorks.createdAt));
+      
+      res.json(documents);
+    } catch (error) {
+      console.error("Error fetching scope of works:", error);
+      res.status(500).json({ error: "Failed to fetch scope of works documents" });
+    }
+  });
+
+  // POST /api/jobs/:jobId/generate-scope-of-works - Generate professional scope of works document
+  app.post("/api/jobs/:jobId/generate-scope-of-works", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      
+      // Validate request body
+      const generateSchema = z.object({
+        useAI: z.boolean().optional().default(true),
+        includeAllStatus: z.boolean().optional().default(false),
+        customInclusions: z.array(z.string()).optional(),
+        customExclusions: z.array(z.string()).optional(),
+      });
+      
+      const { useAI, includeAllStatus, customInclusions, customExclusions } = generateSchema.parse(req.body || {});
+      
+      // Get job details
+      const [job] = await db.select().from(jobtreadJobs).where(eq(jobtreadJobs.jobtreadId, jobId));
+      if (!job) {
+        return res.status(404).json({ error: "Job not found" });
+      }
+      
+      // Get scope items - validated or budgeted by default, or all if includeAllStatus
+      let scopeItemsQuery;
+      if (includeAllStatus) {
+        scopeItemsQuery = await db.select()
+          .from(scopeItems)
+          .where(and(
+            eq(scopeItems.jobId, jobId),
+            eq(scopeItems.isDeleted, false)
+          ))
+          .orderBy(scopeItems.trade, scopeItems.category, scopeItems.sortOrder);
+      } else {
+        scopeItemsQuery = await db.select()
+          .from(scopeItems)
+          .where(and(
+            eq(scopeItems.jobId, jobId),
+            eq(scopeItems.isDeleted, false),
+            or(
+              eq(scopeItems.status, "validated"),
+              eq(scopeItems.status, "budgeted"),
+              eq(scopeItems.status, "locked")
+            )
+          ))
+          .orderBy(scopeItems.trade, scopeItems.category, scopeItems.sortOrder);
+      }
+      
+      if (scopeItemsQuery.length === 0) {
+        return res.status(400).json({ 
+          error: "No scope items found",
+          hint: "Add and validate scope items before generating a scope of works document"
+        });
+      }
+      
+      // Organize items hierarchically by trade and category
+      const tradeGroups: Record<string, {
+        trade: string;
+        categories: Record<string, Array<{
+          name: string;
+          description: string | null;
+          quantity: number | null;
+          unit: string | null;
+        }>>
+      }> = {};
+      
+      for (const item of scopeItemsQuery) {
+        const trade = item.trade || "General";
+        const category = item.category || "Other";
+        
+        if (!tradeGroups[trade]) {
+          tradeGroups[trade] = { trade, categories: {} };
+        }
+        if (!tradeGroups[trade].categories[category]) {
+          tradeGroups[trade].categories[category] = [];
+        }
+        
+        tradeGroups[trade].categories[category].push({
+          name: item.name,
+          description: item.scopeDescription,
+          quantity: item.finalQuantity ?? item.validatedQuantity ?? item.aiQuantity,
+          unit: item.unit
+        });
+      }
+      
+      // Generate base scope text
+      let scopeContent = `# SCOPE OF WORKS\n\n`;
+      scopeContent += `**Project:** ${job.name}\n`;
+      if (job.address) scopeContent += `**Address:** ${job.address}\n`;
+      if (job.customerName) scopeContent += `**Client:** ${job.customerName}\n`;
+      scopeContent += `**Date:** ${new Date().toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' })}\n\n`;
+      scopeContent += `---\n\n`;
+      
+      // Trade-by-trade breakdown
+      scopeContent += `## WORK INCLUDED\n\n`;
+      
+      const scopeItemsForDb: ScopeItem[] = [];
+      
+      for (const [tradeName, tradeData] of Object.entries(tradeGroups)) {
+        scopeContent += `### ${tradeName.charAt(0).toUpperCase() + tradeName.slice(1)}\n\n`;
+        
+        for (const [categoryName, items] of Object.entries(tradeData.categories)) {
+          scopeContent += `**${categoryName.charAt(0).toUpperCase() + categoryName.slice(1)}:**\n\n`;
+          
+          for (const item of items) {
+            const quantityStr = item.quantity && item.unit 
+              ? ` (${item.quantity.toFixed(2)} ${item.unit})`
+              : '';
+            
+            if (item.description) {
+              scopeContent += `- ${item.description}${quantityStr}\n`;
+            } else {
+              scopeContent += `- ${item.name}${quantityStr}\n`;
+            }
+            
+            scopeItemsForDb.push({
+              category: categoryName,
+              description: item.description || item.name,
+              estimatedQuantity: item.quantity && item.unit ? `${item.quantity.toFixed(2)} ${item.unit}` : undefined,
+            });
+          }
+          
+          scopeContent += `\n`;
+        }
+      }
+      
+      // Inclusions section
+      const defaultInclusions = [
+        "All labour and materials as specified",
+        "Waste removal from site",
+        "Standard industry workmanship warranty"
+      ];
+      const inclusions = customInclusions && customInclusions.length > 0 ? customInclusions : defaultInclusions;
+      
+      scopeContent += `## INCLUSIONS\n\n`;
+      for (const inc of inclusions) {
+        scopeContent += `- ${inc}\n`;
+      }
+      scopeContent += `\n`;
+      
+      // Exclusions section
+      const defaultExclusions = [
+        "Scaffolding (by others unless specified)",
+        "Painting and final finishes (unless specified)",
+        "Electrical and plumbing works (by qualified trades)",
+        "Building permits and inspections",
+        "Site access and facilities"
+      ];
+      const exclusions = customExclusions && customExclusions.length > 0 ? customExclusions : defaultExclusions;
+      
+      scopeContent += `## EXCLUSIONS\n\n`;
+      for (const exc of exclusions) {
+        scopeContent += `- ${exc}\n`;
+      }
+      scopeContent += `\n`;
+      
+      // Add notes section
+      scopeContent += `## NOTES\n\n`;
+      scopeContent += `- All work to comply with relevant Australian Standards and building codes\n`;
+      scopeContent += `- Site to be made safe and secure at the end of each workday\n`;
+      scopeContent += `- Any variations to this scope will be provided in writing before work commences\n`;
+      
+      // Optionally enhance with GPT-4o
+      let enhancedContent = scopeContent;
+      let aiModel = null;
+      let aiConfidence = null;
+      
+      if (useAI && process.env.AI_INTEGRATIONS_OPENAI_API_KEY && process.env.AI_INTEGRATIONS_OPENAI_BASE_URL) {
+        try {
+          const response = await openai.chat.completions.create({
+            model: "gpt-4o",
+            messages: [
+              {
+                role: "system",
+                content: `You are a professional construction document writer. Your task is to enhance and polish a scope of works document to be client-facing and professional. 
+
+Rules:
+- Maintain all the technical details and quantities
+- Improve clarity and professional language
+- Keep the same structure (headers, sections)
+- Ensure consistent formatting
+- Use Australian construction terminology
+- Make it suitable for client-facing quotes
+- Do not add new scope items or change quantities
+- Output in markdown format`
+              },
+              {
+                role: "user",
+                content: `Please enhance this scope of works document to be more professional and client-ready:\n\n${scopeContent}`
+              }
+            ],
+            temperature: 0.3,
+            max_tokens: 4000
+          });
+          
+          if (response.choices[0]?.message?.content) {
+            enhancedContent = response.choices[0].message.content;
+            aiModel = "gpt-4o";
+            aiConfidence = 0.9;
+          }
+        } catch (aiError) {
+          console.error("AI enhancement failed, using base content:", aiError);
+        }
+      }
+      
+      // Save to database
+      const [savedDoc] = await db.insert(scopeOfWorks).values({
+        jobId,
+        jobName: job.name,
+        name: `Scope of Works - ${job.name}`,
+        status: "draft",
+        content: enhancedContent,
+        scopeItems: scopeItemsForDb,
+        projectSummary: `Scope of works for ${job.name}`,
+        buildingType: job.jobType || "residential",
+        totalRooms: Object.values(tradeGroups).reduce((sum, t) => 
+          sum + Object.values(t.categories).reduce((catSum, items) => catSum + items.length, 0), 0
+        ),
+        pagesAnalyzed: 1,
+        generatedAt: new Date(),
+        aiModel,
+        confidence: aiConfidence
+      }).returning();
+      
+      res.json({
+        success: true,
+        document: savedDoc,
+        content: enhancedContent,
+        tradeBreakdown: Object.keys(tradeGroups),
+        itemCount: scopeItemsQuery.length,
+        aiEnhanced: !!aiModel
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error generating scope of works:", error);
+      res.status(500).json({ error: "Failed to generate scope of works" });
     }
   });
 
