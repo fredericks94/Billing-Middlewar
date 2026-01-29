@@ -23671,12 +23671,33 @@ Scan ALL pages for:
 - **Acoustic** - Party walls, sound ratings, acoustic requirements
 - **General** - Project name, address, builder, climate zone
 
-### C) ROOM LIST EXTRACTION
-From floor plans:
-- Room name (Bedroom 1, Kitchen, Bathroom, Alfresco - NOT "Ground Floor")
-- Level (Ground, First, etc.)
-- Area in sqm
-- Room type (wet_area, living, bedroom, garage, external)
+### C) ROOM LIST EXTRACTION - EXTRACT ALL ROOMS
+**CRITICAL: Extract EVERY room from the floor plans. Do not skip any rooms!**
+
+Typical residential projects include 8-15+ rooms. If you only find 3-5 rooms, you are missing rooms!
+
+**Common rooms to look for (extract ALL that appear on plans):**
+- Living, Lounge, Family, Sitting, Rumpus, Theatre
+- Kitchen, Meals, Dining, Butler's Pantry, Scullery
+- Master Bedroom, Bedroom 1, Bedroom 2, Bedroom 3, Bedroom 4, Study/Bed
+- Master Ensuite, Ensuite, Bathroom, WC, Powder Room, Toilet
+- Laundry, Mud Room, Storage, Linen
+- Entry, Foyer, Hallway, Corridor (count as rooms for plastering)
+- Garage, Carport (if lined)
+- Alfresco, Outdoor Room, Deck (if having ceiling lining)
+- Walk-in Robe, Wardrobe, Dressing Room
+- Study, Office, Workshop
+
+**For each room extract:**
+- Room name (use the exact name from plan: "Bedroom 1", "Kitchen" - NOT "Ground Floor")
+- Level (Ground, First, Basement, etc.)
+- Area in sqm (read from dimension text or schedule)
+- Room type (wet_area, living, bedroom, garage, external, circulation)
+
+**Common mistakes to avoid:**
+- Missing circulation spaces (hallways, entries) - these need plastering too!
+- Missing small rooms (WC, powder room, linen) - extract them all
+- Combining rooms into one - each labeled space is a separate room
 
 ### C.1) PER-ROOM SCOPE BREAKDOWN (PLASTERING DETAILS)
 For EACH room, extract detailed plastering scope as "scopeBreakdown" object:
