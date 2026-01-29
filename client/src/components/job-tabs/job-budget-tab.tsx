@@ -358,6 +358,24 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
     },
   });
 
+  const createQuoteFromBudgetMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", `/api/jobs/${encodeURIComponent(numericJobId)}/create-quote-from-budget`);
+      return response.json();
+    },
+    onSuccess: (quote) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/quotes"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs", numericJobId, "quotes"] });
+      toast({ 
+        title: "Quote created", 
+        description: `Quote ${quote.quoteNumber} created with ${quote.lineItems?.length || 0} line items.` 
+      });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message || "Failed to create quote from budget", variant: "destructive" });
+    },
+  });
+
   const addItemMutation = useMutation({
     mutationFn: async (data: Partial<BudgetItem>) => {
       if (budget?.status === "locked") {
@@ -1183,19 +1201,33 @@ export default function JobBudgetTab({ jobId, job }: JobBudgetTabProps) {
                                 Lock the budget before marking the job as Active
                               </p>
                             </div>
-                            <Button 
-                              variant="outline" 
-                              onClick={() => lockBudgetMutation.mutate()}
-                              disabled={lockBudgetMutation.isPending || items.length === 0}
-                              data-testid="button-lock-budget"
-                            >
-                              {lockBudgetMutation.isPending ? (
-                                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                              ) : (
-                                <Lock className="h-4 w-4 mr-2" />
-                              )}
-                              Lock Budget
-                            </Button>
+                            <div className="flex items-center gap-2">
+                              <Button 
+                                variant="outline" 
+                                onClick={() => lockBudgetMutation.mutate()}
+                                disabled={lockBudgetMutation.isPending || items.length === 0}
+                                data-testid="button-lock-budget"
+                              >
+                                {lockBudgetMutation.isPending ? (
+                                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                                ) : (
+                                  <Lock className="h-4 w-4 mr-2" />
+                                )}
+                                Lock Budget
+                              </Button>
+                              <Button 
+                                onClick={() => createQuoteFromBudgetMutation.mutate()}
+                                disabled={createQuoteFromBudgetMutation.isPending || items.length === 0}
+                                data-testid="button-create-quote-from-budget"
+                              >
+                                {createQuoteFromBudgetMutation.isPending ? (
+                                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                                ) : (
+                                  <FileText className="h-4 w-4 mr-2" />
+                                )}
+                                Create Quote
+                              </Button>
+                            </div>
                           </>
                         )}
                       </div>

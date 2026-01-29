@@ -10262,6 +10262,168 @@ Keep the tone professional but clear.`;
     }
   });
 
+  // POST /api/jobs/:jobId/create-quote-from-budget - Create quote from budget items and scope
+  app.post("/api/jobs/:jobId/create-quote-from-budget", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      
+      // Get the job details
+      const [job] = await db.select().from(jobtreadJobs).where(eq(jobtreadJobs.jobtreadId, jobId));
+      if (!job) {
+        return res.status(404).json({ error: "Job not found" });
+      }
+      
+      // Get the job's budget with items
+      const [budget] = await db.select().from(budgets).where(eq(budgets.jobId, jobId));
+      if (!budget) {
+        return res.status(404).json({ error: "No budget found for this job. Create a budget first." });
+      }
+      
+      const budgetItemsList = await db.select().from(budgetItems).where(eq(budgetItems.budgetId, budget.id));
+      if (budgetItemsList.length === 0) {
+        return res.status(400).json({ error: "Budget has no items. Add items to the budget first." });
+      }
+      
+      // Get the latest scope of works document for this job
+      const scopeDocuments = await storage.getScopeOfWorksForJob(jobId);
+      const latestScope = scopeDocuments[0]; // Already sorted by createdAt desc
+      
+      // Calculate budget margin (default 30%)
+      const budgetMarginPercent = budget.marginPercent ?? 30;
+      
+      // Group items by category for better organization
+      const groupedItems: Record<string, typeof budgetItemsList> = {};
+      for (const item of budgetItemsList) {
+        const group = item.category || "Other";
+        if (!groupedItems[group]) {
+          groupedItems[group] = [];
+        }
+        groupedItems[group].push(item);
+      }
+      
+      // Calculate unit price from unit cost and margin
+      const calculateQuoteUnitPrice = (unitCost: number, marginPercent: number): number => {
+        const cappedMargin = Math.min(marginPercent, 99);
+        if (cappedMargin <= 0) return unitCost;
+        return unitCost / (1 - cappedMargin / 100);
+      };
+      
+      // Calculate totals
+      let subtotal = 0;
+      const lineItemsToCreate: Array<{
+        description: string;
+        category: string | null;
+        groupName: string;
+        quantity: number;
+        unit: string | null;
+        unitPrice: number;
+        amount: number;
+        sortOrder: number;
+      }> = [];
+      
+      let sortOrder = 0;
+      for (const [category, items] of Object.entries(groupedItems)) {
+        for (const item of items) {
+          const quantity = item.quantity || 1;
+          const unitCost = item.unitCost || 0;
+          const effectiveMargin = item.marginPercent ?? budgetMarginPercent;
+          const unitPrice = calculateQuoteUnitPrice(unitCost, effectiveMargin);
+          const amount = quantity * unitPrice;
+          
+          subtotal += amount;
+          
+          lineItemsToCreate.push({
+            description: item.description,
+            category: item.category,
+            groupName: category.charAt(0).toUpperCase() + category.slice(1),
+            quantity,
+            unit: item.unit,
+            unitPrice,
+            amount,
+            sortOrder: sortOrder++,
+          });
+        }
+      }
+      
+      // GST is 10% in Australia
+      const gst = subtotal * 0.1;
+      const total = subtotal + gst;
+      
+      // Prepare scope text from scope of works document
+      let scopeText = "";
+      if (latestScope) {
+        scopeText = latestScope.content || "";
+        if (latestScope.projectSummary && !scopeText.includes(latestScope.projectSummary)) {
+          scopeText = `${latestScope.projectSummary}\n\n${scopeText}`;
+        }
+      }
+      
+      // Generate quote number
+      const quoteNumber = await storage.getNextQuoteNumber();
+      
+      // Create the quote
+      const quote = await storage.createQuote({
+        quoteNumber,
+        customerName: job.customerName || job.name,
+        customerEmail: job.customerEmail || null,
+        customerPhone: job.customerPhone || null,
+        customerAddress: job.address || null,
+        jobId,
+        jobName: job.name,
+        jobAddress: job.address || job.locationAddress || null,
+        title: `Quote for ${job.name}`,
+        description: latestScope?.name ? `Based on scope: ${latestScope.name}` : null,
+        subtotal,
+        gst,
+        total,
+        status: "draft",
+        issueDate: new Date(),
+        scopeText: scopeText || null,
+      });
+      
+      // Create line items for the quote
+      for (const lineItem of lineItemsToCreate) {
+        await storage.createQuoteLineItem({
+          quoteId: quote.id,
+          description: lineItem.description,
+          category: lineItem.category,
+          groupName: lineItem.groupName,
+          quantity: lineItem.quantity,
+          unit: lineItem.unit,
+          unitPrice: lineItem.unitPrice,
+          amount: lineItem.amount,
+          sortOrder: lineItem.sortOrder,
+          isManual: false,
+          isTaxable: true,
+        });
+      }
+      
+      // Fetch the created line items
+      const createdLineItems = await storage.getQuoteLineItems(quote.id);
+      
+      await storage.createAuditLog({
+        eventType: "quote_created_from_budget",
+        payload: { 
+          quoteId: quote.id, 
+          quoteNumber: quote.quoteNumber,
+          budgetId: budget.id,
+          jobId,
+          lineItemCount: createdLineItems.length,
+          hasScopeText: !!scopeText,
+        },
+      });
+      
+      res.status(201).json({
+        ...quote,
+        lineItems: createdLineItems,
+        marginPercent: budgetMarginPercent,
+      });
+    } catch (error) {
+      console.error("Error creating quote from budget:", error);
+      res.status(500).json({ error: "Failed to create quote from budget" });
+    }
+  });
+
   // ============================================
   // QUOTE LINE ITEMS API ROUTES
   // ============================================
