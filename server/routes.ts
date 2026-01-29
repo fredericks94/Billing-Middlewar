@@ -8,7 +8,7 @@ import { eq, and, or, sql, desc, isNull, inArray, ne } from "drizzle-orm";
 import OpenAI from "openai";
 import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertBuilderSchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, updateCompanyBrandingSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffLineSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, insertActivityEventSchema, insertLaborRateSchema, jobScopeAnalysis, scopeAnalysisResultSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffLine, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation, type ScopeAnalysisResult, type ImportItem } from "@shared/schema";
 import { z } from "zod";
-import { insertCatalogItemSchema, insertQuoteTakeoffParamSchema, insertQuoteParamValueSchema, insertQuoteScopeSectionSchema, catalogItems, quoteTakeoffParams, quoteParamValues, quoteScopeSections, takeoffParameters, takeoffMeasurements, insertTakeoffParameterSchema, costGroups, type BudgetItem } from "@shared/schema";
+import { insertCatalogItemSchema, insertQuoteTakeoffParamSchema, insertQuoteParamValueSchema, insertQuoteScopeSectionSchema, catalogItems, quoteTakeoffParams, quoteParamValues, quoteScopeSections, takeoffParameters, takeoffMeasurements, insertTakeoffParameterSchema, costGroups, takeoffs, type BudgetItem } from "@shared/schema";
 import { evaluateFormula, evaluateBudgetFormula, validateBudgetFormula, calculateBudgetItem, type BudgetFormulaContext, type ParameterValues } from "@shared/formula";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
@@ -24196,19 +24196,48 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
   }
 
   // POST /api/jobs/:jobId/analyze-plans - Analyze uploaded PDF construction plans
+  // Now supports both file upload AND getting PDF from job's takeoff
+  // Also creates scopeItems in database from AI analysis
   app.post("/api/jobs/:jobId/analyze-plans", upload.single('file'), async (req, res) => {
     try {
       const { jobId } = req.params;
+      const { saveScopeItems = true } = req.body; // Option to skip saving scope items
       
-      if (!req.file) {
-        return res.status(400).json({ error: "No PDF file provided" });
-      }
-
-      const fileBuffer = req.file.buffer;
-      const mimeType = req.file.mimetype;
-
-      if (mimeType !== 'application/pdf') {
-        return res.status(400).json({ error: "File must be a PDF" });
+      let fileBuffer: Buffer;
+      let mimeType: string;
+      
+      // Check if a file was uploaded, otherwise get from job's takeoff
+      if (req.file) {
+        fileBuffer = req.file.buffer;
+        mimeType = req.file.mimetype;
+        
+        if (mimeType !== 'application/pdf') {
+          return res.status(400).json({ error: "File must be a PDF" });
+        }
+        
+        console.log(`[Plan Analysis] Using uploaded file for job ${jobId}, size: ${fileBuffer.length} bytes`);
+      } else {
+        // Get PDF from job's takeoff
+        console.log(`[Plan Analysis] No file uploaded, getting PDF from job's takeoff for job ${jobId}`);
+        
+        const [takeoff] = await db.select().from(takeoffs).where(eq(takeoffs.jobId, jobId));
+        
+        if (!takeoff) {
+          return res.status(400).json({ error: "No takeoff found for this job. Please upload a PDF or create a takeoff first." });
+        }
+        
+        if (!takeoff.planFilePath) {
+          return res.status(400).json({ error: "No plan file in takeoff. Please upload a PDF to the takeoff first." });
+        }
+        
+        try {
+          fileBuffer = await downloadAttachment(takeoff.planFilePath);
+          mimeType = 'application/pdf';
+          console.log(`[Plan Analysis] Downloaded PDF from takeoff, size: ${fileBuffer.length} bytes`);
+        } catch (downloadError) {
+          console.error("[Plan Analysis] Failed to download takeoff PDF:", downloadError);
+          return res.status(500).json({ error: "Failed to download plan file from takeoff" });
+        }
       }
 
       console.log(`Analyzing plans for job ${jobId}, file size: ${fileBuffer.length} bytes`);
@@ -24452,11 +24481,128 @@ Job ID: ${jobId}`,
 
       console.log(`[Plan Analysis] Complete: ${analysisResult.rooms.length} rooms, ${analysisResult.lineItems.length} line items`);
 
+      // Create scopeItems in database from the AI analysis results
+      const createdScopeItems: any[] = [];
+      let scopeItemsSummary = {
+        total: 0,
+        byTrade: {} as Record<string, number>,
+        byCategory: {} as Record<string, number>,
+      };
+
+      if (saveScopeItems !== false && analysisResult.lineItems && analysisResult.lineItems.length > 0) {
+        console.log(`[Plan Analysis] Creating ${analysisResult.lineItems.length} scope items in database...`);
+        
+        // Map to track parent items for hierarchy
+        const parentItemMap = new Map<string, number>();
+        let sortOrder = 0;
+
+        for (const lineItem of analysisResult.lineItems) {
+          try {
+            // Determine trade from category or quoteGroup
+            const trade = lineItem.category?.toLowerCase().includes('insulation') ? 'Insulation' :
+                         lineItem.category?.toLowerCase().includes('cornice') ? 'Cornices' :
+                         lineItem.subcategory?.toLowerCase().includes('insulation') ? 'Insulation' :
+                         lineItem.quoteGroup?.toLowerCase().includes('insulation') ? 'Insulation' :
+                         lineItem.quoteGroup?.toLowerCase().includes('cornice') ? 'Cornices' :
+                         lineItem.quoteGroup?.toLowerCase().includes('framing') ? 'Framing' :
+                         'Plaster';
+
+            // Map category for standardization
+            const category = lineItem.category?.toLowerCase().includes('labour') ? 'Labour' :
+                            lineItem.category?.toLowerCase().includes('material') ? 'Materials' :
+                            lineItem.category?.toLowerCase().includes('delivery') ? 'Delivery' :
+                            lineItem.subcategory || 'General';
+
+            // Build hierarchical code (e.g., "1.1", "1.2")
+            const parentKey = `${trade}:${category}`;
+            let parentId: number | undefined = undefined;
+            
+            // Check if we need to create a parent category item
+            if (!parentItemMap.has(parentKey)) {
+              // Create parent scope item for this trade/category combination
+              const parentScopeItem = {
+                jobId,
+                name: `${trade} - ${category}`,
+                trade,
+                category,
+                unit: 'group',
+                status: 'proposed',
+                isFromAi: true,
+                isManuallyAdded: false,
+                sortOrder: sortOrder++,
+                scopeDescription: `${trade} ${category.toLowerCase()} items extracted from plan analysis`,
+              };
+
+              const [createdParent] = await db.insert(scopeItems).values(parentScopeItem).returning();
+              parentItemMap.set(parentKey, createdParent.id);
+              createdScopeItems.push(createdParent);
+              
+              // Track summary
+              scopeItemsSummary.byTrade[trade] = (scopeItemsSummary.byTrade[trade] || 0) + 1;
+              scopeItemsSummary.byCategory[category] = (scopeItemsSummary.byCategory[category] || 0) + 1;
+            }
+            
+            parentId = parentItemMap.get(parentKey);
+
+            // Determine confidence based on quantity presence
+            const hasExplicitQuantity = lineItem.quantity > 0;
+            const aiConfidence = hasExplicitQuantity ? 0.8 : 0.5;
+
+            // Create the scope item
+            const scopeItem = {
+              jobId,
+              parentId,
+              name: lineItem.description || 'Unnamed Item',
+              trade,
+              category,
+              unit: lineItem.unit || 'sqm',
+              aiQuantity: lineItem.quantity || 0,
+              aiConfidence,
+              status: 'proposed',
+              isFromAi: true,
+              isManuallyAdded: false,
+              sortOrder: sortOrder++,
+              scopeDescription: `${lineItem.description}${lineItem.room ? ` - ${lineItem.room}` : ''}`,
+              scopeNotes: lineItem.quoteGroup ? `Quote Group: ${lineItem.quoteGroup}` : undefined,
+            };
+
+            const [created] = await db.insert(scopeItems).values(scopeItem).returning();
+            createdScopeItems.push(created);
+            
+            // Track summary
+            scopeItemsSummary.byTrade[trade] = (scopeItemsSummary.byTrade[trade] || 0) + 1;
+            scopeItemsSummary.byCategory[category] = (scopeItemsSummary.byCategory[category] || 0) + 1;
+
+          } catch (itemError) {
+            console.error(`[Plan Analysis] Failed to create scope item:`, itemError);
+            // Continue with other items
+          }
+        }
+
+        scopeItemsSummary.total = createdScopeItems.length;
+        console.log(`[Plan Analysis] Created ${createdScopeItems.length} scope items in database`);
+      }
+
+      // Build response summary
+      const summary = {
+        roomsExtracted: analysisResult.rooms.length,
+        lineItemsExtracted: analysisResult.lineItems.length,
+        scopeItemsCreated: scopeItemsSummary.total,
+        byTrade: scopeItemsSummary.byTrade,
+        byCategory: scopeItemsSummary.byCategory,
+        totalAreaSqm: analysisResult.totalAreaSqm,
+        totalWallAreaSqm: analysisResult.totalWallAreaSqm,
+        totalCeilingAreaSqm: analysisResult.totalCeilingAreaSqm,
+        confidence: analysisResult.confidence,
+      };
+
       res.json({
         success: true,
         jobId,
         analysis: analysisResult,
         pagesAnalyzed: images.length,
+        scopeItems: createdScopeItems,
+        summary,
       });
 
     } catch (error) {
