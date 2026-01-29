@@ -619,6 +619,125 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     },
   });
 
+  // Generate takeoff lines from analyzed rooms
+  const generateFromRoomsMutation = useMutation({
+    mutationFn: async () => {
+      if (!analysis?.rooms?.length) {
+        throw new Error("No rooms found in analysis. Run AI Scope analysis first.");
+      }
+
+      const linesToCreate: any[] = [];
+      
+      for (const room of analysis.rooms) {
+        const roomName = room.name || "Unknown Room";
+        const level = (room as any).level || "Ground";
+        const areaSqm = room.areaSqm || 0;
+        
+        // Create ceiling line
+        if (areaSqm > 0) {
+          linesToCreate.push({
+            jobId,
+            level,
+            room: roomName,
+            itemType: "ceiling",
+            unit: "sqm",
+            aiQty: areaSqm,
+            source: "ai",
+            description: `${roomName} - Ceiling (${room.scopeBreakdown?.ceilings?.material || "Plasterboard"})`,
+          });
+        }
+        
+        // Create wall line (estimate perimeter * height)
+        const ceilingHeight = (room as any).ceilingHeightM || 2.7;
+        if (areaSqm > 0) {
+          const estimatedPerimeter = Math.sqrt(areaSqm) * 4;
+          const wallArea = estimatedPerimeter * ceilingHeight;
+          
+          linesToCreate.push({
+            jobId,
+            level,
+            room: roomName,
+            itemType: "wall",
+            unit: "sqm",
+            aiQty: Math.round(wallArea * 10) / 10,
+            source: "ai",
+            description: `${roomName} - Walls (${room.scopeBreakdown?.walls?.[0]?.material || "Plasterboard"})`,
+            notes: `Estimated from ${areaSqm}sqm floor area, ${ceilingHeight}m height`,
+          });
+        }
+        
+        // Create cornice line if applicable
+        if (room.scopeBreakdown?.corniceFinish?.type && room.scopeBreakdown.corniceFinish.type !== "None") {
+          const estimatedPerimeter = areaSqm > 0 ? Math.sqrt(areaSqm) * 4 : 0;
+          linesToCreate.push({
+            jobId,
+            level,
+            room: roomName,
+            itemType: "cornice",
+            unit: "lm",
+            aiQty: Math.round(estimatedPerimeter * 10) / 10,
+            source: "ai",
+            description: `${roomName} - Cornice (${room.scopeBreakdown.corniceFinish.type})`,
+          });
+        }
+      }
+
+      for (const line of linesToCreate) {
+        await apiRequest("POST", "/api/takeoff-lines", line);
+      }
+
+      return linesToCreate.length;
+    },
+    onSuccess: (count) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "takeoff-lines"] });
+      toast({
+        title: "Takeoff lines generated",
+        description: `${count} takeoff line(s) created from ${analysis?.rooms?.length || 0} rooms.`,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Generation failed",
+        description: error.message || "Could not generate takeoff lines from rooms",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Add a single manual takeoff line
+  const addManualTakeoffLineMutation = useMutation({
+    mutationFn: async () => {
+      const newLine = {
+        jobId,
+        level: "Ground",
+        room: "General",
+        itemType: "ceiling",
+        unit: "sqm",
+        userQty: 0,
+        source: "manual",
+        description: "New takeoff item",
+      };
+      
+      const response = await apiRequest("POST", "/api/takeoff-lines", newLine);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "takeoff-lines"] });
+      toast({
+        title: "Line added",
+        description: "New takeoff line added. Edit the details below.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Failed to add line",
+        description: error.message || "Could not add takeoff line",
+        variant: "destructive",
+      });
+    },
+  });
+
+
   const acceptLineMutation = useMutation({
     mutationFn: async ({ ids, qtySource, manualQty }: { ids: number[]; qtySource: "ai" | "user" | "manual"; manualQty?: number }) => {
       const response = await apiRequest("POST", "/api/takeoff-lines/accept", {
@@ -1811,20 +1930,50 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                             </>
                           )}
 
-                          {takeoffLines.length === 0 && (!analysis?.takeoffMeasurements || analysis.takeoffMeasurements.length === 0) && (
+                          {takeoffLines.length === 0 && (
                             <div className="text-center py-12 text-muted-foreground">
                               <Ruler className="h-12 w-12 mx-auto mb-4 opacity-50" />
                               <h3 className="text-lg font-medium mb-2">No Takeoff Data Yet</h3>
                               <p className="text-sm max-w-md mx-auto mb-4">
-                                Run AI analysis on the plans to extract measurements, or go back to the previous step.
+                                {analysis?.rooms?.length ? (
+                                  <>Generate takeoff lines from your {analysis.rooms.length} analyzed rooms, or add lines manually.</>
+                                ) : (
+                                  <>Run AI analysis first to extract rooms, or add takeoff lines manually.</>
+                                )}
                               </p>
-                              <Button
-                                variant="outline"
-                                onClick={() => setCurrentStep("scope")}
-                              >
-                                <ArrowLeft className="h-4 w-4 mr-2" />
-                                Back to AI Scope
-                              </Button>
+                              <div className="flex items-center justify-center gap-2 flex-wrap">
+                                {analysis?.rooms?.length ? (
+                                  <Button
+                                    onClick={() => generateFromRoomsMutation.mutate()}
+                                    disabled={generateFromRoomsMutation.isPending}
+                                    data-testid="button-generate-from-rooms"
+                                  >
+                                    {generateFromRoomsMutation.isPending ? (
+                                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                                    ) : (
+                                      <Zap className="h-4 w-4 mr-2" />
+                                    )}
+                                    Generate from {analysis.rooms.length} Rooms
+                                  </Button>
+                                ) : (
+                                  <Button
+                                    variant="outline"
+                                    onClick={() => setCurrentStep("scope")}
+                                  >
+                                    <ArrowLeft className="h-4 w-4 mr-2" />
+                                    Run AI Analysis
+                                  </Button>
+                                )}
+                                <Button
+                                  variant="outline"
+                                  onClick={() => addManualTakeoffLineMutation.mutate()}
+                                  disabled={addManualTakeoffLineMutation.isPending}
+                                  data-testid="button-add-manual-takeoff"
+                                >
+                                  <Plus className="h-4 w-4 mr-2" />
+                                  Add Manual Line
+                                </Button>
+                              </div>
                             </div>
                           )}
                         </>
