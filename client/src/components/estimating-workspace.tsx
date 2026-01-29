@@ -2103,6 +2103,13 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                 customerName: job.customerName ?? undefined,
               }}
               onComplete={handleScopeBuilderComplete}
+              aiSuggestedItems={
+                analysis?.lineItems?.map((item) => ({
+                  label: item.description,
+                  category: item.category,
+                  confidence: item.confidence,
+                })) ?? []
+              }
             />
           )}
         </DialogContent>

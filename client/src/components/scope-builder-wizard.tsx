@@ -25,6 +25,12 @@ import {
 } from "lucide-react";
 import type { ScopeNode, QuoteGroup, ScopeOutput, QuoteScopeSelection } from "@shared/schema";
 
+interface AiSuggestedItem {
+  label: string;
+  category?: string;
+  confidence?: number;
+}
+
 interface ScopeBuilderWizardProps {
   quoteId: number;
   quoteContext?: {
@@ -33,6 +39,7 @@ interface ScopeBuilderWizardProps {
     customerName?: string;
   };
   onComplete?: (scopeText: string, lineItems: Array<{ category: string; description: string }>) => void;
+  aiSuggestedItems?: AiSuggestedItem[];
 }
 
 interface TreeNode extends ScopeNode {
@@ -95,6 +102,7 @@ function CheckboxTreeNode({
   expandedGroups,
   onToggleGroup,
   quoteGroups,
+  aiSuggestedNodeIds,
 }: {
   node: TreeNode;
   selections: Map<number, SelectionState>;
@@ -103,7 +111,9 @@ function CheckboxTreeNode({
   expandedGroups: Set<number>;
   onToggleGroup: (groupId: number) => void;
   quoteGroups: QuoteGroup[];
+  aiSuggestedNodeIds: Set<number>;
 }) {
+  const isAiSuggested = aiSuggestedNodeIds.has(node.id);
   const isSelected = selections.get(node.id)?.selected || false;
   const selectedOptionId = selections.get(node.id)?.optionId;
   const hasChildren = node.children.length > 0;
@@ -162,9 +172,15 @@ function CheckboxTreeNode({
           />
           <Label
             htmlFor={`checkbox-${node.id}`}
-            className="text-sm cursor-pointer flex-1"
+            className="text-sm cursor-pointer flex-1 flex items-center gap-2"
           >
             {node.label}
+            {isAiSuggested && (
+              <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                <Sparkles className="h-2.5 w-2.5 mr-0.5" />
+                AI
+              </Badge>
+            )}
           </Label>
           {node.description && (
             <span className="text-xs text-muted-foreground">{node.description}</span>
@@ -183,9 +199,15 @@ function CheckboxTreeNode({
           />
           <Label
             htmlFor={`radio-${node.id}`}
-            className="text-sm cursor-pointer flex-1"
+            className="text-sm cursor-pointer flex-1 flex items-center gap-2"
           >
             {node.label}
+            {isAiSuggested && (
+              <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                <Sparkles className="h-2.5 w-2.5 mr-0.5" />
+                AI
+              </Badge>
+            )}
           </Label>
         </div>
       );
@@ -201,9 +223,15 @@ function CheckboxTreeNode({
         />
         <Label
           htmlFor={`checkbox-${node.id}`}
-          className="text-sm cursor-pointer"
+          className="text-sm cursor-pointer flex items-center gap-2"
         >
           {node.label}
+          {isAiSuggested && (
+            <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+              <Sparkles className="h-2.5 w-2.5 mr-0.5" />
+              AI
+            </Badge>
+          )}
         </Label>
       </div>
     );
@@ -251,6 +279,7 @@ function CheckboxTreeNode({
                       expandedGroups={expandedGroups}
                       onToggleGroup={onToggleGroup}
                       quoteGroups={quoteGroups}
+                      aiSuggestedNodeIds={aiSuggestedNodeIds}
                     />
                   ))}
                 </RadioGroup>
@@ -265,6 +294,7 @@ function CheckboxTreeNode({
                   expandedGroups={expandedGroups}
                   onToggleGroup={onToggleGroup}
                   quoteGroups={quoteGroups}
+                  aiSuggestedNodeIds={aiSuggestedNodeIds}
                 />
               ))}
             </div>
@@ -284,14 +314,66 @@ function CheckboxTreeNode({
   );
 }
 
+function normalizeLabel(label: string): string {
+  return label
+    .toLowerCase()
+    .replace(/[^\w\s]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function matchAiSuggestionToNode(
+  suggestion: AiSuggestedItem,
+  node: ScopeNode
+): boolean {
+  // Check minimum confidence threshold
+  if (suggestion.confidence !== undefined && suggestion.confidence < 0.7) {
+    return false;
+  }
+
+  const normalizedSuggestion = normalizeLabel(suggestion.label);
+  const normalizedNodeLabel = normalizeLabel(node.label);
+
+  // First, require exact normalized label match
+  if (normalizedNodeLabel === normalizedSuggestion) {
+    return true;
+  }
+
+  // For non-exact matches, require at least 3 words in suggestion and 50%+ words match
+  const suggestionWords = normalizedSuggestion.split(' ').filter(w => w.length > 2);
+  const nodeWords = normalizedNodeLabel.split(' ').filter(w => w.length > 2);
+
+  // Only consider matches where suggestion has at least 3 words
+  if (suggestionWords.length < 3) {
+    return false;
+  }
+
+  // Calculate percentage of words that match
+  const matchingWords = suggestionWords.filter(sw =>
+    nodeWords.some(nw => nw.includes(sw) || sw.includes(nw))
+  );
+
+  const matchPercentage = matchingWords.length / suggestionWords.length;
+
+  // Require 50%+ words to match
+  if (matchPercentage >= 0.5) {
+    return true;
+  }
+
+  return false;
+}
+
 export function ScopeBuilderWizard({
   quoteId,
   quoteContext,
   onComplete,
+  aiSuggestedItems,
 }: ScopeBuilderWizardProps) {
   const { toast } = useToast();
   const [selections, setSelections] = useState<Map<number, SelectionState>>(new Map());
   const [expandedGroups, setExpandedGroups] = useState<Set<number>>(new Set());
+  const [aiSuggestedNodeIds, setAiSuggestedNodeIds] = useState<Set<number>>(new Set());
+  const [hasAppliedAiSuggestions, setHasAppliedAiSuggestions] = useState(false);
   const [generatedText, setGeneratedText] = useState<string>("");
   const [copied, setCopied] = useState(false);
 
@@ -351,6 +433,44 @@ export function ScopeBuilderWizard({
       setExpandedGroups(new Set(groups.map((g) => g.id)));
     }
   }, [scopeNodes]);
+
+  useEffect(() => {
+    if (
+      !hasAppliedAiSuggestions &&
+      scopeNodes &&
+      scopeNodes.length > 0 &&
+      aiSuggestedItems &&
+      aiSuggestedItems.length > 0 &&
+      !loadingSelections &&
+      (!existingSelections || existingSelections.length === 0)
+    ) {
+      const matchedNodeIds = new Set<number>();
+      const newSelections = new Map<number, SelectionState>();
+
+      for (const suggestion of aiSuggestedItems) {
+        for (const node of scopeNodes) {
+          if (!node.isActive) continue;
+          if (node.nodeType === 'group') continue;
+          
+          if (matchAiSuggestionToNode(suggestion, node)) {
+            matchedNodeIds.add(node.id);
+            newSelections.set(node.id, { selected: true });
+          }
+        }
+      }
+
+      if (matchedNodeIds.size > 0) {
+        setAiSuggestedNodeIds(matchedNodeIds);
+        setSelections(newSelections);
+        setHasAppliedAiSuggestions(true);
+        
+        toast({
+          title: "AI Suggestions Applied",
+          description: `${matchedNodeIds.size} scope items pre-selected based on plan analysis.`,
+        });
+      }
+    }
+  }, [scopeNodes, aiSuggestedItems, existingSelections, loadingSelections, hasAppliedAiSuggestions, toast]);
 
   const tree = useMemo(() => {
     if (!scopeNodes) return [];
@@ -599,6 +719,7 @@ export function ScopeBuilderWizard({
                       expandedGroups={expandedGroups}
                       onToggleGroup={handleToggleGroup}
                       quoteGroups={quoteGroups || []}
+                      aiSuggestedNodeIds={aiSuggestedNodeIds}
                     />
                   ))
                 )}
