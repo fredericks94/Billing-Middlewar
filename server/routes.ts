@@ -24673,43 +24673,75 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
       }));
 
       // Focused prompt for extracting rooms from a single floor plan page
-      const FLOOR_PLAN_ROOM_EXTRACTION_PROMPT = `You are analyzing a SINGLE floor plan page from construction drawings.
+const FLOOR_PLAN_ROOM_EXTRACTION_PROMPT = `You are a professional construction estimator analyzing floor plan drawings.
 
-CRITICAL TASK: Extract EVERY SINGLE ROOM visible on this floor plan page. Do NOT skip any labeled room.
+CRITICAL MISSION: Extract EVERY SINGLE ROOM and space visible on this floor plan. Count EVERY labeled area.
+
+STEP 1: SYSTEMATIC ROOM SCAN
+Scan the entire plan methodically from top-left to bottom-right. List EVERY enclosed space with a label.
+Common rooms to look for:
+- Living areas: Living, Lounge, Family, Rumpus, Theatre, Games
+- Dining: Dining, Meals, Nook
+- Kitchen: Kitchen, Scullery, Butler's Pantry
+- Bedrooms: Bed 1, Bed 2, Bed 3, Bed 4, Master, Main Bedroom
+- Bathrooms: Bath, Bathroom, Ensuite, WC, Powder Room, Toilet
+- Storage: WIR (Walk-in Robe), Robe, Wardrobe, Linen, Store, Pantry
+- Circulation: Entry, Foyer, Hall, Hallway, Corridor, Lobby, Landing
+- Utility: Laundry, Garage, Carport, Alfresco, Patio, Porch
+- Other: Study, Office, Studio, Cellar
+
+STEP 2: DIMENSION READING
+For each room, look for:
+- Room dimensions shown as text (e.g., "3.6 x 4.2", "3600 x 4200", "3.6m x 4.2m")
+- Dimension lines with arrows/ticks at ends
+- Area shown in square meters (e.g., "14.5 m²", "14.5sqm")
+- Ceiling heights on section drawings or noted on plan (e.g., "CH: 2.7", "CLG 2700", "2700 AFL")
+
+STEP 3: CEILING HEIGHT EXTRACTION
+CRITICAL: Look for ceiling height annotations:
+- Text like "CH 2700", "CLG 2.7", "2700 AFL", "CEILING 2.7M"
+- Section references showing ceiling heights
+- Standard assumption ONLY IF NOT SHOWN: 2.7m for living areas, 2.4m for wet areas/garage
+- SET ceilingHeightM to null if no height is visible - DO NOT GUESS
 
 Return JSON:
 {
   "rooms": [
     {
-      "name": "<exact room name from plan>",
-      "level": "<floor level>",
-      "areaSqm": <number or null>,
-      "dimensions": "<LxW or null>",
+      "name": "<EXACT label from plan - e.g., 'BED 1' not 'Bedroom'>",
+      "level": "<Ground|First|Second|Basement - from page title>",
+      "areaSqm": <number from plan or calculated from dimensions, null if cannot determine>,
+      "dimensions": "<L x W in meters if shown, e.g., '3.6 x 4.2', null if not visible>",
+      "ceilingHeightM": <number in meters if shown on plan, null if not visible>,
       "roomType": "<living|bedroom|wet_area|garage|circulation|storage|external>",
       "scopeBreakdown": {
-        "ceilings": { "material": "Plasterboard 10mm", "finish": "Level 4", "notes": "" },
+        "ceilings": { "material": "Plasterboard 10mm", "finish": "Level 4", "notes": "<any special notes from plan>" },
         "walls": [{ "location": "All walls", "material": "Plasterboard 10mm", "notes": "" }],
         "corniceFinish": { "type": "Cove 55mm", "notes": "" },
-        "externalAngles": { "count": 4, "height": "2.4m", "notes": "" },
-        "bulkheads": { "count": 0, "description": "", "notes": "" },
+        "externalAngles": { "count": <estimate from room shape - 4 for rectangular>, "height": "<ceiling height>m", "notes": "" },
+        "bulkheads": { "count": <if visible>, "description": "", "notes": "" },
         "doorFinish": { "type": "70mm arcs", "notes": "" },
         "windowFinish": { "type": "Tearaway against jams", "notes": "" },
         "skirting": { "type": "P50 bead to timber skirting", "notes": "" },
-        "notes": ""
+        "notes": "<any special features visible>"
       },
-      "confidence": 0.8
+      "confidence": <0.0-1.0 based on how clearly visible the room and measurements are>,
+      "measurementSource": "<'dimension_text' if read from plan, 'calculated' if derived, 'not_found' if area unknown>"
     }
   ],
-  "roomCount": <total rooms>
+  "roomCount": <total number of rooms extracted>,
+  "planNotes": "<any general notes about the drawing quality or missing information>"
 }
 
-RULES:
-1. Extract EVERY labeled room: Living, Dining, Kitchen, Entry, Hall, ALL Bedrooms, Master, Ensuite, Bathroom, WC, Laundry, Pantry, Study, WIR, Linen, Garage, Rumpus, Store
-2. Do NOT skip small rooms (WC, Linen, Powder Room) - they need plastering!
-3. Do NOT skip circulation (Entry, Hall, Corridor) - they need plastering!
-4. For wet areas: use Aquachek material, Squareset cornice
-5. For garages: use None for cornice/skirting
-6. A typical floor has 4-8 rooms. If you find fewer, LOOK AGAIN!`;
+ACCURACY RULES:
+1. Extract EVERY labeled space - even small ones like WC, Linen, Store
+2. If you count fewer than 5 rooms on a residential floor plan, YOU MISSED SOME - look again!
+3. Read dimensions EXACTLY as shown - don't estimate if text is visible
+4. If ceiling height is NOT visible on the plan, set ceilingHeightM to null
+5. For wet areas (Bath, Ensuite, WC, Laundry): use Aquachek material, Squareset cornice
+6. For Garage: use None for cornice/skirting, typically 2.4m ceiling
+7. Report low confidence (0.5-0.7) if dimensions are unclear or partially visible
+8. DO NOT skip circulation spaces (Entry, Hall, Corridor) - they need plastering too!`;
 
       // TWO-PASS EXTRACTION: First identify page types, then extract rooms from each floor plan
       
