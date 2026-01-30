@@ -25787,10 +25787,20 @@ Job ID: ${jobId}`,
             details: file.filename
           });
           
-          // Get file content from object storage
-          const objectFile = await objectStorageService.getObjectEntityFile(file.storageKey);
-          const [content] = await objectFile.download();
-          console.log(`Downloaded file ${file.filename}: ${content.length} bytes`);
+          // Get file content - handle both local files and object storage
+          let content: Buffer;
+          if (file.storageKey.startsWith('attached_assets/')) {
+            // Local file - read from filesystem
+            const localPath = path.join(process.cwd(), file.storageKey);
+            content = fs.readFileSync(localPath);
+            console.log(`Read local file ${file.filename}: ${content.length} bytes`);
+          } else {
+            // Object storage - use API
+            const objectFile = await objectStorageService.getObjectEntityFile(file.storageKey);
+            const [downloadedContent] = await objectFile.download();
+            content = downloadedContent;
+            console.log(`Downloaded file ${file.filename}: ${content.length} bytes`);
+          }
           
           const base64Content = content.toString('base64');
           
