@@ -849,7 +849,7 @@ async function processAiAnalysisJob(aiJobId: number, takeoff: Takeoff) {
 
     // Call OpenAI for detailed scope analysis
     const response = await openai.chat.completions.create({
-      model: "gpt-5.2",
+      model: "gpt-4.1",
       messages: [
         {
           role: "system",
@@ -1040,7 +1040,7 @@ Calculate quantities based on room dimensions shown. Use standard ceiling height
         }
       ],
       response_format: { type: "json_object" },
-      max_completion_tokens: 8000,
+      max_tokens: 8000,
     });
 
     await storage.updateTakeoffAiJob(aiJobId, { progress: 80 });
@@ -1173,7 +1173,7 @@ async function processScopeSynthesisJob(aiJobId: number, takeoff: Takeoff, measu
 
     // Call OpenAI for scope synthesis
     const response = await openai.chat.completions.create({
-      model: "gpt-5.2",
+      model: "gpt-4.1",
       messages: [
         {
           role: "system",
@@ -1214,7 +1214,7 @@ Generate a professional scope of works document with all required sections.`
         }
       ],
       response_format: { type: "json_object" },
-      max_completion_tokens: 4000,
+      max_tokens: 4000,
     });
 
     await storage.updateTakeoffAiJob(aiJobId, { progress: 70 });
@@ -1307,13 +1307,13 @@ async function runAIExtraction(payload: { from: string; subject: string; date: s
     }
 
     const response = await openai.chat.completions.create({
-      model: "gpt-5.2", // Upgraded to GPT-5.2 for best-in-class vision and document understanding
+      model: "gpt-4.1", // Upgraded to GPT-5.2 for best-in-class vision and document understanding
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: userContent as any },
       ],
       response_format: { type: "json_object" },
-      max_completion_tokens: 4096,  // Increased for more detailed line items
+      max_tokens: 4096,  // Increased for more detailed line items
     });
 
     const rawOutput = response.choices[0]?.message?.content || "{}";
@@ -6927,7 +6927,7 @@ Write exactly 2 short, encouraging sentences (max 30 words total) summarizing th
         const response = await openai.chat.completions.create({
           model: "gpt-4o-mini",
           messages: [{ role: "user", content: insightPrompt }],
-          max_completion_tokens: 100,
+          max_tokens: 100,
         });
         
         aiInsight = response.choices[0]?.message?.content?.trim() || '';
@@ -7854,7 +7854,7 @@ Keep the tone professional but clear.`;
               { role: "system", content: "You are a helpful financial analyst assistant." },
               { role: "user", content: summaryPrompt },
             ],
-            max_completion_tokens: 500,
+            max_tokens: 500,
           });
 
           aiSummary = response.choices[0]?.message?.content || null;
@@ -11810,7 +11810,7 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
       
       // Call GPT-4o vision
       const response = await openai.chat.completions.create({
-        model: "gpt-5.2",
+        model: "gpt-4.1",
         messages: [
           {
             role: "system",
@@ -11832,7 +11832,7 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
             ],
           },
         ],
-        max_completion_tokens: 4000,
+        max_tokens: 4000,
       });
       
       const aiResponse = response.choices[0]?.message?.content || "";
@@ -14708,7 +14708,7 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
       ).join("\n\n");
 
       const response = await openai.chat.completions.create({
-        model: "gpt-5.2",
+        model: "gpt-4.1",
         messages: [
           {
             role: "system",
@@ -14738,7 +14738,7 @@ Return a JSON object with improved versions of each field. Only include fields t
           }
         ],
         response_format: { type: "json_object" },
-        max_completion_tokens: 2000,
+        max_tokens: 2000,
       });
 
       const content = response.choices[0]?.message?.content;
@@ -14790,7 +14790,7 @@ Return a JSON object with improved versions of each field. Only include fields t
       });
 
       const response = await openai.chat.completions.create({
-        model: "gpt-5.2",
+        model: "gpt-4.1",
         messages: [
           {
             role: "system",
@@ -14824,7 +14824,7 @@ Analyze if more time is needed to complete this job.`
           }
         ],
         response_format: { type: "json_object" },
-        max_completion_tokens: 500,
+        max_tokens: 500,
       });
 
       const content = response.choices[0]?.message?.content;
@@ -15112,7 +15112,7 @@ Be thorough in extracting all hazards and their control measures. If risk levels
       let completion;
       try {
         completion = await openai.chat.completions.create({
-          model: "gpt-5.2",
+          model: "gpt-4.1",
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: `Please analyze this SWMS document and extract the structured data:\n\n${content.substring(0, 15000)}` }
@@ -15883,7 +15883,7 @@ Analyze the input and create a logical tree structure. If the input is already J
 If it's a text description, interpret it and create appropriate nodes.`;
 
       const completion = await openai.chat.completions.create({
-        model: "gpt-5.2",
+        model: "gpt-4.1",
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content }
@@ -16130,12 +16130,12 @@ Write a professional scope of works section that:
 Generate the scope text only, without any additional commentary.`;
 
       const completion = await openai.chat.completions.create({
-        model: "gpt-5.2",
+        model: "gpt-4.1",
         messages: [
           { role: "system", content: "You are a professional plastering and construction contractor in Australia. You write clear, professional scope of works documents." },
           { role: "user", content: prompt }
         ],
-        max_completion_tokens: 1500,
+        max_tokens: 1500,
       });
       
       const generatedText = completion.choices[0]?.message?.content || '';
@@ -22897,7 +22897,7 @@ Respond in JSON format:
 
       try {
         const response = await openai.chat.completions.create({
-          model: "gpt-5.2",
+          model: "gpt-4.1",
           messages: [
             { 
               role: "system", 
@@ -22906,7 +22906,7 @@ Respond in JSON format:
             { role: "user", content: analysisPrompt }
           ],
           response_format: { type: "json_object" },
-          max_completion_tokens: 2000,
+          max_tokens: 2000,
         });
 
         const aiResponse = JSON.parse(response.choices[0].message.content || '{}');
@@ -24779,7 +24779,7 @@ Return JSON: { "pages": [{ "page": <1-indexed page number>, "type": "<cover_page
 List EVERY page. Do NOT skip any pages. If unsure, mark as floor_plan to be safe.`;
 
       const pageTypeResponse = await openai.chat.completions.create({
-        model: "gpt-5.2",
+        model: "gpt-4.1",
         messages: [
           { role: "system", content: pageTypePrompt },
           { role: "user", content: [
@@ -24790,7 +24790,8 @@ List EVERY page. Do NOT skip any pages. If unsure, mark as floor_plan to be safe
             }))
           ]}
         ],
-        max_completion_tokens: 2000,
+        max_tokens: 2000,
+        temperature: 0.1,
         response_format: { type: "json_object" }
       });
 
@@ -24831,7 +24832,7 @@ List EVERY page. Do NOT skip any pages. If unsure, mark as floor_plan to be safe
             
             try {
               const roomResponse = await openai.chat.completions.create({
-                model: "gpt-5.2",
+                model: "gpt-4.1",
                 messages: [
                   { role: "system", content: FLOOR_PLAN_ROOM_EXTRACTION_PROMPT },
                   { role: "user", content: [
@@ -24839,7 +24840,8 @@ List EVERY page. Do NOT skip any pages. If unsure, mark as floor_plan to be safe
                     { type: "image_url", image_url: { url: `data:${pageImage.mimeType};base64,${pageImage.base64}`, detail: "high" } }
                   ]}
                 ],
-                max_completion_tokens: 4000,
+                max_tokens: 4000,
+        temperature: 0.1,
                 response_format: { type: "json_object" }
               });
 
@@ -24899,7 +24901,7 @@ Return JSON:
           if (pageIndex >= 0 && pageIndex < images.length) {
             try {
               const sectionResponse = await openai.chat.completions.create({
-                model: "gpt-5.2",
+                model: "gpt-4.1",
                 messages: [
                   { role: "system", content: sectionPrompt },
                   { role: "user", content: [
@@ -24907,7 +24909,8 @@ Return JSON:
                     { type: "image_url", image_url: { url: `data:${images[pageIndex].mimeType};base64,${images[pageIndex].base64}`, detail: "high" } }
                   ]}
                 ],
-                max_completion_tokens: 2000,
+                max_tokens: 2000,
+        temperature: 0.1,
                 response_format: { type: "json_object" }
               });
 
@@ -25038,7 +25041,7 @@ If this page has NO schedules, return: { "hasSchedules": false, "doors": [], "wi
           if (pageIndex >= 0 && pageIndex < images.length) {
             try {
               const schedResponse = await openai.chat.completions.create({
-                model: "gpt-5.2",
+                model: "gpt-4.1",
                 messages: [
                   { role: "system", content: schedulePrompt },
                   { role: "user", content: [
@@ -25046,7 +25049,8 @@ If this page has NO schedules, return: { "hasSchedules": false, "doors": [], "wi
                     { type: "image_url", image_url: { url: `data:${images[pageIndex].mimeType};base64,${images[pageIndex].base64}`, detail: "high" } }
                   ]}
                 ],
-                max_completion_tokens: 3000,
+                max_tokens: 3000,
+        temperature: 0.1,
                 response_format: { type: "json_object" }
               });
 
@@ -25141,7 +25145,7 @@ Return JSON:
         if (pageIndex >= 0 && pageIndex < images.length) {
           try {
             const countResponse = await openai.chat.completions.create({
-              model: "gpt-5.2",
+              model: "gpt-4.1",
               messages: [
                 { role: "system", content: objectCountPrompt },
                 { role: "user", content: [
@@ -25149,7 +25153,8 @@ Return JSON:
                   { type: "image_url", image_url: { url: `data:${images[pageIndex].mimeType};base64,${images[pageIndex].base64}`, detail: "high" } }
                 ]}
               ],
-              max_completion_tokens: 3000,
+              max_tokens: 3000,
+        temperature: 0.1,
               response_format: { type: "json_object" }
             });
 
@@ -25295,7 +25300,7 @@ Return JSON:
       try {
         console.log(`[Plan Analysis] Pass 3: Full analysis with ${images.length} images...`);
         response = await openai.chat.completions.create({
-          model: "gpt-5.2",
+          model: "gpt-4.1",
           messages: [
             {
               role: "system",
@@ -25333,7 +25338,8 @@ Job ID: ${jobId}`,
               ],
             },
           ],
-          max_completion_tokens: 8192,
+          max_tokens: 8192,
+        temperature: 0.1,
           response_format: { type: "json_object" },
         });
         console.log(`[Plan Analysis] OpenAI responded successfully`);
@@ -25855,7 +25861,8 @@ Only classify as "proposed" if it clearly shows NEW WORK with room dimensions fo
                 ],
               },
             ],
-            max_completion_tokens: 1000,
+            max_tokens: 1000,
+        temperature: 0.1,
             response_format: { type: "json_object" },
           });
           
@@ -26019,7 +26026,7 @@ Generate MORE line items and GREATER detail for these prioritized scope types.`;
 
         try {
           const response = await openai.chat.completions.create({
-            model: "gpt-5.2",
+            model: "gpt-4.1",
             messages: [
               {
                 role: "system",
@@ -26065,7 +26072,8 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
                 ],
               },
             ],
-            max_completion_tokens: 8192,
+            max_tokens: 8192,
+        temperature: 0.1,
             response_format: { type: "json_object" },
           });
 
@@ -27444,7 +27452,7 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
       if (useAI && process.env.AI_INTEGRATIONS_OPENAI_API_KEY && process.env.AI_INTEGRATIONS_OPENAI_BASE_URL) {
         try {
           const response = await openai.chat.completions.create({
-            model: "gpt-5.2",
+            model: "gpt-4.1",
             messages: [
               {
                 role: "system",
@@ -27465,7 +27473,7 @@ Rules:
                 content: `Please enhance this scope of works document to be more professional and client-ready:\n\n${scopeContent}`
               }
             ],
-            max_completion_tokens: 4000
+            max_tokens: 4000
           });
           
           if (response.choices[0]?.message?.content) {
