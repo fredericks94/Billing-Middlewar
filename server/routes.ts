@@ -24778,64 +24778,23 @@ Return JSON: { "pages": [{ "page": <1-indexed page number>, "type": "<cover_page
 
 List EVERY page. Do NOT skip any pages. If unsure, mark as floor_plan to be safe.`;
 
-      // BATCH page type identification - process 5 pages at a time to avoid context limits
+      // SIMPLIFIED APPROACH: Treat ALL pages as potential floor plans to avoid missing any rooms
+      // The room extraction AI will naturally return empty results for non-floor-plan pages
+      console.log(`[Plan Analysis] Pass 1: Processing ALL ${images.length} pages as potential floor plans...`);
+      
       let pageTypes: { pages: Array<{ page: number; type: string; title: string; level?: string }> } = { pages: [] };
-      const PAGE_BATCH_SIZE = 5;
       
-      console.log(`[Plan Analysis] Pass 1: Identifying page types for ${images.length} pages in batches of ${PAGE_BATCH_SIZE}...`);
-      
-      for (let batchStart = 0; batchStart < images.length; batchStart += PAGE_BATCH_SIZE) {
-        const batchEnd = Math.min(batchStart + PAGE_BATCH_SIZE, images.length);
-        const batchImages = images.slice(batchStart, batchEnd);
-        
-        console.log(`[Plan Analysis] Identifying pages ${batchStart + 1} to ${batchEnd}...`);
-        
-        try {
-          const pageTypeResponse = await openai.chat.completions.create({
-            model: "gpt-4.1",
-            messages: [
-              { role: "system", content: pageTypePrompt },
-              { role: "user", content: [
-                { type: "text", text: `Identify the type of each page. These are pages ${batchStart + 1} to ${batchEnd}. Return page numbers as ${batchStart + 1}, ${batchStart + 2}, etc.` },
-                ...batchImages.map((img, idx) => ({
-                  type: "image_url" as const,
-                  image_url: { url: `data:${img.mimeType};base64,${img.base64}`, detail: "high" as const }
-                }))
-              ]}
-            ],
-            max_tokens: 2000,
-            temperature: 0.1,
-            response_format: { type: "json_object" }
-          });
-
-          const batchResult = JSON.parse(pageTypeResponse.choices?.[0]?.message?.content || "{}");
-          const batchPages = batchResult.pages || [];
-          
-          // Adjust page numbers - if AI returns 1-5, adjust to actual page numbers
-          for (const page of batchPages) {
-            if (page.page <= batchImages.length) {
-              page.page = batchStart + page.page;
-            }
-            pageTypes.pages.push(page);
-          }
-          
-          const floorPlansInBatch = batchPages.filter((p: any) => p.type === 'floor_plan').length;
-          console.log(`[Plan Analysis] Batch: Found ${floorPlansInBatch} floor plans, ${batchPages.length} pages total`);
-        } catch (batchErr: any) {
-          console.error(`[Plan Analysis] Error identifying pages ${batchStart + 1}-${batchEnd}:`, batchErr?.message);
-          // On error, assume all pages in batch are floor plans to be safe
-          for (let i = batchStart; i < batchEnd; i++) {
-            pageTypes.pages.push({
-              page: i + 1,
-              type: 'floor_plan',
-              title: `Page ${i + 1}`,
-              level: i === 0 ? 'Ground' : `Level ${i}`
-            });
-          }
-        }
+      // Create entries for ALL pages - we'll extract rooms from each and let the AI decide
+      for (let i = 0; i < images.length; i++) {
+        pageTypes.pages.push({
+          page: i + 1,
+          type: 'floor_plan', // Assume all are floor plans - AI will return no rooms for non-floor-plan pages
+          title: `Page ${i + 1}`,
+          level: i === 0 ? 'Ground' : i === 1 ? 'First' : i === 2 ? 'Second' : `Level ${i}`
+        });
       }
       
-      console.log(`[Plan Analysis] Page identification complete: ${pageTypes.pages.length} pages identified`);
+      console.log(`[Plan Analysis] Will extract rooms from ALL ${images.length} pages`);
       
       let floorPlanPages = (pageTypes.pages || []).filter(p => p.type === 'floor_plan');
       
