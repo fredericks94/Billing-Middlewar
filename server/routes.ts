@@ -24972,6 +24972,334 @@ Return JSON:
         const roomsWithHeight = allRooms.filter(r => r.ceilingHeightM).length;
         console.log(`[Plan Analysis] After section analysis: ${roomsWithHeight}/${allRooms.length} rooms have ceiling heights`);
       }
+      // ============================================
+      // TOGAL-LIKE MULTI-PAGE INTELLIGENCE SYSTEM
+      // ============================================
+      
+      // PASS A: Extract SCHEDULES from schedule/detail pages (door schedules, window schedules, finish schedules)
+      const schedulePages = (pageTypes.pages || []).filter(p => 
+        p.type === 'schedule' || p.type === 'detail' || 
+        (p.title && (p.title.toLowerCase().includes('schedule') || p.title.toLowerCase().includes('finish')))
+      );
+      
+      let extractedSchedules: {
+        doors: Array<{ id: string; type: string; size: string; material: string; finish: string; hardware: string }>;
+        windows: Array<{ id: string; type: string; size: string; material: string; glazing: string; finish: string }>;
+        finishes: Array<{ room: string; floor: string; walls: string; ceiling: string; skirting: string; cornice: string }>;
+        materials: Array<{ item: string; specification: string; supplier: string }>;
+      } = { doors: [], windows: [], finishes: [], materials: [] };
+      
+      if (schedulePages.length > 0 || images.length > 0) {
+        // If no schedule pages detected, check ALL pages for schedules
+        const pagesToCheck = schedulePages.length > 0 ? schedulePages : 
+          images.map((_, idx) => ({ page: idx + 1, type: 'unknown', title: `Page ${idx + 1}` }));
+        
+        console.log(`[Plan Analysis] Pass A: Extracting schedules from ${pagesToCheck.length} pages...`);
+        
+        const schedulePrompt = `You are analyzing construction drawing pages to extract SCHEDULES and SPECIFICATIONS.
+
+Look for these types of schedules/tables:
+
+1. DOOR SCHEDULE - Lists all doors with:
+   - Door number/ID (D01, D02, etc.)
+   - Door type (hinged, sliding, bi-fold)
+   - Size (width x height)
+   - Material (solid core, hollow core, timber, glass)
+   - Frame type and finish
+
+2. WINDOW SCHEDULE - Lists all windows with:
+   - Window number/ID (W01, W02, etc.)
+   - Window type (awning, sliding, fixed, casement)
+   - Size (width x height)
+   - Material (aluminium, timber)
+   - Glazing type (clear, obscure, low-e)
+
+3. FINISH SCHEDULE - Lists finishes by room:
+   - Room name
+   - Floor finish (tile, carpet, timber)
+   - Wall finish (paint, tile, plasterboard)
+   - Ceiling finish (plasterboard, exposed)
+   - Skirting type
+   - Cornice type
+
+4. MATERIALS/SPECIFICATIONS - Lists materials used
+
+Return JSON:
+{
+  "hasSchedules": <true if any schedules found on this page>,
+  "doors": [
+    { "id": "D01", "type": "hinged", "size": "820x2040", "material": "solid core", "finish": "paint", "hardware": "lever set" }
+  ],
+  "windows": [
+    { "id": "W01", "type": "awning", "size": "1200x600", "material": "aluminium", "glazing": "clear", "finish": "powder coat" }
+  ],
+  "finishes": [
+    { "room": "Living", "floor": "timber", "walls": "paint on plasterboard", "ceiling": "plasterboard level 4", "skirting": "timber 90mm", "cornice": "cove 55mm" }
+  ],
+  "materials": [
+    { "item": "Plasterboard", "specification": "Gyprock 10mm", "supplier": "" }
+  ]
+}
+
+If this page has NO schedules, return: { "hasSchedules": false, "doors": [], "windows": [], "finishes": [], "materials": [] }`;
+
+        for (const page of pagesToCheck) { // Check ALL pages for schedules
+          const pageIndex = page.page - 1;
+          if (pageIndex >= 0 && pageIndex < images.length) {
+            try {
+              const schedResponse = await openai.chat.completions.create({
+                model: "gpt-4o",
+                messages: [
+                  { role: "system", content: schedulePrompt },
+                  { role: "user", content: [
+                    { type: "text", text: `Extract any schedules (door, window, finish, material) from this drawing page. Page ${page.page}: ${page.title || 'Unknown'}` },
+                    { type: "image_url", image_url: { url: `data:${images[pageIndex].mimeType};base64,${images[pageIndex].base64}`, detail: "high" } }
+                  ]}
+                ],
+                max_tokens: 3000,
+                temperature: 0.1,
+                response_format: { type: "json_object" }
+              });
+
+              const schedData = JSON.parse(schedResponse.choices?.[0]?.message?.content || "{}");
+              
+              if (schedData.hasSchedules) {
+                console.log(`[Plan Analysis] Page ${page.page}: Found schedules - ${schedData.doors?.length || 0} doors, ${schedData.windows?.length || 0} windows, ${schedData.finishes?.length || 0} finish entries`);
+                extractedSchedules.doors.push(...(schedData.doors || []));
+                extractedSchedules.windows.push(...(schedData.windows || []));
+                extractedSchedules.finishes.push(...(schedData.finishes || []));
+                extractedSchedules.materials.push(...(schedData.materials || []));
+              }
+            } catch (err: any) {
+              console.error(`[Plan Analysis] Error extracting schedules from page ${page.page}:`, err?.message);
+            }
+          }
+        }
+        
+        console.log(`[Plan Analysis] Schedule extraction complete: ${extractedSchedules.doors.length} doors, ${extractedSchedules.windows.length} windows, ${extractedSchedules.finishes.length} finish entries`);
+      }
+
+      // PASS B: COUNT OBJECTS (doors, windows, fixtures) on each floor plan
+      console.log(`[Plan Analysis] Pass B: Counting objects on floor plan pages...`);
+      
+      const objectCountPrompt = `You are analyzing a floor plan to COUNT all doors, windows, and fixtures.
+
+Systematically scan the plan and count:
+
+DOORS (look for door swings, sliding door symbols, bi-fold symbols):
+- Internal doors (between rooms)
+- External doors (entry, back door)
+- Sliding doors
+- Bi-fold doors
+- Garage doors
+
+WINDOWS (look for window symbols - typically rectangles on external walls):
+- Standard windows
+- Sliding windows
+- Fixed windows
+- Highlight/clerestory windows
+
+FIXTURES (in wet areas and kitchen):
+- Toilets/WCs
+- Basins/sinks
+- Showers
+- Baths/tubs
+- Kitchen sink
+- Laundry tub
+
+For each room, count the objects WITHIN or ADJACENT to that room.
+
+Return JSON:
+{
+  "totalCounts": {
+    "doors": <total door count>,
+    "windows": <total window count>,
+    "toilets": <count>,
+    "basins": <count>,
+    "showers": <count>,
+    "baths": <count>
+  },
+  "roomCounts": [
+    {
+      "room": "<room name>",
+      "doors": <count of doors in/to this room>,
+      "windows": <count of windows in this room>,
+      "fixtures": ["<list of fixtures in this room>"]
+    }
+  ],
+  "doorList": [
+    { "id": "D1", "type": "<hinged|sliding|bifold|garage>", "location": "<between Room A and Room B>" }
+  ],
+  "windowList": [
+    { "id": "W1", "type": "<awning|sliding|fixed>", "location": "<room name>", "wall": "<north|south|east|west>" }
+  ]
+}`;
+
+      let objectCounts: {
+        totalCounts: { doors: number; windows: number; toilets: number; basins: number; showers: number; baths: number };
+        roomCounts: Array<{ room: string; doors: number; windows: number; fixtures: string[] }>;
+        doorList: Array<{ id: string; type: string; location: string }>;
+        windowList: Array<{ id: string; type: string; location: string; wall: string }>;
+      } = {
+        totalCounts: { doors: 0, windows: 0, toilets: 0, basins: 0, showers: 0, baths: 0 },
+        roomCounts: [],
+        doorList: [],
+        windowList: []
+      };
+
+      for (const floorPage of floorPlanPages) {
+        const pageIndex = floorPage.page - 1;
+        if (pageIndex >= 0 && pageIndex < images.length) {
+          try {
+            const countResponse = await openai.chat.completions.create({
+              model: "gpt-4o",
+              messages: [
+                { role: "system", content: objectCountPrompt },
+                { role: "user", content: [
+                  { type: "text", text: `Count ALL doors, windows, and fixtures on this ${floorPage.level || 'floor'} plan. Be thorough - count every single one!` },
+                  { type: "image_url", image_url: { url: `data:${images[pageIndex].mimeType};base64,${images[pageIndex].base64}`, detail: "high" } }
+                ]}
+              ],
+              max_tokens: 3000,
+              temperature: 0.1,
+              response_format: { type: "json_object" }
+            });
+
+            const countData = JSON.parse(countResponse.choices?.[0]?.message?.content || "{}");
+            console.log(`[Plan Analysis] Page ${floorPage.page} (${floorPage.level}): ${countData.totalCounts?.doors || 0} doors, ${countData.totalCounts?.windows || 0} windows`);
+            
+            // Aggregate counts
+            if (countData.totalCounts) {
+              objectCounts.totalCounts.doors += countData.totalCounts.doors || 0;
+              objectCounts.totalCounts.windows += countData.totalCounts.windows || 0;
+              objectCounts.totalCounts.toilets += countData.totalCounts.toilets || 0;
+              objectCounts.totalCounts.basins += countData.totalCounts.basins || 0;
+              objectCounts.totalCounts.showers += countData.totalCounts.showers || 0;
+              objectCounts.totalCounts.baths += countData.totalCounts.baths || 0;
+            }
+            
+            // Add room counts with level prefix
+            if (countData.roomCounts) {
+              for (const rc of countData.roomCounts) {
+                objectCounts.roomCounts.push({
+                  ...rc,
+                  room: `${floorPage.level || 'Ground'} - ${rc.room}`
+                });
+              }
+            }
+            
+            // Add door and window lists with level info
+            if (countData.doorList) {
+              objectCounts.doorList.push(...countData.doorList.map((d: any) => ({
+                ...d,
+                level: floorPage.level || 'Ground'
+              })));
+            }
+            if (countData.windowList) {
+              objectCounts.windowList.push(...countData.windowList.map((w: any) => ({
+                ...w,
+                level: floorPage.level || 'Ground'
+              })));
+            }
+          } catch (err: any) {
+            console.error(`[Plan Analysis] Error counting objects on page ${floorPage.page}:`, err?.message);
+          }
+        }
+      }
+      
+      console.log(`[Plan Analysis] Object counting complete: ${objectCounts.totalCounts.doors} doors, ${objectCounts.totalCounts.windows} windows total`);
+
+      // PASS C: MULTI-PAGE CORRELATION - Merge schedule data into rooms
+      console.log(`[Plan Analysis] Pass C: Correlating data across all pages...`);
+      
+      // Apply finish schedule data to rooms
+      if (extractedSchedules.finishes.length > 0) {
+        for (const room of allRooms) {
+          const roomNameLower = room.name.toLowerCase();
+          
+          // Find matching finish entry
+          const finishMatch = extractedSchedules.finishes.find(f => 
+            roomNameLower.includes(f.room.toLowerCase()) || 
+            f.room.toLowerCase().includes(roomNameLower.split(' ')[0])
+          );
+          
+          if (finishMatch) {
+            console.log(`[Plan Analysis] Applying finish schedule to ${room.name}: skirting=${finishMatch.skirting}, cornice=${finishMatch.cornice}`);
+            
+            if (!room.scopeBreakdown) {
+              room.scopeBreakdown = {};
+            }
+            
+            // Apply finish data
+            if (finishMatch.skirting && finishMatch.skirting !== '') {
+              room.scopeBreakdown.skirting = { type: finishMatch.skirting, notes: 'From finish schedule', source: 'schedule' };
+            }
+            if (finishMatch.cornice && finishMatch.cornice !== '') {
+              room.scopeBreakdown.corniceFinish = { type: finishMatch.cornice, notes: 'From finish schedule', source: 'schedule' };
+            }
+            if (finishMatch.ceiling && finishMatch.ceiling !== '') {
+              room.scopeBreakdown.ceilings = { 
+                material: finishMatch.ceiling, 
+                finish: 'Level 4', 
+                notes: 'From finish schedule',
+                source: 'schedule'
+              };
+            }
+            if (finishMatch.walls && finishMatch.walls !== '') {
+              room.scopeBreakdown.walls = [{ 
+                location: 'All walls', 
+                material: finishMatch.walls, 
+                notes: 'From finish schedule',
+                source: 'schedule'
+              }];
+            }
+          }
+        }
+      }
+      
+      // Apply object counts to rooms
+      if (objectCounts.roomCounts.length > 0) {
+        for (const room of allRooms) {
+          const roomNameLower = room.name.toLowerCase();
+          const levelPrefix = room.level || 'Ground';
+          
+          // Find matching room count
+          const countMatch = objectCounts.roomCounts.find(rc => {
+            const rcRoom = rc.room.toLowerCase();
+            return rcRoom.includes(roomNameLower) || roomNameLower.includes(rcRoom.replace(`${levelPrefix.toLowerCase()} - `, ''));
+          });
+          
+          if (countMatch) {
+            room.doorCount = countMatch.doors;
+            room.windowCount = countMatch.windows;
+            room.fixtures = countMatch.fixtures;
+            console.log(`[Plan Analysis] Applied counts to ${room.name}: ${countMatch.doors} doors, ${countMatch.windows} windows`);
+          }
+        }
+      }
+      
+      // Calculate door/window specs from schedule
+      const doorSpecs = extractedSchedules.doors.length > 0 ? extractedSchedules.doors : null;
+      const windowSpecs = extractedSchedules.windows.length > 0 ? extractedSchedules.windows : null;
+      
+      // Build summary of extracted data
+      const multiPageSummary = {
+        schedulesExtracted: {
+          doors: extractedSchedules.doors.length,
+          windows: extractedSchedules.windows.length,
+          finishes: extractedSchedules.finishes.length,
+          materials: extractedSchedules.materials.length
+        },
+        objectCounts: objectCounts.totalCounts,
+        roomsWithCounts: objectCounts.roomCounts.length,
+        doorSpecs,
+        windowSpecs,
+        finishSchedule: extractedSchedules.finishes
+      };
+      
+      console.log(`[Plan Analysis] Multi-page correlation complete`);
+      console.log(`[Plan Analysis] Summary: ${allRooms.length} rooms, ${objectCounts.totalCounts.doors} doors, ${objectCounts.totalCounts.windows} windows`);
+
 
       // PASS 3: Full analysis with all images for tradePacks, facts, etc.
       // Call GPT-4o vision for enhanced scope analysis
@@ -25128,12 +25456,27 @@ Job ID: ${jobId}`,
             level: r.level || "Ground",
             areaSqm: r.areaSqm || 0,
             ceilingHeightM: r.ceilingHeightM || null,
+            ceilingHeightSource: r.ceilingHeightSource || null,
             dimensions: r.dimensions || null,
             roomType: r.roomType || "living",
             scopeBreakdown: r.scopeBreakdown || generateDefaultScopeBreakdown(r.name, r.roomType),
             confidence: r.confidence || 0.7,
             measurementSource: r.measurementSource || "ai",
+            doorCount: r.doorCount || 0,
+            windowCount: r.windowCount || 0,
+            fixtures: r.fixtures || [],
           }));
+          
+          // Add multi-page analysis data to result
+          if (typeof multiPageSummary !== 'undefined') {
+            (analysisResult as any).multiPageAnalysis = multiPageSummary;
+          }
+          if (typeof extractedSchedules !== 'undefined') {
+            (analysisResult as any).schedules = extractedSchedules;
+          }
+          if (typeof objectCounts !== 'undefined') {
+            (analysisResult as any).objectCounts = objectCounts;
+          }
         } else if (!analysisResult.rooms || analysisResult.rooms.length === 0) {
           console.log('[Plan Analysis] WARNING: No rooms extracted from per-page analysis AND full analysis returned no rooms');
         }

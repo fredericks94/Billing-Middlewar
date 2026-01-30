@@ -1435,6 +1435,37 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                             <p className="text-2xl font-bold mt-1">{Math.round((analysis.confidence || 0) * 100)}%</p>
                           </div>
                         </div>
+                        
+                        {/* Object Counts from Multi-Page Analysis */}
+                        {(analysis as any).objectCounts && (
+                          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                            <div className="bg-blue-500/10 border border-blue-500/20 rounded-lg p-4">
+                              <p className="text-xs text-blue-400 uppercase tracking-wider">Total Doors</p>
+                              <p className="text-2xl font-bold mt-1 text-blue-400">{(analysis as any).objectCounts.totalCounts?.doors || 0}</p>
+                            </div>
+                            <div className="bg-cyan-500/10 border border-cyan-500/20 rounded-lg p-4">
+                              <p className="text-xs text-cyan-400 uppercase tracking-wider">Total Windows</p>
+                              <p className="text-2xl font-bold mt-1 text-cyan-400">{(analysis as any).objectCounts.totalCounts?.windows || 0}</p>
+                            </div>
+                            <div className="bg-purple-500/10 border border-purple-500/20 rounded-lg p-4">
+                              <p className="text-xs text-purple-400 uppercase tracking-wider">Fixtures</p>
+                              <p className="text-2xl font-bold mt-1 text-purple-400">
+                                {((analysis as any).objectCounts.totalCounts?.toilets || 0) + 
+                                 ((analysis as any).objectCounts.totalCounts?.basins || 0) + 
+                                 ((analysis as any).objectCounts.totalCounts?.showers || 0) + 
+                                 ((analysis as any).objectCounts.totalCounts?.baths || 0)}
+                              </p>
+                            </div>
+                            <div className="bg-green-500/10 border border-green-500/20 rounded-lg p-4">
+                              <p className="text-xs text-green-400 uppercase tracking-wider">Schedules Found</p>
+                              <p className="text-2xl font-bold mt-1 text-green-400">
+                                {((analysis as any).schedules?.doors?.length || 0) + 
+                                 ((analysis as any).schedules?.windows?.length || 0) + 
+                                 ((analysis as any).schedules?.finishes?.length || 0)}
+                              </p>
+                            </div>
+                          </div>
+                        )}
 
                         {analysis.rooms && analysis.rooms.length > 0 && (
                           <div>
@@ -1580,9 +1611,15 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                           
                                           <div className="flex items-start gap-2 text-sm">
                                             <DoorOpen className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
-                                            <span className="text-muted-foreground min-w-[100px]">Door Finish</span>
+                                            <span className="text-muted-foreground min-w-[100px]">Doors</span>
                                             <span className="flex-1">
-                                              {scope?.doorFinish?.type || <span className="text-amber-600 dark:text-amber-400 italic">Not found in plans</span>}
+                                              {(room as any).doorCount > 0 ? (
+                                                <span>{(room as any).doorCount} door{(room as any).doorCount !== 1 ? 's' : ''}{scope?.doorFinish?.type ? ` - ${scope.doorFinish.type}` : ''}</span>
+                                              ) : scope?.doorFinish?.type ? (
+                                                <span>{scope.doorFinish.type}</span>
+                                              ) : (
+                                                <span className="text-amber-600 dark:text-amber-400 italic">Not found in plans</span>
+                                              )}
                                             </span>
                                           </div>
                                           
@@ -1590,7 +1627,13 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                             <Maximize2 className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                                             <span className="text-muted-foreground min-w-[100px]">Windows</span>
                                             <span className="flex-1">
-                                              {scope?.windowFinish?.type || <span className="text-amber-600 dark:text-amber-400 italic">Not found in plans</span>}
+                                              {(room as any).windowCount > 0 ? (
+                                                <span>{(room as any).windowCount} window{(room as any).windowCount !== 1 ? 's' : ''}{scope?.windowFinish?.type ? ` - ${scope.windowFinish.type}` : ''}</span>
+                                              ) : scope?.windowFinish?.type ? (
+                                                <span>{scope.windowFinish.type}</span>
+                                              ) : (
+                                                <span className="text-amber-600 dark:text-amber-400 italic">Not found in plans</span>
+                                              )}
                                             </span>
                                           </div>
                                           
