@@ -408,8 +408,11 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
 
   const analyzeMutation = useMutation({
     mutationFn: async () => {
+      console.log("[Analyze] Starting scope analysis mutation for job:", jobId);
       const response = await apiRequest("POST", `/api/jobs/${jobId}/scope-analysis`);
-      return response.json();
+      const data = await response.json();
+      console.log("[Analyze] Response received:", data);
+      return data;
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "scope-analysis"] });
@@ -1103,7 +1106,13 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
           return { label: "Continue to Takeoffs", action: goToNextStep, icon: ArrowRight };
         }
         if (isFailed) {
-          return { label: "Retry Analysis", action: () => analyzeMutation.mutate(), icon: RefreshCw };
+          return { 
+            label: analyzeMutation.isPending ? "Retrying..." : "Retry Analysis", 
+            action: () => analyzeMutation.mutate(), 
+            icon: RefreshCw,
+            disabled: analyzeMutation.isPending,
+            loading: analyzeMutation.isPending,
+          };
         }
         return null;
       case "takeoffs":
