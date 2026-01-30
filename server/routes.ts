@@ -24695,14 +24695,26 @@ For each room, look for:
 - Room dimensions shown as text (e.g., "3.6 x 4.2", "3600 x 4200", "3.6m x 4.2m")
 - Dimension lines with arrows/ticks at ends
 - Area shown in square meters (e.g., "14.5 m²", "14.5sqm")
-- Ceiling heights on section drawings or noted on plan (e.g., "CH: 2.7", "CLG 2700", "2700 AFL")
 
-STEP 3: CEILING HEIGHT EXTRACTION
-CRITICAL: Look for ceiling height annotations:
-- Text like "CH 2700", "CLG 2.7", "2700 AFL", "CEILING 2.7M"
-- Section references showing ceiling heights
-- Standard assumption ONLY IF NOT SHOWN: 2.7m for living areas, 2.4m for wet areas/garage
-- SET ceilingHeightM to null if no height is visible - DO NOT GUESS
+STEP 3: SCOPE BREAKDOWN - ANALYZE FROM PLANS, DO NOT GUESS
+For each room, LOOK AT THE ACTUAL DRAWINGS to determine:
+
+CEILINGS: Look for ceiling notations like "PLASTERBOARD CLG", "RAKED CEILING", "SUSPENDED CEILING", "BULKHEAD"
+WALLS: Look for wall finish schedules, notations like "PLASTERBOARD WALL", "TILE TO 1200", "WET AREA LINING"
+CORNICE: Look for cornice details in sections/schedules - types include Cove, Square Set, Shadow Line, None
+WINDOW FINISH: Look for window schedules or section details showing:
+  - "SHADOW LINE" or "SL" = Shadow line finish
+  - "REVEAL" = Plaster reveal
+  - "TIMBER REVEAL" = No plaster needed
+  - If architect windows with timber frames shown = likely "None - timber reveal"
+  - If standard aluminium windows = likely "Plaster reveal"
+DOOR FINISH: Look for door schedules showing frame types:
+  - If standard hollow core doors = "Plaster arcs"
+  - If solid timber doors = may be "None" or "Shadow line"
+  - If sliding doors = "Track reveal"
+SKIRTING: Look for finish schedules - "P50 BEAD", "SHADOW LINE", "TIMBER SKIRTING"
+
+IMPORTANT: If you cannot find specific finish information on the plans, set the value to "Not specified on plans" - DO NOT copy example values.
 
 Return JSON:
 {
@@ -24712,17 +24724,17 @@ Return JSON:
       "level": "<Ground|First|Second|Basement - from page title>",
       "areaSqm": <number from plan or calculated from dimensions, null if cannot determine>,
       "dimensions": "<L x W in meters if shown, e.g., '3.6 x 4.2', null if not visible>",
-      "ceilingHeightM": <number in meters if shown on plan, null if not visible>,
+      "ceilingHeightM": <number in meters if shown on plan, null if not visible - CHECK SECTION DRAWINGS>,
       "roomType": "<living|bedroom|wet_area|garage|circulation|storage|external>",
       "scopeBreakdown": {
-        "ceilings": { "material": "Plasterboard 10mm", "finish": "Level 4", "notes": "<any special notes from plan>" },
-        "walls": [{ "location": "All walls", "material": "Plasterboard 10mm", "notes": "" }],
-        "corniceFinish": { "type": "Cove 55mm", "notes": "" },
-        "externalAngles": { "count": <estimate from room shape - 4 for rectangular>, "height": "<ceiling height>m", "notes": "" },
-        "bulkheads": { "count": <if visible>, "description": "", "notes": "" },
-        "doorFinish": { "type": "70mm arcs", "notes": "" },
-        "windowFinish": { "type": "Tearaway against jams", "notes": "" },
-        "skirting": { "type": "P50 bead to timber skirting", "notes": "" },
+        "ceilings": { "material": "<from plans or 'Plasterboard' for standard>", "finish": "<from plans or 'Level 4'>", "notes": "<any ceiling notes from plans>" },
+        "walls": [{ "location": "All walls", "material": "<from plans>", "notes": "<any wall notes>" }],
+        "corniceFinish": { "type": "<from plans or 'Not specified on plans'>", "notes": "" },
+        "externalAngles": { "count": <estimate from room shape>, "height": "<ceiling height>m", "notes": "" },
+        "bulkheads": { "count": <if visible on plans>, "description": "<if noted>", "notes": "" },
+        "doorFinish": { "type": "<ANALYZE from door schedule/sections, or 'Not specified on plans'>", "notes": "" },
+        "windowFinish": { "type": "<ANALYZE from window schedule/sections, or 'Not specified on plans'>", "notes": "" },
+        "skirting": { "type": "<from finish schedule or 'Not specified on plans'>", "notes": "" },
         "notes": "<any special features visible>"
       },
       "confidence": <0.0-1.0 based on how clearly visible the room and measurements are>,
@@ -24737,11 +24749,10 @@ ACCURACY RULES:
 1. Extract EVERY labeled space - even small ones like WC, Linen, Store
 2. If you count fewer than 5 rooms on a residential floor plan, YOU MISSED SOME - look again!
 3. Read dimensions EXACTLY as shown - don't estimate if text is visible
-4. If ceiling height is NOT visible on the plan, set ceilingHeightM to null
-5. For wet areas (Bath, Ensuite, WC, Laundry): use Aquachek material, Squareset cornice
-6. For Garage: use None for cornice/skirting, typically 2.4m ceiling
-7. Report low confidence (0.5-0.7) if dimensions are unclear or partially visible
-8. DO NOT skip circulation spaces (Entry, Hall, Corridor) - they need plastering too!`;
+4. For wet areas (Bath, Ensuite, WC, Laundry): use Aquachek/wet area lining for walls, Squareset for cornice
+5. For Garage: typically no cornice/skirting, 2.4m ceiling
+6. DO NOT use example values for finishes - either find them on plans or say "Not specified on plans"
+7. Window/door finishes MUST be determined from the actual drawings, not assumed`;
 
       // TWO-PASS EXTRACTION: First identify page types, then extract rooms from each floor plan
       
@@ -24858,6 +24869,108 @@ List EVERY page. Do NOT skip any pages. If unsure, mark as floor_plan to be safe
         }
         
         console.log(`[Plan Analysis] Total rooms extracted from all floor plans: ${allRooms.length}`);
+      }
+      
+      // PASS 2.5: Extract ceiling heights from SECTION drawings
+      const sectionPages = (pageTypes.pages || []).filter(p => p.type === 'section' || p.type === 'elevation');
+      if (sectionPages.length > 0 && allRooms.length > 0) {
+        console.log(`[Plan Analysis] Pass 2.5: Extracting ceiling heights from ${sectionPages.length} section/elevation pages...`);
+        
+        const sectionPrompt = `You are analyzing a building SECTION or ELEVATION drawing to extract CEILING HEIGHTS.
+
+Look for:
+- Dimension lines showing floor-to-ceiling heights (typically 2.4m to 3.6m for residential)
+- Level markers like "FFL" (Finished Floor Level), "CL" or "CLG" (Ceiling Level)
+- Height annotations like "2700 AFL", "CH 2.7", "CEILING 2700"
+- Room names with associated heights
+- Raked/sloped ceilings with varying heights
+
+Return JSON:
+{
+  "ceilingHeights": [
+    {
+      "level": "<Ground|First|Second|Basement>",
+      "roomName": "<room name if specific, or 'General' for whole level>",
+      "heightM": <ceiling height in meters>,
+      "type": "<flat|raked|bulkhead|void>",
+      "notes": "<any notes about the ceiling>"
+    }
+  ],
+  "defaultHeights": {
+    "ground": <default ground floor height if shown>,
+    "first": <default first floor height if shown>,
+    "basement": <default basement height if shown>
+  }
+}`;
+
+        for (const sectionPage of sectionPages) {
+          const pageIndex = sectionPage.page - 1;
+          if (pageIndex >= 0 && pageIndex < images.length) {
+            try {
+              const sectionResponse = await openai.chat.completions.create({
+                model: "gpt-4o",
+                messages: [
+                  { role: "system", content: sectionPrompt },
+                  { role: "user", content: [
+                    { type: "text", text: `Extract ceiling heights from this section/elevation drawing. Page: ${sectionPage.page}` },
+                    { type: "image_url", image_url: { url: `data:${images[pageIndex].mimeType};base64,${images[pageIndex].base64}`, detail: "high" } }
+                  ]}
+                ],
+                max_tokens: 2000,
+                temperature: 0.1,
+                response_format: { type: "json_object" }
+              });
+
+              const sectionData = JSON.parse(sectionResponse.choices?.[0]?.message?.content || "{}");
+              console.log(`[Plan Analysis] Section page ${sectionPage.page}: Found ${sectionData.ceilingHeights?.length || 0} ceiling heights`);
+
+              // Apply ceiling heights to rooms
+              if (sectionData.ceilingHeights?.length > 0) {
+                for (const ch of sectionData.ceilingHeights) {
+                  for (const room of allRooms) {
+                    // Match by room name or level
+                    const roomLevel = room.level?.toLowerCase() || 'ground';
+                    const chLevel = ch.level?.toLowerCase() || 'ground';
+                    
+                    if (room.ceilingHeightM === null || room.ceilingHeightM === undefined) {
+                      // Specific room match
+                      if (ch.roomName && ch.roomName !== 'General' && 
+                          room.name.toLowerCase().includes(ch.roomName.toLowerCase())) {
+                        room.ceilingHeightM = ch.heightM;
+                        room.ceilingHeightSource = 'section_drawing';
+                        console.log(`[Plan Analysis] Applied height ${ch.heightM}m to ${room.name} from section`);
+                      }
+                      // Level match (general height for that level)
+                      else if (ch.roomName === 'General' && roomLevel === chLevel) {
+                        room.ceilingHeightM = ch.heightM;
+                        room.ceilingHeightSource = 'section_drawing_level';
+                      }
+                    }
+                  }
+                }
+              }
+
+              // Apply default heights to rooms without heights
+              if (sectionData.defaultHeights) {
+                for (const room of allRooms) {
+                  if (room.ceilingHeightM === null || room.ceilingHeightM === undefined) {
+                    const roomLevel = room.level?.toLowerCase() || 'ground';
+                    const defaultHeight = sectionData.defaultHeights[roomLevel];
+                    if (defaultHeight) {
+                      room.ceilingHeightM = defaultHeight;
+                      room.ceilingHeightSource = 'section_default';
+                    }
+                  }
+                }
+              }
+            } catch (err: any) {
+              console.error(`[Plan Analysis] Error analyzing section page ${sectionPage.page}:`, err?.message);
+            }
+          }
+        }
+        
+        const roomsWithHeight = allRooms.filter(r => r.ceilingHeightM).length;
+        console.log(`[Plan Analysis] After section analysis: ${roomsWithHeight}/${allRooms.length} rooms have ceiling heights`);
       }
 
       // PASS 3: Full analysis with all images for tradePacks, facts, etc.
