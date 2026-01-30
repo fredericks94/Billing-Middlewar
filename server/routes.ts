@@ -24838,6 +24838,19 @@ List EVERY page. Do NOT skip any pages. If unsure, mark as floor_plan to be safe
       console.log(`[Plan Analysis] Page identification complete: ${pageTypes.pages.length} pages identified`);
       
       let floorPlanPages = (pageTypes.pages || []).filter(p => p.type === 'floor_plan');
+      
+      // DETAILED DEBUG: Log all page types identified
+      console.log(`[Plan Analysis] === PAGE TYPE BREAKDOWN ===`);
+      const typeGroups: Record<string, number[]> = {};
+      for (const p of pageTypes.pages || []) {
+        if (!typeGroups[p.type]) typeGroups[p.type] = [];
+        typeGroups[p.type].push(p.page);
+      }
+      for (const [type, pages] of Object.entries(typeGroups)) {
+        console.log(`[Plan Analysis]   ${type}: Pages ${pages.join(', ')}`);
+      }
+      console.log(`[Plan Analysis] ===========================`);
+      
       console.log(`[Plan Analysis] Found ${floorPlanPages.length} floor plan pages: ${floorPlanPages.map(p => `Page ${p.page} (${p.level || p.title})`).join(', ')}`);
 
       // FALLBACK: If no floor plans detected, try ALL pages (excluding obvious non-plans)
@@ -24895,7 +24908,19 @@ List EVERY page. Do NOT skip any pages. If unsure, mark as floor_plan to be safe
           }
         }
         
-        console.log(`[Plan Analysis] Total rooms extracted from all floor plans: ${allRooms.length}`);
+        // DETAILED DEBUG: Room extraction summary
+      console.log(`[Plan Analysis] === ROOM EXTRACTION SUMMARY ===`);
+      const roomsByLevel: Record<string, string[]> = {};
+      for (const room of allRooms) {
+        const level = room.level || 'Unknown';
+        if (!roomsByLevel[level]) roomsByLevel[level] = [];
+        roomsByLevel[level].push(room.name);
+      }
+      for (const [level, rooms] of Object.entries(roomsByLevel)) {
+        console.log(`[Plan Analysis]   ${level}: ${rooms.join(', ')}`);
+      }
+      console.log(`[Plan Analysis] Total rooms extracted from all floor plans: ${allRooms.length}`);
+      console.log(`[Plan Analysis] =============================`);
       }
       
       // PASS 2.5: Extract ceiling heights from SECTION drawings
