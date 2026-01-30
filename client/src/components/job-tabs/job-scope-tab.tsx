@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useCallback } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Progress } from "@/components/ui/progress";
 import {
   Table,
   TableBody,
@@ -17,6 +18,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
+import { useRealtimeEvent } from "@/hooks/use-realtime";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { staggerContainer, listItemVariant, fadeInUp } from "@/lib/motion";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -281,6 +283,33 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set(QUOTE_GROUPS));
   const [scopeSelections, setScopeSelections] = useState<string[]>(job.scopeSelections || []);
   const [showScopeSettings, setShowScopeSettings] = useState(false);
+  const [analysisProgress, setAnalysisProgress] = useState<{
+    stage: string;
+    percent: number;
+    message: string;
+    details?: string;
+  } | null>(null);
+
+  const handleProgressEvent = useCallback((event: any) => {
+    if (event.data?.jobId === jobId) {
+      setAnalysisProgress({
+        stage: event.data.stage,
+        percent: event.data.percent,
+        message: event.data.message,
+        details: event.data.details,
+      });
+      
+      if (event.data.stage === "complete") {
+        queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "scope-analysis"] });
+        setIsInitialized(false);
+        setTimeout(() => setAnalysisProgress(null), 3000);
+      } else if (event.data.stage === "failed") {
+        setTimeout(() => setAnalysisProgress(null), 5000);
+      }
+    }
+  }, [jobId]);
+
+  useRealtimeEvent("scopeAnalysisProgress", handleProgressEvent);
 
   const toggleGroup = (group: string) => {
     setExpandedGroups(prev => {
@@ -694,10 +723,10 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
           </Button>
           <Button
             onClick={() => analyzesMutation.mutate()}
-            disabled={analyzesMutation.isPending || isProcessing}
+            disabled={analyzesMutation.isPending || isProcessing || !!analysisProgress}
             data-testid="button-analyze-plans"
           >
-            {analyzesMutation.isPending || isProcessing ? (
+            {analyzesMutation.isPending || isProcessing || analysisProgress ? (
               <>
                 <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                 Analyzing...
@@ -734,6 +763,33 @@ export default function JobScopeTab({ jobId, job }: JobScopeTabProps) {
           </Button>
         </div>
       </div>
+
+      {analysisProgress && (
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3 mb-3">
+              {analysisProgress.stage === "complete" ? (
+                <CheckCircle className="h-5 w-5 text-green-400" />
+              ) : analysisProgress.stage === "failed" ? (
+                <AlertCircle className="h-5 w-5 text-red-400" />
+              ) : (
+                <Loader2 className="h-5 w-5 animate-spin text-primary" />
+              )}
+              <div className="flex-1">
+                <p className="text-sm font-medium">
+                  {analysisProgress.message}
+                </p>
+                {analysisProgress.details && (
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {analysisProgress.details}
+                  </p>
+                )}
+              </div>
+            </div>
+            <Progress value={analysisProgress.percent} className="h-2" />
+          </CardContent>
+        </Card>
+      )}
 
       {showScopeSettings && (
         <Card>
