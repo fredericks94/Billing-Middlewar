@@ -1,4 +1,5 @@
 import type { Express } from "express";
+import { extractRoomsWithEnsemble } from "./aiEnsemble";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
@@ -24824,45 +24825,78 @@ List EVERY page. Do NOT skip any pages. If unsure, mark as floor_plan to be safe
         }));
       }
 
-      // PASS 2: Extract rooms from each floor plan page individually
+      // PASS 2: Extract rooms using ENSEMBLE approach (multiple AI models)
       let allRooms: any[] = [];
       
       if (floorPlanPages.length > 0) {
-        console.log(`[Plan Analysis] Pass 2: Extracting rooms from each floor plan page...`);
+        console.log(`[Plan Analysis] Pass 2: ENSEMBLE extraction from ${floorPlanPages.length} floor plan pages...`);
+        console.log(`[Plan Analysis] Using OpenAI + Anthropic in parallel for comprehensive room detection`);
+        
+        // Prepare images for ensemble extraction
+        const ensembleImages: Array<{ base64: string; mimeType: string }> = [];
+        const ensemblePageNumbers: number[] = [];
         
         for (const floorPage of floorPlanPages) {
-          const pageIndex = floorPage.page - 1; // 0-indexed
+          const pageIndex = floorPage.page - 1;
           if (pageIndex >= 0 && pageIndex < images.length) {
-            const pageImage = images[pageIndex];
-            console.log(`[Plan Analysis] Extracting rooms from page ${floorPage.page} (${floorPage.level || floorPage.title})...`);
-            
-            try {
-              const roomResponse = await openai.chat.completions.create({
-                model: "gpt-4.1",
-                messages: [
-                  { role: "system", content: FLOOR_PLAN_ROOM_EXTRACTION_PROMPT },
-                  { role: "user", content: [
-                    { type: "text", text: `Extract ALL rooms from this ${floorPage.level || 'floor'} plan. Page: ${floorPage.page}, Title: ${floorPage.title || 'Floor Plan'}. Count every labeled space!` },
-                    { type: "image_url", image_url: { url: `data:${pageImage.mimeType};base64,${pageImage.base64}`, detail: "high" } }
-                  ]}
-                ],
-                max_tokens: 4000,
-        temperature: 0.1,
-                response_format: { type: "json_object" }
-              });
-
-              const roomsRaw = roomResponse.choices?.[0]?.message?.content || "{}";
-              const roomsData = JSON.parse(roomsRaw);
-              const pageRooms = roomsData.rooms || [];
-              console.log(`[Plan Analysis] Page ${floorPage.page}: Extracted ${pageRooms.length} rooms`);
-              
-              // Add level info to each room if not present
-              for (const room of pageRooms) {
-                if (!room.level) room.level = floorPage.level || "Ground";
-                allRooms.push(room);
+            ensembleImages.push(images[pageIndex]);
+            ensemblePageNumbers.push(floorPage.page);
+          }
+        }
+        
+        try {
+          // Run ensemble extraction - OpenAI and Anthropic in parallel
+          const ensembleResult = await extractRoomsWithEnsemble(ensembleImages, ensemblePageNumbers);
+          
+          console.log(`[Plan Analysis] ENSEMBLE RESULTS:`);
+          console.log(`  - OpenAI found: ${ensembleResult.modelResults.openai.length} rooms`);
+          console.log(`  - Anthropic found: ${ensembleResult.modelResults.anthropic.length} rooms`);
+          console.log(`  - Combined (before dedupe): ${ensembleResult.totalRoomsBeforeDedupe} rooms`);
+          console.log(`  - Final (after dedupe): ${ensembleResult.totalRoomsAfterDedupe} rooms`);
+          
+          // Add level info from floorPlanPages
+          for (const room of ensembleResult.rooms) {
+            if (!room.level && room.page) {
+              const matchingPage = floorPlanPages.find(p => p.page === room.page);
+              if (matchingPage) {
+                room.level = matchingPage.level || "Ground";
               }
-            } catch (roomErr: any) {
-              console.error(`[Plan Analysis] Error extracting rooms from page ${floorPage.page}:`, roomErr?.message);
+            }
+            allRooms.push(room);
+          }
+        } catch (ensembleErr: any) {
+          console.error(`[Plan Analysis] Ensemble extraction error:`, ensembleErr?.message);
+          console.log(`[Plan Analysis] Falling back to OpenAI-only extraction...`);
+          
+          // Fallback to original single-model extraction
+          for (const floorPage of floorPlanPages) {
+            const pageIndex = floorPage.page - 1;
+            if (pageIndex >= 0 && pageIndex < images.length) {
+              const pageImage = images[pageIndex];
+              try {
+                const roomResponse = await openai.chat.completions.create({
+                  model: "gpt-4.1",
+                  messages: [
+                    { role: "system", content: FLOOR_PLAN_ROOM_EXTRACTION_PROMPT },
+                    { role: "user", content: [
+                      { type: "text", text: `Extract ALL rooms from this ${floorPage.level || 'floor'} plan. Page: ${floorPage.page}` },
+                      { type: "image_url", image_url: { url: `data:${pageImage.mimeType};base64,${pageImage.base64}`, detail: "high" } }
+                    ]}
+                  ],
+                  max_tokens: 4000,
+                  temperature: 0.1,
+                  response_format: { type: "json_object" }
+                });
+                const roomsRaw = roomResponse.choices?.[0]?.message?.content || "{}";
+                const roomsData = JSON.parse(roomsRaw);
+                const pageRooms = roomsData.rooms || [];
+                for (const room of pageRooms) {
+                  if (!room.level) room.level = floorPage.level || "Ground";
+                  allRooms.push(room);
+                }
+              } catch (roomErr: any) {
+                console.error(`[Plan Analysis] Fallback error on page ${floorPage.page}:`, roomErr?.message);
+              }
             }
           }
         }

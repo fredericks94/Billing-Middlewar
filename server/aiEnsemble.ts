@@ -48,17 +48,30 @@ function roomsMatch(a: RoomExtraction, b: RoomExtraction): boolean {
   const nameB = normalizeRoomName(b.name);
   const levelA = (a.level || '').toLowerCase();
   const levelB = (b.level || '').toLowerCase();
+  const pageA = a.page || 0;
+  const pageB = b.page || 0;
   
+  // Must be on same page to be considered duplicates
+  if (pageA !== pageB && pageA !== 0 && pageB !== 0) return false;
+  
+  // Exact name match on same level - definite duplicate
   if (nameA === nameB && levelA === levelB) return true;
   
+  // For numbered rooms (Bedroom 1, Bathroom 2, etc), require exact match
+  const numberedRoomPattern = /\d+$/;
+  if (numberedRoomPattern.test(nameA) || numberedRoomPattern.test(nameB)) {
+    // Only match if exact same name
+    return nameA === nameB && levelA === levelB;
+  }
+  
+  // For non-numbered rooms on same level and page, check area similarity
   if (levelA === levelB) {
-    if (nameA.includes(nameB) || nameB.includes(nameA)) return true;
-    
     const areaA = a.floorArea || 0;
     const areaB = b.floorArea || 0;
     if (areaA > 0 && areaB > 0) {
       const areaDiff = Math.abs(areaA - areaB) / Math.max(areaA, areaB);
-      if (areaDiff < 0.1 && (nameA.includes(nameB.split(' ')[0]) || nameB.includes(nameA.split(' ')[0]))) {
+      // Require very close areas (<5%) AND similar names
+      if (areaDiff < 0.05 && nameA === nameB) {
         return true;
       }
     }
@@ -249,16 +262,50 @@ export async function extractRoomsWithEnsemble(
 ): Promise<EnsembleResult> {
   console.log(`[Ensemble] Starting multi-model extraction for ${images.length} pages...`);
   
-  const [openaiRooms, anthropicRooms] = await Promise.all([
+  // Run both models in parallel
+  const [openaiResult, anthropicResult] = await Promise.allSettled([
     extractWithOpenAI(images, pageNumbers),
     extractWithAnthropic(images, pageNumbers)
   ]);
   
+  // Handle results with proper error tracking
+  const openaiRooms = openaiResult.status === 'fulfilled' ? openaiResult.value : [];
+  const anthropicRooms = anthropicResult.status === 'fulfilled' ? anthropicResult.value : [];
+  
+  // Log warnings for model failures or zero results
+  if (openaiResult.status === 'rejected') {
+    console.warn(`[Ensemble] OpenAI model FAILED:`, openaiResult.reason);
+  } else if (openaiRooms.length === 0) {
+    console.warn(`[Ensemble] OpenAI returned 0 rooms - may indicate extraction issue`);
+  }
+  
+  if (anthropicResult.status === 'rejected') {
+    console.warn(`[Ensemble] Anthropic model FAILED:`, anthropicResult.reason);
+  } else if (anthropicRooms.length === 0) {
+    console.warn(`[Ensemble] Anthropic returned 0 rooms - may indicate extraction issue`);
+  }
+  
   const allRooms = [...openaiRooms, ...anthropicRooms];
   console.log(`[Ensemble] Total rooms before dedupe: ${allRooms.length}`);
   
-  const dedupedRooms = deduplicateRooms(allRooms);
+  // Only dedupe if we have rooms from multiple sources
+  const dedupedRooms = allRooms.length > 0 ? deduplicateRooms(allRooms) : [];
   console.log(`[Ensemble] Total rooms after dedupe: ${dedupedRooms.length}`);
+  
+  // Log unique rooms found by each model
+  const openaiOnlyRooms = openaiRooms.filter(r => 
+    !anthropicRooms.some(a => normalizeRoomName(a.name) === normalizeRoomName(r.name) && a.page === r.page)
+  );
+  const anthropicOnlyRooms = anthropicRooms.filter(r => 
+    !openaiRooms.some(o => normalizeRoomName(o.name) === normalizeRoomName(r.name) && o.page === r.page)
+  );
+  
+  if (openaiOnlyRooms.length > 0) {
+    console.log(`[Ensemble] OpenAI-only rooms: ${openaiOnlyRooms.map(r => r.name).join(', ')}`);
+  }
+  if (anthropicOnlyRooms.length > 0) {
+    console.log(`[Ensemble] Anthropic-only rooms: ${anthropicOnlyRooms.map(r => r.name).join(', ')}`);
+  }
   
   return {
     rooms: dedupedRooms,
