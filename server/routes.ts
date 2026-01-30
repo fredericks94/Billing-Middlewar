@@ -24568,6 +24568,14 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
       const { jobId } = req.params;
       const { saveScopeItems = true } = req.body; // Option to skip saving scope items
       
+      // Emit starting progress
+      emitScopeAnalysisProgress(jobId, {
+        stage: "starting",
+        percent: 5,
+        message: "Starting plan analysis...",
+        details: "Preparing PDF for analysis"
+      });
+      
       let fileBuffer: Buffer;
       let mimeType: string;
       
@@ -24617,6 +24625,14 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
 
       console.log(`Converted PDF to ${images.length} images for analysis at 200 DPI`);
 
+      
+      // Emit PDF conversion progress
+      emitScopeAnalysisProgress(jobId, {
+        stage: "converting_pdf",
+        percent: 15,
+        message: "PDF converted to images",
+        details: `${images.length} pages ready for analysis`
+      });
       // Extract text from PDF and parse dimensions
       let pdfText = '';
       let parsedDimensions: ParsedDimension[] = [];
@@ -24750,6 +24766,14 @@ ACCURACY RULES:
 
       // TWO-PASS EXTRACTION: First identify page types, then extract rooms from each floor plan
       
+      // Emit classification progress
+      emitScopeAnalysisProgress(jobId, {
+        stage: "classifying",
+        percent: 25,
+        message: "Classifying page types...",
+        details: "Identifying floor plans, sections, and elevations"
+      });
+
       // PASS 1: Quick page type identification
       console.log(`[Plan Analysis] Pass 1: Identifying page types from ${images.length} images...`);
       
@@ -24829,6 +24853,14 @@ List EVERY page. Do NOT skip any pages. If unsure, mark as floor_plan to be safe
       let allRooms: any[] = [];
       
       if (floorPlanPages.length > 0) {
+        // Emit analyzing progress
+        emitScopeAnalysisProgress(jobId, {
+          stage: "analyzing",
+          percent: 40,
+          message: "Analyzing floor plans with AI...",
+          details: `Processing ${floorPlanPages.length} floor plan pages`
+        });
+
         console.log(`[Plan Analysis] Pass 2: ENSEMBLE extraction from ${floorPlanPages.length} floor plan pages...`);
         console.log(`[Plan Analysis] Using OpenAI + Anthropic in parallel for comprehensive room detection`);
         
@@ -25616,6 +25648,14 @@ Job ID: ${jobId}`,
       };
 
       if (saveScopeItems !== false && analysisResult.lineItems && analysisResult.lineItems.length > 0) {
+        // Emit saving progress
+        emitScopeAnalysisProgress(jobId, {
+          stage: "saving",
+          percent: 85,
+          message: "Saving scope items...",
+          details: `Creating ${analysisResult.lineItems.length} scope items`
+        });
+
         console.log(`[Plan Analysis] Creating ${analysisResult.lineItems.length} scope items in database...`);
         
         // Map to track parent items for hierarchy
@@ -25722,6 +25762,14 @@ Job ID: ${jobId}`,
         confidence: analysisResult.confidence,
       };
 
+      // Emit complete progress
+      emitScopeAnalysisProgress(jobId, {
+        stage: "complete",
+        percent: 100,
+        message: "Analysis complete!",
+        details: `${analysisResult.rooms.length} rooms, ${analysisResult.lineItems.length} line items extracted`
+      });
+
       res.json({
         success: true,
         jobId,
@@ -25733,6 +25781,13 @@ Job ID: ${jobId}`,
 
     } catch (error) {
       console.error("Error analyzing plans:", error);
+      // Emit failed progress
+      emitScopeAnalysisProgress(jobId, {
+        stage: "failed",
+        percent: 0,
+        message: "Analysis failed",
+        details: (error as Error)?.message || "Unknown error"
+      });
       res.status(500).json({ error: "Failed to analyze construction plans" });
     }
   });
