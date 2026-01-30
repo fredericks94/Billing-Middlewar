@@ -24982,39 +24982,47 @@ Job ID: ${jobId}`,
         
         // Build room-level scope breakdowns for takeoff display
         
-        // Merge per-page extracted rooms with AI result if we have more from per-page extraction
+        // ALWAYS use per-page room extraction - it's more thorough than full-doc analysis
         if (allRooms && allRooms.length > 0) {
           const existingRoomCount = analysisResult.rooms?.length || 0;
-          if (allRooms.length > existingRoomCount) {
-            console.log(`[Plan Analysis] Using per-page extraction: ${allRooms.length} rooms (vs ${existingRoomCount} from full analysis)`);
-            
-            // Process allRooms to match expected format
-            analysisResult.rooms = allRooms.map((r: any) => ({
-              name: r.name || "Unknown Room",
-              areaSqm: r.areaSqm || 0,
-              measurements: {
-                length: null,
-                width: null,
-                height: null,
-                ceilingAreaSqm: r.areaSqm || 0,
-                wallAreaSqm: (r.areaSqm || 0) * 1.5,
-              },
-              scopeBreakdown: r.scopeBreakdown || generateDefaultScopeBreakdown(r.name, r.roomType),
-            }));
-            
-            // Also update projectModel.rooms
-            if (analysisResult.projectModel) {
-              analysisResult.projectModel.rooms = allRooms.map((r: any) => ({
-                name: r.name || "Unknown Room",
-                level: r.level || "Ground",
-                areaSqm: r.areaSqm || 0,
-                roomType: r.roomType || "living",
-                scopeBreakdown: r.scopeBreakdown || generateDefaultScopeBreakdown(r.name, r.roomType),
-              }));
-            }
-          } else {
-            console.log(`[Plan Analysis] Using full analysis: ${existingRoomCount} rooms (per-page had ${allRooms.length})`);
+          console.log(`[Plan Analysis] ALWAYS using per-page extraction: ${allRooms.length} rooms (full analysis had ${existingRoomCount})`);
+          
+          // Process allRooms to match expected format, preserving ceiling heights and dimensions
+          analysisResult.rooms = allRooms.map((r: any) => ({
+            name: r.name || "Unknown Room",
+            level: r.level || "Ground",
+            areaSqm: r.areaSqm || 0,
+            ceilingHeightM: r.ceilingHeightM || null, // Preserve AI-extracted ceiling height
+            dimensions: r.dimensions || null, // Preserve AI-extracted dimensions
+            measurements: {
+              length: null,
+              width: null,
+              height: r.ceilingHeightM || null,
+              ceilingAreaSqm: r.areaSqm || 0,
+              wallAreaSqm: (r.areaSqm || 0) * 1.5,
+            },
+            scopeBreakdown: r.scopeBreakdown || generateDefaultScopeBreakdown(r.name, r.roomType),
+            confidence: r.confidence || 0.7,
+            measurementSource: r.measurementSource || "ai",
+          }));
+          
+          // Also update projectModel.rooms
+          if (!analysisResult.projectModel) {
+            (analysisResult as any).projectModel = { rooms: [], pages: [], facts: [] };
           }
+          analysisResult.projectModel.rooms = allRooms.map((r: any) => ({
+            name: r.name || "Unknown Room",
+            level: r.level || "Ground",
+            areaSqm: r.areaSqm || 0,
+            ceilingHeightM: r.ceilingHeightM || null,
+            dimensions: r.dimensions || null,
+            roomType: r.roomType || "living",
+            scopeBreakdown: r.scopeBreakdown || generateDefaultScopeBreakdown(r.name, r.roomType),
+            confidence: r.confidence || 0.7,
+            measurementSource: r.measurementSource || "ai",
+          }));
+        } else if (!analysisResult.rooms || analysisResult.rooms.length === 0) {
+          console.log('[Plan Analysis] WARNING: No rooms extracted from per-page analysis AND full analysis returned no rooms');
         }
 
         buildRoomScopesFromRooms(analysisResult);
