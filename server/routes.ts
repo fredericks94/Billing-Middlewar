@@ -1040,8 +1040,7 @@ Calculate quantities based on room dimensions shown. Use standard ceiling height
         }
       ],
       response_format: { type: "json_object" },
-      max_tokens: 8000,
-      temperature: 0.2,
+      max_completion_tokens: 8000,
     });
 
     await storage.updateTakeoffAiJob(aiJobId, { progress: 80 });
@@ -1215,8 +1214,7 @@ Generate a professional scope of works document with all required sections.`
         }
       ],
       response_format: { type: "json_object" },
-      max_tokens: 4000,
-      temperature: 0.3,
+      max_completion_tokens: 4000,
     });
 
     await storage.updateTakeoffAiJob(aiJobId, { progress: 70 });
@@ -6929,8 +6927,7 @@ Write exactly 2 short, encouraging sentences (max 30 words total) summarizing th
         const response = await openai.chat.completions.create({
           model: "gpt-4o-mini",
           messages: [{ role: "user", content: insightPrompt }],
-          max_tokens: 100,
-          temperature: 0.7,
+          max_completion_tokens: 100,
         });
         
         aiInsight = response.choices[0]?.message?.content?.trim() || '';
@@ -7857,7 +7854,7 @@ Keep the tone professional but clear.`;
               { role: "system", content: "You are a helpful financial analyst assistant." },
               { role: "user", content: summaryPrompt },
             ],
-            max_tokens: 500,
+            max_completion_tokens: 500,
           });
 
           aiSummary = response.choices[0]?.message?.content || null;
@@ -11835,8 +11832,7 @@ At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`
             ],
           },
         ],
-        max_tokens: 4000,
-        temperature: 0,
+        max_completion_tokens: 4000,
       });
       
       const aiResponse = response.choices[0]?.message?.content || "";
@@ -15122,7 +15118,6 @@ Be thorough in extracting all hazards and their control measures. If risk levels
             { role: "user", content: `Please analyze this SWMS document and extract the structured data:\n\n${content.substring(0, 15000)}` }
           ],
           response_format: { type: "json_object" },
-          temperature: 0.3,
         });
       } catch (aiError: any) {
         console.error("OpenAI API error:", aiError);
@@ -15894,7 +15889,6 @@ If it's a text description, interpret it and create appropriate nodes.`;
           { role: "user", content }
         ],
         response_format: { type: "json_object" },
-        temperature: 0.3,
       });
 
       const responseText = completion.choices[0]?.message?.content;
@@ -16141,8 +16135,7 @@ Generate the scope text only, without any additional commentary.`;
           { role: "system", content: "You are a professional plastering and construction contractor in Australia. You write clear, professional scope of works documents." },
           { role: "user", content: prompt }
         ],
-        temperature: 0.7,
-        max_tokens: 1500,
+        max_completion_tokens: 1500,
       });
       
       const generatedText = completion.choices[0]?.message?.content || '';
@@ -22913,7 +22906,7 @@ Respond in JSON format:
             { role: "user", content: analysisPrompt }
           ],
           response_format: { type: "json_object" },
-          max_tokens: 2000,
+          max_completion_tokens: 2000,
         });
 
         const aiResponse = JSON.parse(response.choices[0].message.content || '{}');
@@ -24797,8 +24790,7 @@ List EVERY page. Do NOT skip any pages. If unsure, mark as floor_plan to be safe
             }))
           ]}
         ],
-        max_tokens: 2000,
-        temperature: 0.1,
+        max_completion_tokens: 2000,
         response_format: { type: "json_object" }
       });
 
@@ -24847,8 +24839,7 @@ List EVERY page. Do NOT skip any pages. If unsure, mark as floor_plan to be safe
                     { type: "image_url", image_url: { url: `data:${pageImage.mimeType};base64,${pageImage.base64}`, detail: "high" } }
                   ]}
                 ],
-                max_tokens: 4000,
-                temperature: 0.1,
+                max_completion_tokens: 4000,
                 response_format: { type: "json_object" }
               });
 
@@ -24916,8 +24907,7 @@ Return JSON:
                     { type: "image_url", image_url: { url: `data:${images[pageIndex].mimeType};base64,${images[pageIndex].base64}`, detail: "high" } }
                   ]}
                 ],
-                max_tokens: 2000,
-                temperature: 0.1,
+                max_completion_tokens: 2000,
                 response_format: { type: "json_object" }
               });
 
@@ -25056,8 +25046,7 @@ If this page has NO schedules, return: { "hasSchedules": false, "doors": [], "wi
                     { type: "image_url", image_url: { url: `data:${images[pageIndex].mimeType};base64,${images[pageIndex].base64}`, detail: "high" } }
                   ]}
                 ],
-                max_tokens: 3000,
-                temperature: 0.1,
+                max_completion_tokens: 3000,
                 response_format: { type: "json_object" }
               });
 
@@ -25160,8 +25149,7 @@ Return JSON:
                   { type: "image_url", image_url: { url: `data:${images[pageIndex].mimeType};base64,${images[pageIndex].base64}`, detail: "high" } }
                 ]}
               ],
-              max_tokens: 3000,
-              temperature: 0.1,
+              max_completion_tokens: 3000,
               response_format: { type: "json_object" }
             });
 
@@ -25345,8 +25333,7 @@ Job ID: ${jobId}`,
               ],
             },
           ],
-          max_tokens: 8192,
-          temperature: 0.1,
+          max_completion_tokens: 8192,
           response_format: { type: "json_object" },
         });
         console.log(`[Plan Analysis] OpenAI responded successfully`);
@@ -25868,8 +25855,7 @@ Only classify as "proposed" if it clearly shows NEW WORK with room dimensions fo
                 ],
               },
             ],
-            max_tokens: 1000,
-            temperature: 0,
+            max_completion_tokens: 1000,
             response_format: { type: "json_object" },
           });
           
@@ -26079,8 +26065,7 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
                 ],
               },
             ],
-            max_tokens: 8192,
-            temperature: 0.1,
+            max_completion_tokens: 8192,
             response_format: { type: "json_object" },
           });
 
@@ -27480,8 +27465,7 @@ Rules:
                 content: `Please enhance this scope of works document to be more professional and client-ready:\n\n${scopeContent}`
               }
             ],
-            temperature: 0.3,
-            max_tokens: 4000
+            max_completion_tokens: 4000
           });
           
           if (response.choices[0]?.message?.content) {
