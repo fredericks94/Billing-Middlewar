@@ -594,7 +594,7 @@ function AuthenticatedApp() {
           <AppSidebar />
         </div>
         <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-          <header className="flex h-14 items-center justify-between gap-2 border-b border-border/50 px-3 md:px-4 bg-sidebar sticky top-0 z-[100] md:hidden">
+          <header className="flex h-14 items-center justify-between gap-2 border-b border-border/50 px-3 md:px-4 bg-sidebar sticky top-0 z-[100] md:hidden" style={{ paddingTop: 'env(safe-area-inset-top, 0px)', height: 'calc(3.5rem + env(safe-area-inset-top, 0px))' }}>
             <div className="flex items-center gap-2 md:gap-3">
               <img src={crewIqLogo} alt="CrewIQ" className="h-8 w-auto" />
             </div>
