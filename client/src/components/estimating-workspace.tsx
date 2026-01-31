@@ -238,6 +238,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   const [showScopeBuilder, setShowScopeBuilder] = useState(false);
   const [scopeSelections, setScopeSelections] = useState<string[]>(job.scopeSelections || []);
   const [expandedRooms, setExpandedRooms] = useState<Set<number>>(new Set());
+  const [roomToDelete, setRoomToDelete] = useState<{ index: number; name: string } | null>(null);
   const [jobMargin, setJobMargin] = useState<number>(job.targetMarginPct ?? 20);
   const [jobMarginInitialized, setJobMarginInitialized] = useState(job.targetMarginPct != null);
   const [localUserQtys, setLocalUserQtys] = useState<Record<number, number>>({});
@@ -708,6 +709,29 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   });
 
   // Add a single manual takeoff line
+  // Delete room mutation
+  const deleteRoomMutation = useMutation({
+    mutationFn: async ({ jobId, roomIndex }: { jobId: string; roomIndex: number }) => {
+      const response = await apiRequest("DELETE", `/api/jobs/${jobId}/scope-analysis/rooms/${roomIndex}`);
+      return response;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/jobs', jobId, 'scope-analysis'] });
+      toast({
+        title: "Room deleted",
+        description: "The room has been removed from the analysis.",
+      });
+      setRoomToDelete(null);
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete room",
+        variant: "destructive",
+      });
+    },
+  });
+
   const addManualTakeoffLineMutation = useMutation({
     mutationFn: async () => {
       const newLine = {
@@ -1511,28 +1535,42 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                       });
                                     }}
                                   >
-                                    <div className="bg-muted/50 border rounded-lg overflow-hidden">
-                                      <CollapsibleTrigger asChild>
-                                        <button
-                                          className="w-full p-3 flex items-center justify-between gap-2 text-left hover-elevate"
-                                          data-testid={`room-card-${idx}`}
+                                    <div className="bg-muted/50 border rounded-lg overflow-hidden group">
+                                      <div className="flex items-center">
+                                        <CollapsibleTrigger asChild>
+                                          <button
+                                            className="flex-1 p-3 flex items-center justify-between gap-2 text-left hover-elevate"
+                                            data-testid={`room-card-${idx}`}
+                                          >
+                                            <div className="flex items-center gap-2 min-w-0">
+                                              {isExpanded ? (
+                                                <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
+                                              ) : (
+                                                <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                                              )}
+                                              <span className="text-sm font-medium truncate">{room.name}</span>
+                                              {hasDetails && (
+                                                <Badge variant="secondary" className="text-xs shrink-0">Details</Badge>
+                                              )}
+                                            </div>
+                                            {room.areaSqm != null && room.areaSqm > 0 ? (
+                                              <Badge variant="outline" className="text-xs shrink-0">{formatNumber(room.areaSqm)} sqm</Badge>
+                                            ) : null}
+                                          </button>
+                                        </CollapsibleTrigger>
+                                        <Button
+                                          variant="ghost"
+                                          size="icon"
+                                          className="h-8 w-8 mr-1 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-destructive"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setRoomToDelete({ index: idx, name: room.name });
+                                          }}
+                                          data-testid={`delete-room-${idx}`}
                                         >
-                                          <div className="flex items-center gap-2 min-w-0">
-                                            {isExpanded ? (
-                                              <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
-                                            ) : (
-                                              <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
-                                            )}
-                                            <span className="text-sm font-medium truncate">{room.name}</span>
-                                            {hasDetails && (
-                                              <Badge variant="secondary" className="text-xs shrink-0">Details</Badge>
-                                            )}
-                                          </div>
-                                          {room.areaSqm != null && room.areaSqm > 0 ? (
-                                            <Badge variant="outline" className="text-xs shrink-0">{formatNumber(room.areaSqm)} sqm</Badge>
-                                          ) : null}
-                                        </button>
-                                      </CollapsibleTrigger>
+                                          <Trash2 className="h-4 w-4" />
+                                        </Button>
+                                      </div>
                                       
                                       <CollapsibleContent>
                                         <div className="border-t px-3 py-3 space-y-2 bg-background/50">
@@ -2398,6 +2436,31 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
               data-testid="button-confirm-refresh-takeoffs"
             >
               Replace Line Items
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={roomToDelete !== null} onOpenChange={(open) => !open && setRoomToDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Room?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to remove "{roomToDelete?.name}" from the scope analysis? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (roomToDelete) {
+                  deleteRoomMutation.mutate({ jobId, roomIndex: roomToDelete.index });
+                }
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="button-confirm-delete-room"
+            >
+              {deleteRoomMutation.isPending ? "Deleting..." : "Delete Room"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

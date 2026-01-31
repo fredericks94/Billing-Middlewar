@@ -23665,59 +23665,38 @@ Scan ALL pages for:
 - **Acoustic** - Party walls, sound ratings, acoustic requirements
 - **General** - Project name, address, builder, climate zone
 
-### C) ROOM LIST EXTRACTION - EXTRACT ALL ROOMS
-**CRITICAL: Extract EVERY room from the floor plans. Do not skip any rooms!**
+### C) ROOM LIST EXTRACTION - ONLY EXPLICITLY LABELED ROOMS
+**CRITICAL: Only extract rooms that are EXPLICITLY LABELED with visible text on the floor plans!**
 
-Typical residential projects include 8-15+ rooms. If you only find 3-5 rooms, you are MISSING rooms!
+**⚠️ STRICT ANTI-HALLUCINATION RULE:**
+- ONLY include a room if you can READ its name label on the plan (e.g., "Kitchen", "Bedroom 1", "WC")
+- NEVER assume, guess, or infer rooms that "should" exist based on typical residential layouts
+- NEVER add rooms like "Garage", "Study", "Hallway", "Entry" unless that EXACT text label is visible on the plan
+- If a space exists but has no visible label, DO NOT include it - the user will add it manually
+- It is BETTER to extract fewer accurate rooms than to include rooms that don't exist
 
-**⚠️ MULTI-LEVEL HOUSES - EXTRACT ROOMS FROM EVERY FLOOR:**
-For multi-storey houses, you MUST extract rooms from EACH level:
-- Basement/Lower: Garage, Rumpus, Storage, Laundry, WC, Cellar, etc.
-- Ground Floor: Entry, Living, Kitchen, Dining, Bathroom, Bedroom, Hallway, etc.
-- First Floor: Master Bedroom, Ensuite, Bedrooms, Bathroom, Study, WIR, Hallway, etc.
-- Second Floor: Additional bedrooms, bathrooms, loft, etc.
+**Evidence-based extraction only:**
+- Each room you extract MUST have a visible text label that you can point to on the plan
+- If you cannot see the room name written on the plan, DO NOT include it
+- When uncertain, err on the side of NOT including the room
 
-**VALIDATION CHECK - MANDATORY BEFORE SUBMITTING:** 
-- A typical 3-bedroom house has 10-12 rooms minimum
-- A 4-bedroom house has 12-16 rooms minimum
-- A 3-storey house with 3+ bedrooms should have 15-20+ rooms
-- If you extracted fewer than 8 rooms from a full house, YOU ARE MISSING ROOMS!
-
-**FLOOR-BY-FLOOR CHECKLIST (check each floor plan page):**
-- BASEMENT: Garage, Store, Cellar, WC, Laundry, Rumpus, Media, Guest Bed?
-- GROUND FLOOR: Entry, Hall, Living, Kitchen, Dining, Pantry, Laundry, WC, Bed, Study?
-- FIRST FLOOR: Master Bed, Ensuite, Bed 2, Bed 3, Bed 4, Bathroom, WIR, Hall, Linen?
-- Count ALL labeled spaces - even small ones like WC, Linen, Powder Room
-
-**EXAMPLE - 3 Level House Should Have 12-20 Rooms:**
-Basement: Garage, Store, Rumpus = 3 rooms
-Ground: Entry, Living, Kitchen, Dining, Laundry, WC = 6 rooms  
-First: Bed 1, Ensuite, Bed 2, Bed 3, Bathroom, WIR, Hall = 7 rooms
-TOTAL = 16 rooms - this is normal!
-
-**Common rooms to look for (extract ALL that appear on plans):**
-- Living, Lounge, Family, Sitting, Rumpus, Theatre
-- Kitchen, Meals, Dining, Butler's Pantry, Scullery
-- Master Bedroom, Bedroom 1, Bedroom 2, Bedroom 3, Bedroom 4, Study/Bed
-- Master Ensuite, Ensuite, Bathroom, WC, Powder Room, Toilet
-- Laundry, Mud Room, Storage, Linen
-- Entry, Foyer, Hallway, Corridor (count as rooms for plastering)
-- Garage, Carport (if lined)
-- Alfresco, Outdoor Room, Deck (if having ceiling lining)
-- Walk-in Robe, Wardrobe, Dressing Room
-- Study, Office, Workshop
+**For multi-level houses:**
+- Only extract rooms from floor plan pages where you can clearly see room labels
+- Each floor should only include rooms with visible labels on that floor's plan
+- Do not assume a floor has certain rooms - only report what is explicitly labeled
 
 **For each room extract:**
-- Room name (use the exact name from plan: "Bedroom 1", "Kitchen" - NOT "Ground Floor")
-- Level (Ground, First, Basement, etc.)
-- Area in sqm (read from dimension text or schedule)
+- Room name (use the EXACT text from the plan label: "Bedroom 1", "Kitchen" - copy it exactly)
+- Level (Ground, First, Basement, etc. - from the drawing title or page)
+- Area in sqm (ONLY from dimension text, dimension lines, or area schedules - never estimate)
 - Room type (wet_area, living, bedroom, garage, external, circulation)
-- Ceiling height in meters as "ceilingHeightM" (number, e.g. 2.7) - Look for "2700", "2.7m", "FFL to ceiling" notes in room schedules, sections, or on plans. Use null ONLY if truly not shown.
+- Ceiling height in meters as "ceilingHeightM" (number, e.g. 2.7) - from room schedules, sections, or notes. Use null if not shown.
 
-**Common mistakes to avoid:**
-- Missing circulation spaces (hallways, entries) - these need plastering too!
-- Missing small rooms (WC, powder room, linen) - extract them all
-- Combining rooms into one - each labeled space is a separate room
+**Common mistakes to AVOID:**
+- Adding rooms that aren't labeled (e.g., assuming there's a "Garage" when it's not on the plan)
+- Using generic names like "Ground Floor" instead of actual room names
+- Guessing room dimensions instead of reading them from the plan
+- Including rooms from EXISTING/DEMOLITION drawings instead of PROPOSED drawings only
 
 ### C.1) PER-ROOM SCOPE BREAKDOWN (PLASTERING DETAILS)
 For EACH room, extract detailed plastering scope as "scopeBreakdown" object:
@@ -26758,6 +26737,53 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
     } catch (error) {
       console.error("Error fetching scope analysis:", error);
       res.status(500).json({ error: "Failed to fetch scope analysis" });
+    }
+  });
+
+  // DELETE /api/jobs/:jobId/scope-analysis/rooms/:roomIndex - Delete a room from scope analysis
+  app.delete("/api/jobs/:jobId/scope-analysis/rooms/:roomIndex", async (req, res) => {
+    try {
+      const { jobId, roomIndex } = req.params;
+      const idx = parseInt(roomIndex, 10);
+      
+      // Get the most recent completed analysis
+      const [analysis] = await db.select()
+        .from(jobScopeAnalysis)
+        .where(eq(jobScopeAnalysis.jobId, jobId))
+        .orderBy(sql`${jobScopeAnalysis.createdAt} DESC`)
+        .limit(1);
+      
+      if (!analysis) {
+        return res.status(404).json({ error: "No scope analysis found for this job" });
+      }
+      
+      const rooms = analysis.rooms || [];
+      if (idx < 0 || idx >= rooms.length) {
+        return res.status(400).json({ error: "Invalid room index" });
+      }
+      
+      const removedRoom = rooms[idx];
+      const updatedRooms = rooms.filter((_: any, i: number) => i !== idx);
+      
+      // Update the analysis with the room removed
+      await db.update(jobScopeAnalysis)
+        .set({ 
+          rooms: updatedRooms,
+          updatedAt: new Date()
+        })
+        .where(eq(jobScopeAnalysis.id, analysis.id));
+      
+      console.log(`[Scope Analysis] Deleted room "${removedRoom.name}" (index ${idx}) from job ${jobId}`);
+      
+      res.json({ 
+        success: true, 
+        removedRoom: removedRoom.name,
+        remainingRooms: updatedRooms.length 
+      });
+      
+    } catch (error) {
+      console.error("Error deleting room from scope analysis:", error);
+      res.status(500).json({ error: "Failed to delete room" });
     }
   });
 
