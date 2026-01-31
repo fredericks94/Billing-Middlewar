@@ -23689,8 +23689,38 @@ Scan ALL pages for:
 - Room name (use the EXACT text from the plan label: "Bedroom 1", "Kitchen" - copy it exactly)
 - Level (Ground, First, Basement, etc. - from the drawing title or page)
 - Area in sqm (ONLY from dimension text, dimension lines, or area schedules - never estimate)
-- Room type (wet_area, living, bedroom, garage, external, circulation)
+- Room type (wet_area, living, bedroom, garage, external, circulation, storage, other)
 - Ceiling height in meters as "ceilingHeightM" (number, e.g. 2.7) - from room schedules, sections, or notes. Use null if not shown.
+- pageNumber - which page of the PDF this room appears on (1-indexed)
+- confidence - your confidence level 0.0-1.0 in this room detection
+
+**ROOM BOUNDARY COORDINATES (CRITICAL FOR VISUALIZATION):**
+For each room, also provide approximate boundary coordinates to show where it is on the plan:
+- boundingBox: { x, y, width, height } - rectangle bounds in percentage of page (0-100)
+  - x: left edge as percentage of page width (0 = left edge, 100 = right edge)
+  - y: top edge as percentage of page height (0 = top, 100 = bottom)
+  - width: width as percentage of page width
+  - height: height as percentage of page height
+- centerPoint: { x, y } - approximate center of the room label in percentages
+- polygon (optional): Array of {x, y} points defining the room boundary in percentages
+
+Example room with coordinates:
+{
+  "name": "Kitchen",
+  "areaSqm": 15.5,
+  "level": "Ground",
+  "roomType": "living",
+  "pageNumber": 3,
+  "confidence": 0.9,
+  "boundingBox": { "x": 25, "y": 30, "width": 20, "height": 25 },
+  "centerPoint": { "x": 35, "y": 42 },
+  "polygon": [
+    { "x": 25, "y": 30 },
+    { "x": 45, "y": 30 },
+    { "x": 45, "y": 55 },
+    { "x": 25, "y": 55 }
+  ]
+}
 
 **Common mistakes to AVOID:**
 - Adding rooms that aren't labeled (e.g., assuming there's a "Garage" when it's not on the plan)
@@ -26784,6 +26814,63 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
     } catch (error) {
       console.error("Error deleting room from scope analysis:", error);
       res.status(500).json({ error: "Failed to delete room" });
+    }
+  });
+
+  // PATCH /api/jobs/:jobId/scope-analysis/rooms/:roomIndex - Update room status (confirm/reject)
+  app.patch("/api/jobs/:jobId/scope-analysis/rooms/:roomIndex", async (req, res) => {
+    try {
+      const { jobId, roomIndex } = req.params;
+      const { status } = req.body;
+      const idx = parseInt(roomIndex, 10);
+      
+      if (!status || !["detected", "confirmed", "rejected"].includes(status)) {
+        return res.status(400).json({ error: "Invalid status. Must be 'detected', 'confirmed', or 'rejected'" });
+      }
+      
+      // Get the most recent analysis
+      const [analysis] = await db.select()
+        .from(jobScopeAnalysis)
+        .where(eq(jobScopeAnalysis.jobId, jobId))
+        .orderBy(sql`${jobScopeAnalysis.createdAt} DESC`)
+        .limit(1);
+      
+      if (!analysis) {
+        return res.status(404).json({ error: "No scope analysis found for this job" });
+      }
+      
+      const rooms = analysis.rooms || [];
+      if (idx < 0 || idx >= rooms.length) {
+        return res.status(400).json({ error: "Invalid room index" });
+      }
+      
+      // Update the room status
+      const updatedRooms = rooms.map((room: any, i: number) => {
+        if (i === idx) {
+          return { ...room, status };
+        }
+        return room;
+      });
+      
+      // Save the update
+      await db.update(jobScopeAnalysis)
+        .set({ 
+          rooms: updatedRooms,
+          updatedAt: new Date()
+        })
+        .where(eq(jobScopeAnalysis.id, analysis.id));
+      
+      console.log(`[Scope Analysis] Updated room "${rooms[idx].name}" status to "${status}" for job ${jobId}`);
+      
+      res.json({ 
+        success: true, 
+        roomName: rooms[idx].name,
+        newStatus: status
+      });
+      
+    } catch (error) {
+      console.error("Error updating room status:", error);
+      res.status(500).json({ error: "Failed to update room status" });
     }
   });
 

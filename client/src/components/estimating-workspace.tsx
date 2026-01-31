@@ -67,6 +67,7 @@ import { TAKEOFF_ITEM_TYPES } from "@shared/client-schema";
 import type { MaterialCatalogItem } from "@shared/schema";
 import { ExternalLink, Zap, CheckCircle2, Link2, Layers, Square, CornerUpRight, Triangle, Box, DoorOpen, Maximize2, AlertTriangle, Minus, ArrowUpDown } from "lucide-react";
 import { ScopeBuilderWizard } from "@/components/scope-builder-wizard";
+import { ScopePlanViewer } from "@/components/scope-plan-viewer";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
@@ -236,6 +237,8 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   const [isUploading, setIsUploading] = useState(false);
   const [showRefreshConfirmation, setShowRefreshConfirmation] = useState(false);
   const [showScopeBuilder, setShowScopeBuilder] = useState(false);
+  const [showPlanViewer, setShowPlanViewer] = useState(false);
+  const [selectedPlanViewerRoom, setSelectedPlanViewerRoom] = useState<number | null>(null);
   const [scopeSelections, setScopeSelections] = useState<string[]>(job.scopeSelections || []);
   const [expandedRooms, setExpandedRooms] = useState<Set<number>>(new Set());
   const [roomToDelete, setRoomToDelete] = useState<{ index: number; name: string } | null>(null);
@@ -709,6 +712,28 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   });
 
   // Add a single manual takeoff line
+  // Update room status mutation (confirm/reject)
+  const updateRoomStatusMutation = useMutation({
+    mutationFn: async ({ jobId, roomIndex, status }: { jobId: string; roomIndex: number; status: "confirmed" | "rejected" | "detected" }) => {
+      const response = await apiRequest("PATCH", `/api/jobs/${jobId}/scope-analysis/rooms/${roomIndex}`, { status });
+      return response;
+    },
+    onSuccess: (data: any) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/jobs', jobId, 'scope-analysis'] });
+      toast({
+        title: data.newStatus === "confirmed" ? "Room confirmed" : "Room rejected",
+        description: `${data.roomName} has been ${data.newStatus}.`,
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update room status",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Delete room mutation
   const deleteRoomMutation = useMutation({
     mutationFn: async ({ jobId, roomIndex }: { jobId: string; roomIndex: number }) => {
@@ -1502,10 +1527,23 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
 
                         {analysis.rooms && analysis.rooms.length > 0 && (
                           <div>
-                            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3 flex items-center gap-2">
-                              <Home className="h-4 w-4" />
-                              {(analysis as any).roomsDerivedFromCostGroups ? "Scope Categories" : "Extracted Rooms"}
-                            </p>
+                            <div className="flex items-center justify-between mb-3">
+                              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+                                <Home className="h-4 w-4" />
+                                {(analysis as any).roomsDerivedFromCostGroups ? "Scope Categories" : "Extracted Rooms"}
+                              </p>
+                              {planFiles.length > 0 && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => setShowPlanViewer(true)}
+                                  data-testid="button-view-on-plan"
+                                >
+                                  <Eye className="h-4 w-4 mr-1" />
+                                  View on Plan
+                                </Button>
+                              )}
+                            </div>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                               {analysis.rooms.map((room: RoomAnalysis, idx: number) => {
                                 const isExpanded = expandedRooms.has(idx);
@@ -2465,6 +2503,32 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog open={showPlanViewer} onOpenChange={setShowPlanViewer}>
+        <DialogContent className="max-w-[95vw] max-h-[90vh] w-full h-[85vh] p-0">
+          <DialogHeader className="sr-only">
+            <DialogTitle>Floor Plan with Detected Rooms</DialogTitle>
+          </DialogHeader>
+          {planFiles.length > 0 && analysis && (
+            <ScopePlanViewer
+              pdfUrl={`/api/job-files/${planFiles[0].id}/pdf`}
+              rooms={analysis.rooms || []}
+              totalPages={(analysis as any).projectModel?.pages?.length || 10}
+              selectedRoomIndex={selectedPlanViewerRoom}
+              onRoomSelect={setSelectedPlanViewerRoom}
+              onRoomConfirm={(idx) => {
+                updateRoomStatusMutation.mutate({ jobId, roomIndex: idx, status: "confirmed" });
+              }}
+              onRoomReject={(idx) => {
+                updateRoomStatusMutation.mutate({ jobId, roomIndex: idx, status: "rejected" });
+              }}
+              onRoomDelete={(idx) => {
+                setRoomToDelete({ index: idx, name: analysis.rooms?.[idx]?.name || "Room" });
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={showScopeBuilder} onOpenChange={setShowScopeBuilder}>
         <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">

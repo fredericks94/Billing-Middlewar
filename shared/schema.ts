@@ -4770,6 +4770,27 @@ export type InsertJobCompletionConfirmation = z.infer<typeof insertJobCompletion
 export const roomAnalysisSchema = z.object({
   name: z.string(),
   areaSqm: z.number().nullable(),
+  
+  // Room visualization data - all coordinates are PERCENTAGES (0-100) of page dimensions
+  pageNumber: z.number().optional(), // Which PDF page this room is on (1-indexed)
+  boundingBox: z.object({
+    x: z.number(), // Left edge as percentage of page width (0-100)
+    y: z.number(), // Top edge as percentage of page height (0-100)
+    width: z.number(), // Width as percentage of page width
+    height: z.number(), // Height as percentage of page height
+  }).optional(),
+  polygon: z.array(z.object({
+    x: z.number(),
+    y: z.number(),
+  })).optional(), // Room boundary polygon points
+  centerPoint: z.object({
+    x: z.number(),
+    y: z.number(),
+  }).optional(), // Center point for label placement
+  status: z.enum(["detected", "confirmed", "rejected"]).default("detected").optional(),
+  confidence: z.number().min(0).max(1).optional(), // AI confidence in detection
+  level: z.string().optional(), // Floor level name (Ground, First, etc.)
+  roomType: z.enum(["wet_area", "living", "bedroom", "garage", "external", "circulation", "storage", "other"]).optional(),
   measurements: z.object({
     length: z.number().nullable().optional(),
     width: z.number().nullable().optional(),
