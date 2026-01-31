@@ -25422,7 +25422,7 @@ Job ID: ${jobId}`,
               ],
             },
           ],
-          max_tokens: 8192,
+          max_tokens: 16384,
         temperature: 0.1,
           response_format: { type: "json_object" },
         });
@@ -26189,7 +26189,7 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
                 ],
               },
             ],
-            max_tokens: 8192,
+            max_tokens: 16384,
         temperature: 0.1,
             response_format: { type: "json_object" },
           });
@@ -26485,6 +26485,48 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
         console.log(`[Scope Analysis] Parsed JSON - projectModel: ${rawParsed.projectModel ? 'yes' : 'no'}, tradePacks: ${rawParsed.tradePacks ? Object.keys(rawParsed.tradePacks).join(',') : 'none'}`);
         console.log(`[Scope Analysis] Facts extracted: ${rawParsed.projectModel?.facts?.length || 0}`);
         console.log(`[Scope Analysis] Rooms: ${converted.rooms?.length || 0}, LineItems: ${converted.lineItems?.length || 0}`);
+        
+        // Normalize data to match schema requirements
+        // Fix measurements: convert string "5.8 x 3.75" to object { length: 5.8, width: 3.75 }
+        if (converted.rooms) {
+          for (const room of converted.rooms) {
+            if (typeof room.measurements === 'string') {
+              const match = room.measurements.match(/([d.]+)\s*x\s*([d.]+)/i);
+              if (match) {
+                room.measurements = { length: parseFloat(match[1]), width: parseFloat(match[2]) };
+              } else {
+                room.measurements = undefined;
+              }
+            }
+          }
+        }
+        
+        // Fix lineItems: ensure category field exists
+        if (converted.lineItems) {
+          for (const item of converted.lineItems) {
+            if (!item.category) {
+              const desc = (item.description || item.quoteGroup || '').toLowerCase();
+              if (desc.includes('labour') || desc.includes('labor') || desc.includes('hang') || desc.includes('trowel')) {
+                item.category = 'labour';
+              } else if (desc.includes('delivery')) {
+                item.category = 'delivery';
+              } else {
+                item.category = 'materials';
+              }
+            }
+          }
+        }
+        
+        // Fix suggestedBudgetItems: convert strings to objects
+        if (converted.suggestedBudgetItems) {
+          converted.suggestedBudgetItems = converted.suggestedBudgetItems.map((item: any) => {
+            if (typeof item === 'string') {
+              return { description: item, quantity: 1, unit: 'ea', category: 'materials', estimatedCost: 0 };
+            }
+            if (!item.estimatedCost && item.estimatedCost !== 0) item.estimatedCost = 0; return item;
+          });
+        }
+
         
         // Validate with Zod schema, providing defaults for optional fields
         analysisResult = scopeAnalysisResultSchema.parse({
