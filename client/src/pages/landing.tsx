@@ -97,21 +97,26 @@ export default function LandingPage() {
               <a href="#pricing" className="text-sm font-medium text-zinc-400 hover:text-white transition-colors" data-testid="link-nav-pricing">Pricing</a>
               <a href="#benefits" className="text-sm font-medium text-zinc-400 hover:text-white transition-colors" data-testid="link-nav-benefits">Benefits</a>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 sm:gap-3">
               <ThemeToggle />
               <Button 
                 variant="ghost" 
+                size="sm"
+                className="hidden sm:inline-flex"
                 onClick={() => window.location.href = "/login"}
                 data-testid="button-login"
               >
                 Log In
               </Button>
               <Button 
-                onClick={() => window.location.href = "/register"}
+                size="sm"
+                className="text-xs sm:text-sm px-3 sm:px-4"
+                onClick={() => window.location.href = "/login"}
                 data-testid="button-get-started"
               >
-                Get Started
-                <ArrowRight className="h-4 w-4 ml-1" />
+                <span className="sm:hidden">Login</span>
+                <span className="hidden sm:inline">Get Started</span>
+                <ArrowRight className="h-3 w-3 sm:h-4 sm:w-4 ml-1" />
               </Button>
             </div>
           </div>
