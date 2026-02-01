@@ -1046,6 +1046,15 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
   const handleApplyPricing = () => {
     if (editableLineItems.length === 0) return;
 
+    if (materialCatalog.length === 0) {
+      toast({
+        title: "Materials catalog not loaded",
+        description: "Please wait for the materials catalog to load, then try again.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     let catalogMatches = 0;
     let chargeOutRateMatches = 0;
     let unmatched = 0;
