@@ -23518,11 +23518,25 @@ From plan-set PDF pages, produce:
 1. **Project Model** - All facts, rooms, specs, schedules extracted (trade-agnostic)
 2. **Trade Packs** - Cost-group-organized scope items for all trades (plaster, insulation, cornices, framing)
 
-## CRITICAL: PROPOSED PLANS ONLY
+## CRITICAL: ANALYZE ALL DRAWING TYPES FOR DIFFERENT DATA
 
-**IMPORTANT**: Construction plan sets contain multiple drawing types. You MUST:
+**IMPORTANT**: Construction plan sets contain multiple drawing types. Use them as follows:
 
-1. **ONLY extract measurements from PROPOSED/NEW WORK drawings:**
+### STEP 1: ANALYZE SECTION DRAWINGS FOR CEILING HEIGHTS
+**Section drawings (titles like "SECTION A-A", "BUILDING SECTION", "LONGITUDINAL SECTION"):**
+- These show the building CUT VERTICALLY - you can see ceiling heights!
+- Look for dimension annotations showing floor-to-ceiling heights (e.g., "2400", "2700", "3000")
+- Heights may be shown in mm (2700) or meters (2.7m) - convert to meters
+- Different rooms may have different ceiling heights - note them per room
+- Look for: "CL" or "CEILING LEVEL", "FFL" or "FINISHED FLOOR LEVEL"
+
+### STEP 2: ANALYZE ELEVATION DRAWINGS FOR ADDITIONAL HEIGHT INFO
+**Elevation drawings (titles like "NORTH ELEVATION", "FRONT ELEVATION", "REAR ELEVATION"):**
+- Show the building from outside - useful for confirming overall heights
+- Can help verify ceiling heights when matched with floor plans
+
+### STEP 3: EXTRACT ROOMS FROM PROPOSED FLOOR PLANS ONLY
+1. **ONLY extract room dimensions from PROPOSED/NEW WORK floor plans:**
    - Look for titles containing: "PROPOSED", "NEW", "DESIGN", "CONSTRUCTION"
    - These show what WILL BE built
 
@@ -23777,7 +23791,18 @@ For EACH room, extract detailed plastering scope as "scopeBreakdown" object:
      - "Cornice type TBC - no schedule found"
      - "Party wall acoustic requirements to be confirmed"
 
-**VALIDATION: Any room missing scopeBreakdown will be rejected. Include estimates when exact values aren't on plans.**
+**VALIDATION: Any room missing scopeBreakdown will be rejected.**
+
+**ALWAYS INCLUDE scopeBreakdown for every room - use these defaults when not explicitly shown:**
+- ceilings: { material: "Plasterboard 10mm", finish: "Level 4" }
+- walls: [{ location: "All walls", material: "Plasterboard 10mm" }]
+- corniceFinish: { type: "Cove 55mm" }
+- externalAngles: { count: 4, height: "[use ceilingHeightM]" } - count corners from floor plan!
+- bulkheads: { count: 0 }
+- doorFinish: { type: "70mm arcs" }
+- windowFinish: { type: "Tearaway" }
+- skirting: { type: "P50 bead" }
+- notes: ""
 
 **EXAMPLE ROOM WITH SCOPE BREAKDOWN (THIS FORMAT IS REQUIRED):**
 {
