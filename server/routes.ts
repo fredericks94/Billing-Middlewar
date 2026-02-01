@@ -23793,32 +23793,19 @@ For EACH room, extract detailed plastering scope as "scopeBreakdown" object:
 
 **VALIDATION: Any room missing scopeBreakdown will be rejected.**
 
-**MATERIAL SELECTION GUIDE (from CSR Materials Catalog):**
-Choose specific materials based on room type:
+**MATERIAL SELECTION - DEFAULT IS 10mm PLASTERBOARD:**
 
-**STANDARD ROOMS (Living, Bedroom, Kitchen, Study, Hallway, Entry):**
-- Ceilings: "Gyprock Plus Plasterboard 10mm" or "Gyprock Supaceil Plasterboard 10mm"
-- Walls: "Gyprock Plus Plasterboard 10mm"
-- Cornice: "Gyprock Cove Cornice 55mm" or "Gyprock Cove Cornice 75mm" or "Gyprock Cove Cornice 90mm"
+**DEFAULT for ALL rooms:** "Gyprock Plus Plasterboard 10mm"
+- Use 10mm plasterboard for ceilings AND walls in ALL rooms unless plans specify otherwise
 
-**WET AREAS (Bathroom, Ensuite, WC, Laundry):**
-- Ceilings: "Gyprock Aquachek Plasterboard 10mm" (water resistant)
-- Walls: "Gyprock Aquachek Plasterboard 10mm" (water resistant)
-- Cornice: "Squareset" or none
+**ONLY use special materials when EXPLICITLY SPECIFIED on the plans:**
+- "Aquachek" or "Water Resistant" noted → "Gyprock Aquachek Plasterboard 10mm"
+- "Fire Rated" or "FRL" noted → "Gyprock Fyrchek Plasterboard 13mm"
+- "Acoustic" or "STC rating" noted → "Gyprock Soundchek Plasterboard 13mm"
 
-**FIRE RATED AREAS (Garage attached to dwelling, Party walls):**
-- Ceilings: "Gyprock Fyrchek Plasterboard 13mm" or "Gyprock Fyrchek Plasterboard 16mm"
-- Walls: "Gyprock Fyrchek Plasterboard 13mm"
-
-**ACOUSTIC AREAS (Media room, Bedroom party walls):**
-- Walls: "Gyprock Soundchek Plasterboard 13mm"
-
-**IMPACT RESISTANCE (Garage, Commercial):**
-- Walls: "Gyprock Impactchek Plasterboard 13mm" or "Gyprock HD Plasterboard 10mm"
-
-**ALWAYS INCLUDE scopeBreakdown for every room - use these defaults when not explicitly shown:**
-- ceilings: { material: "[select from guide above]", finish: "Level 4" }
-- walls: [{ location: "All walls", material: "[select from guide above]" }]
+**ALWAYS INCLUDE scopeBreakdown for every room - use these defaults:**
+- ceilings: { material: "Gyprock Plus Plasterboard 10mm", finish: "Level 4" }
+- walls: [{ location: "All walls", material: "Gyprock Plus Plasterboard 10mm" }]
 - corniceFinish: { type: "Gyprock Cove Cornice 55mm" }
 - externalAngles: { count: 4, height: "[use ceilingHeightM]" } - count corners from floor plan!
 - bulkheads: { count: 0 }
