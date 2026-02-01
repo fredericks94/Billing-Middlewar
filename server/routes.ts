@@ -23793,10 +23793,33 @@ For EACH room, extract detailed plastering scope as "scopeBreakdown" object:
 
 **VALIDATION: Any room missing scopeBreakdown will be rejected.**
 
+**MATERIAL SELECTION GUIDE (from CSR Materials Catalog):**
+Choose specific materials based on room type:
+
+**STANDARD ROOMS (Living, Bedroom, Kitchen, Study, Hallway, Entry):**
+- Ceilings: "Gyprock Plus Plasterboard 10mm" or "Gyprock Supaceil Plasterboard 10mm"
+- Walls: "Gyprock Plus Plasterboard 10mm"
+- Cornice: "Gyprock Cove Cornice 55mm" or "Gyprock Cove Cornice 75mm" or "Gyprock Cove Cornice 90mm"
+
+**WET AREAS (Bathroom, Ensuite, WC, Laundry):**
+- Ceilings: "Gyprock Aquachek Plasterboard 10mm" (water resistant)
+- Walls: "Gyprock Aquachek Plasterboard 10mm" (water resistant)
+- Cornice: "Squareset" or none
+
+**FIRE RATED AREAS (Garage attached to dwelling, Party walls):**
+- Ceilings: "Gyprock Fyrchek Plasterboard 13mm" or "Gyprock Fyrchek Plasterboard 16mm"
+- Walls: "Gyprock Fyrchek Plasterboard 13mm"
+
+**ACOUSTIC AREAS (Media room, Bedroom party walls):**
+- Walls: "Gyprock Soundchek Plasterboard 13mm"
+
+**IMPACT RESISTANCE (Garage, Commercial):**
+- Walls: "Gyprock Impactchek Plasterboard 13mm" or "Gyprock HD Plasterboard 10mm"
+
 **ALWAYS INCLUDE scopeBreakdown for every room - use these defaults when not explicitly shown:**
-- ceilings: { material: "Plasterboard 10mm", finish: "Level 4" }
-- walls: [{ location: "All walls", material: "Plasterboard 10mm" }]
-- corniceFinish: { type: "Cove 55mm" }
+- ceilings: { material: "[select from guide above]", finish: "Level 4" }
+- walls: [{ location: "All walls", material: "[select from guide above]" }]
+- corniceFinish: { type: "Gyprock Cove Cornice 55mm" }
 - externalAngles: { count: 4, height: "[use ceilingHeightM]" } - count corners from floor plan!
 - bulkheads: { count: 0 }
 - doorFinish: { type: "70mm arcs" }
