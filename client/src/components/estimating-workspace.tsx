@@ -117,6 +117,28 @@ interface ChargeOutRateResponse {
   grossProfitPerHour: number;
 }
 
+function normalizeForMatching(text: string): string {
+  return (text || '')
+    .toLowerCase()
+    .replace(/[^\w\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function getMatchScore(description: string, catalogName: string): number {
+  const descWords = normalizeForMatching(description).split(' ').filter(w => w.length > 2);
+  const catalogNorm = normalizeForMatching(catalogName);
+  
+  let matchCount = 0;
+  for (const word of descWords) {
+    if (catalogNorm.includes(word)) {
+      matchCount++;
+    }
+  }
+  
+  return descWords.length > 0 ? matchCount / descWords.length : 0;
+}
+
 function applyPricingToLineItem(
   item: EditableLineItem,
   materials: MaterialCatalogItem[],
@@ -144,10 +166,29 @@ function applyPricingToLineItem(
   if (isMaterial && materials.length > 0) {
     let matchedMaterial: MaterialCatalogItem | undefined;
 
+    // Exact or contains match
     matchedMaterial = materials.find(m => 
       description.includes((m.name || '').toLowerCase()) ||
       (m.name || '').toLowerCase().includes(description)
     );
+
+    // Fuzzy match - find best matching catalog item based on word overlap
+    if (!matchedMaterial) {
+      let bestScore = 0;
+      let bestMatch: MaterialCatalogItem | undefined;
+      
+      for (const m of materials) {
+        const score = getMatchScore(description, m.name || '');
+        if (score > bestScore && score >= 0.6) { // At least 60% word match
+          bestScore = score;
+          bestMatch = m;
+        }
+      }
+      
+      if (bestMatch) {
+        matchedMaterial = bestMatch;
+      }
+    }
 
     if (!matchedMaterial && costGroupPath) {
       matchedMaterial = materials.find(m => m.costGroupPath === costGroupPath);
