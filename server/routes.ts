@@ -23729,12 +23729,18 @@ Example room with coordinates:
 - Including rooms from EXISTING/DEMOLITION drawings instead of PROPOSED drawings only
 
 ### C.1) PER-ROOM SCOPE BREAKDOWN (PLASTERING DETAILS)
+**CRITICAL: EVERY room MUST include a complete "scopeBreakdown" object. Rooms without scopeBreakdown are INVALID.**
+
 For EACH room, extract detailed plastering scope as "scopeBreakdown" object:
 
-**MANDATORY FIELDS TO EXTRACT:**
+**MANDATORY FIELDS TO EXTRACT (ALL REQUIRED FOR EVERY ROOM):**
 1. **ceilings** - { material: "Plasterboard 10mm", finish: "Level 4", notes: "" }
    - Material: Standard 10mm, Aquachek for wet areas, Soundchek for acoustic
    - Finish: Level 4, Level 5, or as specified
+   
+   **ALSO SET ceilingHeightM at the ROOM LEVEL (not in scopeBreakdown):**
+   - Extract ceiling height from section drawings, ceiling schedules, or notes (e.g., 2.4, 2.7, 3.0 meters)
+   - If not shown, use 2.7m as default for residential, 2.4m for garages/laundries
    
 2. **walls** - Array of { location: "All walls", material: "Plasterboard 10mm", notes: "" }
    - Location: "All walls", "North wall", "External walls", "Party wall"
@@ -23746,7 +23752,9 @@ For EACH room, extract detailed plastering scope as "scopeBreakdown" object:
    - Default to standard cornice if not specified, note "[TBC - type not specified]"
    
 4. **externalAngles** - { count: 4, height: "2.7m", notes: "" }
-   - Count external corners/angles in each room where plasterboard meets
+   - CRITICAL FOR QUOTES: Count ALL external corner angles in each room from the floor plan
+   - Count corners where walls project outward (convex corners) - standard rectangular room has 4
+   - Use ceiling height from drawings for "height" - this determines angle bead length
    - Height from ceiling height specification
    
 5. **bulkheads** - { count: 0, description: "", notes: "" }
@@ -23769,12 +23777,17 @@ For EACH room, extract detailed plastering scope as "scopeBreakdown" object:
      - "Cornice type TBC - no schedule found"
      - "Party wall acoustic requirements to be confirmed"
 
-**EXAMPLE ROOM WITH SCOPE BREAKDOWN:**
+**VALIDATION: Any room missing scopeBreakdown will be rejected. Include estimates when exact values aren't on plans.**
+
+**EXAMPLE ROOM WITH SCOPE BREAKDOWN (THIS FORMAT IS REQUIRED):**
 {
   "name": "Bedroom 1",
   "level": "Ground",
   "areaSqm": 16.5,
-  "type": "bedroom",
+  "ceilingHeightM": 2.7,
+  "roomType": "bedroom",
+  "doorCount": 1,
+  "windowCount": 2,
   "scopeBreakdown": {
     "ceilings": { "material": "Plasterboard 10mm", "finish": "Level 4", "notes": "" },
     "walls": [{ "location": "All walls", "material": "Plasterboard 10mm", "notes": "" }],
