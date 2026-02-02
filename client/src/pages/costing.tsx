@@ -807,10 +807,10 @@ export default function CostingPage() {
               <CardDescription>True hourly cost for each employee including all on-costs</CardDescription>
             </CardHeader>
             <CardContent>
-              {!employees || employees.filter(e => e.status === "active").length === 0 ? (
+              {!employees || employees.filter(e => e.status === "active" && e.role === "field_worker").length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
                   <Users className="h-12 w-12 mx-auto mb-3 opacity-50" />
-                  <p>No active employees found. Add employees to see per-employee costs.</p>
+                  <p>No active field workers found. Add field workers to see per-employee costs.</p>
                 </div>
               ) : (
                 <div className="overflow-x-auto">
@@ -828,7 +828,7 @@ export default function CostingPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {employees?.filter(e => e.status === "active").map((emp) => {
+                      {employees?.filter(e => e.status === "active" && e.role === "field_worker").map((emp) => {
                         const baseRate = emp.hourlyRate || 0;
                         const effectiveRate = getEffectiveHourlyRate(baseRate, emp.employmentType, emp.leaveLoadingRate);
                         const isCasual = emp.employmentType === "casual";
