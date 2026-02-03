@@ -23,14 +23,9 @@ const gemini = new GoogleGenAI({
 export interface WallSegment {
   wallId?: string;
   length_mm: number;
-  length_m?: number;
-  wallType: 'internal' | 'external' | 'partition';
-  location?: string;
+  wallType?: 'internal' | 'external';
   hasWindow?: boolean;
   hasDoor?: boolean;
-  windowCount?: number;
-  doorCount?: number;
-  dimensionSource?: 'read_from_plan' | 'calculated' | 'estimated';
 }
 
 export interface RoomExtraction {
@@ -38,28 +33,19 @@ export interface RoomExtraction {
   level: string;
   floorArea?: number;
   ceilingHeight?: number;
-  ceilingHeightM?: number;
   wallArea?: number;
   ceilingArea?: number;
   dimensions?: { length: number; width: number };
   walls?: WallSegment[];
   wallPerimeter?: number;
-  internalWallsLM?: number;
-  externalWallsLM?: number;
-  totalWallsLM?: number;
-  grossWallArea?: number;
-  netWallArea?: number;
   externalAngles?: number;
   internalAngles?: number;
   bulkheads?: string;
   windowCount?: number;
   doorCount?: number;
-  windowArea?: number;
-  doorArea?: number;
   page?: number;
   confidence?: number;
   source?: string;
-  measurementQuality?: 'high' | 'medium' | 'low';
 }
 
 export interface EnsembleResult {
@@ -124,28 +110,19 @@ function mergeRoom(existing: RoomExtraction, newRoom: RoomExtraction): RoomExtra
     level: existing.level || newRoom.level,
     floorArea: existing.floorArea || newRoom.floorArea,
     ceilingHeight: existing.ceilingHeight || newRoom.ceilingHeight,
-    ceilingHeightM: existing.ceilingHeightM || newRoom.ceilingHeightM,
     wallArea: existing.wallArea || newRoom.wallArea,
     ceilingArea: existing.ceilingArea || newRoom.ceilingArea,
     dimensions: existing.dimensions || newRoom.dimensions,
     walls: existing.walls?.length ? existing.walls : newRoom.walls,
     wallPerimeter: existing.wallPerimeter || newRoom.wallPerimeter,
-    internalWallsLM: existing.internalWallsLM || newRoom.internalWallsLM,
-    externalWallsLM: existing.externalWallsLM || newRoom.externalWallsLM,
-    totalWallsLM: existing.totalWallsLM || newRoom.totalWallsLM,
-    grossWallArea: existing.grossWallArea || newRoom.grossWallArea,
-    netWallArea: existing.netWallArea || newRoom.netWallArea,
     externalAngles: existing.externalAngles || newRoom.externalAngles,
     internalAngles: existing.internalAngles || newRoom.internalAngles,
     bulkheads: existing.bulkheads || newRoom.bulkheads,
     windowCount: existing.windowCount || newRoom.windowCount,
     doorCount: existing.doorCount || newRoom.doorCount,
-    windowArea: existing.windowArea || newRoom.windowArea,
-    doorArea: existing.doorArea || newRoom.doorArea,
     page: existing.page || newRoom.page,
     confidence: Math.max(existing.confidence || 0, newRoom.confidence || 0),
     source: `${existing.source || ''},${newRoom.source || ''}`.replace(/^,|,$/g, ''),
-    measurementQuality: existing.measurementQuality || newRoom.measurementQuality,
   };
 }
 
@@ -169,91 +146,73 @@ function deduplicateRooms(allRooms: RoomExtraction[]): RoomExtraction[] {
   return merged;
 }
 
-const ROOM_EXTRACTION_PROMPT = `You are an AI construction takeoff system like TOGAL.AI. Your mission is to measure EVERY WALL SEGMENT on this floor plan.
+const ROOM_EXTRACTION_PROMPT = `You are a METICULOUS construction estimator. Your critical mission is to extract EVERY SINGLE ROOM and space on this floor plan.
 
-==== STEP 1: IDENTIFY ALL ROOMS ====
-Scan the entire plan and list every labeled space:
-LIVING: Living, Lounge, Family, Rumpus, Theatre, Great Room, Games, Sitting
-DINING: Dining, Meals, Breakfast, Nook  
+==== STEP 1: SYSTEMATIC VISUAL SCAN ====
+Scan the ENTIRE plan methodically in a grid pattern:
+- Start top-left, move right across the page
+- Then move down one row, scan left to right again
+- Repeat until you've covered every square inch
+
+Look for ANY text label inside an enclosed space. Common room labels:
+LIVING AREAS: Living, Lounge, Family, Rumpus, Theatre, Great Room, Games, Sitting
+DINING: Dining, Meals, Breakfast, Nook
 KITCHEN: Kitchen, Scullery, Butler's Pantry, Kitchenette
 BEDROOMS: Bed 1, Bed 2, Bed 3, Bed 4, Bed 5, Master, Main Bedroom, Guest
-WET AREAS: Bath, Bathroom, Ensuite, En-suite, WC, Powder Room, Toilet, PWD, Laundry
-STORAGE: WIR, Walk-in Robe, Robe, Wardrobe, BIR, Linen, Store, Pantry, Cellar
-CIRCULATION: Entry, Foyer, Hall, Hallway, Corridor, Lobby, Landing, Stair, Passage
-OTHER: Garage, Carport, Alfresco, Patio, Porch, Study, Office
+BATHROOMS: Bath, Bathroom, Ensuite, En-suite, WC, Powder Room, Toilet, PWD
+ROBES/STORAGE: WIR, Walk-in Robe, Robe, Wardrobe, BIR, Linen, Store, Storage, Pantry, Cellar
+CIRCULATION: Entry, Foyer, Hall, Hallway, Corridor, Lobby, Landing, Stair, Stairs, Passage
+UTILITY: Laundry, Mudroom, Utility, Plant
+GARAGE: Garage, Carport, Car Space, Double Garage
+OUTDOOR: Alfresco, Patio, Porch, Verandah, Deck, Balcony, Terrace, Outdoor Living, BBQ
 
-==== STEP 2: TRACE EVERY WALL SEGMENT ====
-For EACH room, trace the perimeter and measure EVERY wall:
+==== STEP 2: READ DIMENSIONS CAREFULLY ====
+For EACH room, look for dimension annotations:
+- Dimension text like "3600", "4200", "2700", "5400" = measurements in mm
+- Decimal notation like "3.6", "4.2m", "2.7m" = measurements in meters
+- Area labels like "14.5 m²", "14.5sqm", "AREA: 12.0"
+- Overall room dimensions shown as "L x W" format
 
-**INTERNAL WALLS** = Walls SHARED with another room (not external facade)
-- These are walls between rooms - e.g., wall between Bedroom and Hallway
-- Read the dimension text on each segment: "3600" = 3.6m, "4200" = 4.2m
+Common Australian dimension formats:
+- 3600 = 3.6 meters = 3600mm
+- 2700 = 2.7 meters = 2700mm (common ceiling height)
+- 4200 = 4.2 meters = 4200mm
 
-**EXTERNAL WALLS** = Walls on the building exterior (facade walls)
-- These form the outer perimeter of the building
-- Often thicker on plans (double lines)
+==== STEP 3: COUNT CORNERS AND ANGLES ====
+For cornice/angle bead pricing, count:
+- EXTERNAL ANGLES: Corners where walls protrude OUTWARD (into the room)
+- INTERNAL ANGLES: Corners where walls go INWARD (recessed)
+A simple rectangular room has 4 internal angles and 0 external.
+An L-shaped room typically has 6 internal angles and 2 external.
 
-For each wall segment, record:
-- length_mm: The dimension in millimeters (read from plan)
-- length_m: Convert to meters (3600mm = 3.6m)
-- wallType: "internal" or "external"
-- location: "north", "south", "east", "west" or descriptive
-- hasWindow: true if window shown on wall
-- hasDoor: true if door shown on wall
+==== MINIMUM REQUIREMENTS ====
+If this is a RESIDENTIAL floor plan, you should find AT MINIMUM:
+- 3+ bedrooms (Bed 1, Bed 2, Bed 3 or Master, Bed 2, Bed 3)
+- 2+ bathrooms (Bath, Ensuite, WC/Powder)
+- 1+ living area (Living, Family, Lounge)
+- Kitchen, Laundry, Garage
+- Multiple robes/storage (WIR, Pantry, Linen)
+- Circulation (Entry, Hall, Corridor)
 
-==== STEP 3: CALCULATE TOTALS (LIKE TOGAL.AI) ====
-For each room, calculate:
-- internalWallsLM: Total linear meters of INTERNAL walls only
-- externalWallsLM: Total linear meters of EXTERNAL walls only  
-- totalWallsLM: Sum of all walls (perimeter)
-- grossWallArea: totalWallsLM × ceilingHeight (in m²)
-- netWallArea: grossWallArea minus window/door openings
-
-==== DIMENSION READING RULES ====
-- "3600" on plan = 3600mm = 3.6 meters
-- "2.7" or "2700" = 2.7 meters (context: ceiling heights are 2.4m, 2.7m, 3.0m)
-- Room areas shown as "14.5 m²" or "14.5sqm"
-- Look for dimension CHAINS along walls - multiple dimensions in a row
-
-==== ANGLE COUNTING ====
-- EXTERNAL ANGLES: Corners that protrude INTO the room (for angle beads)
-- INTERNAL ANGLES: Standard corners
-- Rectangle = 4 internal, 0 external
-- L-shape = 6 internal, 2 external
-
-==== MINIMUM EXPECTATIONS ====
-A residential floor plan should have 10-20+ rooms including all robes, WC, pantry, etc.
-If you find fewer than 8 rooms, LOOK AGAIN.
+If you extract FEWER than 8 rooms from a residential floor plan, GO BACK AND LOOK AGAIN.
 
 ==== OUTPUT FORMAT ====
+For EACH room/space, output:
 {
-  "rooms": [
-    {
-      "name": "<exact label from plan>",
-      "level": "<Ground|First|Second|Basement>",
-      "floorArea": <m² from plan or calculated>,
-      "ceilingHeightM": <height in meters: 2.4, 2.7, 3.0>,
-      "dimensions": { "length": <m>, "width": <m> },
-      "walls": [
-        { "length_mm": 3600, "length_m": 3.6, "wallType": "internal", "location": "north wall", "hasWindow": false, "hasDoor": true },
-        { "length_mm": 4200, "length_m": 4.2, "wallType": "external", "location": "east wall", "hasWindow": true, "hasDoor": false }
-      ],
-      "internalWallsLM": <sum of internal wall lengths in meters>,
-      "externalWallsLM": <sum of external wall lengths in meters>,
-      "totalWallsLM": <total perimeter in meters>,
-      "grossWallArea": <totalWallsLM × ceilingHeightM>,
-      "netWallArea": <grossWallArea minus openings>,
-      "externalAngles": <count>,
-      "internalAngles": <count>,
-      "windowCount": <count>,
-      "doorCount": <count>,
-      "windowArea": <total window area m²>,
-      "doorArea": <total door area m²>,
-      "confidence": <0.0-1.0>,
-      "measurementQuality": "<high|medium|low>"
-    }
-  ]
-}`;
+  "name": "<EXACT text label from plan - preserve case and numbers>",
+  "level": "<Ground|First|Second|Basement|Lower|Upper - from drawing title>",
+  "floorArea": <area in m² - read from plan or calculate from L x W>,
+  "ceilingHeight": <height in mm - 2400, 2700, 3000 common - check for notations>,
+  "dimensions": { "length": <meters>, "width": <meters> },
+  "wallPerimeter": <total perimeter in linear meters>,
+  "externalAngles": <count of outward-pointing corners>,
+  "internalAngles": <count of inward-pointing corners>,
+  "windowCount": <number of windows visible>,
+  "doorCount": <number of doors visible>,
+  "confidence": <0.0-1.0 based on legibility>
+}
+
+Return JSON: { "rooms": [...] }`;
 
 const WALL_MEASUREMENT_PROMPT = `You are measuring walls on a construction floor plan with precision. Focus on extracting EVERY wall dimension.
 
