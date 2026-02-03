@@ -1219,31 +1219,6 @@ export default function JobsPage() {
               />
             </div>
             
-            <div className="space-y-3">
-              <Label>Work Types</Label>
-              <p className="text-xs text-muted-foreground">What work is included in this job? Select all that apply.</p>
-              <div className="grid grid-cols-2 gap-2">
-                {availableScopeTypes.map((scope) => (
-                  <div 
-                    key={scope.value}
-                    className="flex items-center space-x-2 p-2 rounded-md border border-border/50 hover:bg-muted/50 transition-colors"
-                  >
-                    <Checkbox
-                      id={`scope-${scope.value}`}
-                      checked={newJobScopeSelections.includes(scope.value)}
-                      onCheckedChange={() => toggleScopeSelection(scope.value)}
-                      data-testid={`checkbox-scope-${scope.value}`}
-                    />
-                    <label
-                      htmlFor={`scope-${scope.value}`}
-                      className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
-                    >
-                      {scope.label}
-                    </label>
-                  </div>
-                ))}
-              </div>
-            </div>
           </div>
           <DialogFooter>
             <Button
