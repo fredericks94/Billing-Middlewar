@@ -879,6 +879,27 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
     },
   });
 
+  const deleteTakeoffLineMutation = useMutation({
+    mutationFn: async (id: number) => {
+      const response = await apiRequest("DELETE", `/api/takeoff-lines/${id}`);
+      return response;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "takeoff-lines"] });
+      toast({
+        title: "Line deleted",
+        description: "Takeoff line has been removed.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Delete failed",
+        description: error.message || "Could not delete takeoff line",
+        variant: "destructive",
+      });
+    },
+  });
+
   const scopeSelectionsMutation = useMutation({
     mutationFn: async (newSelections: string[]) => {
       const response = await apiRequest("PATCH", `/api/jobtread/jobs/${jobId}`, {
@@ -1992,22 +2013,38 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                     </Badge>
                                   )}
                                 </div>
-                                {pendingWithAi.length > 0 && (
+                                <div className="flex items-center gap-2">
                                   <Button
-                                    variant="default"
+                                    variant="outline"
                                     size="sm"
-                                    onClick={handleAcceptAll}
-                                    disabled={acceptLineMutation.isPending}
-                                    data-testid="button-accept-all-ai"
+                                    onClick={() => addManualTakeoffLineMutation.mutate()}
+                                    disabled={addManualTakeoffLineMutation.isPending}
+                                    data-testid="button-add-takeoff-line"
                                   >
-                                    {acceptLineMutation.isPending ? (
+                                    {addManualTakeoffLineMutation.isPending ? (
                                       <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                                     ) : (
-                                      <CheckCircle2 className="h-4 w-4 mr-2" />
+                                      <Plus className="h-4 w-4 mr-2" />
                                     )}
-                                    Accept All AI Measurements ({pendingWithAi.length})
+                                    Add Line
                                   </Button>
-                                )}
+                                  {pendingWithAi.length > 0 && (
+                                    <Button
+                                      variant="default"
+                                      size="sm"
+                                      onClick={handleAcceptAll}
+                                      disabled={acceptLineMutation.isPending}
+                                      data-testid="button-accept-all-ai"
+                                    >
+                                      {acceptLineMutation.isPending ? (
+                                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                                      ) : (
+                                        <CheckCircle2 className="h-4 w-4 mr-2" />
+                                      )}
+                                      Accept All AI ({pendingWithAi.length})
+                                    </Button>
+                                  )}
+                                </div>
                               </div>
 
                               <div className="border rounded-lg overflow-hidden">
@@ -2020,6 +2057,7 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                       <TableHead className="text-right w-[120px]">Your Qty</TableHead>
                                       <TableHead className="text-center w-[100px]">Accept</TableHead>
                                       <TableHead className="w-[150px]">Notes</TableHead>
+                                      <TableHead className="w-[60px]"></TableHead>
                                     </TableRow>
                                   </TableHeader>
                                   <TableBody>
@@ -2126,6 +2164,18 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                                                   data-testid={`input-notes-${line.id}`}
                                                 />
                                               )}
+                                            </TableCell>
+                                            <TableCell>
+                                              <Button
+                                                size="icon"
+                                                variant="ghost"
+                                                onClick={() => deleteTakeoffLineMutation.mutate(line.id)}
+                                                disabled={deleteTakeoffLineMutation.isPending}
+                                                className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                                                data-testid={`button-delete-line-${line.id}`}
+                                              >
+                                                <Trash2 className="h-4 w-4" />
+                                              </Button>
                                             </TableCell>
                                           </TableRow>
                                         );
