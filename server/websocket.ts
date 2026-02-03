@@ -346,6 +346,7 @@ export function emitScopeAnalysisProgress(jobId: string, progress: {
 }
 
 export function emitVisualAnalysisEvent(jobId: string, event: VisualAnalysisEvent) {
+  console.log(`[Visual Event] ${event.type} for job ${jobId} on page ${event.pageNumber}`);
   realtimeService.broadcast({
     type: "visualAnalysisEvent",
     channel: `job:${jobId}`,
