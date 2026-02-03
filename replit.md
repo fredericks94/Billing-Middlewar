@@ -48,7 +48,9 @@ Preferred communication style: Simple, everyday language.
   - **Scope Items → Scope of Works**: Auto-generate professional scope documents (POST /api/jobs/:jobId/generate-scope-of-works) with AI-enhanced text from scope item descriptions
   - **Budget → Quote**: Create quotes directly from budget totals + scope text (POST /api/jobs/:jobId/create-quote-from-budget)
   - Database: scopeItems table with aiQuantity, validatedQuantity, finalQuantity, status (proposed/in_takeoff/validated/budgeted/locked), hierarchical parentId
+  - **Repeating Groups**: Group identical rooms/units together (e.g., 10 identical apartments) with a multiplier. Quantities are automatically multiplied (repeatCount) when importing to budget. API: POST/PATCH/DELETE /api/jobs/:jobId/scope-items/repeat-group
   - Zero double entry: data entered once flows through the entire pipeline without re-typing
+- **Natural Language Plan Chat**: AI-powered chat interface for asking questions about construction plans. Uses OpenAI to answer questions about scope items, measurements, and room details. API: POST /api/jobs/:jobId/plan-chat
 - **Interactive Scope Builder**: A configurable, branching checkbox tree for creating detailed quotes, with AI-generated scope text based on selections.
 - **Job Budgets**: Comprehensive budgeting with Excel-like spreadsheet interface. Features include:
   - Editable budget-level margin % (default 30%) with per-item override

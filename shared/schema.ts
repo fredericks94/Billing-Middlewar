@@ -1685,6 +1685,12 @@ export const scopeItems = pgTable("scope_items", {
   isManuallyAdded: boolean("is_manually_added").default(false),
   isDeleted: boolean("is_deleted").default(false), // Soft delete for audit
   
+  // Repeating Groups - for identical units (apartments, rooms, etc.)
+  repeatGroupId: text("repeat_group_id"), // Groups identical items together
+  repeatGroupName: text("repeat_group_name"), // Display name for the group (e.g., "Type A Units")
+  repeatCount: integer("repeat_count").default(1), // Number of identical units (multiplier)
+  isRepeatTemplate: boolean("is_repeat_template").default(false), // Template item for the group
+  
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });

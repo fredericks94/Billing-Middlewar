@@ -5,6 +5,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { PlanChat } from "@/components/plan-chat";
+import { RepeatingGroups } from "@/components/repeating-groups";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -75,6 +76,7 @@ import {
   ChevronUp,
   Loader2,
   Brain,
+  Layers,
   Link,
   CheckCircle2,
   AlertTriangle,
@@ -357,6 +359,7 @@ export default function TakeoffPdfViewer({
   const [selectedMeasurementIdsForParam, setSelectedMeasurementIdsForParam] = useState<number[]>([]);
 
   const [scopeItemsPanelExpanded, setScopeItemsPanelExpanded] = useState(true);
+  const [repeatGroupsPanelExpanded, setRepeatGroupsPanelExpanded] = useState(false);
   const [isAnalyzingPlans, setIsAnalyzingPlans] = useState(false);
   const [finishTakeoffDialogOpen, setFinishTakeoffDialogOpen] = useState(false);
   const [linkMeasurementDialogOpen, setLinkMeasurementDialogOpen] = useState(false);
@@ -2096,6 +2099,36 @@ export default function TakeoffPdfViewer({
                         </div>
                       </>
                     )}
+                  </div>
+                )}
+              </div>
+              
+              <Separator />
+              
+              <div className="p-2" data-testid="repeat-groups-panel">
+                <div
+                  className="flex items-center justify-between cursor-pointer py-1"
+                  onClick={() => setRepeatGroupsPanelExpanded(!repeatGroupsPanelExpanded)}
+                  data-testid="button-toggle-repeat-groups-panel"
+                >
+                  <div className="flex items-center gap-2">
+                    <Layers className="h-4 w-4 text-muted-foreground" />
+                    <span className="text-sm font-semibold">Repeating Groups</span>
+                  </div>
+                  {repeatGroupsPanelExpanded ? (
+                    <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                  )}
+                </div>
+                
+                {repeatGroupsPanelExpanded && (
+                  <div className="mt-2 h-48">
+                    <RepeatingGroups
+                      jobId={jobId}
+                      scopeItems={scopeItems}
+                      onGroupCreated={() => refetchScopeItems()}
+                    />
                   </div>
                 )}
               </div>

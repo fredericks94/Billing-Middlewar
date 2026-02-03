@@ -27233,11 +27233,20 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
         return acc;
       }, {} as Record<number, Array<{ measurementId: number; contributionType: string | null }>>);
 
-      // Build hierarchical response
-      const itemsWithMeasurements = items.map(item => ({
-        ...item,
-        linkedMeasurements: measurementsByItem[item.id] || []
-      }));
+      // Build hierarchical response with effective (multiplied) quantities
+      const itemsWithMeasurements = items.map(item => {
+        const repeatMultiplier = item.repeatCount || 1;
+        const baseQty = item.finalQuantity ?? item.validatedQuantity ?? item.aiQuantity ?? 0;
+        return {
+          ...item,
+          linkedMeasurements: measurementsByItem[item.id] || [],
+          // Effective quantities that account for repeating groups multiplier
+          effectiveQuantity: baseQty * repeatMultiplier,
+          effectiveAiQuantity: (item.aiQuantity || 0) * repeatMultiplier,
+          effectiveValidatedQuantity: (item.validatedQuantity || 0) * repeatMultiplier,
+          repeatMultiplier
+        };
+      });
 
       res.json(itemsWithMeasurements);
     } catch (error) {
@@ -27544,22 +27553,25 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
       if (itemsToImport.length === 0) {
         return res.status(400).json({ error: "No scope items to import" });
       }
-
-      // Create budget items from scope items
-      const budgetItemsToCreate = itemsToImport.map(item => ({
-        budgetId,
-        scopeItemId: item.id,
-        description: item.scopeDescription || item.name,
-        quantity: item.finalQuantity ?? item.validatedQuantity ?? item.aiQuantity ?? 1,
-        unit: item.unit || "each",
-        unitCost: item.defaultUnitCost || 0,
-        marginPercent: item.defaultMarginPercent ?? defaultMarginPercent,
-        unitPrice: item.defaultUnitCost ? item.defaultUnitCost * (1 + (item.defaultMarginPercent ?? defaultMarginPercent) / 100) : 0,
-        plannedCost: (item.finalQuantity ?? item.validatedQuantity ?? item.aiQuantity ?? 1) * (item.defaultUnitCost || 0),
-        plannedRevenue: (item.finalQuantity ?? item.validatedQuantity ?? item.aiQuantity ?? 1) * (item.defaultUnitCost || 0) * (1 + (item.defaultMarginPercent ?? defaultMarginPercent) / 100),
-        quantitySource: "takeoff"
-      }));
-
+      // Create budget items from scope items with repeatCount multiplier applied
+      const budgetItemsToCreate = itemsToImport.map(item => {
+        const repeatMultiplier = item.repeatCount || 1;
+        const baseQty = item.finalQuantity ?? item.validatedQuantity ?? item.aiQuantity ?? 1;
+        const effectiveQty = baseQty * repeatMultiplier;
+        return {
+          budgetId,
+          scopeItemId: item.id,
+          description: item.repeatGroupName ? `${item.scopeDescription || item.name} (×${repeatMultiplier})` : (item.scopeDescription || item.name),
+          quantity: effectiveQty,
+          unit: item.unit || "each",
+          unitCost: item.defaultUnitCost || 0,
+          marginPercent: item.defaultMarginPercent ?? defaultMarginPercent,
+          unitPrice: item.defaultUnitCost ? item.defaultUnitCost * (1 + (item.defaultMarginPercent ?? defaultMarginPercent) / 100) : 0,
+          plannedCost: effectiveQty * (item.defaultUnitCost || 0),
+          plannedRevenue: effectiveQty * (item.defaultUnitCost || 0) * (1 + (item.defaultMarginPercent ?? defaultMarginPercent) / 100),
+          quantitySource: "takeoff"
+        };
+      });
       const createdBudgetItems = await db.insert(budgetItems).values(budgetItemsToCreate).returning();
 
       // Update scope items status to "budgeted"
@@ -27582,6 +27594,125 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
       res.status(500).json({ error: "Failed to import scope items to budget" });
     }
   });
+
+  // ========================================
+  // REPEATING GROUPS - Multiply scope items for identical units
+  // ========================================
+
+  // POST /api/jobs/:jobId/scope-items/repeat-group - Create a repeating group
+  app.post("/api/jobs/:jobId/scope-items/repeat-group", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      
+      const createGroupSchema = z.object({
+        name: z.string().min(1),
+        count: z.number().int().min(1).max(999),
+        itemIds: z.array(z.number()).min(1),
+      });
+      
+      const { name, count, itemIds } = createGroupSchema.parse(req.body);
+      
+      // Generate unique group ID
+      const groupId = `rg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+      
+      // Update selected items with the repeat group info
+      await db.update(scopeItems)
+        .set({
+          repeatGroupId: groupId,
+          repeatGroupName: name,
+          repeatCount: count,
+          isRepeatTemplate: true,
+          updatedAt: new Date(),
+        })
+        .where(and(
+          eq(scopeItems.jobId, jobId),
+          inArray(scopeItems.id, itemIds),
+          eq(scopeItems.isDeleted, false)
+        ));
+      
+      // Fetch updated items
+      const updatedItems = await db.select()
+        .from(scopeItems)
+        .where(eq(scopeItems.repeatGroupId, groupId));
+      
+      res.json({
+        success: true,
+        groupId,
+        name,
+        count,
+        items: updatedItems,
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating repeat group:", error);
+      res.status(500).json({ error: "Failed to create repeat group" });
+    }
+  });
+
+  // PATCH /api/jobs/:jobId/scope-items/repeat-group/:groupId - Update a repeating group count
+  app.patch("/api/jobs/:jobId/scope-items/repeat-group/:groupId", async (req, res) => {
+    try {
+      const { jobId, groupId } = req.params;
+      
+      const updateGroupSchema = z.object({
+        count: z.number().int().min(1).max(999).optional(),
+        name: z.string().min(1).optional(),
+      });
+      
+      const updates = updateGroupSchema.parse(req.body);
+      
+      // Build update object
+      const updateData: Record<string, unknown> = { updatedAt: new Date() };
+      if (updates.count !== undefined) updateData.repeatCount = updates.count;
+      if (updates.name !== undefined) updateData.repeatGroupName = updates.name;
+      
+      // Update all items in the group
+      await db.update(scopeItems)
+        .set(updateData)
+        .where(and(
+          eq(scopeItems.jobId, jobId),
+          eq(scopeItems.repeatGroupId, groupId),
+          eq(scopeItems.isDeleted, false)
+        ));
+      
+      res.json({ success: true });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error updating repeat group:", error);
+      res.status(500).json({ error: "Failed to update repeat group" });
+    }
+  });
+
+  // DELETE /api/jobs/:jobId/scope-items/repeat-group/:groupId - Remove a repeating group (keeps items)
+  app.delete("/api/jobs/:jobId/scope-items/repeat-group/:groupId", async (req, res) => {
+    try {
+      const { jobId, groupId } = req.params;
+      
+      // Remove the group association from all items (don't delete the items themselves)
+      await db.update(scopeItems)
+        .set({
+          repeatGroupId: null,
+          repeatGroupName: null,
+          repeatCount: 1,
+          isRepeatTemplate: false,
+          updatedAt: new Date(),
+        })
+        .where(and(
+          eq(scopeItems.jobId, jobId),
+          eq(scopeItems.repeatGroupId, groupId)
+        ));
+      
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting repeat group:", error);
+      res.status(500).json({ error: "Failed to delete repeat group" });
+    }
+  });
+
 
   // ========================================
   // SCOPE OF WORKS GENERATOR
