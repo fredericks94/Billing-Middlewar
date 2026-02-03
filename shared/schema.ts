@@ -5530,3 +5530,96 @@ export const insertLaborRateSchema = createInsertSchema(laborRates).omit({
 
 export type LaborRate = typeof laborRates.$inferSelect;
 export type InsertLaborRate = z.infer<typeof insertLaborRateSchema>;
+
+// ============================================================================
+// PHASE 1 REFACTOR: JobTread-Style Takeoff Items & Shapes
+// These tables provide a cleaner separation between "what" (items) and "where" (shapes)
+// Existing takeoffMeasurements table is kept intact - these are additive tables
+// ============================================================================
+
+// Takeoff Items - The "what" - line items organized by location/trade
+// Groups measurements by level/room/category, holds the rollup total
+export const takeoffItems = pgTable("takeoff_items", {
+  id: serial("id").primaryKey(),
+  takeoffId: integer("takeoff_id").notNull().references(() => takeoffs.id, { onDelete: "cascade" }),
+  
+  // Location hierarchy
+  level: text("level"),          // Ground, First, Second, Third, Roof, Basement
+  room: text("room"),            // Kitchen, Bed 1, Ensuite, Living, etc.
+  
+  // Classification
+  category: text("category"),    // walls, ceilings, floors, cornices, insulation, doors, windows, other
+  itemType: text("item_type"),   // ceiling_area, wall_internal, cornice_cove, etc. (references TAKEOFF_ITEM_TYPES)
+  name: text("name").notNull(),  // Display name for this item
+  
+  // Unit of measurement
+  unit: text("unit").notNull(),  // sqm, lm, each
+  
+  // Presentation
+  color: text("color"),          // Hex color for canvas visualization
+  
+  // Persisted rollup - sum of all linked shapes' calculatedValue
+  totalQuantity: real("total_quantity").default(0),
+  
+  // Status flags
+  isLocked: boolean("is_locked").default(false),  // Prevent edits after validation
+  sortOrder: integer("sort_order").default(0),
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertTakeoffItemSchema = createInsertSchema(takeoffItems).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type TakeoffItem = typeof takeoffItems.$inferSelect;
+export type InsertTakeoffItem = z.infer<typeof insertTakeoffItemSchema>;
+
+// Takeoff Shapes - The "where" - geometry linked to items
+// Stores the actual drawn shapes on PDF pages, linked to their parent item
+export const takeoffShapes = pgTable("takeoff_shapes", {
+  id: serial("id").primaryKey(),
+  itemId: integer("item_id").notNull().references(() => takeoffItems.id, { onDelete: "cascade" }),
+  pageId: integer("page_id").references(() => takeoffPages.id, { onDelete: "set null" }),
+  
+  // Geometry - same structure as takeoffMeasurements.coordinates
+  shapeType: text("shape_type").notNull(), // polygon, line, rectangle, point
+  coordinates: jsonb("coordinates").$type<{
+    type: "polygon" | "line" | "point" | "rectangle";
+    points: { x: number; y: number }[];
+  }>().notNull(),
+  
+  // Calculated value at time of drawing (in real-world units: sqm, lm, count)
+  calculatedValue: real("calculated_value"),
+  
+  // Scale snapshot - the mmPerPx value used when this shape was drawn
+  mmPerPx: real("mm_per_px"),
+  
+  // Optional annotations
+  label: text("label"),          // Display label on canvas
+  notes: text("notes"),          // Additional notes
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertTakeoffShapeSchema = createInsertSchema(takeoffShapes).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type TakeoffShape = typeof takeoffShapes.$inferSelect;
+export type InsertTakeoffShape = z.infer<typeof insertTakeoffShapeSchema>;
+
+// Migration tracking - prevents double migration of takeoffs
+export const takeoffMigrationLog = pgTable("takeoff_migration_log", {
+  id: serial("id").primaryKey(),
+  takeoffId: integer("takeoff_id").notNull().unique(),
+  migratedAt: timestamp("migrated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  itemsCreated: integer("items_created").default(0),
+  shapesCreated: integer("shapes_created").default(0),
+  measurementsProcessed: integer("measurements_processed").default(0),
+  notes: text("notes"),
+});

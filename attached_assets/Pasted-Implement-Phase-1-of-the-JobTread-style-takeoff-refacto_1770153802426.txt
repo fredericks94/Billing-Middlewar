@@ -1,0 +1,140 @@
+Implement Phase 1 of the JobTread-style takeoff refactor in this existing codebase.
+
+Goal of Phase 1:
+- Add new tables takeoff_items and takeoff_shapes alongside existing takeoffMeasurements (do NOT remove or rename existing tables).
+- Add minimal API endpoints to manage items and shapes.
+- Add a one-time migration utility to copy existing takeoffMeasurements into the new item+shape model.
+- Keep all existing UI and flows working as-is.
+
+IMPORTANT CONSTRAINTS:
+- Do not refactor takeoff-pdf-viewer.tsx yet.
+- Do not change existing endpoints/contracts used by the current frontend.
+- All changes must be additive and safe.
+- Use database transactions for migration.
+- No “big rewrite”, no architectural refactors.
+
+1) DATABASE: ADD TABLES (DRIZZLE)
+Create new Drizzle tables and migrations:
+
+A) takeoff_items
+Fields:
+- id (pk)
+- takeoffId (fk -> takeoffs.id)
+- level (text, nullable)
+- room (text, nullable)
+- category (text, nullable)
+- itemType (text, nullable)
+- name (text, not null)
+- unit (text, not null)  // sqm, lm, each
+- color (text, nullable)
+- totalQuantity (real/float default 0)  // persisted rollup
+- isLocked (boolean default false)
+- sortOrder (int default 0)
+- createdAt, updatedAt
+
+Indexes:
+- (takeoffId)
+- (takeoffId, level, room, category, itemType, unit)  // for grouping
+- unique constraint OPTIONAL (takeoffId, level, room, category, itemType, name, unit) to prevent duplicates during migration
+
+B) takeoff_shapes
+Fields:
+- id (pk)
+- itemId (fk -> takeoff_items.id, cascade delete)
+- pageId (fk -> takeoffPages.id, restrict/cascade ok)
+- shapeType (text not null) // polygon, line, rectangle, point
+- coordinates (jsonb not null) // keep existing structure used in takeoffMeasurements.coordinates
+- calculatedValue (real/float nullable)
+- mmPerPx (real/float nullable)  // scale snapshot at time of drawing
+- label (text nullable)
+- notes (text nullable)
+- createdAt
+
+Indexes:
+- (itemId)
+- (pageId)
+
+2) BACKEND: ADD SERVICES
+Implement pure backend functions (no UI changes):
+
+A) recalculateItemTotal(itemId)
+- Sum calculatedValue from takeoff_shapes for that itemId
+- Update takeoff_items.totalQuantity
+
+B) findOrCreateItemForMeasurement(takeoffId, measurement)
+- Group key: level, room, category, itemType, unit, name
+- Create item if missing
+- Set name = measurement.name OR fallback `${category || 'Item'} ${itemType || ''}` trimmed
+
+3) BACKEND: ADD API ENDPOINTS (MINIMAL)
+Add these endpoints under /api (or your existing convention), protected with existing auth:
+
+Items:
+- GET /api/takeoffs/:takeoffId/items
+- POST /api/takeoffs/:takeoffId/items
+- PATCH /api/takeoff-items/:itemId
+- DELETE /api/takeoff-items/:itemId
+
+Shapes:
+- GET /api/takeoff-items/:itemId/shapes
+- POST /api/takeoff-items/:itemId/shapes
+- PATCH /api/takeoff-shapes/:shapeId
+- DELETE /api/takeoff-shapes/:shapeId
+
+Rules:
+- On create/update/delete shape: call recalculateItemTotal(itemId)
+- Keep payloads simple and compatible with current coordinate structure.
+- Return the updated item.totalQuantity after mutations.
+
+4) MIGRATION: ONE-TIME COPY FROM takeoffMeasurements
+Add a migration runner that can be executed safely (either:
+- a protected admin endpoint POST /api/admin/migrate-takeoff/:takeoffId
+OR
+- a script in the backend that can be run manually)
+
+Migration logic per takeoffId:
+- Load takeoffMeasurements joined with takeoffPages (to access pixelsPerUnit/calibration)
+- For each measurement:
+  - Find/create takeoff_item (grouped as described)
+  - Insert takeoff_shape with:
+    - itemId
+    - pageId
+    - shapeType derived from measurementType / coordinates.type
+    - coordinates copied exactly
+    - calculatedValue = measurement.value
+    - mmPerPx derived from measurement + page calibration (store best available value)
+    - label = measurement.name
+    - notes if present
+- After inserting all shapes:
+  - Recalculate totals for each item created/used
+- Verification:
+  - Compare total count migrated = count(takeoffMeasurements) for that takeoffId
+  - Log a summary:
+    - items created
+    - shapes inserted
+    - any skipped rows with reason
+
+Safety:
+- Run inside a DB transaction
+- If any error occurs, rollback
+- Add idempotency:
+  - Either clear previously migrated shapes for that takeoffId before re-run
+  - OR add a metadata flag/table to prevent double migration
+  - Pick one approach and document it in code comments
+
+5) WEBSOCKET (OPTIONAL IN PHASE 1)
+If websockets already exist, add new event types but do not require UI changes:
+- 'takeoff_item_updated'
+- 'takeoff_shape_changed'
+
+6) DO NOT TOUCH
+- takeoffMeasurements table
+- takeoffLines reconciliation flow
+- takeoff-pdf-viewer.tsx UI
+- estimating pipeline screens
+
+Deliverable for Phase 1:
+- DB migrations apply cleanly
+- New endpoints work via basic manual testing
+- Migration utility works for a specific takeoffId without breaking existing app behavior
+- Existing UI continues to function unchanged
