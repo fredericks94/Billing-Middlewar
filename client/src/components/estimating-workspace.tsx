@@ -68,6 +68,7 @@ import type { MaterialCatalogItem } from "@shared/schema";
 import { ExternalLink, Zap, CheckCircle2, Link2, Layers, Square, CornerUpRight, Triangle, Box, DoorOpen, Maximize2, AlertTriangle, Minus, ArrowUpDown } from "lucide-react";
 import { ScopeBuilderWizard } from "@/components/scope-builder-wizard";
 import { ScopePlanViewer } from "@/components/scope-plan-viewer";
+import LiveAnalysisOverlay from "@/components/live-analysis-overlay";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
@@ -1838,44 +1839,31 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                       <div className="py-6">
                         {(analyzeMutation.isPending || analysisProgress) ? (
                           <div className="space-y-4">
-                            <div className="bg-muted/50 border rounded-lg p-4 max-w-2xl mx-auto">
-                              <div className="flex items-center gap-3 mb-3">
-                                {analysisProgress?.stage === "complete" ? (
-                                  <CheckCircle className="h-5 w-5 text-green-400" />
-                                ) : analysisProgress?.stage === "failed" ? (
-                                  <AlertCircle className="h-5 w-5 text-red-400" />
-                                ) : (
-                                  <Loader2 className="h-5 w-5 animate-spin text-purple-400" />
-                                )}
-                                <div className="text-left flex-1">
-                                  <p className="font-medium text-sm">
-                                    {analysisProgress?.message || "Starting analysis..."}
-                                  </p>
-                                </div>
-                              </div>
-                              <Progress value={analysisProgress?.percent || 5} className="h-2" />
-                            </div>
-                            
                             {planFiles.length > 0 && (
-                              <div className="border rounded-lg overflow-hidden max-w-4xl mx-auto bg-muted/20">
+                              <div className="border rounded-lg overflow-hidden mx-auto bg-background" style={{ maxWidth: "1200px" }}>
                                 <div className="p-3 border-b bg-muted/50 flex items-center justify-between">
                                   <span className="text-sm font-medium">Analyzing: {planFiles[0].filename}</span>
-                                  <span className="text-xs text-muted-foreground">{analysisProgress?.percent || 0}% complete</span>
+                                  <Badge variant="secondary" className="animate-pulse">
+                                    {analysisProgress?.stage || "starting"}
+                                  </Badge>
                                 </div>
-                                <div className="relative" style={{ height: "400px" }}>
+                                <div className="relative" style={{ height: "600px" }}>
                                   <iframe 
                                     src={`/api/job-files/${planFiles[0].id}/pdf`}
                                     className="w-full h-full"
                                     title="Plan Preview"
+                                    style={{ background: "#1a1a2e" }}
                                   />
-                                  <div className="absolute inset-0 pointer-events-none bg-gradient-to-t from-purple-500/10 to-transparent">
-                                    <div className="absolute top-0 left-0 right-0 h-1 bg-purple-500/50 animate-pulse" 
-                                         style={{ 
-                                           width: `${analysisProgress?.percent || 5}%`,
-                                           transition: "width 0.5s ease-out"
-                                         }} 
-                                    />
-                                  </div>
+                                  <LiveAnalysisOverlay
+                                    jobId={jobId}
+                                    canvasWidth={1200}
+                                    canvasHeight={600}
+                                    isAnalyzing={analyzeMutation.isPending || !!analysisProgress}
+                                    currentPage={1}
+                                    onAnalysisComplete={() => {
+                                      queryClient.invalidateQueries({ queryKey: [`/api/jobs/${jobId}/scope-analysis`] });
+                                    }}
+                                  />
                                 </div>
                               </div>
                             )}
