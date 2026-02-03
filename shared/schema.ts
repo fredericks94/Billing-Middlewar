@@ -5623,3 +5623,59 @@ export const takeoffMigrationLog = pgTable("takeoff_migration_log", {
   measurementsProcessed: integer("measurements_processed").default(0),
   notes: text("notes"),
 });
+
+// ============================================================================
+// TAKEOFF WORKSPACE DATA TYPES (Feature Flag Support)
+// ============================================================================
+
+export interface TakeoffWorkspaceShape {
+  id: number;
+  itemId: number;
+  pageId: number | null;
+  shapeType: string;
+  points: { x: number; y: number }[];
+  label: string | null;
+  calculatedValue: number;
+}
+
+export interface TakeoffWorkspaceItem {
+  id: number;
+  takeoffId: number;
+  level: string | null;
+  room: string | null;
+  category: string | null;
+  itemType: string | null;
+  name: string;
+  unit: string;
+  color: string | null;
+  totalQuantity: number;
+  sortOrder: number;
+  shapes: TakeoffWorkspaceShape[];
+}
+
+export interface TakeoffWorkspacePage {
+  id: number;
+  takeoffId: number;
+  pageNumber: number;
+  label: string | null;
+  isCalibrated: boolean;
+  scaleValue: number | null;
+  scaleUnit: string | null;
+  imageUrl: string | null;
+}
+
+export interface TakeoffWorkspaceDataV2 {
+  version: 2;
+  takeoffId: number;
+  items: TakeoffWorkspaceItem[];
+  pages: TakeoffWorkspacePage[];
+}
+
+export interface TakeoffWorkspaceDataV1 {
+  version: 1;
+  takeoffId: number;
+  measurements: TakeoffMeasurement[];
+  pages: TakeoffWorkspacePage[];
+}
+
+export type TakeoffWorkspaceData = TakeoffWorkspaceDataV1 | TakeoffWorkspaceDataV2;
