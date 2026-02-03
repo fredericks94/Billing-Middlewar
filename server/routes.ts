@@ -24674,7 +24674,7 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
 
       // Convert PDF to images with higher resolution for better dimension reading
       const base64Content = fileBuffer.toString('base64');
-      const images = await convertPdfToImages(base64Content, { dpi: 200, maxPages: 50 });
+      const images = await convertPdfToImages(base64Content, { dpi: 300, maxPages: 50 });
 
       if (images.length === 0) {
         return res.status(400).json({ error: "Failed to convert PDF to images for analysis" });
@@ -24940,6 +24940,7 @@ List EVERY page. Do NOT skip any pages. If unsure, mark as floor_plan to be safe
           console.log(`[Plan Analysis] ENSEMBLE RESULTS:`);
           console.log(`  - OpenAI found: ${ensembleResult.modelResults.openai.length} rooms`);
           console.log(`  - Anthropic found: ${ensembleResult.modelResults.anthropic.length} rooms`);
+          console.log(`  - Gemini found: ${ensembleResult.modelResults.gemini?.length || 0} rooms`);
           console.log(`  - Combined (before dedupe): ${ensembleResult.totalRoomsBeforeDedupe} rooms`);
           console.log(`  - Final (after dedupe): ${ensembleResult.totalRoomsAfterDedupe} rooms`);
           
@@ -25952,7 +25953,7 @@ Job ID: ${jobId}`,
           
           // Convert PDF to images - use 150 DPI for 50-page support
           // Lower DPI allows more pages while still being readable for construction plans
-          const images = await convertPdfToImages(base64Content, { dpi: 200, maxPages: 50 });
+          const images = await convertPdfToImages(base64Content, { dpi: 300, maxPages: 50 });
           allImages.push(...images);
           
           console.log(`Converted file ${file.filename} to ${images.length} images (150 DPI)`);

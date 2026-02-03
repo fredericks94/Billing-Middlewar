@@ -146,40 +146,73 @@ function deduplicateRooms(allRooms: RoomExtraction[]): RoomExtraction[] {
   return merged;
 }
 
-const ROOM_EXTRACTION_PROMPT = `You are an expert construction estimator with keen eyes analyzing floor plan images. Your job is to extract EVERY room, wall, and measurement visible.
+const ROOM_EXTRACTION_PROMPT = `You are a METICULOUS construction estimator. Your critical mission is to extract EVERY SINGLE ROOM and space on this floor plan.
 
-For EACH room/space, extract:
-- name: The room label exactly as shown (e.g., "Living Room", "Bedroom 1", "Kitchen", "Bathroom", "Ensuite", "Study", "Garage", "Entry", "Hallway", "WC", "Laundry", "Pantry", "Robe", "WIR", "Alfresco", "Porch", "Powder Room")
-- level: The floor level (e.g., "Ground", "First", "Second", "Lower Ground", "Upper", "Basement")
-- floorArea: Floor area in m² (calculate from dimensions if not labeled)
-- ceilingHeight: Ceiling height in mm if noted (common: 2400, 2700, 3000, 3600)
-- dimensions: { length: meters, width: meters } from dimension lines
-- walls: Array of wall segments with lengths in mm (look at dimension annotations on each wall edge)
-- wallPerimeter: Total wall perimeter in linear meters (sum of all wall lengths)
-- ceilingArea: Ceiling area in m² (usually equals floor area unless raked/bulkhead)
-- externalAngles: Count of external corners (90° or greater angles pointing outward)
-- internalAngles: Count of internal corners (90° or greater angles pointing inward)
-- bulkheads: Any bulkhead/dropped ceiling areas noted
-- windowCount: Number of windows visible in the room
-- doorCount: Number of doors visible
+==== STEP 1: SYSTEMATIC VISUAL SCAN ====
+Scan the ENTIRE plan methodically in a grid pattern:
+- Start top-left, move right across the page
+- Then move down one row, scan left to right again
+- Repeat until you've covered every square inch
 
-MEASUREMENT READING TIPS:
-- Dimension lines show measurements in mm (e.g., 3600 = 3.6m) or in meters with decimals
-- Look for dimension strings along walls: "3600", "4200", "2700", "5400" are common
-- Room areas may be labeled as "12.5m²" or "12.5 SQM"
-- Check for ceiling height annotations (often in sections or noted on plan)
-- Count wall segments by following the room boundary
+Look for ANY text label inside an enclosed space. Common room labels:
+LIVING AREAS: Living, Lounge, Family, Rumpus, Theatre, Great Room, Games, Sitting
+DINING: Dining, Meals, Breakfast, Nook
+KITCHEN: Kitchen, Scullery, Butler's Pantry, Kitchenette
+BEDROOMS: Bed 1, Bed 2, Bed 3, Bed 4, Bed 5, Master, Main Bedroom, Guest
+BATHROOMS: Bath, Bathroom, Ensuite, En-suite, WC, Powder Room, Toilet, PWD
+ROBES/STORAGE: WIR, Walk-in Robe, Robe, Wardrobe, BIR, Linen, Store, Storage, Pantry, Cellar
+CIRCULATION: Entry, Foyer, Hall, Hallway, Corridor, Lobby, Landing, Stair, Stairs, Passage
+UTILITY: Laundry, Mudroom, Utility, Plant
+GARAGE: Garage, Carport, Car Space, Double Garage
+OUTDOOR: Alfresco, Patio, Porch, Verandah, Deck, Balcony, Terrace, Outdoor Living, BBQ
 
-CRITICAL REQUIREMENTS:
-1. Extract EVERY room - don't miss small spaces (WC, Robe, Pantry, Powder Room)
-2. Include ALL hallways, entries, corridors, and circulation areas
-3. Read EVERY dimension line visible - don't estimate, read the actual numbers
-4. For irregularly shaped rooms, list each wall segment separately
-5. If dimensions aren't visible, estimate based on scale or labeled areas
-6. Look for ceiling height variations (raked ceilings, bulkheads, voids)
-7. Count external angles accurately - corners that protrude outward
+==== STEP 2: READ DIMENSIONS CAREFULLY ====
+For EACH room, look for dimension annotations:
+- Dimension text like "3600", "4200", "2700", "5400" = measurements in mm
+- Decimal notation like "3.6", "4.2m", "2.7m" = measurements in meters
+- Area labels like "14.5 m²", "14.5sqm", "AREA: 12.0"
+- Overall room dimensions shown as "L x W" format
 
-Return JSON: { "rooms": [...], "pageInfo": { "drawingTitle": "...", "scale": "...", "planType": "PROPOSED/EXISTING/DEMOLITION" } }`;
+Common Australian dimension formats:
+- 3600 = 3.6 meters = 3600mm
+- 2700 = 2.7 meters = 2700mm (common ceiling height)
+- 4200 = 4.2 meters = 4200mm
+
+==== STEP 3: COUNT CORNERS AND ANGLES ====
+For cornice/angle bead pricing, count:
+- EXTERNAL ANGLES: Corners where walls protrude OUTWARD (into the room)
+- INTERNAL ANGLES: Corners where walls go INWARD (recessed)
+A simple rectangular room has 4 internal angles and 0 external.
+An L-shaped room typically has 6 internal angles and 2 external.
+
+==== MINIMUM REQUIREMENTS ====
+If this is a RESIDENTIAL floor plan, you should find AT MINIMUM:
+- 3+ bedrooms (Bed 1, Bed 2, Bed 3 or Master, Bed 2, Bed 3)
+- 2+ bathrooms (Bath, Ensuite, WC/Powder)
+- 1+ living area (Living, Family, Lounge)
+- Kitchen, Laundry, Garage
+- Multiple robes/storage (WIR, Pantry, Linen)
+- Circulation (Entry, Hall, Corridor)
+
+If you extract FEWER than 8 rooms from a residential floor plan, GO BACK AND LOOK AGAIN.
+
+==== OUTPUT FORMAT ====
+For EACH room/space, output:
+{
+  "name": "<EXACT text label from plan - preserve case and numbers>",
+  "level": "<Ground|First|Second|Basement|Lower|Upper - from drawing title>",
+  "floorArea": <area in m² - read from plan or calculate from L x W>,
+  "ceilingHeight": <height in mm - 2400, 2700, 3000 common - check for notations>,
+  "dimensions": { "length": <meters>, "width": <meters> },
+  "wallPerimeter": <total perimeter in linear meters>,
+  "externalAngles": <count of outward-pointing corners>,
+  "internalAngles": <count of inward-pointing corners>,
+  "windowCount": <number of windows visible>,
+  "doorCount": <number of doors visible>,
+  "confidence": <0.0-1.0 based on legibility>
+}
+
+Return JSON: { "rooms": [...] }`;
 
 const WALL_MEASUREMENT_PROMPT = `You are measuring walls on a construction floor plan with precision. Focus on extracting EVERY wall dimension.
 
