@@ -27842,5 +27842,118 @@ Rules:
     }
   });
 
+  // Plan Chat - Natural language questions about construction plans
+  app.post("/api/jobs/:jobId/plan-chat", async (req, res) => {
+    try {
+      if (!req.isAuthenticated?.() || !req.user) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
+      const { jobId } = req.params;
+      const { message } = req.body;
+
+      if (!message || typeof message !== "string") {
+        return res.status(400).json({ error: "Message is required" });
+      }
+
+      // Fetch scope items for this job
+      const scopeItemsData = await db.select().from(scopeItems)
+        .where(and(
+          eq(scopeItems.jobId, jobId),
+          eq(scopeItems.isDeleted, false)
+        ));
+
+      // Fetch latest scope analysis
+      const scopeAnalysisData = await db.select().from(jobScopeAnalysis)
+        .where(eq(jobScopeAnalysis.jobId, jobId))
+        .orderBy(desc(jobScopeAnalysis.createdAt))
+        .limit(1);
+
+      const analysis = scopeAnalysisData[0];
+      
+      // Build context for the AI
+      const scopeContext = scopeItemsData.map(item => ({
+        name: item.name,
+        trade: item.trade,
+        category: item.category,
+        unit: item.unit,
+        quantity: item.finalQuantity || item.validatedQuantity || item.aiQuantity,
+        confidence: item.aiConfidence,
+        status: item.status,
+      }));
+
+      const roomsContext = analysis?.rooms || [];
+      
+      // Calculate totals for common queries
+      const totals = {
+        totalCeilingArea: scopeItemsData
+          .filter(i => i.category === "ceilings" && i.unit === "sqm")
+          .reduce((sum, i) => sum + (i.finalQuantity || i.validatedQuantity || i.aiQuantity || 0), 0),
+        totalWallArea: scopeItemsData
+          .filter(i => i.category === "walls" && i.unit === "sqm")
+          .reduce((sum, i) => sum + (i.finalQuantity || i.validatedQuantity || i.aiQuantity || 0), 0),
+        totalCorniceLength: scopeItemsData
+          .filter(i => i.category === "cornices" && i.unit === "lm")
+          .reduce((sum, i) => sum + (i.finalQuantity || i.validatedQuantity || i.aiQuantity || 0), 0),
+        roomCount: roomsContext.length,
+      };
+
+      const systemPrompt = `You are a helpful construction plan assistant for a plastering and drywall company. You help estimators understand their construction plans by answering questions about rooms, areas, quantities, and materials.
+
+You have access to the following scope data for this job:
+
+## Summary Totals:
+- Total Ceiling Area: ${totals.totalCeilingArea.toFixed(2)} sqm
+- Total Wall Area: ${totals.totalWallArea.toFixed(2)} sqm  
+- Total Cornice Length: ${totals.totalCorniceLength.toFixed(2)} lm
+- Number of Rooms: ${totals.roomCount}
+
+## Scope Items:
+${JSON.stringify(scopeContext, null, 2)}
+
+## Room Details:
+${JSON.stringify(roomsContext, null, 2)}
+
+Guidelines:
+1. Be concise and direct in your answers
+2. When listing rooms or items, use bullet points
+3. Include specific measurements when available
+4. If you reference specific rooms, include them in your response so they can be highlighted
+5. If data is missing or uncertain, say so clearly
+6. Use Australian construction terminology
+7. Round numbers to 2 decimal places for areas, whole numbers for counts
+8. Format large areas with thousand separators
+
+When referencing rooms that should be highlighted, wrap them in [ROOM:RoomName] tags.`;
+
+      const response = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: message }
+        ],
+        max_tokens: 1000,
+        temperature: 0.3,
+      });
+
+      let responseText = response.choices[0]?.message?.content || "I couldn't process that question.";
+      
+      // Extract room highlights from the response
+      const roomMatches = responseText.match(/\[ROOM:([^\]]+)\]/g) || [];
+      const highlights = roomMatches.map(match => match.replace(/\[ROOM:|]/g, ""));
+      
+      // Clean up the room tags from the displayed response
+      responseText = responseText.replace(/\[ROOM:([^\]]+)\]/g, "$1");
+
+      res.json({
+        response: responseText,
+        highlights: highlights.length > 0 ? highlights : undefined,
+      });
+    } catch (error) {
+      console.error("Plan chat error:", error);
+      res.status(500).json({ error: "Failed to process chat message" });
+    }
+  });
+
   return httpServer;
 }

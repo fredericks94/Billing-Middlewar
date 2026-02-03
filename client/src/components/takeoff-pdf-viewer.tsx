@@ -4,6 +4,7 @@ import Konva from "konva";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
+import { PlanChat } from "@/components/plan-chat";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -2179,6 +2180,22 @@ export default function TakeoffPdfViewer({
             </Layer>
           </Stage>
         </div>
+
+        <PlanChat
+          jobId={jobId}
+          scopeItems={scopeItems}
+          scopeAnalysis={null}
+          onHighlightRoom={(roomName) => {
+            const item = scopeItems.find(s => 
+              s.name.toLowerCase().includes(roomName.toLowerCase()) ||
+              roomName.toLowerCase().includes(s.name.toLowerCase())
+            );
+            if (item) {
+              setSelectedRoomId(item.id);
+            }
+          }}
+          className="w-80 border-l"
+        />
       </div>
 
       <Dialog open={editMeasurementDialogOpen} onOpenChange={(open) => {
