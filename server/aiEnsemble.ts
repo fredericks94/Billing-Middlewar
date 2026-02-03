@@ -1,5 +1,6 @@
 import OpenAI from "openai";
 import Anthropic from "@anthropic-ai/sdk";
+import { GoogleGenAI } from "@google/genai";
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
@@ -9,6 +10,14 @@ const openai = new OpenAI({
 const anthropic = new Anthropic({
   apiKey: process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY,
   baseURL: process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL,
+});
+
+const gemini = new GoogleGenAI({
+  apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
+  httpOptions: {
+    apiVersion: "",
+    baseUrl: process.env.AI_INTEGRATIONS_GEMINI_BASE_URL,
+  },
 });
 
 export interface WallSegment {
@@ -316,21 +325,82 @@ async function extractWithAnthropic(
   return allRooms;
 }
 
+async function extractWithGemini(
+  images: Array<{ base64: string; mimeType: string }>,
+  pageNumbers: number[]
+): Promise<RoomExtraction[]> {
+  console.log(`[Ensemble] Gemini: Analyzing ${images.length} pages...`);
+  
+  const allRooms: RoomExtraction[] = [];
+  
+  for (let i = 0; i < images.length; i++) {
+    const img = images[i];
+    const pageNum = pageNumbers[i];
+    
+    try {
+      const response = await gemini.models.generateContent({
+        model: "gemini-2.5-flash",
+        contents: [
+          {
+            role: "user",
+            parts: [
+              {
+                inlineData: {
+                  mimeType: img.mimeType,
+                  data: img.base64
+                }
+              },
+              {
+                text: `${ROOM_EXTRACTION_PROMPT}\n\nExtract all rooms from page ${pageNum}. Return ONLY valid JSON with a "rooms" array.`
+              }
+            ]
+          }
+        ]
+      });
+
+      const content = response.text || '{}';
+      
+      const jsonMatch = content.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        const result = JSON.parse(jsonMatch[0]);
+        const rooms = result.rooms || [];
+        
+        for (const room of rooms) {
+          allRooms.push({
+            ...room,
+            page: pageNum,
+            source: 'gemini'
+          });
+        }
+        
+        console.log(`[Ensemble] Gemini page ${pageNum}: ${rooms.length} rooms`);
+      }
+    } catch (err: any) {
+      console.error(`[Ensemble] Gemini page ${pageNum} error:`, err?.message);
+    }
+  }
+  
+  console.log(`[Ensemble] Gemini total: ${allRooms.length} rooms`);
+  return allRooms;
+}
+
 export async function extractRoomsWithEnsemble(
   images: Array<{ base64: string; mimeType: string }>,
   pageNumbers: number[]
 ): Promise<EnsembleResult> {
-  console.log(`[Ensemble] Starting multi-model extraction for ${images.length} pages...`);
+  console.log(`[Ensemble] Starting 3-model extraction for ${images.length} pages (OpenAI + Anthropic + Gemini)...`);
   
-  // Run both models in parallel
-  const [openaiResult, anthropicResult] = await Promise.allSettled([
+  // Run all three models in parallel for maximum coverage
+  const [openaiResult, anthropicResult, geminiResult] = await Promise.allSettled([
     extractWithOpenAI(images, pageNumbers),
-    extractWithAnthropic(images, pageNumbers)
+    extractWithAnthropic(images, pageNumbers),
+    extractWithGemini(images, pageNumbers)
   ]);
   
   // Handle results with proper error tracking
   const openaiRooms = openaiResult.status === 'fulfilled' ? openaiResult.value : [];
   const anthropicRooms = anthropicResult.status === 'fulfilled' ? anthropicResult.value : [];
+  const geminiRooms = geminiResult.status === 'fulfilled' ? geminiResult.value : [];
   
   // Log warnings for model failures or zero results
   if (openaiResult.status === 'rejected') {
@@ -345,19 +415,29 @@ export async function extractRoomsWithEnsemble(
     console.warn(`[Ensemble] Anthropic returned 0 rooms - may indicate extraction issue`);
   }
   
-  const allRooms = [...openaiRooms, ...anthropicRooms];
-  console.log(`[Ensemble] Total rooms before dedupe: ${allRooms.length}`);
+  if (geminiResult.status === 'rejected') {
+    console.warn(`[Ensemble] Gemini model FAILED:`, geminiResult.reason);
+  } else if (geminiRooms.length === 0) {
+    console.warn(`[Ensemble] Gemini returned 0 rooms - may indicate extraction issue`);
+  }
+  
+  const allRooms = [...openaiRooms, ...anthropicRooms, ...geminiRooms];
+  console.log(`[Ensemble] Total rooms before dedupe: ${allRooms.length} (OpenAI: ${openaiRooms.length}, Anthropic: ${anthropicRooms.length}, Gemini: ${geminiRooms.length})`);
   
   // Only dedupe if we have rooms from multiple sources
   const dedupedRooms = allRooms.length > 0 ? deduplicateRooms(allRooms) : [];
   console.log(`[Ensemble] Total rooms after dedupe: ${dedupedRooms.length}`);
   
   // Log unique rooms found by each model
+  const allOtherRooms = [...anthropicRooms, ...geminiRooms];
   const openaiOnlyRooms = openaiRooms.filter(r => 
-    !anthropicRooms.some(a => normalizeRoomName(a.name) === normalizeRoomName(r.name) && a.page === r.page)
+    !allOtherRooms.some(a => normalizeRoomName(a.name) === normalizeRoomName(r.name) && a.page === r.page)
   );
   const anthropicOnlyRooms = anthropicRooms.filter(r => 
-    !openaiRooms.some(o => normalizeRoomName(o.name) === normalizeRoomName(r.name) && o.page === r.page)
+    ![...openaiRooms, ...geminiRooms].some(o => normalizeRoomName(o.name) === normalizeRoomName(r.name) && o.page === r.page)
+  );
+  const geminiOnlyRooms = geminiRooms.filter(r => 
+    ![...openaiRooms, ...anthropicRooms].some(o => normalizeRoomName(o.name) === normalizeRoomName(r.name) && o.page === r.page)
   );
   
   if (openaiOnlyRooms.length > 0) {
@@ -366,12 +446,16 @@ export async function extractRoomsWithEnsemble(
   if (anthropicOnlyRooms.length > 0) {
     console.log(`[Ensemble] Anthropic-only rooms: ${anthropicOnlyRooms.map(r => r.name).join(', ')}`);
   }
+  if (geminiOnlyRooms.length > 0) {
+    console.log(`[Ensemble] Gemini-only rooms: ${geminiOnlyRooms.map(r => r.name).join(', ')}`);
+  }
   
   return {
     rooms: dedupedRooms,
     modelResults: {
       openai: openaiRooms,
-      anthropic: anthropicRooms
+      anthropic: anthropicRooms,
+      gemini: geminiRooms
     },
     totalRoomsBeforeDedupe: allRooms.length,
     totalRoomsAfterDedupe: dedupedRooms.length
