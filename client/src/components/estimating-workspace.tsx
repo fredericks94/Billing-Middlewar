@@ -1835,16 +1835,10 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                         )}
                       </div>
                     ) : (
-                      <div className="text-center py-12">
-                        <Sparkles className="h-16 w-16 mx-auto text-purple-400 mb-6" />
-                        <h3 className="text-xl font-medium mb-3">Ready to Analyze</h3>
-                        <p className="text-sm text-muted-foreground max-w-md mx-auto mb-6">
-                          AI will extract rooms, measurements, and generate a detailed scope of work from your {planFiles.length} uploaded plan{planFiles.length !== 1 ? "s" : ""}.
-                        </p>
-                        
-                        {(analyzeMutation.isPending || analysisProgress) && (
-                          <div className="mb-6 max-w-md mx-auto" data-testid="analysis-progress">
-                            <div className="bg-muted/50 border rounded-lg p-4">
+                      <div className="py-6">
+                        {(analyzeMutation.isPending || analysisProgress) ? (
+                          <div className="space-y-4">
+                            <div className="bg-muted/50 border rounded-lg p-4 max-w-2xl mx-auto">
                               <div className="flex items-center gap-3 mb-3">
                                 {analysisProgress?.stage === "complete" ? (
                                   <CheckCircle className="h-5 w-5 text-green-400" />
@@ -1861,6 +1855,53 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
                               </div>
                               <Progress value={analysisProgress?.percent || 5} className="h-2" />
                             </div>
+                            
+                            {planFiles.length > 0 && (
+                              <div className="border rounded-lg overflow-hidden max-w-4xl mx-auto bg-muted/20">
+                                <div className="p-3 border-b bg-muted/50 flex items-center justify-between">
+                                  <span className="text-sm font-medium">Analyzing: {planFiles[0].filename}</span>
+                                  <span className="text-xs text-muted-foreground">{analysisProgress?.percent || 0}% complete</span>
+                                </div>
+                                <div className="relative" style={{ height: "400px" }}>
+                                  <iframe 
+                                    src={`/api/job-files/${planFiles[0].id}/pdf`}
+                                    className="w-full h-full"
+                                    title="Plan Preview"
+                                  />
+                                  <div className="absolute inset-0 pointer-events-none bg-gradient-to-t from-purple-500/10 to-transparent">
+                                    <div className="absolute top-0 left-0 right-0 h-1 bg-purple-500/50 animate-pulse" 
+                                         style={{ 
+                                           width: `${analysisProgress?.percent || 5}%`,
+                                           transition: "width 0.5s ease-out"
+                                         }} 
+                                    />
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="text-center py-12">
+                            <Sparkles className="h-16 w-16 mx-auto text-purple-400 mb-6" />
+                            <h3 className="text-xl font-medium mb-3">Ready to Analyze</h3>
+                            <p className="text-sm text-muted-foreground max-w-md mx-auto mb-6">
+                              AI will extract rooms, measurements, and generate a detailed scope of work from your {planFiles.length} uploaded plan{planFiles.length !== 1 ? "s" : ""}.
+                            </p>
+                            
+                            {planFiles.length > 0 && (
+                              <div className="border rounded-lg overflow-hidden max-w-3xl mx-auto mb-6">
+                                <div className="p-2 border-b bg-muted/50">
+                                  <span className="text-sm font-medium">{planFiles[0].filename}</span>
+                                </div>
+                                <div style={{ height: "300px" }}>
+                                  <iframe 
+                                    src={`/api/job-files/${planFiles[0].id}/pdf`}
+                                    className="w-full h-full"
+                                    title="Plan Preview"
+                                  />
+                                </div>
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
