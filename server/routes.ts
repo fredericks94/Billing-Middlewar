@@ -19939,6 +19939,56 @@ Generate the scope text only, without any additional commentary.`;
     }
   });
 
+  // GET /api/job-files/:id/pdf - Serve PDF page as image for takeoff viewer
+  app.get("/api/job-files/:id/pdf", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const page = parseInt(req.query.page as string) || 1;
+      
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid file ID" });
+      }
+      
+      const [file] = await db.select().from(jobFiles).where(eq(jobFiles.id, id));
+      
+      if (!file) {
+        return res.status(404).json({ error: "File not found" });
+      }
+      
+      if (!file.storageKey) {
+        return res.status(404).json({ error: "File has no storage key" });
+      }
+      
+      // Fetch PDF from object storage
+      const downloadUrl = await getAttachmentDownloadUrl(file.storageKey, 3600);
+      const pdfResponse = await fetch(downloadUrl);
+      
+      if (!pdfResponse.ok) {
+        return res.status(500).json({ error: "Failed to fetch PDF from storage" });
+      }
+      
+      const pdfBuffer = Buffer.from(await pdfResponse.arrayBuffer());
+      const pdfBase64 = pdfBuffer.toString("base64");
+      
+      // Convert specific page to image
+      const images = await convertPdfToImages(pdfBase64, { dpi: 150, maxPages: page });
+      
+      if (!images || images.length < page) {
+        return res.status(404).json({ error: `Page ${page} not found in PDF` });
+      }
+      
+      const pageImage = images[page - 1];
+      const imageBuffer = Buffer.from(pageImage.base64, "base64");
+      
+      res.set("Content-Type", pageImage.mimeType);
+      res.set("Cache-Control", "public, max-age=3600");
+      res.send(imageBuffer);
+    } catch (error) {
+      console.error("Error serving PDF page as image:", error);
+      res.status(500).json({ error: "Failed to serve PDF page" });
+    }
+  });
+
   // ----- INVOICE ATTACHMENTS -----
   app.get("/api/invoice-attachments", requireFinancialAccess, async (req, res) => {
     try {
