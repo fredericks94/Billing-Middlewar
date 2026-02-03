@@ -78,6 +78,11 @@ import {
   CheckCircle2,
   AlertTriangle,
   Lock,
+  Sparkles,
+  Eye,
+  EyeOff,
+  TrendingUp,
+  TrendingDown,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -357,6 +362,10 @@ export default function TakeoffPdfViewer({
   const [selectedScopeItemForLink, setSelectedScopeItemForLink] = useState<number | null>(null);
   const [measurementToLink, setMeasurementToLink] = useState<TakeoffMeasurement | null>(null);
 
+  const [showRoomOverlays, setShowRoomOverlays] = useState(true);
+  const [selectedRoomId, setSelectedRoomId] = useState<number | null>(null);
+  const [hoveredRoomId, setHoveredRoomId] = useState<number | null>(null);
+
   const { toast } = useToast();
 
   const { data: takeoffParameters = [], isLoading: isLoadingParameters } = useQuery<TakeoffParameter[]>({
@@ -380,6 +389,7 @@ export default function TakeoffPdfViewer({
         description: "AI has analyzed the plans and generated scope items.",
       });
       setIsAnalyzingPlans(false);
+      setShowRoomOverlays(true);
     },
     onError: (error: Error) => {
       toast({
@@ -1302,10 +1312,126 @@ export default function TakeoffPdfViewer({
     );
   };
 
+  const renderRoomOverlays = () => {
+    if (!showRoomOverlays || scopeItems.length === 0) return null;
+    
+    const visibleItems = scopeItems.filter(item => !item.isDeleted);
+    if (visibleItems.length === 0) return null;
+
+    const gridCols = Math.ceil(Math.sqrt(visibleItems.length));
+    const gridRows = Math.ceil(visibleItems.length / gridCols);
+    
+    const canvasWidth = imageSize.width || stageSize.width;
+    const canvasHeight = imageSize.height || stageSize.height;
+    
+    const cellWidth = canvasWidth / gridCols;
+    const cellHeight = canvasHeight / gridRows;
+    const padding = 20;
+
+    return (
+      <Group>
+        {visibleItems.map((item, index) => {
+          const col = index % gridCols;
+          const row = Math.floor(index / gridCols);
+          
+          const x = col * cellWidth + padding;
+          const y = row * cellHeight + padding;
+          const width = cellWidth - padding * 2;
+          const height = cellHeight - padding * 2;
+          
+          const baseColor = item.tradeColor || TRADE_COLORS[index % TRADE_COLORS.length].value;
+          const isSelected = selectedRoomId === item.id;
+          const isHovered = hoveredRoomId === item.id;
+          
+          const fillOpacity = isSelected ? 0.4 : isHovered ? 0.3 : 0.2;
+          const strokeWidth = isSelected ? 3 : isHovered ? 2 : 1;
+          
+          const hexToRgba = (hex: string, alpha: number) => {
+            const r = parseInt(hex.slice(1, 3), 16);
+            const g = parseInt(hex.slice(3, 5), 16);
+            const b = parseInt(hex.slice(5, 7), 16);
+            return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+          };
+
+          const areaSqm = item.aiQuantity || item.validatedQuantity || 0;
+          const displayLabel = `${item.name}${areaSqm > 0 ? `\n${areaSqm.toFixed(1)} m²` : ''}`;
+
+          return (
+            <Group
+              key={item.id}
+              onClick={() => setSelectedRoomId(isSelected ? null : item.id)}
+              onMouseEnter={() => setHoveredRoomId(item.id)}
+              onMouseLeave={() => setHoveredRoomId(null)}
+            >
+              <Rect
+                x={x}
+                y={y}
+                width={width}
+                height={height}
+                fill={hexToRgba(baseColor, fillOpacity)}
+                stroke={baseColor}
+                strokeWidth={strokeWidth}
+                cornerRadius={4}
+              />
+              <Text
+                x={x + 8}
+                y={y + 8}
+                text={displayLabel}
+                fontSize={12}
+                fontStyle="bold"
+                fill={baseColor}
+                width={width - 16}
+                align="left"
+              />
+              {item.aiConfidence != null && (
+                <Text
+                  x={x + width - 40}
+                  y={y + 8}
+                  text={`${Math.round(item.aiConfidence * 100)}%`}
+                  fontSize={10}
+                  fill={baseColor}
+                />
+              )}
+            </Group>
+          );
+        })}
+      </Group>
+    );
+  };
+
   return (
     <div className="flex flex-col h-full bg-background">
       <div className="flex items-center justify-between gap-2 p-2 border-b bg-card">
         <div className="flex items-center gap-1">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                data-testid="button-ai-takeoff"
+                size="default"
+                onClick={() => handleAnalyzePlans()}
+                disabled={isAnalyzingPlans}
+                className={`gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-4 ${
+                  isAnalyzingPlans ? 'animate-pulse' : ''
+                }`}
+              >
+                {isAnalyzingPlans ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Analyzing...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4" />
+                    AI Takeoff
+                  </>
+                )}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Run AI analysis to detect rooms and generate scope items</TooltipContent>
+          </Tooltip>
+
+          <Separator orientation="vertical" className="h-6 mx-1" />
+
           {(Object.keys(TOOL_CONFIG) as MeasurementTool[]).map((tool) => {
             const config = TOOL_CONFIG[tool];
             const Icon = config.icon;
@@ -1333,6 +1459,23 @@ export default function TakeoffPdfViewer({
               </Tooltip>
             );
           })}
+          
+          <Separator orientation="vertical" className="h-6 mx-1" />
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                data-testid="button-toggle-room-overlays"
+                size="icon"
+                variant={showRoomOverlays ? "default" : "ghost"}
+                onClick={() => setShowRoomOverlays(!showRoomOverlays)}
+                className={showRoomOverlays ? "bg-blue-600 hover:bg-blue-700" : ""}
+              >
+                {showRoomOverlays ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{showRoomOverlays ? "Hide room overlays" : "Show room overlays"}</TooltipContent>
+          </Tooltip>
           
           <Separator orientation="vertical" className="h-6 mx-1" />
           
@@ -1788,84 +1931,169 @@ export default function TakeoffPdfViewer({
                         No scope items yet.
                         <br />
                         <span className="text-xs">
-                          Click "Analyze Plans" to generate scope items from AI.
+                          Click "AI Takeoff" to generate scope items from AI.
                         </span>
                       </div>
                     ) : (
-                      <ScrollArea className="max-h-64">
-                        <div className="space-y-1">
-                          {scopeItems
-                            .filter(item => !item.isDeleted)
-                            .map((item) => {
-                              const statusConfig = SCOPE_STATUS_CONFIG[item.status] || SCOPE_STATUS_CONFIG.proposed;
-                              const StatusIcon = statusConfig.icon;
-                              const variance = calculateVariance(item.aiQuantity, item.validatedQuantity);
-                              
-                              return (
-                                <div
-                                  key={item.id}
-                                  data-testid={`scope-item-${item.id}`}
-                                  className="px-2 py-2 rounded-md hover-elevate border border-border/50"
-                                >
-                                  <div className="flex items-center gap-2 mb-1">
-                                    <span
-                                      className="w-2 h-2 rounded-full flex-shrink-0"
-                                      style={{ backgroundColor: item.tradeColor || "#6B7280" }}
-                                    />
-                                    <span className="text-sm font-medium truncate flex-1">
-                                      {item.name}
-                                    </span>
-                                    <Badge
-                                      variant="secondary"
-                                      className="text-xs gap-1"
-                                      style={{ color: statusConfig.color }}
-                                    >
-                                      <StatusIcon className="h-3 w-3" />
-                                      {statusConfig.label}
-                                    </Badge>
+                      <>
+                        <ScrollArea className="max-h-52">
+                          <div className="space-y-1">
+                            {scopeItems
+                              .filter(item => !item.isDeleted)
+                              .map((item, index) => {
+                                const statusConfig = SCOPE_STATUS_CONFIG[item.status] || SCOPE_STATUS_CONFIG.proposed;
+                                const StatusIcon = statusConfig.icon;
+                                const variance = calculateVariance(item.aiQuantity, item.validatedQuantity);
+                                const itemColor = item.tradeColor || TRADE_COLORS[index % TRADE_COLORS.length].value;
+                                const isSelected = selectedRoomId === item.id;
+                                const isHovered = hoveredRoomId === item.id;
+                                
+                                return (
+                                  <div
+                                    key={item.id}
+                                    data-testid={`scope-item-${item.id}`}
+                                    onClick={() => setSelectedRoomId(isSelected ? null : item.id)}
+                                    onMouseEnter={() => setHoveredRoomId(item.id)}
+                                    onMouseLeave={() => setHoveredRoomId(null)}
+                                    className={`rounded-md cursor-pointer transition-all border ${
+                                      isSelected 
+                                        ? 'ring-2 ring-primary bg-primary/10 border-primary/50' 
+                                        : isHovered 
+                                          ? 'bg-muted/50 border-border' 
+                                          : 'border-border/50 hover-elevate'
+                                    }`}
+                                    style={{
+                                      borderLeftWidth: '4px',
+                                      borderLeftColor: itemColor,
+                                    }}
+                                  >
+                                    <div className="px-3 py-2">
+                                      <div className="flex items-center gap-2 mb-1">
+                                        <span className="text-sm font-semibold truncate flex-1">
+                                          {item.name}
+                                        </span>
+                                        <Badge
+                                          variant="secondary"
+                                          className="text-xs gap-1 shrink-0"
+                                          style={{ color: statusConfig.color }}
+                                        >
+                                          <StatusIcon className="h-3 w-3" />
+                                          {statusConfig.label}
+                                        </Badge>
+                                      </div>
+                                      
+                                      <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
+                                        {item.category && (
+                                          <span className="capitalize">{item.category}</span>
+                                        )}
+                                        {item.trade && (
+                                          <>
+                                            <span>•</span>
+                                            <span>{item.trade}</span>
+                                          </>
+                                        )}
+                                      </div>
+                                      
+                                      <div className="flex items-center justify-between gap-2 text-xs">
+                                        <div className="flex items-center gap-2">
+                                          <div className="flex items-center gap-1 bg-muted/50 px-2 py-0.5 rounded">
+                                            <Brain className="h-3 w-3 text-muted-foreground" />
+                                            <span className="font-medium">
+                                              {item.aiQuantity != null ? `${item.aiQuantity.toFixed(1)} ${item.unit || 'sqm'}` : '—'}
+                                            </span>
+                                          </div>
+                                          {item.validatedQuantity != null && (
+                                            <div className="flex items-center gap-1 bg-green-500/10 px-2 py-0.5 rounded text-green-600 dark:text-green-400">
+                                              <CheckCircle2 className="h-3 w-3" />
+                                              <span className="font-medium">
+                                                {item.validatedQuantity.toFixed(1)} {item.unit || 'sqm'}
+                                              </span>
+                                            </div>
+                                          )}
+                                        </div>
+                                        {item.aiConfidence != null && (
+                                          <span className="text-muted-foreground">
+                                            {Math.round(item.aiConfidence * 100)}% conf.
+                                          </span>
+                                        )}
+                                      </div>
+                                      
+                                      {variance && (
+                                        <div
+                                          data-testid={`variance-${item.id}`}
+                                          className={`flex items-center gap-1 mt-1.5 text-xs ${
+                                            variance.value > 0 ? 'text-amber-500' : variance.value < 0 ? 'text-red-500' : 'text-green-500'
+                                          }`}
+                                        >
+                                          {variance.value > 0 ? (
+                                            <TrendingUp className="h-3 w-3" />
+                                          ) : variance.value < 0 ? (
+                                            <TrendingDown className="h-3 w-3" />
+                                          ) : (
+                                            <CheckCircle2 className="h-3 w-3" />
+                                          )}
+                                          <span>
+                                            {variance.value > 0 ? '+' : ''}{variance.value.toFixed(1)} ({variance.percent > 0 ? '+' : ''}{variance.percent.toFixed(0)}%)
+                                          </span>
+                                        </div>
+                                      )}
+                                    </div>
                                   </div>
-                                  
-                                  {item.trade && (
-                                    <div className="text-xs text-muted-foreground mb-1">
-                                      Trade: {item.trade}
-                                    </div>
-                                  )}
-                                  
-                                  <div className="flex items-center gap-3 text-xs">
-                                    <div className="flex items-center gap-1">
-                                      <Brain className="h-3 w-3 text-muted-foreground" />
-                                      <span className="text-muted-foreground">AI:</span>
-                                      <span className="font-medium">
-                                        {item.aiQuantity != null ? `${item.aiQuantity.toFixed(2)} ${item.unit || 'sqm'}` : '—'}
-                                      </span>
-                                    </div>
-                                    <div className="flex items-center gap-1">
-                                      <Ruler className="h-3 w-3 text-muted-foreground" />
-                                      <span className="text-muted-foreground">Validated:</span>
-                                      <span className="font-medium">
-                                        {item.validatedQuantity != null ? `${item.validatedQuantity.toFixed(2)} ${item.unit || 'sqm'}` : '—'}
-                                      </span>
-                                    </div>
+                                );
+                              })}
+                          </div>
+                        </ScrollArea>
+                        
+                        <div className="mt-3 pt-3 border-t border-border/50" data-testid="ai-comparison-summary">
+                          <div className="text-xs font-semibold mb-2 text-muted-foreground">AI vs Validated Summary</div>
+                          {(() => {
+                            const visibleItems = scopeItems.filter(s => !s.isDeleted);
+                            const totalAiQty = visibleItems.reduce((sum, item) => sum + (item.aiQuantity || 0), 0);
+                            const totalValidatedQty = visibleItems.reduce((sum, item) => sum + (item.validatedQuantity || 0), 0);
+                            const validatedCount = visibleItems.filter(item => item.validatedQuantity != null).length;
+                            const completionPercent = visibleItems.length > 0 ? (validatedCount / visibleItems.length) * 100 : 0;
+                            const totalVariance = totalAiQty > 0 ? ((totalValidatedQty - totalAiQty) / totalAiQty) * 100 : 0;
+
+                            return (
+                              <div className="space-y-2">
+                                <div className="flex items-center justify-between text-xs">
+                                  <div className="flex items-center gap-1">
+                                    <Brain className="h-3 w-3 text-blue-500" />
+                                    <span>AI Total:</span>
+                                    <span className="font-semibold">{totalAiQty.toFixed(1)} sqm</span>
                                   </div>
-                                  
-                                  {variance && (
-                                    <div
-                                      data-testid={`variance-${item.id}`}
-                                      className={`flex items-center gap-1 mt-1 text-xs ${
-                                        variance.value > 0 ? 'text-amber-500' : variance.value < 0 ? 'text-red-500' : 'text-green-500'
-                                      }`}
-                                    >
-                                      <AlertTriangle className="h-3 w-3" />
-                                      <span>
-                                        Variance: {variance.value > 0 ? '+' : ''}{variance.value.toFixed(2)} ({variance.percent > 0 ? '+' : ''}{variance.percent.toFixed(1)}%)
-                                      </span>
-                                    </div>
-                                  )}
+                                  <div className="flex items-center gap-1">
+                                    <CheckCircle2 className="h-3 w-3 text-green-500" />
+                                    <span>Validated:</span>
+                                    <span className="font-semibold">{totalValidatedQty.toFixed(1)} sqm</span>
+                                  </div>
                                 </div>
-                              );
-                            })}
+                                
+                                {totalVariance !== 0 && (
+                                  <div className={`flex items-center gap-1 text-xs ${totalVariance > 0 ? 'text-amber-500' : 'text-red-500'}`}>
+                                    {totalVariance > 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+                                    <span>Overall variance: {totalVariance > 0 ? '+' : ''}{totalVariance.toFixed(1)}%</span>
+                                  </div>
+                                )}
+                                
+                                <div className="space-y-1">
+                                  <div className="flex items-center justify-between text-xs">
+                                    <span className="text-muted-foreground">Validation progress</span>
+                                    <span className="font-medium">{validatedCount} / {visibleItems.length} items</span>
+                                  </div>
+                                  <div className="h-2 bg-muted rounded-full overflow-hidden">
+                                    <div
+                                      className="h-full bg-gradient-to-r from-green-500 to-emerald-500 transition-all duration-300"
+                                      style={{ width: `${completionPercent}%` }}
+                                      data-testid="validation-progress-bar"
+                                    />
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })()}
                         </div>
-                      </ScrollArea>
+                      </>
                     )}
                   </div>
                 )}
@@ -1940,6 +2168,8 @@ export default function TakeoffPdfViewer({
                   height={imageSize.height}
                 />
               )}
+              
+              {renderRoomOverlays()}
               
               {renderCalibrationLine()}
               
