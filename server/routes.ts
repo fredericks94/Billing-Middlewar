@@ -24193,9 +24193,137 @@ Be THOROUGH. Extract EVERYTHING. Never return empty.`;
         height = height / 1000; // Convert mm to m (ceiling heights shouldn't exceed 10m)
       }
       
-      // Calculate perimeter: use length + width if available, otherwise estimate from area
+      // Calculate perimeter: use wall measurements from AI (like Togal.ai) if available
+      // Priority: 1) totalWallsLM from AI, 2) length+width calculation, 3) area-based estimate
       let perimeter = 0;
-      if (length > 0 && width > 0) {
+      let internalWallsLM = (room as any).internalWallsLM || 0;
+      let externalWallsLM = (room as any).externalWallsLM || 0;
+      let totalWallsLM = (room as any).totalWallsLM || 0;
+      
+      // Use Togal.ai-style wall measurements if available
+      if (totalWallsLM > 0) {
+        perimeter = totalWallsLM;
+        console.log(`[buildRoomScopes] ${roomName}: Using AI wall measurement: ${totalWallsLM}lm (internal: ${internalWallsLM}lm, external: ${externalWallsLM}lm)`);
+      } else if (length > 0 && width > 0) {
+        perimeter = 2 * (length + width);
+      } else if (areaSqm > 0) {
+        // Estimate perimeter assuming square room: perimeter = 4 * sqrt(area)
+        perimeter = 4 * Math.sqrt(areaSqm);
+      }
+      // Calculate perimeter: use wall measurements from AI (like Togal.ai) if available
+      // Priority: 1) totalWallsLM from AI, 2) length+width calculation, 3) area-based estimate
+      let perimeter = 0;
+      let internalWallsLM = (room as any).internalWallsLM || 0;
+      let externalWallsLM = (room as any).externalWallsLM || 0;
+      let totalWallsLM = (room as any).totalWallsLM || 0;
+      
+      // Use Togal.ai-style wall measurements if available
+      if (totalWallsLM > 0) {
+        perimeter = totalWallsLM;
+        console.log(`[buildRoomScopes] ${roomName}: Using AI wall measurement: ${totalWallsLM}lm (internal: ${internalWallsLM}lm, external: ${externalWallsLM}lm)`);
+      } else if (length > 0 && width > 0) {
+        perimeter = 2 * (length + width);
+      } else if (areaSqm > 0) {
+        // Estimate perimeter assuming square room: perimeter = 4 * sqrt(area)
+        perimeter = 4 * Math.sqrt(areaSqm);
+      }
+      // Calculate perimeter: use wall measurements from AI (like Togal.ai) if available
+      // Priority: 1) totalWallsLM from AI, 2) length+width calculation, 3) area-based estimate
+      let perimeter = 0;
+      let internalWallsLM = (room as any).internalWallsLM || 0;
+      let externalWallsLM = (room as any).externalWallsLM || 0;
+      let totalWallsLM = (room as any).totalWallsLM || 0;
+      
+      // Use Togal.ai-style wall measurements if available
+      if (totalWallsLM > 0) {
+        perimeter = totalWallsLM;
+        console.log(`[buildRoomScopes] ${roomName}: Using AI wall measurement: ${totalWallsLM}lm (internal: ${internalWallsLM}lm, external: ${externalWallsLM}lm)`);
+      } else if (length > 0 && width > 0) {
+        perimeter = 2 * (length + width);
+      } else if (areaSqm > 0) {
+        // Estimate perimeter assuming square room: perimeter = 4 * sqrt(area)
+        perimeter = 4 * Math.sqrt(areaSqm);
+      }
+      // Calculate perimeter: use wall measurements from AI (like Togal.ai) if available
+      // Priority: 1) totalWallsLM from AI, 2) length+width calculation, 3) area-based estimate
+      let perimeter = 0;
+      let internalWallsLM = (room as any).internalWallsLM || 0;
+      let externalWallsLM = (room as any).externalWallsLM || 0;
+      let totalWallsLM = (room as any).totalWallsLM || 0;
+      
+      // Use Togal.ai-style wall measurements if available
+      if (totalWallsLM > 0) {
+        perimeter = totalWallsLM;
+        console.log(`[buildRoomScopes] ${roomName}: Using AI wall measurement: ${totalWallsLM}lm (internal: ${internalWallsLM}lm, external: ${externalWallsLM}lm)`);
+      } else if (length > 0 && width > 0) {
+        perimeter = 2 * (length + width);
+      } else if (areaSqm > 0) {
+        // Estimate perimeter assuming square room: perimeter = 4 * sqrt(area)
+        perimeter = 4 * Math.sqrt(areaSqm);
+      }
+      // Calculate perimeter: use wall measurements from AI (like Togal.ai) if available
+      // Priority: 1) totalWallsLM from AI, 2) length+width calculation, 3) area-based estimate
+      let perimeter = 0;
+      let internalWallsLM = (room as any).internalWallsLM || 0;
+      let externalWallsLM = (room as any).externalWallsLM || 0;
+      let totalWallsLM = (room as any).totalWallsLM || 0;
+      
+      // Use Togal.ai-style wall measurements if available
+      if (totalWallsLM > 0) {
+        perimeter = totalWallsLM;
+        console.log(`[buildRoomScopes] ${roomName}: Using AI wall measurement: ${totalWallsLM}lm (internal: ${internalWallsLM}lm, external: ${externalWallsLM}lm)`);
+      } else if (length > 0 && width > 0) {
+        perimeter = 2 * (length + width);
+      } else if (areaSqm > 0) {
+        // Estimate perimeter assuming square room: perimeter = 4 * sqrt(area)
+        perimeter = 4 * Math.sqrt(areaSqm);
+      }
+      // Calculate perimeter: use wall measurements from AI (like Togal.ai) if available
+      // Priority: 1) totalWallsLM from AI, 2) length+width calculation, 3) area-based estimate
+      let perimeter = 0;
+      let internalWallsLM = (room as any).internalWallsLM || 0;
+      let externalWallsLM = (room as any).externalWallsLM || 0;
+      let totalWallsLM = (room as any).totalWallsLM || 0;
+      
+      // Use Togal.ai-style wall measurements if available
+      if (totalWallsLM > 0) {
+        perimeter = totalWallsLM;
+        console.log(`[buildRoomScopes] ${roomName}: Using AI wall measurement: ${totalWallsLM}lm (internal: ${internalWallsLM}lm, external: ${externalWallsLM}lm)`);
+      } else if (length > 0 && width > 0) {
+        perimeter = 2 * (length + width);
+      } else if (areaSqm > 0) {
+        // Estimate perimeter assuming square room: perimeter = 4 * sqrt(area)
+        perimeter = 4 * Math.sqrt(areaSqm);
+      }
+      // Calculate perimeter: use wall measurements from AI (like Togal.ai) if available
+      // Priority: 1) totalWallsLM from AI, 2) length+width calculation, 3) area-based estimate
+      let perimeter = 0;
+      let internalWallsLM = (room as any).internalWallsLM || 0;
+      let externalWallsLM = (room as any).externalWallsLM || 0;
+      let totalWallsLM = (room as any).totalWallsLM || 0;
+      
+      // Use Togal.ai-style wall measurements if available
+      if (totalWallsLM > 0) {
+        perimeter = totalWallsLM;
+        console.log(`[buildRoomScopes] ${roomName}: Using AI wall measurement: ${totalWallsLM}lm (internal: ${internalWallsLM}lm, external: ${externalWallsLM}lm)`);
+      } else if (length > 0 && width > 0) {
+        perimeter = 2 * (length + width);
+      } else if (areaSqm > 0) {
+        // Estimate perimeter assuming square room: perimeter = 4 * sqrt(area)
+        perimeter = 4 * Math.sqrt(areaSqm);
+      }
+      // Calculate perimeter: use wall measurements from AI (like Togal.ai) if available
+      // Priority: 1) totalWallsLM from AI, 2) length+width calculation, 3) area-based estimate
+      let perimeter = 0;
+      let internalWallsLM = (room as any).internalWallsLM || 0;
+      let externalWallsLM = (room as any).externalWallsLM || 0;
+      let totalWallsLM = (room as any).totalWallsLM || 0;
+      
+      // Use Togal.ai-style wall measurements if available
+      if (totalWallsLM > 0) {
+        perimeter = totalWallsLM;
+        console.log(`[buildRoomScopes] ${roomName}: Using AI wall measurement: ${totalWallsLM}lm (internal: ${internalWallsLM}lm, external: ${externalWallsLM}lm)`);
+      } else if (length > 0 && width > 0) {
         perimeter = 2 * (length + width);
       } else if (areaSqm > 0) {
         // Estimate perimeter assuming square room: perimeter = 4 * sqrt(area)
