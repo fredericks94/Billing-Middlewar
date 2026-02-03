@@ -270,6 +270,13 @@ import {
   laborRates,
   type LaborRate,
   type InsertLaborRate,
+  takeoffItems,
+  type TakeoffItem,
+  type InsertTakeoffItem,
+  takeoffShapes,
+  type TakeoffShape,
+  type InsertTakeoffShape,
+  takeoffMigrationLog,
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -7059,6 +7066,205 @@ export class DatabaseStorage implements IStorage {
     if (items.length === 0) return [];
     const results = await db.insert(laborRates).values(items).returning();
     return results;
+  }
+
+  // ============================================================================
+  // TAKEOFF ITEMS & SHAPES (Phase 1 JobTread-style refactor)
+  // ============================================================================
+
+  // --- TAKEOFF ITEMS ---
+
+  async getTakeoffItems(takeoffId: number): Promise<TakeoffItem[]> {
+    return db.select().from(takeoffItems)
+      .where(eq(takeoffItems.takeoffId, takeoffId))
+      .orderBy(takeoffItems.sortOrder, takeoffItems.id);
+  }
+
+  async getTakeoffItemById(id: number): Promise<TakeoffItem | undefined> {
+    const [result] = await db.select().from(takeoffItems).where(eq(takeoffItems.id, id)).limit(1);
+    return result;
+  }
+
+  async createTakeoffItem(data: InsertTakeoffItem): Promise<TakeoffItem> {
+    const [result] = await db.insert(takeoffItems).values(data).returning();
+    return result;
+  }
+
+  async updateTakeoffItem(id: number, data: Partial<InsertTakeoffItem>): Promise<TakeoffItem | undefined> {
+    const [result] = await db.update(takeoffItems)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(takeoffItems.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteTakeoffItem(id: number): Promise<void> {
+    // Shapes are cascade deleted via FK constraint
+    await db.delete(takeoffItems).where(eq(takeoffItems.id, id));
+  }
+
+  // Find or create an item based on grouping key (level, room, category, itemType, unit, name)
+  async findOrCreateTakeoffItem(
+    takeoffId: number,
+    groupKey: {
+      level?: string | null;
+      room?: string | null;
+      category?: string | null;
+      itemType?: string | null;
+      unit: string;
+      name: string;
+      color?: string | null;
+    }
+  ): Promise<TakeoffItem> {
+    // Look for existing item with same grouping
+    const conditions = [eq(takeoffItems.takeoffId, takeoffId)];
+    
+    // Match on all group fields - treat null and undefined the same
+    if (groupKey.level) {
+      conditions.push(eq(takeoffItems.level, groupKey.level));
+    } else {
+      conditions.push(isNull(takeoffItems.level));
+    }
+    
+    if (groupKey.room) {
+      conditions.push(eq(takeoffItems.room, groupKey.room));
+    } else {
+      conditions.push(isNull(takeoffItems.room));
+    }
+    
+    if (groupKey.category) {
+      conditions.push(eq(takeoffItems.category, groupKey.category));
+    } else {
+      conditions.push(isNull(takeoffItems.category));
+    }
+    
+    if (groupKey.itemType) {
+      conditions.push(eq(takeoffItems.itemType, groupKey.itemType));
+    } else {
+      conditions.push(isNull(takeoffItems.itemType));
+    }
+    
+    conditions.push(eq(takeoffItems.unit, groupKey.unit));
+    conditions.push(eq(takeoffItems.name, groupKey.name));
+    
+    const [existing] = await db.select().from(takeoffItems)
+      .where(and(...conditions))
+      .limit(1);
+    
+    if (existing) {
+      return existing;
+    }
+    
+    // Create new item
+    const [newItem] = await db.insert(takeoffItems).values({
+      takeoffId,
+      level: groupKey.level || null,
+      room: groupKey.room || null,
+      category: groupKey.category || null,
+      itemType: groupKey.itemType || null,
+      unit: groupKey.unit,
+      name: groupKey.name,
+      color: groupKey.color || null,
+      totalQuantity: 0,
+    }).returning();
+    
+    return newItem;
+  }
+
+  // Recalculate item total from all linked shapes
+  async recalculateTakeoffItemTotal(itemId: number): Promise<TakeoffItem | undefined> {
+    // Sum all shapes' calculatedValue for this item
+    const [sumResult] = await db.select({
+      total: sql<number>`COALESCE(SUM(${takeoffShapes.calculatedValue}), 0)`
+    }).from(takeoffShapes).where(eq(takeoffShapes.itemId, itemId));
+    
+    const total = sumResult?.total ?? 0;
+    
+    // Update the item's totalQuantity
+    const [updated] = await db.update(takeoffItems)
+      .set({ totalQuantity: total, updatedAt: new Date() })
+      .where(eq(takeoffItems.id, itemId))
+      .returning();
+    
+    return updated;
+  }
+
+  // --- TAKEOFF SHAPES ---
+
+  async getTakeoffShapes(itemId: number): Promise<TakeoffShape[]> {
+    return db.select().from(takeoffShapes)
+      .where(eq(takeoffShapes.itemId, itemId))
+      .orderBy(takeoffShapes.id);
+  }
+
+  async getTakeoffShapesByPage(pageId: number): Promise<TakeoffShape[]> {
+    return db.select().from(takeoffShapes)
+      .where(eq(takeoffShapes.pageId, pageId))
+      .orderBy(takeoffShapes.id);
+  }
+
+  async getTakeoffShapeById(id: number): Promise<TakeoffShape | undefined> {
+    const [result] = await db.select().from(takeoffShapes).where(eq(takeoffShapes.id, id)).limit(1);
+    return result;
+  }
+
+  async createTakeoffShape(data: InsertTakeoffShape): Promise<TakeoffShape> {
+    const [result] = await db.insert(takeoffShapes).values(data).returning();
+    return result;
+  }
+
+  async updateTakeoffShape(id: number, data: Partial<InsertTakeoffShape>): Promise<TakeoffShape | undefined> {
+    const [result] = await db.update(takeoffShapes)
+      .set(data)
+      .where(eq(takeoffShapes.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteTakeoffShape(id: number): Promise<void> {
+    await db.delete(takeoffShapes).where(eq(takeoffShapes.id, id));
+  }
+
+  // Get all shapes for a takeoff (via items)
+  async getTakeoffShapesByTakeoff(takeoffId: number): Promise<(TakeoffShape & { item: TakeoffItem })[]> {
+    const items = await this.getTakeoffItems(takeoffId);
+    const itemIds = items.map(i => i.id);
+    
+    if (itemIds.length === 0) return [];
+    
+    const shapes = await db.select().from(takeoffShapes)
+      .where(inArray(takeoffShapes.itemId, itemIds))
+      .orderBy(takeoffShapes.itemId, takeoffShapes.id);
+    
+    // Join items to shapes
+    const itemMap = new Map(items.map(i => [i.id, i]));
+    return shapes.map(s => ({
+      ...s,
+      item: itemMap.get(s.itemId)!
+    }));
+  }
+
+  // --- MIGRATION LOG ---
+
+  async getTakeoffMigrationLog(takeoffId: number): Promise<{ migratedAt: Date } | undefined> {
+    const [result] = await db.select().from(takeoffMigrationLog)
+      .where(eq(takeoffMigrationLog.takeoffId, takeoffId))
+      .limit(1);
+    return result ? { migratedAt: result.migratedAt } : undefined;
+  }
+
+  async createTakeoffMigrationLog(data: {
+    takeoffId: number;
+    itemsCreated: number;
+    shapesCreated: number;
+    measurementsProcessed: number;
+    notes?: string;
+  }): Promise<void> {
+    await db.insert(takeoffMigrationLog).values(data);
+  }
+
+  async deleteTakeoffMigrationLog(takeoffId: number): Promise<void> {
+    await db.delete(takeoffMigrationLog).where(eq(takeoffMigrationLog.takeoffId, takeoffId));
   }
 }
 
