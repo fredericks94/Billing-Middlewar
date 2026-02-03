@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { JobScopeItem } from "@shared/schema";
 
 interface ChatMessage {
   id: string;
@@ -32,36 +33,9 @@ interface ChatMessage {
   highlights?: string[];
 }
 
-interface ScopeItem {
-  id: number;
-  jobId: string;
-  parentId?: number | null;
-  sortOrder?: number;
-  code?: string | null;
-  name: string;
-  trade?: string | null;
-  category?: string | null;
-  tradeColor?: string | null;
-  unit?: string | null;
-  aiQuantity?: number | null;
-  aiConfidence?: number | null;
-  validatedQuantity?: number | null;
-  finalQuantity?: number | null;
-  scopeDescription?: string | null;
-  scopeNotes?: string | null;
-  defaultUnitCost?: number | null;
-  defaultMarginPercent?: number | null;
-  status: "proposed" | "in_takeoff" | "validated" | "budgeted" | "locked";
-  isFromAi?: boolean;
-  isManuallyAdded?: boolean;
-  isDeleted?: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
 interface PlanChatProps {
   jobId: string;
-  scopeItems: ScopeItem[];
+  scopeItems: JobScopeItem[];
   scopeAnalysis: any;
   onHighlightRoom?: (roomName: string) => void;
   className?: string;

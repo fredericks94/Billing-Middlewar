@@ -101,6 +101,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import type { TakeoffMeasurement, InsertTakeoffMeasurement } from "@shared/client-schema";
 import { TAKEOFF_ITEM_TYPES, TAKEOFF_CATEGORIES } from "@shared/client-schema";
+import type { JobScopeItem } from "@shared/schema";
 
 type MeasurementTool = "select" | "calibrate" | "length" | "area" | "wall_area" | "count";
 
@@ -191,32 +192,7 @@ interface TakeoffParameter {
   measurementIds?: number[];
 }
 
-interface ScopeItem {
-  id: number;
-  jobId: string;
-  parentId?: number | null;
-  sortOrder?: number;
-  code?: string | null;
-  name: string;
-  trade?: string | null;
-  category?: string | null;
-  tradeColor?: string | null;
-  unit?: string | null;
-  aiQuantity?: number | null;
-  aiConfidence?: number | null;
-  validatedQuantity?: number | null;
-  finalQuantity?: number | null;
-  scopeDescription?: string | null;
-  scopeNotes?: string | null;
-  defaultUnitCost?: number | null;
-  defaultMarginPercent?: number | null;
-  status: "proposed" | "in_takeoff" | "validated" | "budgeted" | "locked";
-  isFromAi?: boolean;
-  isManuallyAdded?: boolean;
-  isDeleted?: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
+type ScopeItem = JobScopeItem;
 
 const SCOPE_STATUS_CONFIG: Record<string, { label: string; color: string; icon: typeof CheckCircle2 }> = {
   proposed: { label: "Proposed", color: "#6B7280", icon: Brain },
