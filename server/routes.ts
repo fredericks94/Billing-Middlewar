@@ -11448,6 +11448,104 @@ Keep the tone professional but clear.`;
   });
 
   // ============================================
+  // TAKEOFF WORKSPACE DATA API (Feature Flag)
+  // ============================================
+
+  // GET /api/takeoffs/:takeoffId/takeoff-workspace-data - Unified workspace data with feature flag
+  app.get("/api/takeoffs/:takeoffId/takeoff-workspace-data", async (req, res) => {
+    try {
+      const takeoffId = parseInt(req.params.takeoffId);
+      if (isNaN(takeoffId)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+      
+      const takeoff = await storage.getTakeoffById(takeoffId);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+      
+      // Check feature flag - defaults to false (legacy mode)
+      const takeoffV2Enabled = process.env.TAKEOFF_V2_ENABLED === 'true';
+      
+      // Get pages for both versions
+      const rawPages = await storage.getTakeoffPagesByTakeoff(takeoffId);
+      const pages = rawPages.map(p => ({
+        id: p.id,
+        takeoffId: p.takeoffId,
+        pageNumber: p.pageNumber,
+        label: p.label,
+        isCalibrated: p.isCalibrated,
+        scaleValue: p.scaleValue ? Number(p.scaleValue) : null,
+        scaleUnit: p.scaleUnit,
+        imageUrl: p.imageUrl,
+      }));
+      
+      if (takeoffV2Enabled) {
+        // V2: Return JobTread-style items with shapes
+        const items = await storage.getTakeoffItems(takeoffId);
+        
+        const itemsWithShapes = await Promise.all(items.map(async (item) => {
+          const rawShapes = await storage.getTakeoffShapes(item.id);
+          const shapes = rawShapes.map(s => ({
+            id: s.id,
+            itemId: s.itemId,
+            pageId: s.pageId,
+            shapeType: s.shapeType,
+            points: Array.isArray(s.points) ? s.points : [],
+            label: s.label,
+            calculatedValue: Number(s.calculatedValue) || 0,
+          }));
+          
+          return {
+            id: item.id,
+            takeoffId: item.takeoffId,
+            level: item.level,
+            room: item.room,
+            category: item.category,
+            itemType: item.itemType,
+            name: item.name,
+            unit: item.unit,
+            color: item.color,
+            totalQuantity: Number(item.totalQuantity) || 0,
+            sortOrder: item.sortOrder,
+            shapes,
+          };
+        }));
+        
+        res.json({
+          version: 2,
+          takeoffId,
+          items: itemsWithShapes,
+          pages,
+        });
+      } else {
+        // V1: Return legacy measurements
+        const measurements = await storage.getTakeoffMeasurements(takeoffId);
+        
+        res.json({
+          version: 1,
+          takeoffId,
+          measurements,
+          pages,
+        });
+      }
+    } catch (error) {
+      console.error("Error fetching takeoff workspace data:", error);
+      res.status(500).json({ error: "Failed to fetch workspace data" });
+    }
+  });
+
+  // GET /api/config/takeoff-version - Get current takeoff data version
+  app.get("/api/config/takeoff-version", async (req, res) => {
+    const takeoffV2Enabled = process.env.TAKEOFF_V2_ENABLED === 'true';
+    res.json({ 
+      version: takeoffV2Enabled ? 2 : 1,
+      takeoffV2Enabled,
+    });
+  });
+
+
+  // ============================================
   // TAKEOFF ITEMS & SHAPES API (Phase 1 JobTread-style)
   // ============================================
 
