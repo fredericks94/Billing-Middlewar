@@ -113,6 +113,8 @@ class RealtimeClient {
       case "budget":
       case "notification":
       case "dashboardRefresh":
+      case "scopeAnalysisProgress":
+      case "visualAnalysisEvent":
         this.dispatchEvent(data as RealtimeEvent);
         break;
 

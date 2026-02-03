@@ -6,6 +6,7 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { PlanChat } from "@/components/plan-chat";
 import { RepeatingGroups } from "@/components/repeating-groups";
+import LiveAnalysisOverlay from "@/components/live-analysis-overlay";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -2212,6 +2213,17 @@ export default function TakeoffPdfViewer({
               {renderDrawingPreview()}
             </Layer>
           </Stage>
+          
+          <LiveAnalysisOverlay
+            jobId={jobId}
+            canvasWidth={stageSize.width}
+            canvasHeight={stageSize.height}
+            isAnalyzing={isAnalyzingPlans}
+            currentPage={currentPage}
+            onAnalysisComplete={() => {
+              queryClient.invalidateQueries({ queryKey: ["/api/jobs", jobId, "scope-items"] });
+            }}
+          />
         </div>
 
         <PlanChat

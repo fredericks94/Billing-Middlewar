@@ -19,6 +19,26 @@ interface RealtimeEvent {
   timestamp: number;
 }
 
+export interface VisualAnalysisEvent {
+  type: 'scan_start' | 'scan_line' | 'corner_detected' | 'wall_measured' | 'room_identified' | 'page_complete';
+  pageNumber: number;
+  timestamp: number;
+  scanProgress?: number;
+  corners?: Array<{ x: number; y: number; label?: string }>;
+  wall?: { 
+    start: { x: number; y: number }; 
+    end: { x: number; y: number }; 
+    lengthMm: number;
+    label?: string;
+  };
+  room?: {
+    name: string;
+    polygon: Array<{ x: number; y: number }>;
+    areaSqm: number;
+    color: string;
+  };
+}
+
 class RealtimeService {
   private wss: WebSocketServer | null = null;
   private clients: Map<WebSocket, Client> = new Map();
@@ -311,16 +331,29 @@ export function emitScopeAnalysisProgress(jobId: string, progress: {
   percent: number;
   message: string;
   details?: string;
+  visualEvents?: VisualAnalysisEvent[];
 }) {
   realtimeService.broadcast({
     type: "scopeAnalysisProgress",
     channel: `job:${jobId}`,
     data: { jobId, ...progress }
   });
-  // Also broadcast to global channel for any listeners
   realtimeService.broadcast({
     type: "scopeAnalysisProgress",
     channel: "global",
     data: { jobId, ...progress }
+  });
+}
+
+export function emitVisualAnalysisEvent(jobId: string, event: VisualAnalysisEvent) {
+  realtimeService.broadcast({
+    type: "visualAnalysisEvent",
+    channel: `job:${jobId}`,
+    data: { jobId, event }
+  });
+  realtimeService.broadcast({
+    type: "visualAnalysisEvent",
+    channel: "global",
+    data: { jobId, event }
   });
 }

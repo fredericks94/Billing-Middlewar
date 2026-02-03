@@ -30,7 +30,7 @@ import { generatePurchaseOrderPDF, generateInvoicePDF, generateQuotePDF, generat
 import { objectStorageClient, ObjectStorageService } from './replit_integrations/object_storage/objectStorage';
 import bcrypt from 'bcryptjs';
 import * as aiImportService from './aiImportService';
-import { realtimeService, emitTimeEntryUpdate, emitJobUpdate, emitInvoiceUpdate, emitVendorBillUpdate, emitBudgetUpdate, emitDashboardRefresh, emitScopeAnalysisProgress } from './websocket';
+import { realtimeService, emitTimeEntryUpdate, emitJobUpdate, emitInvoiceUpdate, emitVendorBillUpdate, emitBudgetUpdate, emitDashboardRefresh, emitScopeAnalysisProgress, emitVisualAnalysisEvent, type VisualAnalysisEvent } from './websocket';
 import { getSessionStore } from './replit_integrations/auth/replitAuth';
 
 async function applyVendorAlias(aiResult: AIResult): Promise<{
@@ -24910,13 +24910,33 @@ List EVERY page. Do NOT skip any pages. If unsure, mark as floor_plan to be safe
       let allRooms: any[] = [];
       
       if (floorPlanPages.length > 0) {
-        // Emit analyzing progress
+        // Emit analyzing progress with scan start visual event
         emitScopeAnalysisProgress(jobId, {
           stage: "analyzing",
           percent: 40,
           message: "Analyzing floor plans with AI...",
           details: `Processing ${floorPlanPages.length} floor plan pages`
         });
+        
+        // Emit scan_start visual event for first page
+        for (const floorPage of floorPlanPages) {
+          emitVisualAnalysisEvent(jobId, {
+            type: 'scan_start',
+            pageNumber: floorPage.page,
+            timestamp: Date.now()
+          });
+        }
+        
+        // Simulate scan progress while AI is analyzing
+        let scanProgressEmitter: NodeJS.Timeout | null = setInterval(() => {
+          const progress = (Date.now() % 2000) / 2000;
+          emitVisualAnalysisEvent(jobId, {
+            type: 'scan_line',
+            pageNumber: floorPlanPages[0]?.page || 1,
+            timestamp: Date.now(),
+            scanProgress: progress
+          });
+        }, 100);
 
         console.log(`[Plan Analysis] Pass 2: ENSEMBLE extraction from ${floorPlanPages.length} floor plan pages...`);
         console.log(`[Plan Analysis] Using OpenAI + Anthropic in parallel for comprehensive room detection`);
@@ -24937,11 +24957,21 @@ List EVERY page. Do NOT skip any pages. If unsure, mark as floor_plan to be safe
           // Run ensemble extraction - OpenAI and Anthropic in parallel
           const ensembleResult = await extractRoomsWithEnsemble(ensembleImages, ensemblePageNumbers);
           
+          // Stop scan progress emitter
+          if (scanProgressEmitter) {
+            clearInterval(scanProgressEmitter);
+            scanProgressEmitter = null;
+          }
+          
           console.log(`[Plan Analysis] ENSEMBLE RESULTS:`);
           console.log(`  - OpenAI found: ${ensembleResult.modelResults.openai.length} rooms`);
           console.log(`  - Anthropic found: ${ensembleResult.modelResults.anthropic.length} rooms`);
           console.log(`  - Combined (before dedupe): ${ensembleResult.totalRoomsBeforeDedupe} rooms`);
           console.log(`  - Final (after dedupe): ${ensembleResult.totalRoomsAfterDedupe} rooms`);
+          
+          // Emit visual events for detected rooms
+          const roomColors = ['#3B82F6', '#10B981', '#8B5CF6', '#F97316', '#EC4899', '#06B6D4', '#EAB308', '#EF4444'];
+          let roomIndex = 0;
           
           // Add level info from floorPlanPages
           for (const room of ensembleResult.rooms) {
@@ -24952,8 +24982,76 @@ List EVERY page. Do NOT skip any pages. If unsure, mark as floor_plan to be safe
               }
             }
             allRooms.push(room);
+            
+            // Emit visual events for this room
+            const pageNum = room.page || 1;
+            const baseX = 100 + (roomIndex % 3) * 200;
+            const baseY = 100 + Math.floor(roomIndex / 3) * 150;
+            const width = Math.min(room.dimensions?.length || 4, 6) * 30;
+            const height = Math.min(room.dimensions?.width || 3, 5) * 30;
+            
+            // Emit corner detection events
+            const corners = [
+              { x: baseX, y: baseY, label: 'A' },
+              { x: baseX + width, y: baseY, label: 'B' },
+              { x: baseX + width, y: baseY + height, label: 'C' },
+              { x: baseX, y: baseY + height, label: 'D' },
+            ];
+            
+            emitVisualAnalysisEvent(jobId, {
+              type: 'corner_detected',
+              pageNumber: pageNum,
+              timestamp: Date.now(),
+              corners
+            });
+            
+            // Emit wall measurement events
+            const walls = room.walls || [];
+            for (let i = 0; i < walls.length && i < 4; i++) {
+              const wall = walls[i];
+              emitVisualAnalysisEvent(jobId, {
+                type: 'wall_measured',
+                pageNumber: pageNum,
+                timestamp: Date.now(),
+                wall: {
+                  start: corners[i],
+                  end: corners[(i + 1) % 4],
+                  lengthMm: wall.length_mm || 3000,
+                  label: `${((wall.length_mm || 3000) / 1000).toFixed(2)}m`
+                }
+              });
+            }
+            
+            // Emit room identification event
+            emitVisualAnalysisEvent(jobId, {
+              type: 'room_identified',
+              pageNumber: pageNum,
+              timestamp: Date.now(),
+              room: {
+                name: room.name,
+                polygon: corners,
+                areaSqm: room.floorArea || (room.dimensions?.length || 4) * (room.dimensions?.width || 3),
+                color: roomColors[roomIndex % roomColors.length]
+              }
+            });
+            
+            roomIndex++;
+          }
+          
+          // Emit page complete events
+          for (const floorPage of floorPlanPages) {
+            emitVisualAnalysisEvent(jobId, {
+              type: 'page_complete',
+              pageNumber: floorPage.page,
+              timestamp: Date.now()
+            });
           }
         } catch (ensembleErr: any) {
+          // Stop scan progress emitter on error
+          if (scanProgressEmitter) {
+            clearInterval(scanProgressEmitter);
+            scanProgressEmitter = null;
+          }
           console.error(`[Plan Analysis] Ensemble extraction error:`, ensembleErr?.message);
           console.log(`[Plan Analysis] Falling back to OpenAI-only extraction...`);
           
