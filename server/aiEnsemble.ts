@@ -11,6 +11,14 @@ const anthropic = new Anthropic({
   baseURL: process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL,
 });
 
+export interface WallSegment {
+  wallId?: string;
+  length_mm: number;
+  wallType?: 'internal' | 'external';
+  hasWindow?: boolean;
+  hasDoor?: boolean;
+}
+
 export interface RoomExtraction {
   name: string;
   level: string;
@@ -19,6 +27,13 @@ export interface RoomExtraction {
   wallArea?: number;
   ceilingArea?: number;
   dimensions?: { length: number; width: number };
+  walls?: WallSegment[];
+  wallPerimeter?: number;
+  externalAngles?: number;
+  internalAngles?: number;
+  bulkheads?: string;
+  windowCount?: number;
+  doorCount?: number;
   page?: number;
   confidence?: number;
   source?: string;
@@ -89,6 +104,13 @@ function mergeRoom(existing: RoomExtraction, newRoom: RoomExtraction): RoomExtra
     wallArea: existing.wallArea || newRoom.wallArea,
     ceilingArea: existing.ceilingArea || newRoom.ceilingArea,
     dimensions: existing.dimensions || newRoom.dimensions,
+    walls: existing.walls?.length ? existing.walls : newRoom.walls,
+    wallPerimeter: existing.wallPerimeter || newRoom.wallPerimeter,
+    externalAngles: existing.externalAngles || newRoom.externalAngles,
+    internalAngles: existing.internalAngles || newRoom.internalAngles,
+    bulkheads: existing.bulkheads || newRoom.bulkheads,
+    windowCount: existing.windowCount || newRoom.windowCount,
+    doorCount: existing.doorCount || newRoom.doorCount,
     page: existing.page || newRoom.page,
     confidence: Math.max(existing.confidence || 0, newRoom.confidence || 0),
     source: `${existing.source || ''},${newRoom.source || ''}`.replace(/^,|,$/g, ''),
@@ -115,23 +137,61 @@ function deduplicateRooms(allRooms: RoomExtraction[]): RoomExtraction[] {
   return merged;
 }
 
-const ROOM_EXTRACTION_PROMPT = `You are analyzing a construction floor plan image. Extract ALL rooms and spaces visible on this page.
+const ROOM_EXTRACTION_PROMPT = `You are an expert construction estimator with keen eyes analyzing floor plan images. Your job is to extract EVERY room, wall, and measurement visible.
 
-For EACH room/space, provide:
-- name: The room label exactly as shown (e.g., "Living Room", "Bedroom 1", "Kitchen", "Bathroom", "Ensuite", "Study", "Garage", "Entry", "Hallway", "WC", "Laundry", "Pantry", "Robe", "WIR")
-- level: The floor level (e.g., "Ground", "First", "Second", "Lower Ground", "Upper")
-- floorArea: Floor area in square meters if dimensions are visible
-- ceilingHeight: Ceiling height in millimeters if noted
-- dimensions: Length and width in meters if visible
+For EACH room/space, extract:
+- name: The room label exactly as shown (e.g., "Living Room", "Bedroom 1", "Kitchen", "Bathroom", "Ensuite", "Study", "Garage", "Entry", "Hallway", "WC", "Laundry", "Pantry", "Robe", "WIR", "Alfresco", "Porch", "Powder Room")
+- level: The floor level (e.g., "Ground", "First", "Second", "Lower Ground", "Upper", "Basement")
+- floorArea: Floor area in m² (calculate from dimensions if not labeled)
+- ceilingHeight: Ceiling height in mm if noted (common: 2400, 2700, 3000, 3600)
+- dimensions: { length: meters, width: meters } from dimension lines
+- walls: Array of wall segments with lengths in mm (look at dimension annotations on each wall edge)
+- wallPerimeter: Total wall perimeter in linear meters (sum of all wall lengths)
+- ceilingArea: Ceiling area in m² (usually equals floor area unless raked/bulkhead)
+- externalAngles: Count of external corners (90° or greater angles pointing outward)
+- internalAngles: Count of internal corners (90° or greater angles pointing inward)
+- bulkheads: Any bulkhead/dropped ceiling areas noted
+- windowCount: Number of windows visible in the room
+- doorCount: Number of doors visible
 
-IMPORTANT:
-- Extract EVERY room, even small ones like WC, Robe, Pantry
-- Include hallways, entries, and circulation spaces
-- Look for room labels and dimension annotations
-- Extract measurements from dimension lines when visible
-- If you see multiple levels on the same page, include all rooms
+MEASUREMENT READING TIPS:
+- Dimension lines show measurements in mm (e.g., 3600 = 3.6m) or in meters with decimals
+- Look for dimension strings along walls: "3600", "4200", "2700", "5400" are common
+- Room areas may be labeled as "12.5m²" or "12.5 SQM"
+- Check for ceiling height annotations (often in sections or noted on plan)
+- Count wall segments by following the room boundary
 
-Return JSON: { "rooms": [...] }`;
+CRITICAL REQUIREMENTS:
+1. Extract EVERY room - don't miss small spaces (WC, Robe, Pantry, Powder Room)
+2. Include ALL hallways, entries, corridors, and circulation areas
+3. Read EVERY dimension line visible - don't estimate, read the actual numbers
+4. For irregularly shaped rooms, list each wall segment separately
+5. If dimensions aren't visible, estimate based on scale or labeled areas
+6. Look for ceiling height variations (raked ceilings, bulkheads, voids)
+7. Count external angles accurately - corners that protrude outward
+
+Return JSON: { "rooms": [...], "pageInfo": { "drawingTitle": "...", "scale": "...", "planType": "PROPOSED/EXISTING/DEMOLITION" } }`;
+
+const WALL_MEASUREMENT_PROMPT = `You are measuring walls on a construction floor plan with precision. Focus on extracting EVERY wall dimension.
+
+For each wall segment you can identify:
+- roomName: Which room this wall belongs to
+- wallId: A unique identifier like "North Wall", "Wall A-B", "External Wall 1"  
+- length_mm: The length in millimeters (read from dimension lines)
+- height_mm: Wall height in mm (from floor to ceiling, typically 2400, 2700, 3000)
+- wallType: "internal" or "external" 
+- hasWindow: true/false
+- hasDoor: true/false
+- windowArea_m2: Total window area on this wall
+- doorArea_m2: Total door area on this wall
+- netWallArea_m2: Gross wall area minus openings
+
+Read dimension annotations carefully:
+- "3600" means 3600mm = 3.6 meters
+- "2.7" or "2700" could be 2.7m or 2700mm - use context
+- Look for leader lines pointing to dimension text
+
+Return JSON: { "walls": [...], "totalExternalWalls_lm": X, "totalInternalWalls_lm": Y }`;
 
 async function extractWithOpenAI(
   images: Array<{ base64: string; mimeType: string }>,
