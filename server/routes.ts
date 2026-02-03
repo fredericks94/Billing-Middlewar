@@ -11448,6 +11448,344 @@ Keep the tone professional but clear.`;
   });
 
   // ============================================
+  // TAKEOFF ITEMS & SHAPES API (Phase 1 JobTread-style)
+  // ============================================
+
+  // GET /api/takeoffs/:takeoffId/items - Get all items for a takeoff
+  app.get("/api/takeoffs/:takeoffId/items", async (req, res) => {
+    try {
+      const takeoffId = parseInt(req.params.takeoffId);
+      if (isNaN(takeoffId)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+      
+      const takeoff = await storage.getTakeoffById(takeoffId);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+      
+      const items = await storage.getTakeoffItems(takeoffId);
+      res.json(items);
+    } catch (error) {
+      console.error("Error fetching takeoff items:", error);
+      res.status(500).json({ error: "Failed to fetch items" });
+    }
+  });
+
+  // GET /api/takeoffs/:takeoffId/items-with-shapes - Get all items with their shapes
+  app.get("/api/takeoffs/:takeoffId/items-with-shapes", async (req, res) => {
+    try {
+      const takeoffId = parseInt(req.params.takeoffId);
+      if (isNaN(takeoffId)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+      
+      const takeoff = await storage.getTakeoffById(takeoffId);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+      
+      const items = await storage.getTakeoffItems(takeoffId);
+      
+      // Fetch shapes for each item
+      const itemsWithShapes = await Promise.all(items.map(async (item) => {
+        const shapes = await storage.getTakeoffShapes(item.id);
+        return { ...item, shapes };
+      }));
+      
+      res.json(itemsWithShapes);
+    } catch (error) {
+      console.error("Error fetching takeoff items with shapes:", error);
+      res.status(500).json({ error: "Failed to fetch items with shapes" });
+    }
+  });
+
+  // POST /api/takeoffs/:takeoffId/items - Create a new item
+  app.post("/api/takeoffs/:takeoffId/items", async (req, res) => {
+    try {
+      const takeoffId = parseInt(req.params.takeoffId);
+      if (isNaN(takeoffId)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+      
+      const takeoff = await storage.getTakeoffById(takeoffId);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+      
+      const { name, unit, level, room, category, itemType, color } = req.body;
+      if (!name || !unit) {
+        return res.status(400).json({ error: "Name and unit are required" });
+      }
+      
+      const item = await storage.createTakeoffItem({
+        takeoffId,
+        name,
+        unit,
+        level: level || null,
+        room: room || null,
+        category: category || null,
+        itemType: itemType || null,
+        color: color || null,
+        totalQuantity: 0,
+      });
+      
+      res.status(201).json(item);
+    } catch (error) {
+      console.error("Error creating takeoff item:", error);
+      res.status(500).json({ error: "Failed to create item" });
+    }
+  });
+
+  // PATCH /api/takeoff-items/:itemId - Update an item
+  app.patch("/api/takeoff-items/:itemId", async (req, res) => {
+    try {
+      const itemId = parseInt(req.params.itemId);
+      if (isNaN(itemId)) {
+        return res.status(400).json({ error: "Invalid item ID" });
+      }
+      
+      const item = await storage.updateTakeoffItem(itemId, req.body);
+      if (!item) {
+        return res.status(404).json({ error: "Item not found" });
+      }
+      
+      res.json(item);
+    } catch (error) {
+      console.error("Error updating takeoff item:", error);
+      res.status(500).json({ error: "Failed to update item" });
+    }
+  });
+
+  // DELETE /api/takeoff-items/:itemId - Delete an item (and its shapes)
+  app.delete("/api/takeoff-items/:itemId", async (req, res) => {
+    try {
+      const itemId = parseInt(req.params.itemId);
+      if (isNaN(itemId)) {
+        return res.status(400).json({ error: "Invalid item ID" });
+      }
+      
+      const existing = await storage.getTakeoffItemById(itemId);
+      if (!existing) {
+        return res.status(404).json({ error: "Item not found" });
+      }
+      
+      await storage.deleteTakeoffItem(itemId);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting takeoff item:", error);
+      res.status(500).json({ error: "Failed to delete item" });
+    }
+  });
+
+  // --- SHAPES ---
+
+  // GET /api/takeoff-items/:itemId/shapes - Get all shapes for an item
+  app.get("/api/takeoff-items/:itemId/shapes", async (req, res) => {
+    try {
+      const itemId = parseInt(req.params.itemId);
+      if (isNaN(itemId)) {
+        return res.status(400).json({ error: "Invalid item ID" });
+      }
+      
+      const item = await storage.getTakeoffItemById(itemId);
+      if (!item) {
+        return res.status(404).json({ error: "Item not found" });
+      }
+      
+      const shapes = await storage.getTakeoffShapes(itemId);
+      res.json(shapes);
+    } catch (error) {
+      console.error("Error fetching takeoff shapes:", error);
+      res.status(500).json({ error: "Failed to fetch shapes" });
+    }
+  });
+
+  // POST /api/takeoff-items/:itemId/shapes - Create a shape for an item
+  app.post("/api/takeoff-items/:itemId/shapes", async (req, res) => {
+    try {
+      const itemId = parseInt(req.params.itemId);
+      if (isNaN(itemId)) {
+        return res.status(400).json({ error: "Invalid item ID" });
+      }
+      
+      const item = await storage.getTakeoffItemById(itemId);
+      if (!item) {
+        return res.status(404).json({ error: "Item not found" });
+      }
+      
+      const { shapeType, points, pageId, label, calculatedValue } = req.body;
+      if (!shapeType || !points || typeof calculatedValue !== 'number') {
+        return res.status(400).json({ error: "shapeType, points, and calculatedValue are required" });
+      }
+      
+      const shape = await storage.createTakeoffShape({
+        itemId,
+        pageId: pageId || null,
+        shapeType,
+        points,
+        label: label || null,
+        calculatedValue,
+      });
+      
+      // Recalculate item total
+      await storage.recalculateTakeoffItemTotal(itemId);
+      
+      res.status(201).json(shape);
+    } catch (error) {
+      console.error("Error creating takeoff shape:", error);
+      res.status(500).json({ error: "Failed to create shape" });
+    }
+  });
+
+  // PATCH /api/takeoff-shapes/:shapeId - Update a shape
+  app.patch("/api/takeoff-shapes/:shapeId", async (req, res) => {
+    try {
+      const shapeId = parseInt(req.params.shapeId);
+      if (isNaN(shapeId)) {
+        return res.status(400).json({ error: "Invalid shape ID" });
+      }
+      
+      const existing = await storage.getTakeoffShapeById(shapeId);
+      if (!existing) {
+        return res.status(404).json({ error: "Shape not found" });
+      }
+      
+      const shape = await storage.updateTakeoffShape(shapeId, req.body);
+      
+      // Recalculate item total if calculatedValue changed
+      if (req.body.calculatedValue !== undefined) {
+        await storage.recalculateTakeoffItemTotal(existing.itemId);
+      }
+      
+      res.json(shape);
+    } catch (error) {
+      console.error("Error updating takeoff shape:", error);
+      res.status(500).json({ error: "Failed to update shape" });
+    }
+  });
+
+  // DELETE /api/takeoff-shapes/:shapeId - Delete a shape
+  app.delete("/api/takeoff-shapes/:shapeId", async (req, res) => {
+    try {
+      const shapeId = parseInt(req.params.shapeId);
+      if (isNaN(shapeId)) {
+        return res.status(400).json({ error: "Invalid shape ID" });
+      }
+      
+      const existing = await storage.getTakeoffShapeById(shapeId);
+      if (!existing) {
+        return res.status(404).json({ error: "Shape not found" });
+      }
+      
+      const itemId = existing.itemId;
+      await storage.deleteTakeoffShape(shapeId);
+      
+      // Recalculate item total
+      await storage.recalculateTakeoffItemTotal(itemId);
+      
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting takeoff shape:", error);
+      res.status(500).json({ error: "Failed to delete shape" });
+    }
+  });
+
+  // --- MIGRATION UTILITY ---
+
+  // POST /api/admin/migrate-takeoff/:takeoffId - Migrate old measurements to new items/shapes model
+  app.post("/api/admin/migrate-takeoff/:takeoffId", async (req, res) => {
+    try {
+      const takeoffId = parseInt(req.params.takeoffId);
+      if (isNaN(takeoffId)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+      
+      const takeoff = await storage.getTakeoffById(takeoffId);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+      
+      // Check if already migrated
+      const migrationLog = await storage.getTakeoffMigrationLog(takeoffId);
+      if (migrationLog) {
+        return res.status(400).json({ 
+          error: "Takeoff already migrated",
+          migratedAt: migrationLog.migratedAt
+        });
+      }
+      
+      // Get all measurements for this takeoff
+      const measurements = await storage.getTakeoffMeasurements(takeoffId);
+      
+      let itemsCreated = 0;
+      let shapesCreated = 0;
+      const itemMap = new Map<string, number>(); // groupKey -> itemId
+      
+      for (const m of measurements) {
+        // Build group key
+        const groupKey = {
+          level: m.level || null,
+          room: m.room || null,
+          category: m.category || null,
+          itemType: m.measurementType || null,
+          unit: m.unit || 'm²',
+          name: m.name || m.category || 'Measurement',
+          color: m.color || null,
+        };
+        
+        const keyStr = JSON.stringify(groupKey);
+        
+        // Find or create item
+        let itemId = itemMap.get(keyStr);
+        if (!itemId) {
+          const item = await storage.findOrCreateTakeoffItem(takeoffId, groupKey);
+          itemId = item.id;
+          itemMap.set(keyStr, itemId);
+          itemsCreated++;
+        }
+        
+        // Create shape from measurement
+        await storage.createTakeoffShape({
+          itemId,
+          pageId: m.pageNumber ? null : null, // pageId needs to be looked up if needed
+          shapeType: m.measurementType || 'area',
+          points: m.coordinates || [],
+          label: m.name || null,
+          calculatedValue: m.area || m.length || m.perimeter || m.count || 0,
+        });
+        shapesCreated++;
+      }
+      
+      // Recalculate all item totals
+      const items = await storage.getTakeoffItems(takeoffId);
+      for (const item of items) {
+        await storage.recalculateTakeoffItemTotal(item.id);
+      }
+      
+      // Log migration
+      await storage.createTakeoffMigrationLog({
+        takeoffId,
+        itemsCreated,
+        shapesCreated,
+        measurementsProcessed: measurements.length,
+        notes: `Migrated ${measurements.length} measurements to ${itemsCreated} items with ${shapesCreated} shapes`,
+      });
+      
+      res.json({
+        success: true,
+        itemsCreated,
+        shapesCreated,
+        measurementsProcessed: measurements.length,
+      });
+    } catch (error) {
+      console.error("Error migrating takeoff:", error);
+      res.status(500).json({ error: "Failed to migrate takeoff" });
+    }
+  });
+
+
+  // ============================================
   // TAKEOFF PAGES ROUTES
   // ============================================
 
