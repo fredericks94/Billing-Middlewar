@@ -11569,6 +11569,28 @@ Keep the tone professional but clear.`;
       res.status(500).json({ error: "Failed to fetch items" });
     }
   });
+  });
+
+  // GET /api/takeoffs/:takeoffId/shapes - Get all shapes for a takeoff
+  app.get("/api/takeoffs/:takeoffId/shapes", async (req, res) => {
+    try {
+      const takeoffId = parseInt(req.params.takeoffId);
+      if (isNaN(takeoffId)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+      
+      const takeoff = await storage.getTakeoffById(takeoffId);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+      
+      const shapes = await storage.getTakeoffShapesByTakeoff(takeoffId);
+      res.json(shapes);
+    } catch (error) {
+      console.error("Error fetching takeoff shapes:", error);
+      res.status(500).json({ error: "Failed to fetch shapes" });
+    }
+  });
 
   // GET /api/takeoffs/:takeoffId/items-with-shapes - Get all items with their shapes
   app.get("/api/takeoffs/:takeoffId/items-with-shapes", async (req, res) => {

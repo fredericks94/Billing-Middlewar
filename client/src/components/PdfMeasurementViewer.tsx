@@ -46,7 +46,10 @@ import {
   Trash2,
   BoxSelect,
 } from "lucide-react";
-import type { TakeoffMeasurement } from "@shared/schema";
+import type { TakeoffMeasurement, TakeoffWorkspaceItem, TakeoffShape } from "@shared/schema";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 // Configure PDF.js worker - use unpkg CDN which is more reliable
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
@@ -73,6 +76,13 @@ export interface PdfMeasurementViewerProps {
   onPresetScaleApply?: (scaleRatio: number, paperSize: string, canvasDimensions: { width: number; height: number }) => void;
   wallHeight?: number;
   onWallHeightChange?: (height: number) => void;
+  // V2 JobTread-style item-first drawing props
+  takeoffV2Enabled?: boolean;
+  takeoffId?: number;
+  selectedItemId?: number | null;
+  items?: TakeoffWorkspaceItem[];
+  onItemSelect?: (itemId: number | null) => void;
+  onShapesChange?: () => void;
 }
 
 interface Point {
@@ -211,9 +221,18 @@ export function PdfMeasurementViewer({
   onPresetScaleApply,
   wallHeight = 2400,
   onWallHeightChange,
+  // V2 props
+  takeoffV2Enabled = false,
+  takeoffId,
+  selectedItemId,
+  items = [],
+  onItemSelect,
+  onShapesChange,
 }: PdfMeasurementViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [canvasDimensions, setCanvasDimensions] = useState({ width: 800, height: 600 });
   const [zoom, setZoom] = useState(1);
@@ -237,6 +256,102 @@ export function PdfMeasurementViewer({
   const [scaleDialogOpen, setScaleDialogOpen] = useState(false);
   const [selectedPresetScale, setSelectedPresetScale] = useState<string>("");
   const [selectedPaperSize, setSelectedPaperSize] = useState<string>("A3");
+  
+  // V2: Selected shape for context menu actions
+  const [selectedShapeId, setSelectedShapeId] = useState<number | null>(null);
+  const [moveToDialogOpen, setMoveToDialogOpen] = useState(false);
+  const [moveTargetItemId, setMoveTargetItemId] = useState<string>("");
+  
+  // V2: Fetch all shapes for the takeoff
+  const { data: v2Shapes = [] } = useQuery<(TakeoffShape & { item?: TakeoffWorkspaceItem })[]>({
+    queryKey: ["/api/takeoffs", takeoffId, "shapes"],
+    queryFn: async () => {
+      if (!takeoffId) return [];
+      const res = await fetch(`/api/takeoffs/${takeoffId}/shapes`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: takeoffV2Enabled && !!takeoffId,
+    staleTime: 5000,
+  });
+  
+  // V2: Filter shapes for current page
+  const pageV2Shapes = useMemo(() => {
+    if (!takeoffV2Enabled) return [];
+    return v2Shapes.filter(s => s.pageId === currentPageId || s.pageId === null);
+  }, [v2Shapes, currentPageId, takeoffV2Enabled]);
+  
+  // V2: Get selected item details
+  const selectedItem = useMemo(() => {
+    if (!selectedItemId || !items.length) return null;
+    return items.find(i => i.id === selectedItemId) || null;
+  }, [selectedItemId, items]);
+  
+  // V2: Create shape mutation
+  const createShapeMutation = useMutation({
+    mutationFn: async (data: {
+      itemId: number;
+      shapeType: string;
+      points: { x: number; y: number }[];
+      pageId: number | null;
+      calculatedValue: number;
+      label?: string;
+    }) => {
+      return apiRequest("POST", `/api/takeoff-items/${data.itemId}/shapes`, {
+        shapeType: data.shapeType,
+        points: data.points,
+        pageId: data.pageId,
+        calculatedValue: data.calculatedValue,
+        label: data.label,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "shapes"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "items"] });
+      onShapesChange?.();
+    },
+  });
+  
+  // V2: Update shape mutation (for moving between items)
+  const updateShapeMutation = useMutation({
+    mutationFn: async ({ shapeId, data }: { shapeId: number; data: { itemId?: number } }) => {
+      return apiRequest("PATCH", `/api/takeoff-shapes/${shapeId}`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "shapes"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "items"] });
+      onShapesChange?.();
+      toast({ title: "Shape moved successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to move shape", variant: "destructive" });
+    },
+  });
+  
+  // V2: Delete shape mutation
+  const deleteShapeMutation = useMutation({
+    mutationFn: async (shapeId: number) => {
+      return apiRequest("DELETE", `/api/takeoff-shapes/${shapeId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "shapes"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "items"] });
+      setSelectedShapeId(null);
+      onShapesChange?.();
+      toast({ title: "Shape deleted" });
+    },
+  });
+  
+  // V2: Handle moving a shape to a different item
+  const handleMoveShape = useCallback(() => {
+    if (!selectedShapeId || !moveTargetItemId) return;
+    updateShapeMutation.mutate({
+      shapeId: selectedShapeId,
+      data: { itemId: parseInt(moveTargetItemId) },
+    });
+    setMoveToDialogOpen(false);
+    setMoveTargetItemId("");
+  }, [selectedShapeId, moveTargetItemId, updateShapeMutation]);
   
   // Memoize filtered measurements to prevent unnecessary re-renders
   const pageMeasurements = useMemo(() => {
