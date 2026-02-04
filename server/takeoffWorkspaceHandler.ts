@@ -62,6 +62,7 @@ export function registerTakeoffWorkspaceRoutes(app: Express) {
             totalQuantity: Number(item.totalQuantity) || 0,
             sortOrder: item.sortOrder || 0,
             isLocked: item.isLocked || false,
+            scopeItemId: item.scopeItemId || null,
             shapes,
           };
         });

@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, ChevronDown, Plus, Search, Pencil, Trash2, Layers, Home, Tag, Package, GripVertical, Lock, Unlock } from "lucide-react";
+import { ChevronRight, ChevronDown, Plus, Search, Pencil, Trash2, Layers, Home, Tag, Package, GripVertical, Lock, Unlock, Link2, Unlink2, CheckCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -145,6 +145,32 @@ export function TakeoffItemTree({ takeoffId, selectedItemId, onSelectItem }: Tak
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "items"] });
+    },
+  });
+
+  const linkToScopeMutation = useMutation({
+    mutationFn: async ({ itemId, createNew }: { itemId: number; createNew?: boolean }) => {
+      return apiRequest("POST", `/api/takeoff-items/${itemId}/scope-link`, { createNew });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "items"] });
+      toast({ title: "Item linked to scope successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to link item to scope", variant: "destructive" });
+    },
+  });
+
+  const unlinkFromScopeMutation = useMutation({
+    mutationFn: async (itemId: number) => {
+      return apiRequest("DELETE", `/api/takeoff-items/${itemId}/scope-link`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "items"] });
+      toast({ title: "Item unlinked from scope" });
+    },
+    onError: () => {
+      toast({ title: "Failed to unlink item from scope", variant: "destructive" });
     },
   });
 
@@ -449,6 +475,12 @@ export function TakeoffItemTree({ takeoffId, selectedItemId, onSelectItem }: Tak
           {node.type === "item" && node.item && (
             <div className="flex items-center gap-1">
               {isLocked && <Lock className="h-3 w-3 text-muted-foreground" />}
+              {(node.item as any).scopeItemId && (
+                <Badge variant="outline" className="text-xs gap-1 text-green-600 border-green-600/50">
+                  <CheckCircle className="h-3 w-3" />
+                  Linked
+                </Badge>
+              )}
               {node.item.color && (
                 <div
                   className="w-3 h-3 rounded-full border border-border"
@@ -458,6 +490,35 @@ export function TakeoffItemTree({ takeoffId, selectedItemId, onSelectItem }: Tak
               <Badge variant="secondary" className="text-xs">
                 {node.item.totalQuantity.toFixed(2)} {node.item.unit}
               </Badge>
+              {(node.item as any).scopeItemId ? (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-6 w-6 opacity-0 group-hover:opacity-100 text-orange-500"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    unlinkFromScopeMutation.mutate(node.item!.id);
+                  }}
+                  title="Unlink from scope"
+                  data-testid={`unlink-scope-${node.item.id}`}
+                >
+                  <Unlink2 className="h-3 w-3" />
+                </Button>
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-6 w-6 opacity-0 group-hover:opacity-100 text-green-600"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    linkToScopeMutation.mutate({ itemId: node.item!.id, createNew: true });
+                  }}
+                  title="Link to scope (create new scope item)"
+                  data-testid={`link-scope-${node.item.id}`}
+                >
+                  <Link2 className="h-3 w-3" />
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="icon"

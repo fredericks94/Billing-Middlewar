@@ -3,6 +3,7 @@ import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
 import { seedScopeData } from "./seed-scope-data";
+import { registerTakeoffScopeLinkRoutes } from "./takeoffScopeLinkHandler";
 
 const app = express();
 const httpServer = createServer(app);
@@ -62,6 +63,9 @@ app.use((req, res, next) => {
 
 (async () => {
   await registerRoutes(httpServer, app);
+  
+  // V2: Register takeoff-scope linking routes
+  registerTakeoffScopeLinkRoutes(app);
   
   // Seed initial scope builder data
   try {

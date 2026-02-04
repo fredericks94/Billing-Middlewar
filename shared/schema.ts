@@ -5565,6 +5565,9 @@ export const takeoffItems = pgTable("takeoff_items", {
   isLocked: boolean("is_locked").default(false),  // Prevent edits after validation
   sortOrder: integer("sort_order").default(0),
   
+  // V2: Link to scope item (estimating pipeline integration)
+  scopeItemId: integer("scope_item_id"),  // FK to scope_items.id - syncs quantity bidirectionally
+  
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -5651,6 +5654,7 @@ export interface TakeoffWorkspaceItem {
   totalQuantity: number;
   sortOrder: number;
   isLocked: boolean;
+  scopeItemId: number | null;
   shapes: TakeoffWorkspaceShape[];
 }
 

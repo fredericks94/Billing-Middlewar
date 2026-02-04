@@ -246,6 +246,7 @@ import {
   jobTaskTemplates,
   jobTasks,
   catalogItems,
+  scopeItems,
   quoteTakeoffParams,
   quoteParamValues,
   quoteScopeSections,
@@ -7185,6 +7186,14 @@ export class DatabaseStorage implements IStorage {
       .set({ totalQuantity: total, updatedAt: new Date() })
       .where(eq(takeoffItems.id, itemId))
       .returning();
+    
+    // V2: Sync to linked scope item if exists
+    if (updated?.scopeItemId) {
+      await db.update(scopeItems)
+        .set({ validatedQuantity: total, updatedAt: new Date() })
+        .where(eq(scopeItems.id, updated.scopeItemId));
+      console.log(`[TakeoffScopeLink] Auto-synced scope item ${updated.scopeItemId} quantity to ${total}`);
+    }
     
     return updated;
   }
