@@ -1,6 +1,6 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, ChevronDown, Plus, Search, Pencil, Trash2, Layers, Home, Tag, Package } from "lucide-react";
+import { ChevronRight, ChevronDown, Plus, Search, Pencil, Trash2, Layers, Home, Tag, Package, GripVertical, Lock, Unlock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -38,6 +39,9 @@ interface TreeNode {
   type: "level" | "room" | "category" | "item";
   item?: TakeoffWorkspaceItem;
   children: TreeNode[];
+  level?: string;
+  room?: string;
+  category?: string;
 }
 
 const ITEM_COLORS = [
@@ -56,12 +60,16 @@ const UNITS = ["m²", "m", "ea", "lm", "sqm", "sheets", "pcs"];
 export function TakeoffItemTree({ takeoffId, selectedItemId, onSelectItem }: TakeoffItemTreeProps) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<TakeoffWorkspaceItem | null>(null);
   const [deleteConfirmItem, setDeleteConfirmItem] = useState<TakeoffWorkspaceItem | null>(null);
+  const [draggedItemId, setDraggedItemId] = useState<number | null>(null);
+  const [dragOverItemId, setDragOverItemId] = useState<number | null>(null);
   
   const [formData, setFormData] = useState({
     level: "",
@@ -71,6 +79,7 @@ export function TakeoffItemTree({ takeoffId, selectedItemId, onSelectItem }: Tak
     name: "",
     unit: "m²",
     color: "#3B82F6",
+    isLocked: false,
   });
 
   const { data: items = [], isLoading } = useQuery<TakeoffWorkspaceItem[]>({
@@ -130,6 +139,15 @@ export function TakeoffItemTree({ takeoffId, selectedItemId, onSelectItem }: Tak
     },
   });
 
+  const reorderMutation = useMutation({
+    mutationFn: async ({ id, sortOrder }: { id: number; sortOrder: number }) => {
+      return apiRequest("PATCH", `/api/takeoff-items/${id}`, { sortOrder });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "items"] });
+    },
+  });
+
   const resetForm = () => {
     setFormData({
       level: "",
@@ -139,10 +157,15 @@ export function TakeoffItemTree({ takeoffId, selectedItemId, onSelectItem }: Tak
       name: "",
       unit: "m²",
       color: "#3B82F6",
+      isLocked: false,
     });
   };
 
   const openEditDialog = (item: TakeoffWorkspaceItem) => {
+    if ((item as any).isLocked) {
+      toast({ title: "This item is locked and cannot be edited", variant: "destructive" });
+      return;
+    }
     setFormData({
       level: item.level || "",
       room: item.room || "",
@@ -151,8 +174,23 @@ export function TakeoffItemTree({ takeoffId, selectedItemId, onSelectItem }: Tak
       name: item.name,
       unit: item.unit,
       color: item.color || "#3B82F6",
+      isLocked: (item as any).isLocked || false,
     });
     setEditingItem(item);
+  };
+
+  const openQuickAdd = (prefill: { level?: string; room?: string; category?: string }) => {
+    setFormData({
+      level: prefill.level || "",
+      room: prefill.room || "",
+      category: prefill.category || "",
+      itemType: "",
+      name: "",
+      unit: "m²",
+      color: ITEM_COLORS[Math.floor(Math.random() * ITEM_COLORS.length)].value,
+      isLocked: false,
+    });
+    setIsCreateDialogOpen(true);
   };
 
   const handleSubmit = () => {
@@ -180,6 +218,68 @@ export function TakeoffItemTree({ takeoffId, selectedItemId, onSelectItem }: Tak
     });
   };
 
+  const handleDragStart = (e: React.DragEvent, itemId: number) => {
+    setDraggedItemId(itemId);
+    e.dataTransfer.effectAllowed = "move";
+  };
+
+  const handleDragOver = (e: React.DragEvent, itemId: number) => {
+    e.preventDefault();
+    if (draggedItemId !== itemId) {
+      setDragOverItemId(itemId);
+    }
+  };
+
+  const handleDragLeave = () => {
+    setDragOverItemId(null);
+  };
+
+  const handleDrop = (e: React.DragEvent, targetItemId: number) => {
+    e.preventDefault();
+    if (!draggedItemId || draggedItemId === targetItemId) {
+      setDraggedItemId(null);
+      setDragOverItemId(null);
+      return;
+    }
+
+    const draggedItem = items.find(i => i.id === draggedItemId);
+    const targetItem = items.find(i => i.id === targetItemId);
+
+    if (draggedItem && targetItem) {
+      if (draggedItem.category === targetItem.category && 
+          draggedItem.room === targetItem.room && 
+          draggedItem.level === targetItem.level) {
+        const newSortOrder = targetItem.sortOrder;
+        reorderMutation.mutate({ id: draggedItemId, sortOrder: newSortOrder });
+      }
+    }
+
+    setDraggedItemId(null);
+    setDragOverItemId(null);
+  };
+
+  const handleKeyDown = useCallback((e: KeyboardEvent) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      return;
+    }
+    
+    if (e.key === "/" || e.key === "?") {
+      e.preventDefault();
+      searchInputRef.current?.focus();
+    } else if (e.key === "n" || e.key === "N") {
+      e.preventDefault();
+      openQuickAdd({});
+    }
+  }, []);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (container) {
+      container.addEventListener("keydown", handleKeyDown as any);
+      return () => container.removeEventListener("keydown", handleKeyDown as any);
+    }
+  }, [handleKeyDown]);
+
   const filteredItems = useMemo(() => {
     if (!searchQuery.trim()) return items;
     const query = searchQuery.toLowerCase();
@@ -191,10 +291,19 @@ export function TakeoffItemTree({ takeoffId, selectedItemId, onSelectItem }: Tak
     );
   }, [items, searchQuery]);
 
+  const sortedItems = useMemo(() => {
+    return [...filteredItems].sort((a, b) => {
+      if (a.sortOrder !== b.sortOrder) {
+        return a.sortOrder - b.sortOrder;
+      }
+      return a.name.localeCompare(b.name);
+    });
+  }, [filteredItems]);
+
   const treeData = useMemo(() => {
     const levelMap = new Map<string, Map<string, Map<string, TakeoffWorkspaceItem[]>>>();
     
-    for (const item of filteredItems) {
+    for (const item of sortedItems) {
       const level = item.level || "Unassigned";
       const room = item.room || "Unassigned";
       const category = item.category || "Uncategorized";
@@ -222,6 +331,7 @@ export function TakeoffItemTree({ takeoffId, selectedItemId, onSelectItem }: Tak
         id: `level:${level}`,
         label: level,
         type: "level",
+        level: level === "Unassigned" ? "" : level,
         children: [],
       };
       
@@ -230,6 +340,8 @@ export function TakeoffItemTree({ takeoffId, selectedItemId, onSelectItem }: Tak
           id: `room:${level}:${room}`,
           label: room,
           type: "room",
+          level: level === "Unassigned" ? "" : level,
+          room: room === "Unassigned" ? "" : room,
           children: [],
         };
         
@@ -238,6 +350,9 @@ export function TakeoffItemTree({ takeoffId, selectedItemId, onSelectItem }: Tak
             id: `category:${level}:${room}:${category}`,
             label: category,
             type: "category",
+            level: level === "Unassigned" ? "" : level,
+            room: room === "Unassigned" ? "" : room,
+            category: category === "Uncategorized" ? "" : category,
             children: categoryItems.map((item) => ({
               id: `item:${item.id}`,
               label: item.name,
@@ -254,7 +369,7 @@ export function TakeoffItemTree({ takeoffId, selectedItemId, onSelectItem }: Tak
     }
     
     return tree;
-  }, [filteredItems]);
+  }, [sortedItems]);
 
   const getNodeIcon = (type: TreeNode["type"]) => {
     switch (type) {
@@ -269,17 +384,25 @@ export function TakeoffItemTree({ takeoffId, selectedItemId, onSelectItem }: Tak
     }
   };
 
+  const countItems = (node: TreeNode): number => {
+    if (node.type === "item") return 1;
+    return node.children.reduce((acc, child) => acc + countItems(child), 0);
+  };
+
   const renderNode = (node: TreeNode, depth: number = 0) => {
     const isExpanded = expandedNodes.has(node.id);
     const hasChildren = node.children.length > 0;
     const isSelected = node.type === "item" && node.item?.id === selectedItemId;
+    const isDragOver = node.type === "item" && node.item?.id === dragOverItemId;
+    const isLocked = node.type === "item" && (node.item as any)?.isLocked;
     
     return (
-      <div key={node.id}>
+      <div key={node.id} className="group">
         <div
           className={cn(
             "flex items-center gap-1 py-1.5 px-2 rounded-md cursor-pointer hover-elevate",
             isSelected && "bg-accent",
+            isDragOver && "border-2 border-primary",
             depth > 0 && "ml-4"
           )}
           onClick={() => {
@@ -289,8 +412,17 @@ export function TakeoffItemTree({ takeoffId, selectedItemId, onSelectItem }: Tak
               toggleNode(node.id);
             }
           }}
+          draggable={node.type === "item"}
+          onDragStart={(e) => node.type === "item" && node.item && handleDragStart(e, node.item.id)}
+          onDragOver={(e) => node.type === "item" && node.item && handleDragOver(e, node.item.id)}
+          onDragLeave={handleDragLeave}
+          onDrop={(e) => node.type === "item" && node.item && handleDrop(e, node.item.id)}
           data-testid={`tree-node-${node.id}`}
         >
+          {node.type === "item" && (
+            <GripVertical className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 cursor-grab" />
+          )}
+          
           {hasChildren ? (
             <button
               onClick={(e) => {
@@ -316,9 +448,10 @@ export function TakeoffItemTree({ takeoffId, selectedItemId, onSelectItem }: Tak
           
           {node.type === "item" && node.item && (
             <div className="flex items-center gap-1">
+              {isLocked && <Lock className="h-3 w-3 text-muted-foreground" />}
               {node.item.color && (
                 <div
-                  className="w-3 h-3 rounded-full"
+                  className="w-3 h-3 rounded-full border border-border"
                   style={{ backgroundColor: node.item.color }}
                 />
               )}
@@ -353,11 +486,29 @@ export function TakeoffItemTree({ takeoffId, selectedItemId, onSelectItem }: Tak
           )}
           
           {node.type !== "item" && (
-            <Badge variant="outline" className="text-xs">
-              {node.children.reduce((acc, child) => 
-                acc + (child.type === "item" ? 1 : child.children.length), 0
-              )}
-            </Badge>
+            <div className="flex items-center gap-1">
+              <Badge variant="outline" className="text-xs">
+                {countItems(node)}
+              </Badge>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-6 w-6 opacity-0 group-hover:opacity-100"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (node.type === "level") {
+                    openQuickAdd({ level: node.level });
+                  } else if (node.type === "room") {
+                    openQuickAdd({ level: node.level, room: node.room });
+                  } else if (node.type === "category") {
+                    openQuickAdd({ level: node.level, room: node.room, category: node.category });
+                  }
+                }}
+                data-testid={`quick-add-${node.id}`}
+              >
+                <Plus className="h-3 w-3" />
+              </Button>
+            </div>
           )}
         </div>
         
@@ -379,12 +530,13 @@ export function TakeoffItemTree({ takeoffId, selectedItemId, onSelectItem }: Tak
   }
 
   return (
-    <div className="flex flex-col h-full">
+    <div ref={containerRef} className="flex flex-col h-full" tabIndex={0}>
       <div className="flex items-center gap-2 p-3 border-b">
         <div className="relative flex-1">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Search items..."
+            ref={searchInputRef}
+            placeholder="Search items... (press /)"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-8"
@@ -393,8 +545,9 @@ export function TakeoffItemTree({ takeoffId, selectedItemId, onSelectItem }: Tak
         </div>
         <Button
           size="sm"
-          onClick={() => setIsCreateDialogOpen(true)}
+          onClick={() => openQuickAdd({})}
           data-testid="button-create-item"
+          title="Add new item (N)"
         >
           <Plus className="h-4 w-4 mr-1" />
           Add
@@ -412,6 +565,12 @@ export function TakeoffItemTree({ takeoffId, selectedItemId, onSelectItem }: Tak
           )}
         </div>
       </ScrollArea>
+
+      <div className="p-2 border-t text-xs text-muted-foreground">
+        <kbd className="px-1 py-0.5 bg-muted rounded">N</kbd> New item
+        <span className="mx-2">|</span>
+        <kbd className="px-1 py-0.5 bg-muted rounded">/</kbd> Search
+      </div>
 
       <Dialog open={isCreateDialogOpen || !!editingItem} onOpenChange={(open) => {
         if (!open) {
@@ -528,6 +687,21 @@ export function TakeoffItemTree({ takeoffId, selectedItemId, onSelectItem }: Tak
                 </Select>
               </div>
             </div>
+
+            {editingItem && (
+              <div className="flex items-center justify-between">
+                <div className="space-y-0.5">
+                  <Label htmlFor="isLocked">Lock Item</Label>
+                  <p className="text-xs text-muted-foreground">Prevent edits to this item</p>
+                </div>
+                <Switch
+                  id="isLocked"
+                  checked={formData.isLocked}
+                  onCheckedChange={(checked) => setFormData({ ...formData, isLocked: checked })}
+                  data-testid="switch-item-locked"
+                />
+              </div>
+            )}
           </div>
           
           <DialogFooter>
