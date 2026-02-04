@@ -30,7 +30,7 @@ import { generatePurchaseOrderPDF, generateInvoicePDF, generateQuotePDF, generat
 import { objectStorageClient, ObjectStorageService } from './replit_integrations/object_storage/objectStorage';
 import bcrypt from 'bcryptjs';
 import * as aiImportService from './aiImportService';
-import { realtimeService, emitTimeEntryUpdate, emitJobUpdate, emitInvoiceUpdate, emitVendorBillUpdate, emitBudgetUpdate, emitDashboardRefresh, emitScopeAnalysisProgress, emitVisualAnalysisEvent, type VisualAnalysisEvent } from './websocket';
+import { realtimeService, emitTimeEntryUpdate, emitJobUpdate, emitInvoiceUpdate, emitVendorBillUpdate, emitBudgetUpdate, emitDashboardRefresh, emitScopeAnalysisProgress, emitVisualAnalysisEvent, emitTakeoffItemUpdate, type VisualAnalysisEvent } from './websocket';
 import { getSessionStore } from './replit_integrations/auth/replitAuth';
 
 async function applyVendorAlias(aiResult: AIResult): Promise<{
@@ -11748,7 +11748,8 @@ Keep the tone professional but clear.`;
       });
       
       // Recalculate item total
-      await storage.recalculateTakeoffItemTotal(itemId);
+      const updatedItem = await storage.recalculateTakeoffItemTotal(itemId);
+      if (updatedItem && item) emitTakeoffItemUpdate(item.takeoffId, { id: updatedItem.id, totalQuantity: updatedItem.totalQuantity || 0, name: updatedItem.name });
       
       res.status(201).json(shape);
     } catch (error) {
@@ -11772,9 +11773,22 @@ Keep the tone professional but clear.`;
       
       const shape = await storage.updateTakeoffShape(shapeId, req.body);
       
-      // Recalculate item total if calculatedValue changed
-      if (req.body.calculatedValue !== undefined) {
-        await storage.recalculateTakeoffItemTotal(existing.itemId);
+      // Recalculate item total if calculatedValue changed or itemId changed
+      if (req.body.calculatedValue !== undefined || req.body.itemId !== undefined) {
+        const recalcItemId = req.body.itemId || existing.itemId;
+        const updatedItem = await storage.recalculateTakeoffItemTotal(recalcItemId);
+        if (updatedItem) {
+          const parentItem = await storage.getTakeoffItemById(recalcItemId);
+          if (parentItem) emitTakeoffItemUpdate(parentItem.takeoffId, { id: updatedItem.id, totalQuantity: updatedItem.totalQuantity || 0, name: updatedItem.name });
+        }
+        // Also recalculate old item if shape was moved
+        if (req.body.itemId && req.body.itemId !== existing.itemId) {
+          const oldUpdatedItem = await storage.recalculateTakeoffItemTotal(existing.itemId);
+          if (oldUpdatedItem) {
+            const oldParentItem = await storage.getTakeoffItemById(existing.itemId);
+            if (oldParentItem) emitTakeoffItemUpdate(oldParentItem.takeoffId, { id: oldUpdatedItem.id, totalQuantity: oldUpdatedItem.totalQuantity || 0, name: oldUpdatedItem.name });
+          }
+        }
       }
       
       res.json(shape);
@@ -11800,13 +11814,199 @@ Keep the tone professional but clear.`;
       const itemId = existing.itemId;
       await storage.deleteTakeoffShape(shapeId);
       
-      // Recalculate item total
-      await storage.recalculateTakeoffItemTotal(itemId);
+      // Recalculate item total and emit broadcast
+      const updatedItem = await storage.recalculateTakeoffItemTotal(itemId);
+      if (updatedItem) {
+        const parentItem = await storage.getTakeoffItemById(itemId);
+        if (parentItem) emitTakeoffItemUpdate(parentItem.takeoffId, { id: updatedItem.id, totalQuantity: updatedItem.totalQuantity || 0, name: updatedItem.name });
+      }
       
       res.status(204).send();
     } catch (error) {
       console.error("Error deleting takeoff shape:", error);
       res.status(500).json({ error: "Failed to delete shape" });
+    }
+  });
+
+
+  // --- V2 ROLLUPS API ---
+
+  // GET /api/takeoffs/:takeoffId/rollups - Get grouped rollup summary (V2)
+  app.get("/api/takeoffs/:takeoffId/rollups", async (req, res) => {
+    try {
+      const takeoffId = parseInt(req.params.takeoffId);
+      if (isNaN(takeoffId)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+      
+      const takeoff = await storage.getTakeoffById(takeoffId);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+      
+      // Get all items for this takeoff
+      const items = await storage.getTakeoffItems(takeoffId);
+      
+      // Group by Level -> Room -> Category -> Item
+      interface RollupItem {
+        id: number;
+        name: string;
+        unit: string;
+        totalQuantity: number;
+        color: string | null;
+      }
+      interface CategoryGroup {
+        category: string;
+        items: RollupItem[];
+        categoryTotal: number;
+      }
+      interface RoomGroup {
+        room: string;
+        categories: CategoryGroup[];
+        roomTotal: number;
+      }
+      interface LevelGroup {
+        level: string;
+        rooms: RoomGroup[];
+        levelTotal: number;
+      }
+      
+      const levelMap = new Map<string, Map<string, Map<string, RollupItem[]>>>();
+      
+      for (const item of items) {
+        const level = item.level || "Unassigned";
+        const room = item.room || "Unassigned";
+        const category = item.category || "Other";
+        
+        if (!levelMap.has(level)) {
+          levelMap.set(level, new Map());
+        }
+        const roomMap = levelMap.get(level)!;
+        
+        if (!roomMap.has(room)) {
+          roomMap.set(room, new Map());
+        }
+        const categoryMap = roomMap.get(room)!;
+        
+        if (!categoryMap.has(category)) {
+          categoryMap.set(category, []);
+        }
+        
+        categoryMap.get(category)!.push({
+          id: item.id,
+          name: item.name,
+          unit: item.unit,
+          totalQuantity: Number(item.totalQuantity) || 0,
+          color: item.color,
+        });
+      }
+      
+      // Convert to array structure
+      const rollups: LevelGroup[] = [];
+      let grandTotal = 0;
+      
+      for (const [level, roomMap] of levelMap) {
+        const rooms: RoomGroup[] = [];
+        let levelTotal = 0;
+        
+        for (const [room, categoryMap] of roomMap) {
+          const categories: CategoryGroup[] = [];
+          let roomTotal = 0;
+          
+          for (const [category, categoryItems] of categoryMap) {
+            const categoryTotal = categoryItems.reduce((sum, i) => sum + i.totalQuantity, 0);
+            roomTotal += categoryTotal;
+            categories.push({
+              category,
+              items: categoryItems,
+              categoryTotal,
+            });
+          }
+          
+          levelTotal += roomTotal;
+          rooms.push({
+            room,
+            categories,
+            roomTotal,
+          });
+        }
+        
+        grandTotal += levelTotal;
+        rollups.push({
+          level,
+          rooms,
+          levelTotal,
+        });
+      }
+      
+      res.json({
+        version: 2,
+        takeoffId,
+        rollups,
+        grandTotal,
+        itemCount: items.length,
+      });
+    } catch (error) {
+      console.error("Error getting takeoff rollups:", error);
+      res.status(500).json({ error: "Failed to get rollups" });
+    }
+  });
+
+  // GET /api/takeoffs/:takeoffId/rollups/csv - Export rollups as CSV
+  app.get("/api/takeoffs/:takeoffId/rollups/csv", async (req, res) => {
+    try {
+      const takeoffId = parseInt(req.params.takeoffId);
+      if (isNaN(takeoffId)) {
+        return res.status(400).json({ error: "Invalid takeoff ID" });
+      }
+      
+      const takeoff = await storage.getTakeoffById(takeoffId);
+      if (!takeoff) {
+        return res.status(404).json({ error: "Takeoff not found" });
+      }
+      
+      const v2Mode = req.query.v2 === "true";
+      
+      if (v2Mode) {
+        // V2 CSV export - grouped by Level/Room/Category/Item
+        const items = await storage.getTakeoffItems(takeoffId);
+        
+        const csvRows = ["Level,Room,Category,Item Name,Unit,Quantity"];
+        
+        for (const item of items) {
+          const level = item.level || "Unassigned";
+          const room = item.room || "Unassigned";
+          const category = item.category || "Other";
+          const name = item.name.replace(/"/g, '""');
+          const quantity = Number(item.totalQuantity) || 0;
+          
+          csvRows.push(`"${level}","${room}","${category}","${name}","${item.unit}",${quantity.toFixed(2)}`);
+        }
+        
+        res.setHeader("Content-Type", "text/csv");
+        res.setHeader("Content-Disposition", `attachment; filename="takeoff-${takeoffId}-rollups-v2.csv"`);
+        res.send(csvRows.join("\n"));
+      } else {
+        // Legacy CSV export - flat measurement list
+        const measurements = await storage.getTakeoffMeasurements(takeoffId);
+        
+        const csvRows = ["Label,Type,Value,Unit,Notes"];
+        
+        for (const m of measurements) {
+          const label = (m.label || "").replace(/"/g, '""');
+          const notes = (m.notes || "").replace(/"/g, '""');
+          const unit = m.measurementType === "area" ? "sqm" : m.measurementType === "length" ? "m" : "each";
+          
+          csvRows.push(`"${label}","${m.measurementType}",${(m.value || 0).toFixed(2)},"${unit}","${notes}"`);
+        }
+        
+        res.setHeader("Content-Type", "text/csv");
+        res.setHeader("Content-Disposition", `attachment; filename="takeoff-${takeoffId}-measurements.csv"`);
+        res.send(csvRows.join("\n"));
+      }
+    } catch (error) {
+      console.error("Error exporting takeoff CSV:", error);
+      res.status(500).json({ error: "Failed to export CSV" });
     }
   });
 
@@ -12207,7 +12407,7 @@ For each room/area that is CLEARLY LABELED on the plans, document:
 
 Format your response as a structured Markdown document with clear sections for each LABELED area.
 
-At the end of your response, include a JSON block wrapped in \`\`\`json ... \`\`\` with the following structure:
+At the end of your response, include a JSON block wrapped in ```json ... ``` with the following structure:
 {
   "projectSummary": "Brief description based ONLY on what is visible",
   "buildingType": "residential" | "commercial" | "industrial",

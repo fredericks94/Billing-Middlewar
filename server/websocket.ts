@@ -358,3 +358,16 @@ export function emitVisualAnalysisEvent(jobId: string, event: VisualAnalysisEven
     data: { jobId, event }
   });
 }
+
+export function emitTakeoffItemUpdate(takeoffId: number, item: { id: number; totalQuantity: number; name: string }) {
+  realtimeService.broadcast({
+    type: "takeoffItemUpdate",
+    channel: `takeoff:${takeoffId}`,
+    data: { takeoffId, item }
+  });
+  realtimeService.broadcast({
+    type: "takeoffItemUpdate",
+    channel: "takeoffs",
+    data: { takeoffId, item }
+  });
+}
