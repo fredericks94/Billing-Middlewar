@@ -358,13 +358,36 @@ export function PdfMeasurementViewer({
   // V2: Handle moving a shape to a different item
   const handleMoveShape = useCallback(() => {
     if (!selectedShapeId || !moveTargetItemId) return;
+    
+    // Check source item is not locked
+    const shape = v2Shapes.find(s => s.id === selectedShapeId);
+    if (!shape) return;
+    const sourceItem = items.find(i => i.id === shape.itemId);
+    if (sourceItem?.isLocked) {
+      toast({ title: "Source item is locked", description: "Cannot move shapes from a locked item.", variant: "destructive" });
+      return;
+    }
+    
+    // Check destination item is not locked
+    const destItemId = parseInt(moveTargetItemId);
+    const destItem = items.find(i => i.id === destItemId);
+    if (destItem?.isLocked) {
+      toast({ title: "Destination item is locked", description: "Cannot move shapes to a locked item.", variant: "destructive" });
+      return;
+    }
+    
     updateShapeMutation.mutate({
       shapeId: selectedShapeId,
-      data: { itemId: parseInt(moveTargetItemId) },
+      data: { itemId: destItemId },
+    }, {
+      onSuccess: () => {
+        toast({ title: "Shape moved successfully" });
+        onItemSelect?.(destItemId);
+      }
     });
     setMoveToDialogOpen(false);
     setMoveTargetItemId("");
-  }, [selectedShapeId, moveTargetItemId, updateShapeMutation]);
+  }, [selectedShapeId, moveTargetItemId, updateShapeMutation, v2Shapes, items, toast, onItemSelect]);
   
   // V2: Start editing a shape (double-click to enter edit mode)
   const handleStartEditing = useCallback((shapeId: number) => {
@@ -2123,7 +2146,7 @@ export function PdfMeasurementViewer({
                   <SelectValue placeholder="Select item..." />
                 </SelectTrigger>
                 <SelectContent>
-                  {items.filter(i => i.id !== (v2Shapes.find(s => s.id === selectedShapeId)?.itemId)).map((item) => (
+                  {items.filter(i => i.id !== (v2Shapes.find(s => s.id === selectedShapeId)?.itemId) && !i.isLocked).map((item) => (
                     <SelectItem key={item.id} value={String(item.id)} data-testid={`move-target-${item.id}`}>
                       <div className="flex items-center gap-2">
                         <div
@@ -2165,11 +2188,11 @@ export function PdfMeasurementViewer({
             </Button>
             <Button
               onClick={handleMoveShape}
-              disabled={!moveTargetItemId}
+              disabled={!moveTargetItemId || isSelectedShapeLocked}
               data-testid="btn-move-shape"
             >
               <Move className="h-4 w-4 mr-1" />
-              Move Shape
+              {isSelectedShapeLocked ? "Source Locked" : "Move Shape"}
             </Button>
           </DialogFooter>
         </DialogContent>
