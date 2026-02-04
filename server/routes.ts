@@ -14,7 +14,7 @@ import { eq, and, or, sql, desc, isNull, inArray, ne } from "drizzle-orm";
 import OpenAI from "openai";
 import { aiResultSchema, emailIngestSchema, insertExpenseCategorySchema, insertBuilderSchema, insertJobtreadSettingsSchema, insertExtractionFeedbackSchema, insertVendorRuleSchema, insertVendorAliasSchema, insertApprovalRuleSchema, updateDashboardSettingsSchema, updateCompanyBrandingSchema, insertNotificationPreferencesSchema, insertEmployeeSchema, insertTimeEntrySchema, insertQuoteSchema, insertQuoteLineItemSchema, insertTakeoffSchema, insertTakeoffLineSchema, insertTakeoffMeasurementSchema, insertTakeoffPageSchema, insertTravelSegmentSchema, insertJobBudgetSchema, insertParameterDefinitionSchema, insertParameterVariableSchema, insertPurchaseOrderSchema, insertPurchaseOrderItemSchema, insertJobOrderSchema, insertJobOrderTaskSchema, insertBusinessCostingSettingsSchema, insertOverheadItemSchema, insertAllowanceTypeSchema, insertEmployeeAllowanceSchema, insertFuelCardSchema, insertFuelTransactionSchema, insertReimbursementSchema, insertStrikeCategorySchema, insertEmployeeStrikeSchema, insertJobDefectSchema, insertDefectPhotoSchema, insertDailyLogSchema, insertDailyLogPhotoSchema, insertSwmsTemplateSchema, insertJobSwmsDocumentSchema, insertSwmsSignatureSchema, insertQuoteGroupSchema, insertScopeNodeSchema, insertScopeOutputSchema, insertQuoteScopeSelectionSchema, insertScheduleAssignmentSchema, insertMaterialCategorySchema, insertMaterialsCatalogSchema, insertPriceAdjustmentHistorySchema, insertQuotingParameterSchema, insertCostGroupSchema, insertQuoteCatalogItemSchema, insertJobTaskTemplateSchema, insertJobTaskSchema, insertJobVariationSchema, insertJobVariationLineItemSchema, insertJobVariationPhotoSchema, insertLeaveRequestSchema, insertActivityEventSchema, insertLaborRateSchema, jobScopeAnalysis, scopeAnalysisResultSchema, type AIResult, type ProcessedEmail, type Employee, type TimeEntry, type Quote, type QuoteLineItem, type Takeoff, type InsertTakeoff, type TakeoffLine, type TakeoffMeasurement, type TakeoffPage, type TravelSegment, type JobBudget, type ParameterDefinition, type ParameterVariable, type PurchaseOrder, type PurchaseOrderItem, type JobOrder, type JobOrderTask, type BusinessCostingSettings, type OverheadItem, type ScopeNode, type ScheduleAssignment, type MaterialCategory, type MaterialCatalogItem, type QuotingParameter, type CostGroup, type QuoteCatalogItem, type JobTask, type InsertJobVariation, type ScopeAnalysisResult, type ImportItem } from "@shared/schema";
 import { z } from "zod";
-import { insertCatalogItemSchema, insertQuoteTakeoffParamSchema, insertQuoteParamValueSchema, insertQuoteScopeSectionSchema, catalogItems, quoteTakeoffParams, quoteParamValues, quoteScopeSections, takeoffParameters, takeoffMeasurements, insertTakeoffParameterSchema, costGroups, takeoffs, type BudgetItem } from "@shared/schema";
+import { insertCatalogItemSchema, insertQuoteTakeoffParamSchema, insertQuoteParamValueSchema, insertQuoteScopeSectionSchema, catalogItems, quoteTakeoffParams, quoteParamValues, quoteScopeSections, takeoffParameters, takeoffMeasurements, insertTakeoffParameterSchema, costGroups, takeoffs, takeoffItems, type BudgetItem } from "@shared/schema";
 import { evaluateFormula, evaluateBudgetFormula, validateBudgetFormula, calculateBudgetItem, type BudgetFormulaContext, type ParameterValues } from "@shared/formula";
 import * as outlook from "./outlook";
 import * as xero from "./xero";
@@ -28165,10 +28165,39 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
       if (itemsToImport.length === 0) {
         return res.status(400).json({ error: "No scope items to import" });
       }
+
+      // V2: When TAKEOFF_V2_ENABLED, fetch linked takeoff items to use their quantities
+      const TAKEOFF_V2_ENABLED = process.env.TAKEOFF_V2_ENABLED === "true";
+      let takeoffItemsByScope: Map<number, { totalQuantity: number }> = new Map();
+      
+      if (TAKEOFF_V2_ENABLED) {
+        const scopeItemIdsToCheck = itemsToImport.map(i => i.id);
+        const linkedTakeoffItems = await db.select({
+          scopeItemId: takeoffItems.scopeItemId,
+          totalQuantity: takeoffItems.totalQuantity
+        })
+          .from(takeoffItems)
+          .where(inArray(takeoffItems.scopeItemId, scopeItemIdsToCheck));
+        
+        for (const ti of linkedTakeoffItems) {
+          if (ti.scopeItemId) {
+            takeoffItemsByScope.set(ti.scopeItemId, { totalQuantity: Number(ti.totalQuantity) || 0 });
+          }
+        }
+      }
+
       // Create budget items from scope items with repeatCount multiplier applied
       const budgetItemsToCreate = itemsToImport.map(item => {
         const repeatMultiplier = item.repeatCount || 1;
-        const baseQty = item.finalQuantity ?? item.validatedQuantity ?? item.aiQuantity ?? 1;
+        
+        // V2: Use takeoff item quantity if linked, else fall back to scope item quantity
+        let baseQty: number;
+        if (TAKEOFF_V2_ENABLED && takeoffItemsByScope.has(item.id)) {
+          baseQty = takeoffItemsByScope.get(item.id)!.totalQuantity;
+        } else {
+          baseQty = item.finalQuantity ?? item.validatedQuantity ?? item.aiQuantity ?? 1;
+        }
+        
         const effectiveQty = baseQty * repeatMultiplier;
         return {
           budgetId,
