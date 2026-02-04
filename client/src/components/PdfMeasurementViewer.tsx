@@ -353,6 +353,62 @@ export function PdfMeasurementViewer({
     setMoveTargetItemId("");
   }, [selectedShapeId, moveTargetItemId, updateShapeMutation]);
   
+  // V2: Handle drawing completion - either create legacy measurement or V2 shape
+  const handleDrawingComplete = useCallback((data: {
+    type: string;
+    coordinates: { type: string; points: Point[] };
+    pixelValue: number;
+    wallHeight?: number;
+  }) => {
+    // In V2 mode with a selected item, create a shape
+    if (takeoffV2Enabled && selectedItemId) {
+      // Calculate real-world value from pixel value
+      let calculatedValue = data.pixelValue;
+      if (pixelsPerUnit) {
+        // Convert based on measurement type
+        if (data.type === "line" || data.type === "perimeter") {
+          // Length: pixelValue is in pixels, convert to units
+          const pixelsPerMm = pixelsPerUnit;
+          calculatedValue = (data.pixelValue / pixelsPerMm) / 1000; // to meters
+        } else if (data.type === "rectangle" || data.type === "polygon") {
+          // Area: pixelValue is in square pixels, convert to sqm
+          const pixelsPerMm = pixelsPerUnit;
+          const sqMmValue = data.pixelValue / (pixelsPerMm * pixelsPerMm);
+          calculatedValue = sqMmValue / 1000000; // to sqm
+        } else if (data.type === "count") {
+          calculatedValue = 1; // Each count is 1
+        }
+      }
+      
+      // Determine shape type from measurement type
+      const shapeType = data.coordinates.type;
+      
+      createShapeMutation.mutate({
+        itemId: selectedItemId,
+        shapeType,
+        points: data.coordinates.points,
+        pageId: currentPageId || null,
+        calculatedValue,
+        label: selectedItem?.name,
+      });
+      
+      toast({
+        title: `Shape added to "${selectedItem?.name || 'item'}"`,
+        description: `${calculatedValue.toFixed(2)} ${selectedItem?.unit || 'units'}`,
+      });
+    } else if (takeoffV2Enabled && !selectedItemId) {
+      // V2 enabled but no item selected - show warning
+      toast({
+        title: "Select an item first",
+        description: "Please select an item from the Items panel before drawing.",
+        variant: "destructive",
+      });
+    } else {
+      // Legacy mode - use the original callback
+      onMeasurementComplete(data);
+    }
+  }, [takeoffV2Enabled, selectedItemId, selectedItem, currentPageId, pixelsPerUnit, createShapeMutation, onMeasurementComplete, toast]);
+  
   // Memoize filtered measurements to prevent unnecessary re-renders
   const pageMeasurements = useMemo(() => {
     return measurements.filter(m => m.pageId === currentPageId);
@@ -698,7 +754,7 @@ export function PdfMeasurementViewer({
         // Second click - complete the line measurement
         if (drawingState.startPoint) {
           const pixelLength = calculateDistance(drawingState.startPoint, pos);
-          onMeasurementComplete({
+          handleDrawingComplete({
             type: "line",
             coordinates: {
               type: "line",
@@ -728,7 +784,7 @@ export function PdfMeasurementViewer({
         // Second click - complete the rectangle measurement
         if (drawingState.startPoint) {
           const pixelArea = calculateRectangleArea(drawingState.startPoint, pos);
-          onMeasurementComplete({
+          handleDrawingComplete({
             type: "rectangle",
             coordinates: {
               type: "rectangle",
@@ -758,7 +814,7 @@ export function PdfMeasurementViewer({
         
         if (distance < 15 && drawingState.points.length >= 3) {
           const pixelArea = calculatePolygonArea(drawingState.points);
-          onMeasurementComplete({
+          handleDrawingComplete({
             type: "polygon",
             coordinates: {
               type: "polygon",
@@ -793,7 +849,7 @@ export function PdfMeasurementViewer({
         
         if (distance < 15 && drawingState.points.length >= 3) {
           const pixelPerimeter = calculatePolygonPerimeter(drawingState.points);
-          onMeasurementComplete({
+          handleDrawingComplete({
             type: "perimeter",
             coordinates: {
               type: "perimeter",
@@ -815,7 +871,7 @@ export function PdfMeasurementViewer({
         }
       }
     } else if (mode === "count") {
-      onMeasurementComplete({
+      handleDrawingComplete({
         type: "count",
         coordinates: {
           type: "point",
@@ -887,7 +943,7 @@ export function PdfMeasurementViewer({
   const handleDoubleClick = () => {
     if (mode === "polygon" && drawingState.isDrawing && drawingState.points.length >= 3) {
       const pixelArea = calculatePolygonArea(drawingState.points);
-      onMeasurementComplete({
+      handleDrawingComplete({
         type: "polygon",
         coordinates: {
           type: "polygon",
@@ -905,7 +961,7 @@ export function PdfMeasurementViewer({
     
     if (mode === "perimeter" && drawingState.isDrawing && drawingState.points.length >= 3) {
       const pixelPerimeter = calculatePolygonPerimeter(drawingState.points);
-      onMeasurementComplete({
+      handleDrawingComplete({
         type: "perimeter",
         coordinates: {
           type: "perimeter",
@@ -1632,6 +1688,118 @@ export function PdfMeasurementViewer({
                   scaleY={BASE_RENDER_SCALE}
                 >
                   {pageMeasurements.map(renderMeasurement)}
+                  
+                  {/* V2: Render shapes linked to takeoff items */}
+                  {takeoffV2Enabled && pageV2Shapes.map((shape) => {
+                    const isSelected = selectedShapeId === shape.id;
+                    const isItemSelected = selectedItemId === shape.itemId;
+                    const item = items.find(i => i.id === shape.itemId);
+                    const color = item?.color || "#3B82F6";
+                    const coords = shape.coordinates as { type: string; points: { x: number; y: number }[] };
+                    const points = coords?.points || [];
+                    
+                    if (!points.length) return null;
+                    
+                    if (coords.type === "line") {
+                      return (
+                        <Line
+                          key={`v2-shape-${shape.id}`}
+                          points={points.flatMap(p => [p.x, p.y])}
+                          stroke={color}
+                          strokeWidth={isSelected || isItemSelected ? 4 : 2}
+                          opacity={isItemSelected ? 1 : 0.7}
+                          onClick={() => {
+                            setSelectedShapeId(shape.id);
+                            onItemSelect?.(shape.itemId);
+                          }}
+                          onContextMenu={(e) => {
+                            e.evt.preventDefault();
+                            setSelectedShapeId(shape.id);
+                            setMoveToDialogOpen(true);
+                          }}
+                        />
+                      );
+                    }
+                    
+                    if (coords.type === "rectangle" && points.length >= 2) {
+                      const [p1, p2] = points;
+                      const x = Math.min(p1.x, p2.x);
+                      const y = Math.min(p1.y, p2.y);
+                      const width = Math.abs(p2.x - p1.x);
+                      const height = Math.abs(p2.y - p1.y);
+                      return (
+                        <Rect
+                          key={`v2-shape-${shape.id}`}
+                          x={x}
+                          y={y}
+                          width={width}
+                          height={height}
+                          stroke={color}
+                          strokeWidth={isSelected || isItemSelected ? 3 : 2}
+                          fill={`${color}33`}
+                          opacity={isItemSelected ? 1 : 0.7}
+                          onClick={() => {
+                            setSelectedShapeId(shape.id);
+                            onItemSelect?.(shape.itemId);
+                          }}
+                          onContextMenu={(e) => {
+                            e.evt.preventDefault();
+                            setSelectedShapeId(shape.id);
+                            setMoveToDialogOpen(true);
+                          }}
+                        />
+                      );
+                    }
+                    
+                    if ((coords.type === "polygon" || coords.type === "perimeter") && points.length >= 3) {
+                      return (
+                        <Line
+                          key={`v2-shape-${shape.id}`}
+                          points={[...points.flatMap(p => [p.x, p.y]), points[0].x, points[0].y]}
+                          stroke={color}
+                          strokeWidth={isSelected || isItemSelected ? 3 : 2}
+                          fill={coords.type === "polygon" ? `${color}33` : undefined}
+                          closed={true}
+                          opacity={isItemSelected ? 1 : 0.7}
+                          onClick={() => {
+                            setSelectedShapeId(shape.id);
+                            onItemSelect?.(shape.itemId);
+                          }}
+                          onContextMenu={(e) => {
+                            e.evt.preventDefault();
+                            setSelectedShapeId(shape.id);
+                            setMoveToDialogOpen(true);
+                          }}
+                        />
+                      );
+                    }
+                    
+                    if (coords.type === "point") {
+                      const point = points[0];
+                      return (
+                        <Circle
+                          key={`v2-shape-${shape.id}`}
+                          x={point.x}
+                          y={point.y}
+                          radius={isSelected || isItemSelected ? 10 : 8}
+                          fill={color}
+                          opacity={isItemSelected ? 1 : 0.7}
+                          onClick={() => {
+                            setSelectedShapeId(shape.id);
+                            onItemSelect?.(shape.itemId);
+                          }}
+                          onContextMenu={(e) => {
+                            e.evt.preventDefault();
+                            setSelectedShapeId(shape.id);
+                            setMoveToDialogOpen(true);
+                          }}
+                        />
+                      );
+                    }
+                    
+                    return null;
+                  })}
+                  
                   {renderDrawingPreview()}
                 </Group>
               </Layer>
@@ -1707,6 +1875,69 @@ export function PdfMeasurementViewer({
               data-testid="btn-apply-scale"
             >
               Apply Scale
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      
+      {/* V2: Move shape to different item dialog */}
+      <Dialog open={moveToDialogOpen} onOpenChange={setMoveToDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Move Shape to Item</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Select Target Item</Label>
+              <Select value={moveTargetItemId} onValueChange={setMoveTargetItemId}>
+                <SelectTrigger data-testid="select-move-target-item">
+                  <SelectValue placeholder="Select item..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {items.filter(i => i.id !== (v2Shapes.find(s => s.id === selectedShapeId)?.itemId)).map((item) => (
+                    <SelectItem key={item.id} value={String(item.id)} data-testid={`move-target-${item.id}`}>
+                      <div className="flex items-center gap-2">
+                        <div
+                          className="w-3 h-3 rounded-full"
+                          style={{ backgroundColor: item.color || "#3B82F6" }}
+                        />
+                        <span>{item.name}</span>
+                        <span className="text-xs text-muted-foreground">({item.unit})</span>
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            
+            <div className="flex gap-2">
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => {
+                  if (selectedShapeId) {
+                    deleteShapeMutation.mutate(selectedShapeId);
+                    setMoveToDialogOpen(false);
+                  }
+                }}
+                data-testid="btn-delete-shape"
+              >
+                <Trash2 className="h-4 w-4 mr-1" />
+                Delete Shape
+              </Button>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setMoveToDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleMoveShape}
+              disabled={!moveTargetItemId}
+              data-testid="btn-move-shape"
+            >
+              <Move className="h-4 w-4 mr-1" />
+              Move Shape
             </Button>
           </DialogFooter>
         </DialogContent>

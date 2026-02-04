@@ -48,7 +48,7 @@ import {
   Link2,
   PanelLeft
 } from "lucide-react";
-import type { Takeoff, TakeoffMeasurement, InsertTakeoffMeasurement, Quote, TakeoffPage, ScopeOfWorks } from "@shared/schema";
+import type { Takeoff, TakeoffMeasurement, InsertTakeoffMeasurement, Quote, TakeoffPage, ScopeOfWorks, TakeoffWorkspaceItem } from "@shared/schema";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -201,6 +201,17 @@ export default function TakeoffDetailsPage() {
   const { data: takeoff, isLoading: takeoffLoading } = useQuery<TakeoffWithMeasurements>({
     queryKey: ["/api/takeoffs", takeoffId],
     enabled: takeoffId !== null && !isNaN(takeoffId),
+  });
+
+  // V2: Fetch takeoff items for the items panel and PDF viewer
+  const { data: takeoffItems = [] } = useQuery<TakeoffWorkspaceItem[]>({
+    queryKey: ["/api/takeoffs", takeoffId, "items"],
+    queryFn: async () => {
+      const res = await fetch(`/api/takeoffs/${takeoffId}/items`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: isJobTreadPanelOpen && takeoffId !== null && !isNaN(takeoffId),
   });
 
   const { data: measurements, isLoading: measurementsLoading } = useQuery<TakeoffMeasurement[]>({
@@ -1183,6 +1194,7 @@ export default function TakeoffDetailsPage() {
                   <PdfMeasurementViewer
                     pdfUrl={pdfUrl}
                     currentPage={currentPage}
+                    currentPageId={currentPageData?.id}
                     onPageChange={handlePageChange}
                     totalPages={totalPages}
                     onTotalPagesChange={setTotalPages}
@@ -1198,6 +1210,15 @@ export default function TakeoffDetailsPage() {
                     onPresetScaleApply={handlePresetScaleApply}
                     wallHeight={wallHeight}
                     onWallHeightChange={setWallHeight}
+                    // V2 JobTread-style item-first drawing
+                    takeoffV2Enabled={isJobTreadPanelOpen}
+                    takeoffId={takeoffId || undefined}
+                    selectedItemId={selectedTakeoffItemId}
+                    items={takeoffItems}
+                    onItemSelect={setSelectedTakeoffItemId}
+                    onShapesChange={() => {
+                      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "items"] });
+                    }}
                   />
                 </div>
               </div>

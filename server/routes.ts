@@ -11569,7 +11569,6 @@ Keep the tone professional but clear.`;
       res.status(500).json({ error: "Failed to fetch items" });
     }
   });
-  });
 
   // GET /api/takeoffs/:takeoffId/shapes - Get all shapes for a takeoff
   app.get("/api/takeoffs/:takeoffId/shapes", async (req, res) => {
