@@ -260,6 +260,17 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
     staleTime: 1000 * 30, // 30 seconds - pages created during sync
   });
 
+  // Fetch signed URL for PDF plan - required for PDF.js to load the document
+  const { data: planUrlData } = useQuery<{ url: string }>({
+    queryKey: ["/api/takeoffs", selectedTakeoffId, "plan-url"],
+    enabled: !!selectedTakeoffId && !!selectedTakeoff?.planFilePath,
+    staleTime: 1000 * 60 * 30, // Cache for 30 minutes
+    refetchOnWindowFocus: false,
+  });
+
+  // Get the actual signed URL (not the file path)
+  const pdfUrl = planUrlData?.url || null;
+
   const currentPageData = pages?.find(p => p.pageNumber === currentPage);
 
   // Track if PDF has reported its page count (not the initial default of 1)
@@ -1063,7 +1074,7 @@ export default function JobTakeoffsTab({ jobId, job }: JobTakeoffsTabProps) {
                 </div>
               ) : (
                 <PdfMeasurementViewer
-                  pdfUrl={selectedTakeoff.planFilePath}
+                  pdfUrl={pdfUrl || ""}
                   currentPage={currentPage}
                   currentPageId={currentPageData?.id || null}
                   onPageChange={handlePageChange}
