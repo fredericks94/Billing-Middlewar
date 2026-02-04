@@ -106,6 +106,8 @@ const CoreTimeClock = lazy(() => import("@/pages/core/time-clock"));
 const CoreReceipts = lazy(() => import("@/pages/core/receipts"));
 const CoreSettings = lazy(() => import("@/pages/core/settings"));
 
+import { CoreLayout } from "@/layouts/core-layout";
+
 import { InstallAppButton } from "@/components/install-app-button";
 import { PageTransition } from "@/components/page-transition";
 import { OfflineIndicator } from "@/components/offline-indicator";
@@ -590,16 +592,47 @@ function MobileSidebarMenu({ onClose }: { onClose: () => void }) {
   );
 }
 
+function CoreRouter() {
+  return (
+    <Suspense fallback={<PageLoadingFallback />}>
+      <Switch>
+        <Route path="/core/dashboard" component={CoreDashboard} />
+        <Route path="/core/employees" component={CoreEmployees} />
+        <Route path="/core/time-clock" component={CoreTimeClock} />
+        <Route path="/core/receipts" component={CoreReceipts} />
+        <Route path="/core/settings" component={CoreSettings} />
+        <Route path="/core">
+          {() => {
+            window.location.href = "/core/dashboard";
+            return <PageLoadingFallback />;
+          }}
+        </Route>
+      </Switch>
+    </Suspense>
+  );
+}
+
 function AuthenticatedApp() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { user } = useAuth();
   const { viewAsRole } = useViewAsRole();
+  const [location] = useLocation();
   const currentRole = (viewAsRole || user?.role || "field_worker") as AppRole;
   const canAccessFinancial = FINANCIAL_ROLES.includes(currentRole);
   const sidebarStyle = {
     "--sidebar-width": "14rem",
     "--sidebar-width-icon": "3rem",
   };
+
+  const isCoreRoute = location.startsWith("/core");
+
+  if (isCoreRoute) {
+    return (
+      <CoreLayout>
+        <CoreRouter />
+      </CoreLayout>
+    );
+  }
 
   return (
     <SidebarProvider style={sidebarStyle as React.CSSProperties}>
