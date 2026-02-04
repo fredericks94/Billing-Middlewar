@@ -1,5 +1,4 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
-import { Stage, Layer, Image as KonvaImage, Line, Circle, Group, Text, Rect } from "react-konva";
 import Konva from "konva";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
@@ -7,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { PlanChat } from "@/components/plan-chat";
 import { RepeatingGroups } from "@/components/repeating-groups";
 import LiveAnalysisOverlay from "@/components/live-analysis-overlay";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -36,41 +35,16 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import {
-  Command,
-  CommandInput,
-  CommandList,
-  CommandEmpty,
-  CommandGroup,
-  CommandItem,
-} from "@/components/ui/command";
-import {
   Accordion,
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import {
-  MousePointer2,
-  Ruler,
-  Square,
-  Hexagon,
-  Plus,
-  Minus,
-  ChevronLeft,
-  ChevronRight,
-  Target,
   Trash2,
   RotateCcw,
-  Hash,
-  Maximize2,
   PanelLeftClose,
   PanelLeftOpen,
-  ChevronsUpDown,
   PlusCircle,
   Sliders,
   ChevronDown,
@@ -82,12 +56,18 @@ import {
   CheckCircle2,
   AlertTriangle,
   Lock,
-  Sparkles,
-  Eye,
-  EyeOff,
   TrendingUp,
   TrendingDown,
 } from "lucide-react";
+import {
+  TakeoffCanvasStage,
+  TakeoffToolbar,
+  TakeoffPageNavigator,
+  TakeoffCalibrationDialogs,
+  PRESET_SCALES,
+  PAPER_SIZES,
+} from "@/components/takeoff";
+import type { MeasurementTool, Point, CalibrationLine } from "@/components/takeoff";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -102,21 +82,6 @@ import { useToast } from "@/hooks/use-toast";
 import type { TakeoffMeasurement, InsertTakeoffMeasurement } from "@shared/client-schema";
 import { TAKEOFF_ITEM_TYPES, TAKEOFF_CATEGORIES } from "@shared/client-schema";
 import type { JobScopeItem } from "@shared/schema";
-
-type MeasurementTool = "select" | "calibrate" | "length" | "area" | "wall_area" | "count";
-
-interface Point {
-  x: number;
-  y: number;
-}
-
-interface CalibrationLine {
-  startX: number;
-  startY: number;
-  endX: number;
-  endY: number;
-  realLength: number;
-}
 
 interface TakeoffPdfViewerProps {
   takeoffId: number;
@@ -133,39 +98,13 @@ interface TakeoffPdfViewerProps {
 
 const LEVEL_OPTIONS = ["Ground", "First", "Second", "Third", "Roof", "Basement"];
 
-// Common architectural drawing scales (scale:1 means 1mm on drawing = X mm in reality)
-const PRESET_SCALES = [
-  { label: "1:10", ratio: 10 },
-  { label: "1:20", ratio: 20 },
-  { label: "1:50", ratio: 50 },
-  { label: "1:100", ratio: 100 },
-  { label: "1:200", ratio: 200 },
-  { label: "1:500", ratio: 500 },
-  { label: "1:1000", ratio: 1000 },
-];
-
-// Standard paper sizes in mm (longEdge x shortEdge for consistent calculations)
-// We store the larger dimension as longEdge and smaller as shortEdge
-const PAPER_SIZES = [
-  { label: "A0", longEdge: 1189, shortEdge: 841 },
-  { label: "A1", longEdge: 841, shortEdge: 594 },
-  { label: "A2", longEdge: 594, shortEdge: 420 },
-  { label: "A3", longEdge: 420, shortEdge: 297 },
-  { label: "A4", longEdge: 297, shortEdge: 210 },
-  { label: "ARCH A", longEdge: 305, shortEdge: 229 },
-  { label: "ARCH B", longEdge: 457, shortEdge: 305 },
-  { label: "ARCH C", longEdge: 610, shortEdge: 457 },
-  { label: "ARCH D", longEdge: 914, shortEdge: 610 },
-  { label: "ARCH E", longEdge: 1219, shortEdge: 914 },
-];
-
-const TOOL_CONFIG: Record<MeasurementTool, { label: string; icon: typeof MousePointer2; color: string }> = {
-  select: { label: "Select", icon: MousePointer2, color: "#6B7280" },
-  calibrate: { label: "Calibrate", icon: Target, color: "#F59E0B" },
-  length: { label: "Length", icon: Ruler, color: "#00B4D8" },
-  area: { label: "Area", icon: Hexagon, color: "#10B981" },
-  wall_area: { label: "Wall Area", icon: Square, color: "#8B5CF6" },
-  count: { label: "Count", icon: Hash, color: "#EC4899" },
+const TOOL_COLORS: Record<string, string> = {
+  select: "#6B7280",
+  calibrate: "#F59E0B",
+  length: "#00B4D8",
+  area: "#10B981",
+  wall_area: "#8B5CF6",
+  count: "#EC4899",
 };
 
 type MeasurementTypeFilter = "all" | "walls" | "ceilings" | "areas" | "lengths" | "counts";
