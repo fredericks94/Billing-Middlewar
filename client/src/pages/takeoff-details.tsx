@@ -46,7 +46,12 @@ import {
   Loader2,
   Eye,
   Link2,
-  PanelLeft
+  PanelLeft,
+  Undo2,
+  CheckCircle2,
+  AlertCircle,
+  XCircle,
+  EyeOff
 } from "lucide-react";
 import type { Takeoff, TakeoffMeasurement, InsertTakeoffMeasurement, Quote, TakeoffPage, ScopeOfWorks, TakeoffWorkspaceItem } from "@shared/schema";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -208,6 +213,13 @@ export default function TakeoffDetailsPage() {
     localStorage.setItem("jobtread-panel-open", String(isJobTreadPanelOpen));
   }, [isJobTreadPanelOpen]);
 
+  // Auto-link state
+  const [showLinkedLegacy, setShowLinkedLegacy] = useState(false);
+  const [lastAutoLinkBatchId, setLastAutoLinkBatchId] = useState<string | null>(null);
+  const [reviewDialogOpen, setReviewDialogOpen] = useState(false);
+  const [autoLinkNeedsReview, setAutoLinkNeedsReview] = useState<any[]>([]);
+  const [reviewSelections, setReviewSelections] = useState<Record<number, number>>({});
+
   const { data: takeoff, isLoading: takeoffLoading } = useQuery<TakeoffWithMeasurements>({
     queryKey: ["/api/takeoffs", takeoffId],
     enabled: takeoffId !== null && !isNaN(takeoffId),
@@ -253,6 +265,39 @@ export default function TakeoffDetailsPage() {
     staleTime: 1000 * 60 * 30, // Cache for 30 minutes (URL expires in 1 hour)
     refetchOnWindowFocus: false,
   });
+
+  // Auto-link: Fetch measurement links
+  interface MeasurementLink {
+    id: number;
+    takeoffId: number;
+    takeoffMeasurementId: number;
+    takeoffItemId: number;
+    takeoffShapeId: number | null;
+    confidence: string;
+    matchReason: string;
+    batchId: string;
+    createdAt: string;
+  }
+  const { data: measurementLinks = [] } = useQuery<MeasurementLink[]>({
+    queryKey: ["/api/takeoffs", takeoffId, "measurement-links"],
+    enabled: takeoffId !== null && !isNaN(takeoffId) && isJobTreadPanelOpen,
+  });
+
+  // Map of measurementId -> link status
+  const measurementLinkMap = useMemo(() => {
+    const map = new Map<number, MeasurementLink>();
+    for (const link of measurementLinks) {
+      map.set(link.takeoffMeasurementId, link);
+    }
+    return map;
+  }, [measurementLinks]);
+
+  // Filter measurements based on showLinkedLegacy toggle
+  const displayedMeasurements = useMemo(() => {
+    if (!measurements) return [];
+    if (showLinkedLegacy) return measurements;
+    return measurements.filter(m => !measurementLinkMap.has(m.id));
+  }, [measurements, measurementLinkMap, showLinkedLegacy]);
 
   // Current page data
   const currentPageData = useMemo(() => {
@@ -535,6 +580,76 @@ export default function TakeoffDetailsPage() {
       toast({ title: "Error", description: error.message || "Failed to create draft PO.", variant: "destructive" });
     },
   });
+
+  // Auto-link mutations
+  const autoLinkMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", `/api/takeoffs/${takeoffId}/auto-link`);
+      return response.json();
+    },
+    onSuccess: (data) => {
+      setLastAutoLinkBatchId(data.batchId);
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "measurement-links"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "items"] });
+      if (data.needsReviewItems && data.needsReviewItems.length > 0) {
+        setAutoLinkNeedsReview(data.needsReviewItems);
+        setReviewDialogOpen(true);
+      }
+      toast({ 
+        title: "Auto-link complete", 
+        description: `Linked ${data.highConfidenceLinked} measurements. ${data.needsReview} need review.` 
+      });
+    },
+    onError: (error: any) => {
+      toast({ title: "Error", description: error.message || "Failed to auto-link.", variant: "destructive" });
+    },
+  });
+
+  const manualLinkMutation = useMutation({
+    mutationFn: async (links: { measurementId: number; itemId: number }[]) => {
+      const response = await apiRequest("POST", `/api/takeoffs/${takeoffId}/link-measurements`, { links });
+      return response.json();
+    },
+    onSuccess: (data) => {
+      setLastAutoLinkBatchId(data.batchId);
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "measurement-links"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "items"] });
+      setReviewDialogOpen(false);
+      setReviewSelections({});
+      const successCount = data.results.filter((r: any) => r.success).length;
+      toast({ title: "Linked", description: `Successfully linked ${successCount} measurements.` });
+    },
+    onError: (error: any) => {
+      toast({ title: "Error", description: error.message || "Failed to link.", variant: "destructive" });
+    },
+  });
+
+  const undoAutoLinkMutation = useMutation({
+    mutationFn: async (batchId: string) => {
+      const response = await apiRequest("POST", `/api/takeoffs/${takeoffId}/undo-auto-link`, { batchId });
+      return response.json();
+    },
+    onSuccess: (data) => {
+      setLastAutoLinkBatchId(null);
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "measurement-links"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "items"] });
+      toast({ title: "Undo complete", description: `Removed ${data.removedLinks} links and ${data.removedShapes} shapes.` });
+    },
+    onError: (error: any) => {
+      toast({ title: "Error", description: error.message || "Failed to undo.", variant: "destructive" });
+    },
+  });
+
+  const handleReviewAndLink = () => {
+    const links = Object.entries(reviewSelections)
+      .filter(([_, itemId]) => itemId > 0)
+      .map(([measurementId, itemId]) => ({ measurementId: parseInt(measurementId), itemId }));
+    if (links.length > 0) {
+      manualLinkMutation.mutate(links);
+    } else {
+      setReviewDialogOpen(false);
+    }
+  };
 
   // Handler for PDF upload
   const handlePdfUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -1279,14 +1394,63 @@ export default function TakeoffDetailsPage() {
       </Card>
 
       <Card data-testid="card-measurements">
-        <CardHeader className="flex flex-row items-center justify-between gap-4">
+        <CardHeader className="flex flex-row items-center justify-between gap-4 flex-wrap">
           <CardTitle className="text-sm font-semibold uppercase tracking-wide text-primary">
-            Measurements
+            Measurements {measurementLinks.length > 0 && `(${measurementLinks.length} linked)`}
           </CardTitle>
-          <Button onClick={() => handleOpenMeasurementDialog()} data-testid="button-add-measurement">
-            <Plus className="h-4 w-4 mr-2" />
-            Add Measurement
-          </Button>
+          <div className="flex items-center gap-2 flex-wrap">
+            {isJobTreadPanelOpen && takeoffItems.length > 0 && measurements && measurements.length > 0 && (
+              <>
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  onClick={() => autoLinkMutation.mutate()}
+                  disabled={autoLinkMutation.isPending}
+                  data-testid="button-auto-link"
+                >
+                  {autoLinkMutation.isPending ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <Link2 className="h-4 w-4 mr-2" />
+                  )}
+                  Auto Link
+                </Button>
+                {lastAutoLinkBatchId && (
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => undoAutoLinkMutation.mutate(lastAutoLinkBatchId)}
+                    disabled={undoAutoLinkMutation.isPending}
+                    data-testid="button-undo-auto-link"
+                  >
+                    {undoAutoLinkMutation.isPending ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <Undo2 className="h-4 w-4 mr-2" />
+                    )}
+                    Undo
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowLinkedLegacy(!showLinkedLegacy)}
+                  data-testid="button-toggle-linked"
+                >
+                  {showLinkedLegacy ? (
+                    <EyeOff className="h-4 w-4 mr-2" />
+                  ) : (
+                    <Eye className="h-4 w-4 mr-2" />
+                  )}
+                  {showLinkedLegacy ? "Hide Linked" : "Show Linked"}
+                </Button>
+              </>
+            )}
+            <Button onClick={() => handleOpenMeasurementDialog()} data-testid="button-add-measurement">
+              <Plus className="h-4 w-4 mr-2" />
+              Add Measurement
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
           {measurementsLoading ? (
@@ -1299,6 +1463,10 @@ export default function TakeoffDetailsPage() {
             <div className="text-center py-8 text-muted-foreground" data-testid="text-no-measurements">
               No measurements yet. Click "Add Measurement" to get started.
             </div>
+          ) : displayedMeasurements.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground" data-testid="text-all-linked">
+              All measurements are linked. Click "Show Linked" to view them.
+            </div>
           ) : (
             <div className="overflow-x-auto">
               <Table>
@@ -1310,76 +1478,94 @@ export default function TakeoffDetailsPage() {
                     <TableHead>Material</TableHead>
                     <TableHead>Waste Factor</TableHead>
                     <TableHead>Material Qty</TableHead>
-                    <TableHead>Linked</TableHead>
+                    <TableHead>Status</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {measurements.map((measurement) => (
-                    <TableRow key={measurement.id} data-testid={`row-measurement-${measurement.id}`}>
-                      <TableCell className="font-medium" data-testid={`text-measurement-name-${measurement.id}`}>
-                        {measurement.name}
-                      </TableCell>
-                      <TableCell>
-                        <Badge 
-                          variant={getMeasurementTypeBadgeVariant(measurement.measurementType)}
-                          data-testid={`badge-measurement-type-${measurement.id}`}
-                        >
-                          {getMeasurementTypeLabel(measurement.measurementType)}
-                        </Badge>
-                      </TableCell>
-                      <TableCell data-testid={`text-measurement-value-${measurement.id}`}>
-                        {formatNumber(measurement.value)} {measurement.unit}
-                      </TableCell>
-                      <TableCell data-testid={`text-measurement-material-${measurement.id}`}>
-                        {measurement.materialName || "-"}
-                      </TableCell>
-                      <TableCell data-testid={`text-measurement-waste-${measurement.id}`}>
-                        {measurement.wasteFactor ? `${((measurement.wasteFactor - 1) * 100).toFixed(0)}%` : "-"}
-                      </TableCell>
-                      <TableCell data-testid={`text-measurement-qty-${measurement.id}`}>
-                        {measurement.materialQuantity ? formatNumber(measurement.materialQuantity) : "-"}
-                      </TableCell>
-                      <TableCell data-testid={`text-measurement-linked-${measurement.id}`}>
-                        <Badge variant="outline" className="text-xs text-muted-foreground">
-                          Available
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => handleLinkMeasurement(measurement)}
-                                data-testid={`button-link-measurement-${measurement.id}`}
-                              >
-                                <Link2 className="h-4 w-4" />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>Link to Quote</TooltipContent>
-                          </Tooltip>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleOpenMeasurementDialog(measurement)}
-                            data-testid={`button-edit-measurement-${measurement.id}`}
+                  {displayedMeasurements.map((measurement) => {
+                    const link = measurementLinkMap.get(measurement.id);
+                    const linkedItem = link ? takeoffItems.find(i => i.id === link.takeoffItemId) : null;
+                    return (
+                      <TableRow key={measurement.id} data-testid={`row-measurement-${measurement.id}`}>
+                        <TableCell className="font-medium" data-testid={`text-measurement-name-${measurement.id}`}>
+                          {measurement.name}
+                        </TableCell>
+                        <TableCell>
+                          <Badge 
+                            variant={getMeasurementTypeBadgeVariant(measurement.measurementType)}
+                            data-testid={`badge-measurement-type-${measurement.id}`}
                           >
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => setDeletingMeasurement(measurement)}
-                            data-testid={`button-delete-measurement-${measurement.id}`}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                            {getMeasurementTypeLabel(measurement.measurementType)}
+                          </Badge>
+                        </TableCell>
+                        <TableCell data-testid={`text-measurement-value-${measurement.id}`}>
+                          {formatNumber(measurement.value)} {measurement.unit}
+                        </TableCell>
+                        <TableCell data-testid={`text-measurement-material-${measurement.id}`}>
+                          {measurement.materialName || "-"}
+                        </TableCell>
+                        <TableCell data-testid={`text-measurement-waste-${measurement.id}`}>
+                          {measurement.wasteFactor ? `${((measurement.wasteFactor - 1) * 100).toFixed(0)}%` : "-"}
+                        </TableCell>
+                        <TableCell data-testid={`text-measurement-qty-${measurement.id}`}>
+                          {measurement.materialQuantity ? formatNumber(measurement.materialQuantity) : "-"}
+                        </TableCell>
+                        <TableCell data-testid={`text-measurement-status-${measurement.id}`}>
+                          {link ? (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Badge variant="default" className="text-xs gap-1">
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  Linked
+                                </Badge>
+                              </TooltipTrigger>
+                              <TooltipContent>
+                                Linked to: {linkedItem?.name || `Item #${link.takeoffItemId}`}
+                              </TooltipContent>
+                            </Tooltip>
+                          ) : (
+                            <Badge variant="outline" className="text-xs text-muted-foreground">
+                              Available
+                            </Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => handleLinkMeasurement(measurement)}
+                                  data-testid={`button-link-measurement-${measurement.id}`}
+                                >
+                                  <Link2 className="h-4 w-4" />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>Link to Quote</TooltipContent>
+                            </Tooltip>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleOpenMeasurementDialog(measurement)}
+                              data-testid={`button-edit-measurement-${measurement.id}`}
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => setDeletingMeasurement(measurement)}
+                              data-testid={`button-delete-measurement-${measurement.id}`}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>
@@ -1755,6 +1941,93 @@ export default function TakeoffDetailsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Review & Link Dialog for auto-link needs review items */}
+      <Dialog open={reviewDialogOpen} onOpenChange={setReviewDialogOpen}>
+        <DialogContent className="sm:max-w-2xl max-h-[80vh] overflow-y-auto" data-testid="dialog-review-link">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertCircle className="h-5 w-5 text-amber-500" />
+              Review & Link Measurements
+            </DialogTitle>
+            <DialogDescription>
+              These measurements need manual review. Select which item to link each measurement to, or skip to leave unlinked.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4 py-4">
+            {autoLinkNeedsReview.map((item) => (
+              <div key={item.measurementId} className="border rounded-md p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="font-medium">{item.measurement?.name || `Measurement #${item.measurementId}`}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {item.measurement?.level && `Level: ${item.measurement.level}`}
+                      {item.measurement?.room && ` | Room: ${item.measurement.room}`}
+                      {item.measurement?.category && ` | Category: ${item.measurement.category}`}
+                    </p>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      Value: {item.measurement?.value} {item.measurement?.unit}
+                    </p>
+                  </div>
+                  <Badge variant={item.confidence === "no_match" ? "destructive" : "secondary"}>
+                    {item.confidence === "no_match" ? (
+                      <><XCircle className="h-3 w-3 mr-1" /> No Match</>
+                    ) : (
+                      <><AlertCircle className="h-3 w-3 mr-1" /> Review</>
+                    )}
+                  </Badge>
+                </div>
+                <p className="text-xs text-muted-foreground">{item.matchReason}</p>
+                <div className="space-y-2">
+                  <Label>Link to Item</Label>
+                  <Select 
+                    value={String(reviewSelections[item.measurementId] || "")} 
+                    onValueChange={(val) => setReviewSelections(prev => ({ ...prev, [item.measurementId]: parseInt(val) }))}
+                  >
+                    <SelectTrigger data-testid={`select-review-item-${item.measurementId}`}>
+                      <SelectValue placeholder="Select an item or skip..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="0">Skip (don't link)</SelectItem>
+                      {takeoffItems.filter(i => !i.isLocked).map((ti) => (
+                        <SelectItem key={ti.id} value={String(ti.id)}>
+                          <div className="flex items-center gap-2">
+                            <div 
+                              className="w-3 h-3 rounded-full" 
+                              style={{ backgroundColor: ti.color || "#3B82F6" }} 
+                            />
+                            <span>{ti.name}</span>
+                            <span className="text-xs text-muted-foreground">({ti.unit})</span>
+                          </div>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReviewDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button 
+              onClick={handleReviewAndLink}
+              disabled={manualLinkMutation.isPending}
+              data-testid="button-confirm-review-link"
+            >
+              {manualLinkMutation.isPending ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <Link2 className="h-4 w-4 mr-2" />
+              )}
+              Link Selected
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={isCalibrationDialogOpen} onOpenChange={setIsCalibrationDialogOpen}>
         <DialogContent className="sm:max-w-md" data-testid="dialog-calibration">
