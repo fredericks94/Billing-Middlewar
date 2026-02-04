@@ -741,6 +741,15 @@ export function PdfMeasurementViewer({
         });
       }
     } else if (mode === "line") {
+      // V2 mode: prevent drawing if no item is selected
+      if (takeoffV2Enabled && !selectedItemId) {
+        toast({
+          title: "Select a Takeoff Item to draw",
+          description: "Please select an item from the Items panel before drawing.",
+          variant: "destructive",
+        });
+        return;
+      }
       // Click-move-click pattern for line measurement
       if (!drawingState.isDrawing) {
         // First click - start the line
@@ -771,6 +780,15 @@ export function PdfMeasurementViewer({
         });
       }
     } else if (mode === "rectangle") {
+      // V2 mode: prevent drawing if no item is selected
+      if (takeoffV2Enabled && !selectedItemId) {
+        toast({
+          title: "Select a Takeoff Item to draw",
+          description: "Please select an item from the Items panel before drawing.",
+          variant: "destructive",
+        });
+        return;
+      }
       // Click-move-click pattern for rectangle measurement
       if (!drawingState.isDrawing) {
         // First click - start the rectangle
@@ -801,6 +819,15 @@ export function PdfMeasurementViewer({
         });
       }
     } else if (mode === "polygon") {
+      // V2 mode: prevent drawing if no item is selected
+      if (takeoffV2Enabled && !selectedItemId) {
+        toast({
+          title: "Select a Takeoff Item to draw",
+          description: "Please select an item from the Items panel before drawing.",
+          variant: "destructive",
+        });
+        return;
+      }
       if (!drawingState.isDrawing) {
         setDrawingState({
           isDrawing: true,
@@ -836,6 +863,15 @@ export function PdfMeasurementViewer({
         }
       }
     } else if (mode === "perimeter") {
+      // V2 mode: prevent drawing if no item is selected
+      if (takeoffV2Enabled && !selectedItemId) {
+        toast({
+          title: "Select a Takeoff Item to draw",
+          description: "Please select an item from the Items panel before drawing.",
+          variant: "destructive",
+        });
+        return;
+      }
       if (!drawingState.isDrawing) {
         setDrawingState({
           isDrawing: true,
@@ -871,6 +907,15 @@ export function PdfMeasurementViewer({
         }
       }
     } else if (mode === "count") {
+      // V2 mode: prevent drawing if no item is selected
+      if (takeoffV2Enabled && !selectedItemId) {
+        toast({
+          title: "Select a Takeoff Item to draw",
+          description: "Please select an item from the Items panel before drawing.",
+          variant: "destructive",
+        });
+        return;
+      }
       handleDrawingComplete({
         type: "count",
         coordinates: {
