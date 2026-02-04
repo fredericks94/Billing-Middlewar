@@ -1,3 +1,8 @@
+/**
+ * IMPORTANT: Do not refactor this file; only add routes with the smallest possible diff.
+ * New route handlers should be implemented in separate modules and registered here with a single line.
+ * See takeoffWorkspaceHandler.ts as an example.
+ */
 import type { Express } from "express";
 import { extractRoomsWithEnsemble } from "./aiEnsemble";
 import { createServer, type Server } from "http";
