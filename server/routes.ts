@@ -27919,6 +27919,35 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
         return res.status(404).json({ error: "Scope item not found" });
       }
 
+      // V2: Cascade lock protection - if linked takeoff item is locked, prevent quantity changes
+      const TAKEOFF_V2_ENABLED = process.env.TAKEOFF_V2_ENABLED === "true";
+      const quantityFields = ['validatedQuantity', 'finalQuantity', 'aiQuantity'];
+      const isQuantityChange = quantityFields.some(field => req.body[field] !== undefined);
+      
+      if (TAKEOFF_V2_ENABLED && isQuantityChange) {
+        // Check if there's a locked takeoff item linked to this scope item
+        const [linkedTakeoffItem] = await db.select({
+          id: takeoffItems.id,
+          isLocked: takeoffItems.isLocked
+        })
+          .from(takeoffItems)
+          .where(eq(takeoffItems.scopeItemId, scopeItemId));
+        
+        if (linkedTakeoffItem?.isLocked) {
+          // Check if user has admin/director role for override
+          const userRole = (req as any).session?.role;
+          const canOverride = userRole === 'admin' || userRole === 'director';
+          
+          if (!canOverride) {
+            return res.status(403).json({ 
+              error: "Cannot modify quantity: linked takeoff item is locked",
+              code: "TAKEOFF_LOCKED",
+              message: "This scope item is linked to a locked takeoff item. Quantity changes are protected. Contact an admin or director to unlock."
+            });
+          }
+        }
+      }
+
       // Update the scope item
       const [updated] = await db.update(scopeItems)
         .set({ ...req.body, updatedAt: new Date() })
@@ -27987,6 +28016,31 @@ Be THOROUGH on PROPOSED plans. Job ID: ${jobId}`,
 
       if (!existing) {
         return res.status(404).json({ error: "Scope item not found" });
+      }
+
+      // V2: Cascade lock protection - if linked takeoff item is locked, prevent measurement linking
+      const TAKEOFF_V2_ENABLED = process.env.TAKEOFF_V2_ENABLED === "true";
+      
+      if (TAKEOFF_V2_ENABLED) {
+        const [linkedTakeoffItem] = await db.select({
+          id: takeoffItems.id,
+          isLocked: takeoffItems.isLocked
+        })
+          .from(takeoffItems)
+          .where(eq(takeoffItems.scopeItemId, scopeItemId));
+        
+        if (linkedTakeoffItem?.isLocked) {
+          const userRole = (req as any).session?.role;
+          const canOverride = userRole === 'admin' || userRole === 'director';
+          
+          if (!canOverride) {
+            return res.status(403).json({ 
+              error: "Cannot modify measurements: linked takeoff item is locked",
+              code: "TAKEOFF_LOCKED",
+              message: "This scope item is linked to a locked takeoff item. Measurement changes are protected."
+            });
+          }
+        }
       }
 
       // Validate request body - expects array of measurement links
