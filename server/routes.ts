@@ -15,6 +15,7 @@ import * as outlook from "./outlook";
 import * as xero from "./xero";
 import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 import { setupAuth, registerAuthRoutes } from "./replit_integrations/auth";
+import { registerTakeoffWorkspaceRoutes } from "./takeoffWorkspaceHandler";
 import { saveEmailAttachment, getAttachmentDownloadUrl, getAttachmentFile, downloadAttachment } from "./attachmentStorage";
 import * as scheduler from "./scheduler";
 import { execSync } from "child_process";
@@ -1817,6 +1818,7 @@ export async function registerRoutes(
   
   // Register object storage routes for file uploads
   registerObjectStorageRoutes(app);
+  registerTakeoffWorkspaceRoutes(app);
   
   // General file upload endpoint (for logos, assets, etc.)
   app.post("/api/upload", assetUpload.single('file'), async (req, res) => {
