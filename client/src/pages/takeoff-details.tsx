@@ -195,8 +195,18 @@ export default function TakeoffDetailsPage() {
   // Plan sidebar state
   const [isPlanSidebarOpen, setIsPlanSidebarOpen] = useState(true);
   // JobTread Items panel (Beta)
-  const [isJobTreadPanelOpen, setIsJobTreadPanelOpen] = useState(false);
+  const [isJobTreadPanelOpen, setIsJobTreadPanelOpen] = useState(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("jobtread-panel-open") === "true";
+    }
+    return false;
+  });
   const [selectedTakeoffItemId, setSelectedTakeoffItemId] = useState<number | null>(null);
+
+  // Persist JobTread panel toggle to localStorage
+  useEffect(() => {
+    localStorage.setItem("jobtread-panel-open", String(isJobTreadPanelOpen));
+  }, [isJobTreadPanelOpen]);
 
   const { data: takeoff, isLoading: takeoffLoading } = useQuery<TakeoffWithMeasurements>({
     queryKey: ["/api/takeoffs", takeoffId],
@@ -1087,6 +1097,17 @@ export default function TakeoffDetailsPage() {
                 </div>
               </div>
 
+              {/* JobTread Items Panel (Beta) - LEFT SIDE */}
+              {isJobTreadPanelOpen && takeoffId && (
+                <div className="w-80 flex-shrink-0 border rounded-md h-[600px] bg-card">
+                  <TakeoffItemTree
+                    takeoffId={takeoffId}
+                    selectedItemId={selectedTakeoffItemId}
+                    onSelectItem={setSelectedTakeoffItemId}
+                  />
+                </div>
+              )}
+
               {/* Main viewer area */}
               <div className="flex-1 min-w-0 space-y-4">
                 <div className="flex items-center gap-1 flex-wrap">
@@ -1223,16 +1244,6 @@ export default function TakeoffDetailsPage() {
                 </div>
               </div>
               
-              {/* JobTread Items Panel (Beta) */}
-              {isJobTreadPanelOpen && takeoffId && (
-                <div className="w-80 flex-shrink-0 border rounded-md h-[600px] bg-card">
-                  <TakeoffItemTree
-                    takeoffId={takeoffId}
-                    selectedItemId={selectedTakeoffItemId}
-                    onSelectItem={setSelectedTakeoffItemId}
-                  />
-                </div>
-              )}
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">

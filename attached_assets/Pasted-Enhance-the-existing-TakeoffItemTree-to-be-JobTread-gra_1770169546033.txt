@@ -1,0 +1,55 @@
+Enhance the existing TakeoffItemTree to be JobTread-grade and improve the Takeoff layout.
+
+Hard constraints:
+- Do NOT modify routes.ts.
+- Do NOT change Konva/canvas code.
+- Do NOT change rollups logic.
+- Only touch TakeoffItemTree + takeoff-details layout wiring and minimal shared UI state.
+
+Improvements required:
+
+1) Panel placement + layout
+- Move the “JobTread Items (Beta)” panel to the LEFT side of the Takeoff workspace (JobTread style).
+- Canvas/plan viewer remains on the RIGHT and takes the majority width.
+- Persist the toggle state per user (localStorage is fine) so it stays on/off.
+
+2) Hierarchy UX + speed
+- Add “Quick Add” at each hierarchy level:
+  - Add Level
+  - Add Room under a Level
+  - Add Category under a Room
+  - Add Item under a Category
+- Quick Add should prefill inherited fields (level/room/category), so adding an item is <10 seconds.
+- Add keyboard shortcuts when the panel is focused:
+  - N = new item under current selected group
+  - / = focus search
+
+3) Sort order (critical for takeoff productivity)
+- Add drag-and-drop reorder for:
+  - Items within a Category
+  - Categories within a Room (optional if too much)
+- Persist ordering to takeoff_items.sortOrder via PATCH calls.
+- Ensure list renders in sortOrder asc, then name.
+
+4) Selection state (prep for item-first drawing)
+- Centralize selectedItemId in a lightweight shared state (context or parent state) so both:
+  - TakeoffItemTree can set selectedItemId
+  - The Takeoff page can read selectedItemId
+- Do not wire drawing yet; just ensure selectedItemId is accessible from the Takeoff page.
+
+5) Display enhancements
+- Show totalQuantity badge next to each item (using takeoff_items.totalQuantity).
+- Color indicator must match the item.color and be visible at a glance.
+- Add a “Lock item” toggle in the item edit UI (isLocked):
+  - When locked, disable editing of that item’s metadata from the tree UI.
+
+6) Safety / minimalism
+- Keep API usage limited to existing endpoints (items CRUD).
+- No new dependencies unless absolutely necessary; if DnD is needed, choose a lightweight approach already in the codebase or a minimal dependency.
+
+Deliverable:
+- Item panel appears on the LEFT when toggle ON.
+- Fast quick-add workflow works.
+- Drag reorder persists sortOrder.
+- selectedItemId is stored and readable by the Takeoff page (for next phase).
+- No changes to canvas behavior.
