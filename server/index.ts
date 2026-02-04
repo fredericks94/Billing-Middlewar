@@ -6,6 +6,8 @@ import { seedScopeData } from "./seed-scope-data";
 import { registerTakeoffScopeLinkRoutes } from "./takeoffScopeLinkHandler";
 import { registerLegacyMeasurementMigrationRoutes } from "./legacyMeasurementMigrationHandler";
 import { registerAutoLinkRoutes } from "./autoLinkHandler";
+import coreRoutes from "./coreRoutes";
+import { seedCoreData } from "./seed-core-data";
 
 const app = express();
 const httpServer = createServer(app);
@@ -75,11 +77,21 @@ app.use((req, res, next) => {
   // V2: Register auto-link routes for legacy measurements
   registerAutoLinkRoutes(app);
   
+  // Core System: Register parallel system routes
+  app.use("/api/core", coreRoutes);
+  
   // Seed initial scope builder data
   try {
     await seedScopeData();
   } catch (error) {
     console.error("Error seeding scope data:", error);
+  }
+  
+  // Seed Core demo data
+  try {
+    await seedCoreData();
+  } catch (error) {
+    console.error("Error seeding Core data:", error);
   }
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {

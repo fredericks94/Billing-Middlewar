@@ -31,6 +31,32 @@ export {
   type InsertCompany
 };
 
+// Import and re-export Core models (new parallel system)
+export {
+  coreEmployees,
+  coreJobs,
+  coreTimeEntries,
+  coreReceipts,
+  coreSettings,
+  insertCoreEmployeeSchema,
+  insertCoreJobSchema,
+  insertCoreTimeEntrySchema,
+  insertCoreReceiptSchema,
+  insertCoreSettingSchema,
+  CORE_ROLES,
+  type CoreRole,
+  type CoreEmployee,
+  type InsertCoreEmployee,
+  type CoreJob,
+  type InsertCoreJob,
+  type CoreTimeEntry,
+  type InsertCoreTimeEntry,
+  type CoreReceipt,
+  type InsertCoreReceipt,
+  type CoreSetting,
+  type InsertCoreSetting,
+} from "./models/core";
+
 // Audit Log table for traceability
 export const auditLogs = pgTable("audit_logs", {
   id: serial("id").primaryKey(),

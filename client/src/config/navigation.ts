@@ -19,6 +19,7 @@ import {
   MessageSquare,
   Wallet,
   BookOpen,
+  Sparkles,
 } from "lucide-react";
 
 export type AppRole = "field_worker" | "project_manager" | "admin" | "director";
@@ -57,6 +58,10 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "Employees", url: "/employees", icon: Users, roles: ["project_manager", "admin", "director"], mobileMore: true },
   { title: "Upload Invoice", url: "/upload-invoice", icon: Upload, roles: ["admin", "director"], mobileMore: true },
   { title: "Settings", url: "/settings", icon: Settings, roles: ["project_manager", "admin", "director"], mobileMore: true },
+  
+  // Core (New) - Parallel system visible to Admin/Director only
+  { title: "Core (New)", url: "/core/dashboard", icon: Sparkles, roles: ["admin", "director"], mobileMore: true },
+  
   { title: "Help Desk", url: "/help-desk", icon: HelpCircle, mobileMore: true },
 ];
 

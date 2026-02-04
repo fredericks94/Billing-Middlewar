@@ -99,6 +99,13 @@ const FieldWorkerDashboard = lazy(() => import("@/pages/field-worker-dashboard")
 const CompanyBrandingPage = lazy(() => import("@/pages/company-branding"));
 const BuildersPage = lazy(() => import("@/pages/builders"));
 
+// Core system pages (parallel system)
+const CoreDashboard = lazy(() => import("@/pages/core/dashboard"));
+const CoreEmployees = lazy(() => import("@/pages/core/employees"));
+const CoreTimeClock = lazy(() => import("@/pages/core/time-clock"));
+const CoreReceipts = lazy(() => import("@/pages/core/receipts"));
+const CoreSettings = lazy(() => import("@/pages/core/settings"));
+
 import { InstallAppButton } from "@/components/install-app-button";
 import { PageTransition } from "@/components/page-transition";
 import { OfflineIndicator } from "@/components/offline-indicator";
@@ -458,6 +465,13 @@ function Router() {
         <Route path="/quote-catalog" component={QuoteCatalogPage} />
         <Route path="/client-portal" component={ClientPortalPage} />
         <Route path="/vendor-portal" component={VendorPortalPage} />
+        
+        {/* Core system routes (parallel system) */}
+        <Route path="/core/dashboard" component={CoreDashboard} />
+        <Route path="/core/employees" component={CoreEmployees} />
+        <Route path="/core/time-clock" component={CoreTimeClock} />
+        <Route path="/core/receipts" component={CoreReceipts} />
+        <Route path="/core/settings" component={CoreSettings} />
         
         <Route component={NotFound} />
       </Switch>
