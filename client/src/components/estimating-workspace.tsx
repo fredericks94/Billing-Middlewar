@@ -71,6 +71,12 @@ import { ScopePlanViewer } from "@/components/scope-plan-viewer";
 import LiveAnalysisOverlay from "@/components/live-analysis-overlay";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 interface EstimatingWorkspaceProps {
   jobId: string;
@@ -1969,6 +1975,53 @@ export default function EstimatingWorkspace({ jobId, job }: EstimatingWorkspaceP
 
                       return (
                         <>
+                          {/* Open Takeoff Canvas Button */}
+                          {existingTakeoffs && existingTakeoffs.length > 0 && (
+                            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 bg-cyan-500/10 border border-cyan-500/20 rounded-lg mb-4">
+                              <div className="flex items-center gap-3">
+                                <Ruler className="h-5 w-5 text-cyan-400" />
+                                <div>
+                                  <p className="font-medium text-sm">Takeoff Canvas</p>
+                                  <p className="text-xs text-muted-foreground">
+                                    Open the drawing workspace to measure and annotate plans
+                                  </p>
+                                </div>
+                              </div>
+                              {existingTakeoffs.length === 1 ? (
+                                <Button
+                                  variant="default"
+                                  size="sm"
+                                  onClick={() => setLocation(`/takeoffs/${existingTakeoffs[0].id}`)}
+                                  data-testid="button-open-takeoff"
+                                >
+                                  <ExternalLink className="h-4 w-4 mr-2" />
+                                  Open Takeoff
+                                </Button>
+                              ) : (
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button variant="default" size="sm" data-testid="button-open-takeoff-dropdown">
+                                      <ExternalLink className="h-4 w-4 mr-2" />
+                                      Open Takeoff
+                                      <ChevronDown className="h-4 w-4 ml-2" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    {existingTakeoffs.map((takeoff) => (
+                                      <DropdownMenuItem
+                                        key={takeoff.id}
+                                        onClick={() => setLocation(`/takeoffs/${takeoff.id}`)}
+                                        data-testid={`dropdown-item-takeoff-${takeoff.id}`}
+                                      >
+                                        {takeoff.name || `Takeoff #${takeoff.id}`}
+                                      </DropdownMenuItem>
+                                    ))}
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              )}
+                            </div>
+                          )}
+
                           {analysis?.takeoffMeasurements && analysis.takeoffMeasurements.length > 0 && takeoffLines.length === 0 && (
                             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 bg-purple-500/10 border border-purple-500/20 rounded-lg">
                               <div className="flex items-center gap-3">
