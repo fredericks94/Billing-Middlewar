@@ -45,6 +45,8 @@ import {
   Undo2,
   Trash2,
   BoxSelect,
+  Link2,
+  ArrowRightLeft,
 } from "lucide-react";
 import type { TakeoffMeasurement, TakeoffWorkspaceItem, TakeoffShape } from "@shared/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -83,6 +85,8 @@ export interface PdfMeasurementViewerProps {
   items?: TakeoffWorkspaceItem[];
   onItemSelect?: (itemId: number | null) => void;
   onShapesChange?: () => void;
+  // Legacy measurement migration callback (V2 only)
+  onMeasurementMigrated?: () => void;
 }
 
 interface Point {
@@ -228,6 +232,7 @@ export function PdfMeasurementViewer({
   items = [],
   onItemSelect,
   onShapesChange,
+  onMeasurementMigrated,
 }: PdfMeasurementViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -261,6 +266,10 @@ export function PdfMeasurementViewer({
   const [selectedShapeId, setSelectedShapeId] = useState<number | null>(null);
   const [moveToDialogOpen, setMoveToDialogOpen] = useState(false);
   const [moveTargetItemId, setMoveTargetItemId] = useState<string>("");
+  
+  // V2: Legacy measurement migration dialog
+  const [migrationDialogOpen, setMigrationDialogOpen] = useState(false);
+  const [migrationTargetItemId, setMigrationTargetItemId] = useState<string>("");
   
   // V2: Shape editing state
   const [editingShapeId, setEditingShapeId] = useState<number | null>(null);
@@ -388,6 +397,44 @@ export function PdfMeasurementViewer({
     setMoveToDialogOpen(false);
     setMoveTargetItemId("");
   }, [selectedShapeId, moveTargetItemId, updateShapeMutation, v2Shapes, items, toast, onItemSelect]);
+  
+  // V2: Migrate legacy measurement to item mutation
+  const migrateMeasurementMutation = useMutation({
+    mutationFn: async ({ measurementId, targetItemId }: { measurementId: number; targetItemId: number }) => {
+      return apiRequest("POST", `/api/measurements/${measurementId}/migrate-to-item`, { targetItemId });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "shapes"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "items"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "measurements"] });
+      onShapesChange?.();
+      onMeasurementMigrated?.();
+      onMeasurementSelect(null);
+      toast({ title: "Measurement migrated", description: "Legacy measurement has been linked to the selected item." });
+    },
+    onError: (error: any) => {
+      toast({ title: "Migration failed", description: error.message || "Could not migrate measurement.", variant: "destructive" });
+    },
+  });
+  
+  // V2: Handle migration of selected legacy measurement
+  const handleMigrateMeasurement = useCallback(() => {
+    if (!selectedMeasurementId || !migrationTargetItemId) return;
+    
+    const targetId = parseInt(migrationTargetItemId);
+    const targetItem = items.find(i => i.id === targetId);
+    if (targetItem?.isLocked) {
+      toast({ title: "Item is locked", description: "Cannot migrate to a locked item.", variant: "destructive" });
+      return;
+    }
+    
+    migrateMeasurementMutation.mutate({
+      measurementId: selectedMeasurementId,
+      targetItemId: targetId,
+    });
+    setMigrationDialogOpen(false);
+    setMigrationTargetItemId("");
+  }, [selectedMeasurementId, migrationTargetItemId, items, toast, migrateMeasurementMutation]);
   
   // V2: Start editing a shape (double-click to enter edit mode)
   const handleStartEditing = useCallback((shapeId: number) => {
@@ -1714,6 +1761,22 @@ export function PdfMeasurementViewer({
               <TooltipContent>Delete selected (Delete)</TooltipContent>
             </Tooltip>
           )}
+          {/* V2: Link legacy measurement to item button */}
+          {takeoffV2Enabled && selectedMeasurementId && items.length > 0 && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setMigrationDialogOpen(true)}
+                  data-testid="btn-link-measurement-to-item"
+                >
+                  <ArrowRightLeft className="h-4 w-4 text-primary" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Link to Item</TooltipContent>
+            </Tooltip>
+          )}
         </div>
         
         <div className="h-4 w-px bg-border" />
@@ -2193,6 +2256,60 @@ export function PdfMeasurementViewer({
             >
               <Move className="h-4 w-4 mr-1" />
               {isSelectedShapeLocked ? "Source Locked" : "Move Shape"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      
+      {/* V2: Migrate legacy measurement to item dialog */}
+      <Dialog open={migrationDialogOpen} onOpenChange={setMigrationDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Link Measurement to Item</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <p className="text-sm text-muted-foreground">
+              This will create a shape from the legacy measurement and add it to the selected item.
+              The measurement will be marked as migrated.
+            </p>
+            <div className="space-y-2">
+              <Label>Select Target Item</Label>
+              <Select value={migrationTargetItemId} onValueChange={setMigrationTargetItemId}>
+                <SelectTrigger data-testid="select-migration-target-item">
+                  <SelectValue placeholder="Select item..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {items.filter(i => !i.isLocked).map((item) => (
+                    <SelectItem key={item.id} value={String(item.id)} data-testid={`migration-target-${item.id}`}>
+                      <div className="flex items-center gap-2">
+                        <div
+                          className="w-3 h-3 rounded-full"
+                          style={{ backgroundColor: item.color || "#3B82F6" }}
+                        />
+                        <span>{item.name}</span>
+                        <span className="text-xs text-muted-foreground">({item.unit})</span>
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setMigrationDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleMigrateMeasurement}
+              disabled={!migrationTargetItemId || migrateMeasurementMutation.isPending}
+              data-testid="btn-migrate-measurement"
+            >
+              {migrateMeasurementMutation.isPending ? (
+                <span className="animate-spin mr-1">...</span>
+              ) : (
+                <Link2 className="h-4 w-4 mr-1" />
+              )}
+              Link to Item
             </Button>
           </DialogFooter>
         </DialogContent>
