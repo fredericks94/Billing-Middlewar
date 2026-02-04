@@ -61,6 +61,7 @@ export function registerTakeoffWorkspaceRoutes(app: Express) {
             color: item.color,
             totalQuantity: Number(item.totalQuantity) || 0,
             sortOrder: item.sortOrder || 0,
+            isLocked: item.isLocked || false,
             shapes,
           };
         });

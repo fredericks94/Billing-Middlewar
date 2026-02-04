@@ -5650,6 +5650,7 @@ export interface TakeoffWorkspaceItem {
   color: string | null;
   totalQuantity: number;
   sortOrder: number;
+  isLocked: boolean;
   shapes: TakeoffWorkspaceShape[];
 }
 

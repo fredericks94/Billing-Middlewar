@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect, useCallback, useMemo } from "react";
+import React, { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import { Stage, Layer, Line, Rect, Circle, Text, Group } from "react-konva";
 import { Button } from "@/components/ui/button";
@@ -262,6 +262,11 @@ export function PdfMeasurementViewer({
   const [moveToDialogOpen, setMoveToDialogOpen] = useState(false);
   const [moveTargetItemId, setMoveTargetItemId] = useState<string>("");
   
+  // V2: Shape editing state
+  const [editingShapeId, setEditingShapeId] = useState<number | null>(null);
+  const [draggedVertexIndex, setDraggedVertexIndex] = useState<number | null>(null);
+  const [editingPoints, setEditingPoints] = useState<Point[]>([]);
+  
   // V2: Fetch all shapes for the takeoff
   const { data: v2Shapes = [] } = useQuery<(TakeoffShape & { item?: TakeoffWorkspaceItem })[]>({
     queryKey: ["/api/takeoffs", takeoffId, "shapes"],
@@ -312,21 +317,29 @@ export function PdfMeasurementViewer({
     },
   });
   
-  // V2: Update shape mutation (for moving between items)
+  // V2: Update shape mutation (for moving between items or geometry edits)
   const updateShapeMutation = useMutation({
-    mutationFn: async ({ shapeId, data }: { shapeId: number; data: { itemId?: number } }) => {
+    mutationFn: async ({ shapeId, data }: { shapeId: number; data: { itemId?: number; coordinates?: { type: string; points: Point[] }; calculatedValue?: number; mmPerPx?: number } }) => {
       return apiRequest("PATCH", `/api/takeoff-shapes/${shapeId}`, data);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "shapes"] });
       queryClient.invalidateQueries({ queryKey: ["/api/takeoffs", takeoffId, "items"] });
       onShapesChange?.();
-      toast({ title: "Shape moved successfully" });
     },
     onError: () => {
-      toast({ title: "Failed to move shape", variant: "destructive" });
+      toast({ title: "Failed to update shape", variant: "destructive" });
     },
   });
+  
+  // V2: Check if selected shape's item is locked
+  const isSelectedShapeLocked = useMemo(() => {
+    if (!selectedShapeId) return false;
+    const shape = v2Shapes.find(s => s.id === selectedShapeId);
+    if (!shape) return false;
+    const item = items.find(i => i.id === shape.itemId);
+    return item?.isLocked === true;
+  }, [selectedShapeId, v2Shapes, items]);
   
   // V2: Delete shape mutation
   const deleteShapeMutation = useMutation({
@@ -352,6 +365,108 @@ export function PdfMeasurementViewer({
     setMoveToDialogOpen(false);
     setMoveTargetItemId("");
   }, [selectedShapeId, moveTargetItemId, updateShapeMutation]);
+  
+  // V2: Start editing a shape (double-click to enter edit mode)
+  const handleStartEditing = useCallback((shapeId: number) => {
+    if (!takeoffV2Enabled) return;
+    const shape = v2Shapes.find(s => s.id === shapeId);
+    if (!shape) return;
+    const item = items.find(i => i.id === shape.itemId);
+    if (item?.isLocked) {
+      toast({ title: "Item is locked", description: "Cannot edit shapes on a locked item.", variant: "destructive" });
+      return;
+    }
+    const coords = shape.coordinates as { type: string; points: Point[] };
+    setEditingShapeId(shapeId);
+    setEditingPoints(coords?.points || []);
+  }, [takeoffV2Enabled, v2Shapes, items, toast]);
+  
+  // V2: Cancel editing
+  const handleCancelEditing = useCallback(() => {
+    setEditingShapeId(null);
+    setDraggedVertexIndex(null);
+    setEditingPoints([]);
+  }, []);
+  
+  // V2: Finish editing and save geometry
+  const handleFinishEditing = useCallback(() => {
+    if (!editingShapeId || editingPoints.length === 0) return;
+    const shape = v2Shapes.find(s => s.id === editingShapeId);
+    if (!shape) return;
+    const coords = shape.coordinates as { type: string; points: Point[] };
+    
+    // Recalculate value based on shape type
+    let calculatedValue = 0;
+    const mmPerPx = pixelsPerUnit || 1;
+    if (coords.type === "line" && editingPoints.length >= 2) {
+      const pixelLength = calculateDistance(editingPoints[0], editingPoints[1]);
+      calculatedValue = (pixelLength / mmPerPx) / 1000; // meters
+    } else if (coords.type === "rectangle" && editingPoints.length >= 2) {
+      const pixelArea = calculateRectangleArea(editingPoints[0], editingPoints[1]);
+      calculatedValue = pixelArea / (mmPerPx * mmPerPx) / 1000000; // sqm
+    } else if (coords.type === "polygon" && editingPoints.length >= 3) {
+      const pixelArea = calculatePolygonArea(editingPoints);
+      calculatedValue = pixelArea / (mmPerPx * mmPerPx) / 1000000; // sqm
+    } else if (coords.type === "perimeter" && editingPoints.length >= 3) {
+      const pixelPerimeter = calculatePolygonPerimeter(editingPoints);
+      calculatedValue = (pixelPerimeter / mmPerPx) / 1000; // meters
+    } else if (coords.type === "point") {
+      calculatedValue = 1;
+    }
+    
+    updateShapeMutation.mutate({
+      shapeId: editingShapeId,
+      data: {
+        coordinates: { type: coords.type, points: editingPoints },
+        calculatedValue,
+        mmPerPx,
+      },
+    });
+    toast({ title: "Shape updated" });
+    handleCancelEditing();
+  }, [editingShapeId, editingPoints, v2Shapes, pixelsPerUnit, updateShapeMutation, toast, handleCancelEditing]);
+  
+  // V2: Handle vertex drag
+  const handleVertexDragMove = useCallback((index: number, newPos: Point) => {
+    setEditingPoints(prev => {
+      const updated = [...prev];
+      updated[index] = newPos;
+      return updated;
+    });
+  }, []);
+  
+  // V2: Delete selected shape with locked check
+  const handleDeleteSelectedShape = useCallback(() => {
+    if (!selectedShapeId) return;
+    if (isSelectedShapeLocked) {
+      toast({ title: "Item is locked", description: "Cannot delete shapes on a locked item.", variant: "destructive" });
+      return;
+    }
+    deleteShapeMutation.mutate(selectedShapeId);
+  }, [selectedShapeId, isSelectedShapeLocked, deleteShapeMutation, toast]);
+  
+  // V2: Keyboard handler for delete
+  useEffect(() => {
+    if (!takeoffV2Enabled) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Delete" || e.key === "Backspace") {
+        // Don't delete if editing text
+        if ((e.target as HTMLElement)?.tagName === "INPUT" || (e.target as HTMLElement)?.tagName === "TEXTAREA") return;
+        if (editingShapeId) {
+          // Escape editing mode
+          handleCancelEditing();
+        } else if (selectedShapeId) {
+          handleDeleteSelectedShape();
+        }
+      } else if (e.key === "Escape" && editingShapeId) {
+        handleCancelEditing();
+      } else if (e.key === "Enter" && editingShapeId) {
+        handleFinishEditing();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [takeoffV2Enabled, selectedShapeId, editingShapeId, handleDeleteSelectedShape, handleCancelEditing, handleFinishEditing]);
   
   // V2: Handle drawing completion - either create legacy measurement or V2 shape
   const handleDrawingComplete = useCallback((data: {
@@ -1736,91 +1851,149 @@ export function PdfMeasurementViewer({
                   
                   {/* V2: Render shapes linked to takeoff items */}
                   {takeoffV2Enabled && pageV2Shapes.map((shape) => {
+                    const isEditing = editingShapeId === shape.id;
                     const isSelected = selectedShapeId === shape.id;
                     const isItemSelected = selectedItemId === shape.itemId;
                     const item = items.find(i => i.id === shape.itemId);
                     const color = item?.color || "#3B82F6";
                     const coords = shape.coordinates as { type: string; points: { x: number; y: number }[] };
-                    const points = coords?.points || [];
+                    const displayPoints = isEditing ? editingPoints : (coords?.points || []);
                     
-                    if (!points.length) return null;
+                    if (!displayPoints.length) return null;
                     
                     if (coords.type === "line") {
                       return (
-                        <Line
-                          key={`v2-shape-${shape.id}`}
-                          points={points.flatMap(p => [p.x, p.y])}
-                          stroke={color}
-                          strokeWidth={isSelected || isItemSelected ? 4 : 2}
-                          opacity={isItemSelected ? 1 : 0.7}
-                          onClick={() => {
-                            setSelectedShapeId(shape.id);
-                            onItemSelect?.(shape.itemId);
-                          }}
-                          onContextMenu={(e) => {
-                            e.evt.preventDefault();
-                            setSelectedShapeId(shape.id);
-                            setMoveToDialogOpen(true);
-                          }}
-                        />
+                        <React.Fragment key={`v2-shape-${shape.id}`}>
+                          <Line
+                            points={displayPoints.flatMap(p => [p.x, p.y])}
+                            stroke={color}
+                            strokeWidth={isSelected || isItemSelected ? 4 : 2}
+                            opacity={isItemSelected ? 1 : 0.7}
+                            onClick={() => {
+                              setSelectedShapeId(shape.id);
+                              onItemSelect?.(shape.itemId);
+                            }}
+                            onDblClick={() => handleStartEditing(shape.id)}
+                            onContextMenu={(e) => {
+                              e.evt.preventDefault();
+                              setSelectedShapeId(shape.id);
+                              setMoveToDialogOpen(true);
+                            }}
+                          />
+                          {isEditing && displayPoints.map((pt, idx) => (
+                            <Circle
+                              key={`edit-handle-${shape.id}-${idx}`}
+                              x={pt.x}
+                              y={pt.y}
+                              radius={6}
+                              fill="#fff"
+                              stroke={color}
+                              strokeWidth={2}
+                              draggable
+                              onDragMove={(e) => {
+                                const pos = e.target.position();
+                                handleVertexDragMove(idx, { x: pos.x, y: pos.y });
+                              }}
+                              onDragEnd={handleFinishEditing}
+                            />
+                          ))}
+                        </React.Fragment>
                       );
                     }
                     
-                    if (coords.type === "rectangle" && points.length >= 2) {
-                      const [p1, p2] = points;
+                    if (coords.type === "rectangle" && displayPoints.length >= 2) {
+                      const [p1, p2] = displayPoints;
                       const x = Math.min(p1.x, p2.x);
                       const y = Math.min(p1.y, p2.y);
                       const width = Math.abs(p2.x - p1.x);
                       const height = Math.abs(p2.y - p1.y);
                       return (
-                        <Rect
-                          key={`v2-shape-${shape.id}`}
-                          x={x}
-                          y={y}
-                          width={width}
-                          height={height}
-                          stroke={color}
-                          strokeWidth={isSelected || isItemSelected ? 3 : 2}
-                          fill={`${color}33`}
-                          opacity={isItemSelected ? 1 : 0.7}
-                          onClick={() => {
-                            setSelectedShapeId(shape.id);
-                            onItemSelect?.(shape.itemId);
-                          }}
-                          onContextMenu={(e) => {
-                            e.evt.preventDefault();
-                            setSelectedShapeId(shape.id);
-                            setMoveToDialogOpen(true);
-                          }}
-                        />
+                        <React.Fragment key={`v2-shape-${shape.id}`}>
+                          <Rect
+                            x={x}
+                            y={y}
+                            width={width}
+                            height={height}
+                            stroke={color}
+                            strokeWidth={isSelected || isItemSelected ? 3 : 2}
+                            fill={`${color}33`}
+                            opacity={isItemSelected ? 1 : 0.7}
+                            onClick={() => {
+                              setSelectedShapeId(shape.id);
+                              onItemSelect?.(shape.itemId);
+                            }}
+                            onDblClick={() => handleStartEditing(shape.id)}
+                            onContextMenu={(e) => {
+                              e.evt.preventDefault();
+                              setSelectedShapeId(shape.id);
+                              setMoveToDialogOpen(true);
+                            }}
+                          />
+                          {isEditing && displayPoints.map((pt, idx) => (
+                            <Circle
+                              key={`edit-handle-${shape.id}-${idx}`}
+                              x={pt.x}
+                              y={pt.y}
+                              radius={6}
+                              fill="#fff"
+                              stroke={color}
+                              strokeWidth={2}
+                              draggable
+                              onDragMove={(e) => {
+                                const pos = e.target.position();
+                                handleVertexDragMove(idx, { x: pos.x, y: pos.y });
+                              }}
+                              onDragEnd={handleFinishEditing}
+                            />
+                          ))}
+                        </React.Fragment>
                       );
                     }
                     
-                    if ((coords.type === "polygon" || coords.type === "perimeter") && points.length >= 3) {
+                    if ((coords.type === "polygon" || coords.type === "perimeter") && displayPoints.length >= 3) {
                       return (
-                        <Line
-                          key={`v2-shape-${shape.id}`}
-                          points={[...points.flatMap(p => [p.x, p.y]), points[0].x, points[0].y]}
-                          stroke={color}
-                          strokeWidth={isSelected || isItemSelected ? 3 : 2}
-                          fill={coords.type === "polygon" ? `${color}33` : undefined}
-                          closed={true}
-                          opacity={isItemSelected ? 1 : 0.7}
-                          onClick={() => {
-                            setSelectedShapeId(shape.id);
-                            onItemSelect?.(shape.itemId);
-                          }}
-                          onContextMenu={(e) => {
-                            e.evt.preventDefault();
-                            setSelectedShapeId(shape.id);
-                            setMoveToDialogOpen(true);
-                          }}
-                        />
+                        <React.Fragment key={`v2-shape-${shape.id}`}>
+                          <Line
+                            points={[...displayPoints.flatMap(p => [p.x, p.y]), displayPoints[0].x, displayPoints[0].y]}
+                            stroke={color}
+                            strokeWidth={isSelected || isItemSelected ? 3 : 2}
+                            fill={coords.type === "polygon" ? `${color}33` : undefined}
+                            closed={true}
+                            opacity={isItemSelected ? 1 : 0.7}
+                            onClick={() => {
+                              setSelectedShapeId(shape.id);
+                              onItemSelect?.(shape.itemId);
+                            }}
+                            onDblClick={() => handleStartEditing(shape.id)}
+                            onContextMenu={(e) => {
+                              e.evt.preventDefault();
+                              setSelectedShapeId(shape.id);
+                              setMoveToDialogOpen(true);
+                            }}
+                          />
+                          {isEditing && displayPoints.map((pt, idx) => (
+                            <Circle
+                              key={`edit-handle-${shape.id}-${idx}`}
+                              x={pt.x}
+                              y={pt.y}
+                              radius={6}
+                              fill="#fff"
+                              stroke={color}
+                              strokeWidth={2}
+                              draggable
+                              onDragMove={(e) => {
+                                const pos = e.target.position();
+                                handleVertexDragMove(idx, { x: pos.x, y: pos.y });
+                              }}
+                              onDragEnd={handleFinishEditing}
+                            />
+                          ))}
+                        </React.Fragment>
                       );
                     }
                     
                     if (coords.type === "point") {
-                      const point = points[0];
+                      const point = displayPoints[0];
                       return (
                         <Circle
                           key={`v2-shape-${shape.id}`}
@@ -1829,9 +2002,20 @@ export function PdfMeasurementViewer({
                           radius={isSelected || isItemSelected ? 10 : 8}
                           fill={color}
                           opacity={isItemSelected ? 1 : 0.7}
+                          draggable={isEditing}
                           onClick={() => {
                             setSelectedShapeId(shape.id);
                             onItemSelect?.(shape.itemId);
+                          }}
+                          onDblClick={() => handleStartEditing(shape.id)}
+                          onDragMove={(e) => {
+                            if (isEditing) {
+                              const pos = e.target.position();
+                              handleVertexDragMove(0, { x: pos.x, y: pos.y });
+                            }
+                          }}
+                          onDragEnd={() => {
+                            if (isEditing) handleFinishEditing();
                           }}
                           onContextMenu={(e) => {
                             e.evt.preventDefault();
@@ -1959,16 +2143,19 @@ export function PdfMeasurementViewer({
               <Button
                 variant="destructive"
                 size="sm"
+                disabled={isSelectedShapeLocked}
                 onClick={() => {
-                  if (selectedShapeId) {
-                    deleteShapeMutation.mutate(selectedShapeId);
-                    setMoveToDialogOpen(false);
+                  if (isSelectedShapeLocked) {
+                    toast({ title: "Item is locked", description: "Cannot delete shapes on a locked item.", variant: "destructive" });
+                    return;
                   }
+                  handleDeleteSelectedShape();
+                  setMoveToDialogOpen(false);
                 }}
                 data-testid="btn-delete-shape"
               >
                 <Trash2 className="h-4 w-4 mr-1" />
-                Delete Shape
+                {isSelectedShapeLocked ? "Locked" : "Delete Shape"}
               </Button>
             </div>
           </div>
