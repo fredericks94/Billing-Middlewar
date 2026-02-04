@@ -5,6 +5,7 @@ import { createServer } from "http";
 import { seedScopeData } from "./seed-scope-data";
 import { registerTakeoffScopeLinkRoutes } from "./takeoffScopeLinkHandler";
 import { registerLegacyMeasurementMigrationRoutes } from "./legacyMeasurementMigrationHandler";
+import { registerAutoLinkRoutes } from "./autoLinkHandler";
 
 const app = express();
 const httpServer = createServer(app);
@@ -70,6 +71,9 @@ app.use((req, res, next) => {
   
   // V2: Register legacy measurement migration routes
   registerLegacyMeasurementMigrationRoutes(app);
+  
+  // V2: Register auto-link routes for legacy measurements
+  registerAutoLinkRoutes(app);
   
   // Seed initial scope builder data
   try {

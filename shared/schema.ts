@@ -5684,3 +5684,31 @@ export interface TakeoffWorkspaceDataV1 {
 }
 
 export type TakeoffWorkspaceData = TakeoffWorkspaceDataV1 | TakeoffWorkspaceDataV2;
+
+// ============================================================================
+// TAKEOFF MEASUREMENT LINKS - Auto-linking legacy measurements to JobTread items
+// ============================================================================
+
+export const takeoffMeasurementLinks = pgTable("takeoff_measurement_links", {
+  id: serial("id").primaryKey(),
+  takeoffId: integer("takeoff_id").notNull().references(() => takeoffs.id, { onDelete: "cascade" }),
+  takeoffMeasurementId: integer("takeoff_measurement_id").notNull().references(() => takeoffMeasurements.id, { onDelete: "cascade" }),
+  takeoffItemId: integer("takeoff_item_id").notNull().references(() => takeoffItems.id, { onDelete: "cascade" }),
+  takeoffShapeId: integer("takeoff_shape_id").references(() => takeoffShapes.id, { onDelete: "set null" }),
+  
+  confidence: text("confidence").notNull(), // high, needs_review, no_match
+  matchReason: text("match_reason"), // Description of why this match was made
+  
+  batchId: text("batch_id").notNull(), // UUID for grouping auto-link operations for undo
+  
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  createdBy: text("created_by"), // User ID who initiated the link
+});
+
+export const insertTakeoffMeasurementLinkSchema = createInsertSchema(takeoffMeasurementLinks).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type TakeoffMeasurementLink = typeof takeoffMeasurementLinks.$inferSelect;
+export type InsertTakeoffMeasurementLink = z.infer<typeof insertTakeoffMeasurementLinkSchema>;
